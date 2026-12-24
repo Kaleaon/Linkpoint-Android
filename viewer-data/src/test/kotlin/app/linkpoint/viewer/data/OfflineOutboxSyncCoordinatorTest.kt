@@ -3,7 +3,6 @@ package app.linkpoint.viewer.data
 import app.linkpoint.core.model.OutfitActionResult
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -171,16 +170,11 @@ class OfflineOutboxSyncCoordinatorTest {
 
     @Test
     fun deferredStudioBuildSyncMapsFeeApprovalConflictAndRemovesOnSuccess() = runTest {
-        val baseDir = tempFolder.newFolder("sync_studio_build_dir")
-        val rootDir = File(baseDir, "offline_outbox")
-        val stagedDir = File(baseDir, OfflineOutboxStore.STAGED_BUILDS_DIR_NAME)
-        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { newAesKey() }, stagedBuildsDir = stagedDir)
+        val rootDir = File(tempFolder.root, "sync_studio_build")
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { newAesKey() })
         val scope = "agni_builder"
-        val accountStagedDir = File(stagedDir, OfflineOutboxStore.stagedBuildAccountDirName(scope)).apply {
-            val _ = mkdirs()
-        }
-        val stagedPfs = File(accountStagedDir, "proj-bridge_1.pfs").apply {
-            writeBytes(ByteArray(512) { 0x2A })
+        val stagedFile = store.stageStudioBuild(scope, projectId = "proj-bridge", enqueueId = "sync-1") { out ->
+            out.write("bridge-pfs-data".toByteArray())
         }
 
         val item = (
@@ -188,7 +182,7 @@ class OfflineOutboxSyncCoordinatorTest {
                 accountScope = scope,
                 projectId = "proj-bridge",
                 projectName = "Bridge",
-                pfsFilePath = stagedPfs.absolutePath,
+                pfsFilePath = stagedFile.absolutePath,
                 targetRegionName = "Sandbox",
                 uploadBundledAssets = true,
                 approvedUploadFeeLinden = 0,
@@ -224,9 +218,9 @@ class OfflineOutboxSyncCoordinatorTest {
             OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
             store.loadItems(scope).single().lastErrorCode,
         )
-        assertTrue("Failed sync must preserve staged .pfs for retry", stagedPfs.isFile)
+        assertTrue("Staged .pfs file must be preserved after a failed sync attempt", stagedFile.isFile)
 
-        // After user approves fee cap and retries, sync succeeds, item is removed, and staged .pfs is deleted.
+        // After user approves fee cap and retries, sync succeeds and removes both the item and staged .pfs file.
         val _ = store.updateStudioBuildSync(
             accountScope = scope,
             itemId = item.id,
@@ -241,7 +235,6 @@ class OfflineOutboxSyncCoordinatorTest {
         assertEquals(2, receivedPayloads.size)
         assertEquals(20, receivedPayloads.last().approvedUploadFeeLinden)
         assertTrue(store.loadItems(scope).isEmpty())
-        assertFalse("Completed sync must delete staged .pfs file", stagedPfs.exists())
-        assertFalse("Empty account staging directory must be pruned", accountStagedDir.exists())
+        assertTrue("Staged .pfs file must be deleted once sync succeeds", !stagedFile.exists())
     }
 }

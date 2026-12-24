@@ -83,19 +83,16 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.zip.ZipInputStream
 
@@ -113,6 +110,7 @@ fun RezStudioPlanWizardDialog(
     initialProject: PrimforgeProject? = null,
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
+    outboxStore: OfflineOutboxStore? = null,
     onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
     initialTargetParcelBudget: Int? = null,
     deviceTierDefaults: DeviceTierDefaults? = null,
@@ -148,6 +146,7 @@ fun RezStudioPlanWizardDialog(
             initialProject = initialProject,
             manifestStore = manifestStore,
             accountScope = accountScope,
+            outboxStore = outboxStore,
             onQueueOfflineBuild = onQueueOfflineBuild,
             initialTargetParcelBudget = initialTargetParcelBudget,
             deviceTierDefaults = deviceTierDefaults,
@@ -168,6 +167,7 @@ internal fun RezStudioPlanWizardDialog(
     initialProject: PrimforgeProject? = null,
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
+    outboxStore: OfflineOutboxStore? = null,
     onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
     initialTargetParcelBudget: Int? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
@@ -474,7 +474,8 @@ internal fun RezStudioPlanWizardDialog(
                             filesDir = context.filesDir,
                             accountScope = accountScope,
                             project = project,
-                            maxTotalBytes = resolvedTierDefaults.offlineOutboxBuildsMaxBytes,
+                            outboxStore = outboxStore,
+                            maxTotalBytes = resolvedTierDefaults.offlineOutboxStagedBuildsMaxBytes,
                             minFreeSpaceBytes = resolvedTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
                             freeSpaceProvider = { dir -> allocatableSpaceBytesForStaging(context, dir) },
                         )
@@ -501,12 +502,24 @@ internal fun RezStudioPlanWizardDialog(
                     )
                     return@launch
                 }
-                val queued = callback(
-                    project,
-                    stagedFile.absolutePath,
-                    uploadLocalTextures,
-                    quoteSummary?.totalUploadPrice,
-                )
+                val queued = try {
+                    callback(
+                        project,
+                        stagedFile.absolutePath,
+                        uploadLocalTextures,
+                        quoteSummary?.totalUploadPrice,
+                    )
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        val _ = stagedFile.delete()
+                    }
+                    throw e
+                } catch (_: Exception) {
+                    withContext(Dispatchers.IO) {
+                        val _ = stagedFile.delete()
+                    }
+                    false
+                }
                 if (queued) {
                     val label = project.manifest.projectName.ifBlank { project.regionName }
                     onStatus(
@@ -885,6 +898,9 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_rlva)
 
+    StudioPlanPreflightBlocker.AnchorUnavailable ->
+        stringResource(R.string.world_build_rez_studio_plan_blocker_no_anchor)
+
     StudioPlanPreflightBlocker.EmptyPlan ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_empty)
 
@@ -1250,8 +1266,6 @@ private fun RezStudioPlanOutcomeSection(
     }
 }
 
-private val SAFE_OUTBOX_SEGMENT_REGEX = Regex("[^A-Za-z0-9._-]")
-
 internal enum class OfflineOutboxBuildStagingFailureReason {
     INSUFFICIENT_FREE_SPACE,
     QUOTA_EXCEEDED,
@@ -1359,13 +1373,14 @@ internal fun stageOfflineOutboxBuild(
     accountScope: String,
     project: PrimforgeProject,
     enqueueId: String = UUID.randomUUID().toString(),
+    outboxStore: OfflineOutboxStore? = null,
     maxTotalBytes: Long = DeviceTierDefaults.STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
     minFreeSpaceBytes: Long = DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
     freeSpaceProvider: (File) -> Long = ::defaultStagingFreeSpaceBytes,
 ): File {
-    val buildsRoot = File(filesDir, OfflineOutboxStore.STAGED_BUILDS_DIR_NAME)
-    val existingBytes = directoryTotalBytes(buildsRoot)
-    val availableBytes = freeSpaceProvider(buildsRoot).coerceAtLeast(0L)
+    val outboxRoot = File(filesDir, "offline_outbox")
+    val existingBytes = outboxStore?.totalStagedBuildBytesOnDisk() ?: directoryTotalBytes(outboxRoot)
+    val availableBytes = freeSpaceProvider(outboxRoot).coerceAtLeast(0L)
     if (minFreeSpaceBytes > 0L && availableBytes < minFreeSpaceBytes) {
         throw OfflineOutboxBuildStagingException(
             reason = OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE,
@@ -1380,62 +1395,33 @@ internal fun stageOfflineOutboxBuild(
                 "(used=$existingBytes, limit=$maxTotalBytes)",
         )
     }
-    val accountDirName = OfflineOutboxStore.stagedBuildAccountDirName(accountScope)
-    val accountDir = File(buildsRoot, accountDirName)
-    if (!accountDir.exists() && !accountDir.mkdirs() && !accountDir.isDirectory) {
-        throw OfflineOutboxBuildStagingException(
-            reason = OfflineOutboxBuildStagingFailureReason.IO_ERROR,
-            message = "Unable to create offline outbox directory '${accountDir.absolutePath}'",
+    val writeBounded: (OutputStream) -> Unit = { out ->
+        val bounded = BoundedStagingOutputStream(
+            delegate = out,
+            existingBytes = existingBytes,
+            maxTotalBytes = maxTotalBytes,
+            availableFreeBytes = availableBytes,
+            minFreeSpaceBytes = minFreeSpaceBytes,
+        )
+        val _ = PrimforgeProjectCodec.write(project, bounded)
+        bounded.flush()
+    }
+    return if (outboxStore != null) {
+        outboxStore.stageStudioBuild(
+            accountScope = accountScope,
+            projectId = project.manifest.projectId,
+            enqueueId = enqueueId,
+            writeArchive = writeBounded,
+        )
+    } else {
+        OfflineOutboxStore.stageStudioBuildInRoot(
+            rootDir = outboxRoot,
+            accountScope = accountScope,
+            projectId = project.manifest.projectId,
+            enqueueId = enqueueId,
+            writeArchive = writeBounded,
         )
     }
-    val safeProjectId = project.manifest.projectId
-        .trim()
-        .replace(SAFE_OUTBOX_SEGMENT_REGEX, "_")
-        .take(48)
-        .ifBlank { "studio_build" }
-    val safeEnqueueId = enqueueId
-        .trim()
-        .replace(SAFE_OUTBOX_SEGMENT_REGEX, "_")
-        .take(64)
-        .ifBlank { UUID.randomUUID().toString() }
-    val target = File(accountDir, "${safeProjectId}_$safeEnqueueId.pfs")
-    val temp = File(accountDir, "${target.name}.tmp")
-    try {
-        FileOutputStream(temp).use { fos ->
-            val bounded = BoundedStagingOutputStream(
-                delegate = fos,
-                existingBytes = existingBytes,
-                maxTotalBytes = maxTotalBytes,
-                availableFreeBytes = availableBytes,
-                minFreeSpaceBytes = minFreeSpaceBytes,
-            )
-            val _ = PrimforgeProjectCodec.write(project, bounded)
-            bounded.flush()
-            fos.fd.sync()
-        }
-        try {
-            val _ = Files.move(
-                temp.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE,
-            )
-        } catch (_: AtomicMoveNotSupportedException) {
-            val _ = Files.move(
-                temp.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-            )
-        }
-    } catch (e: Exception) {
-        val _ = runCatching { temp.delete() }
-        val _ = runCatching { target.delete() }
-        if (accountDir.isDirectory && accountDir.listFiles()?.isEmpty() == true) {
-            val _ = runCatching { accountDir.delete() }
-        }
-        throw e
-    }
-    return target
 }
 
 private sealed interface StudioPlanOrOxpRead {

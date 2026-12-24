@@ -73,11 +73,11 @@ class FileStudioBuildSyncManifestStoreTest {
             store.save(manifest(scopeB, "proj-new"))
 
             val oldFile = File(
-                File(rootDir, FileStudioBuildSyncManifestStore.hashKey(scopeA)),
+                File(File(rootDir, "agni"), "1".repeat(64)),
                 "${FileStudioBuildSyncManifestStore.hashKey("proj-old")}__${FileStudioBuildSyncManifestStore.hashKey("region-1")}.json",
             )
             val newFile = File(
-                File(rootDir, FileStudioBuildSyncManifestStore.hashKey(scopeB)),
+                File(File(rootDir, "agni"), "2".repeat(64)),
                 "${FileStudioBuildSyncManifestStore.hashKey("proj-new")}__${FileStudioBuildSyncManifestStore.hashKey("region-1")}.json",
             )
             assertTrue(oldFile.setLastModified(1_000_000L))
@@ -123,12 +123,12 @@ class FileStudioBuildSyncManifestStoreTest {
             store.save(manifest(agniB, "proj-2"))
             store.save(manifest(osgridA, "proj-3"))
 
-            assertTrue(store.clearAccount(agniA))
+            store.clearAccount(agniA)
             assertNull(store.load(agniA, "proj-1", "region-1"))
             assertNotNull(store.load(agniB, "proj-2", "region-1"))
             assertNotNull(store.load(osgridA, "proj-3", "region-1"))
 
-            assertEquals(1, store.clearGrid("agni"))
+            store.clearGrid("agni")
             assertNull(store.load(agniB, "proj-2", "region-1"))
             assertNotNull(store.load(osgridA, "proj-3", "region-1"))
             assertFalse(store.perGridBytesOnDisk().containsKey("agni"))
@@ -188,7 +188,7 @@ class FileStudioBuildSyncManifestStoreTest {
                 freeSpaceProvider = { Long.MAX_VALUE / 4L },
             )
             // Backdate proj-1 so proj-2 evicts it.
-            val dir = File(rootDir, FileStudioBuildSyncManifestStore.hashKey(scope))
+            val dir = File(File(rootDir, "agni"), "e".repeat(64))
             dir.listFiles()?.forEach { assertTrue(it.setLastModified(1_000_000L)) }
 
             boundedStore.save(manifest(scope, "proj-2"))

@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
@@ -143,6 +142,7 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
@@ -941,10 +941,11 @@ fun PlacesDrawer(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("places_slurl_add_tour_button"),
                 ) {
+                    val stateTokens = rememberThemedControlStateTokens()
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                         contentDescription = stringResource(R.string.hop_itinerary_add_to_tour),
-                        tint = if (slurlInput.isNotBlank()) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                        tint = if (slurlInput.isNotBlank()) cs.primary else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
             }
@@ -2483,193 +2484,6 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlacesCreateFolderDialog(
-    host: ViewerHost,
-    landmarkTree: LandmarkFolderTree,
-    isConnected: Boolean,
-    newFolderNameInput: String,
-    onNewFolderNameChange: (String) -> Unit,
-    newFolderParentId: UUID?,
-    onNewFolderParentChange: (UUID) -> Unit,
-    disconnectedMsg: String,
-    onDismiss: () -> Unit,
-    onFolderExpanded: (UUID) -> Unit,
-    onStatus: (isError: Boolean, message: String) -> Unit,
-) {
-    val destinationFolders = landmarkTree.destinationFolders
-    val effectiveParentId = newFolderParentId
-        ?.takeIf { id -> destinationFolders.any { it.folderId == id } }
-        ?: landmarkTree.rootFolderId
-    var parentMenuExpanded by remember { mutableStateOf(false) }
-    val selectedParentLabel = destinationFolders.firstOrNull { it.folderId == effectiveParentId }?.path
-        ?: stringResource(R.string.world_places_tab_landmarks)
-    val cleanFolderName = PlacesUiLogic.sanitizeLandmarkName(newFolderNameInput)
-    val folderCreatedTemplate = stringResource(R.string.world_places_folder_created, cleanFolderName)
-
-    ThemedDialog(
-        title = stringResource(R.string.world_places_create_folder_title),
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("places_create_folder_dialog"),
-        confirmButton = {
-            ThemedButton(
-                enabled = isConnected && effectiveParentId != null && cleanFolderName.isNotEmpty(),
-                onClick = {
-                    val parentId = effectiveParentId ?: return@ThemedButton
-                    if (runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { msg -> onStatus(true, msg) },
-                        ) {
-                            val _ = host.session.createInventoryFolder(parentId, cleanFolderName)
-                        }
-                    ) {
-                        onDismiss()
-                        if (parentId != landmarkTree.rootFolderId) {
-                            onFolderExpanded(parentId)
-                        }
-                        onStatus(false, folderCreatedTemplate)
-                    }
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_create_folder_confirm_button"),
-            ) {
-                Text(stringResource(R.string.world_places_create_folder_button))
-            }
-        },
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_create_folder_cancel_button"),
-            ) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    ) {
-        ThemedTextField(
-            value = newFolderNameInput,
-            onValueChange = { onNewFolderNameChange(it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH)) },
-            label = { Text(stringResource(R.string.world_places_create_folder_name_label)) },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
-                .testTag("places_create_folder_name_input"),
-        )
-        if (destinationFolders.size > 1) {
-            Spacer(Modifier.height(8.dp))
-            LandmarkDestinationFolderPicker(
-                label = stringResource(R.string.world_places_create_folder_parent_label),
-                selectedPath = selectedParentLabel,
-                folders = destinationFolders,
-                expanded = parentMenuExpanded,
-                onExpandedChange = { parentMenuExpanded = it },
-                onSelect = { folder ->
-                    onNewFolderParentChange(folder.folderId)
-                    parentMenuExpanded = false
-                },
-                selectorTag = "places_create_folder_parent_selector",
-                optionTagPrefix = "places_create_folder_parent_option_",
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlacesMoveLandmarkDialog(
-    host: ViewerHost,
-    targetItem: InventoryItem,
-    landmarkTree: LandmarkFolderTree,
-    isConnected: Boolean,
-    disconnectedMsg: String,
-    onDismiss: () -> Unit,
-    onFolderExpanded: (UUID) -> Unit,
-    onStatus: (isError: Boolean, message: String) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val destinationFolders = landmarkTree.destinationFolders
-    ThemedDialog(
-        title = stringResource(R.string.world_places_move_landmark_title),
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("places_move_landmark_dialog"),
-        confirmButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_move_landmark_cancel_button"),
-            ) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
-            for (folder in destinationFolders) {
-                val isCurrent = folder.folderId == targetItem.parentId
-                val movedTemplate = stringResource(R.string.world_places_landmark_moved, targetItem.name, folder.name)
-                ThemedClickableSurface(
-                    onClick = {
-                        if (runConnectedSessionAction(
-                                session = host.session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { msg -> onStatus(true, msg) },
-                            ) {
-                                host.session.moveInventoryItem(targetItem.id, folder.folderId)
-                            }
-                        ) {
-                            onDismiss()
-                            if (folder.folderId != landmarkTree.rootFolderId) {
-                                onFolderExpanded(folder.folderId)
-                            }
-                            onStatus(false, movedTemplate)
-                        }
-                    },
-                    enabled = isConnected && !isCurrent,
-                    shape = LocalLinkpointLook.current.tileShape,
-                    color = if (isCurrent) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                    border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.5f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("places_move_landmark_option_${folder.folderId}"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = (12 + folder.depth * 14).dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Inventory.Folder,
-                            contentDescription = null,
-                            tint = if (isCurrent) cs.onSurfaceVariant else cs.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = folder.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isCurrent) cs.onSurfaceVariant else cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
             }
         }

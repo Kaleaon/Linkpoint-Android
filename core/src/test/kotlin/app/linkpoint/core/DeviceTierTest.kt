@@ -170,16 +170,29 @@ class DeviceTierTest {
     }
 
     @Test
-    fun `budget Mali and Adreno GPUs classify 6 GiB and 8 GiB profiles as CONSTRAINED without affecting stronger GPUs`() {
+    fun `budget Mali, Adreno, and IMG GPUs classify 6 GiB and 8 GiB profiles as CONSTRAINED without false positives`() {
         val budgetRenderers = listOf(
             "Mali-T720 MP2",
             "Mali-G31",
             "Mali-G51",
             "Mali-G52 MC2",
+            "Mali-G57 MC1",
+            "Mali-G57  MC1",
             "Adreno (TM) 308",
             "Adreno 308",
             "Adreno (TM) 610",
             "Adreno 610",
+            "Adreno (TM) 612",
+            "Adreno 612",
+            "Adreno(TM) 612",
+            "Adreno (TM) 613",
+            "Adreno 613",
+            "Adreno (TM) 702",
+            "Adreno 702",
+            "IMG BXM",
+            "IMG BXM-8-256",
+            "IMG BXE",
+            "IMG BXE-2-32",
         )
         val ramSizesGib = listOf(6L, 8L)
         for (ramGib in ramSizesGib) {
@@ -204,17 +217,36 @@ class DeviceTierTest {
             }
         }
 
-        val capableRenderers = listOf(
+        // Boundary checks: entry-level tokens must never match higher-tier GPUs or longer model suffixes.
+        val nonMatchingBoundaryRenderers = listOf(
+            "Mali-G57 MC2",
+            "Mali-G57 MC3",
+            "Mali-G57 MC4",
+            "Mali-G57 MC10",
+            "Adreno (TM) 6120",
+            "Adreno 6130",
+            "Adreno 7020",
+            "IMG BXMA",
+            "IMG BXE2",
+        )
+        for (renderer in nonMatchingBoundaryRenderers) {
+            assertFalse("Expected boundary check to exclude $renderer", isWeakOrSoftwareGpuRenderer(renderer))
+        }
+
+        // Lower-midrange and mid-range GPUs stay STANDARD at 6 GiB and 8 GiB unless mediaPerformanceClass >= 33.
+        val midRangeRenderers = listOf(
             "Adreno (TM) 618",
             "Adreno (TM) 619",
             "Adreno 619",
-            "Adreno (TM) 650",
+            "Adreno (TM) 642L",
             "Mali-G57 MC2",
+            "Mali-G57 MC3",
+            "Mali-G57 MC4",
             "Mali-G68 MC4",
-            "Mali-G76",
         )
-        for (renderer in capableRenderers) {
-            assertFalse("Expected capable GPU not to match weak list: $renderer", isWeakOrSoftwareGpuRenderer(renderer))
+        for (renderer in midRangeRenderers) {
+            assertFalse("Expected mid-range GPU not to match weak list: $renderer", isWeakOrSoftwareGpuRenderer(renderer))
+            assertFalse("Expected mid-range GPU not to match flagship list: $renderer", isFlagshipGpuRenderer(renderer))
             val sixGibProfile = DeviceHardwareProfile(
                 totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
                 memoryClassMb = 256,
@@ -233,9 +265,79 @@ class DeviceTierTest {
             )
             val eightGibProfile = sixGibProfile.copy(totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB)
             assertEquals(
-                "Expected HIGH_END for $renderer with 8 GiB RAM",
+                "Expected STANDARD for non-flagship $renderer with 8 GiB RAM",
+                DeviceTier.STANDARD,
+                classifyDeviceTier(eightGibProfile),
+            )
+            val eightGibPerfClass33 = eightGibProfile.copy(mediaPerformanceClass = 33)
+            assertEquals(
+                "Expected HIGH_END for $renderer with mediaPerformanceClass 33",
+                DeviceTier.HIGH_END,
+                classifyDeviceTier(eightGibPerfClass33),
+            )
+        }
+
+        // Verified flagship GPUs classify as STANDARD at 6 GiB (perfClass < 33) and HIGH_END at 8 GiB.
+        val flagshipRenderers = listOf(
+            "Adreno (TM) 650",
+            "Adreno (TM) 740",
+            "Adreno 740",
+            "Adreno (TM) 830",
+            "Mali-G76",
+            "Mali-G78 MP20",
+            "Mali-G710 MC10",
+            "Immortalis-G715 MC11",
+            "Samsung Xclipse 940",
+        )
+        for (renderer in flagshipRenderers) {
+            assertFalse("Expected flagship GPU not to match weak list: $renderer", isWeakOrSoftwareGpuRenderer(renderer))
+            assertTrue("Expected flagship GPU match for $renderer", isFlagshipGpuRenderer(renderer))
+            val sixGibProfile = DeviceHardwareProfile(
+                totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
+                memoryClassMb = 256,
+                maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+                glesMajor = 3,
+                glesMinor = 2,
+                vulkanSupported = true,
+                vulkanMajor = 1,
+                vulkanMinor = 1,
+                gpuRenderer = renderer,
+            )
+            assertEquals(
+                "Expected STANDARD for flagship $renderer with 6 GiB RAM",
+                DeviceTier.STANDARD,
+                classifyDeviceTier(sixGibProfile),
+            )
+            val eightGibProfile = sixGibProfile.copy(totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB)
+            assertEquals(
+                "Expected HIGH_END for flagship $renderer with 8 GiB RAM",
                 DeviceTier.HIGH_END,
                 classifyDeviceTier(eightGibProfile),
+            )
+        }
+    }
+
+    @Test
+    fun `Vulkan driver denylist stays decoupled from newer entry-level graphics-tier GPUs`() {
+        val vulkanCapableBudgetTokens = listOf(
+            "adreno (tm) 612",
+            "adreno 612",
+            "adreno (tm) 613",
+            "adreno 613",
+            "adreno (tm) 702",
+            "adreno 702",
+            "mali-g57 mc1",
+            "img bxm",
+            "img bxe",
+        )
+        for (token in vulkanCapableBudgetTokens) {
+            assertTrue(
+                "Expected $token in graphics-tier WEAK_OR_SOFTWARE_GPU_TOKENS",
+                token in DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS,
+            )
+            assertFalse(
+                "Expected $token excluded from VULKAN_DRIVER_DENYLIST_TOKENS",
+                token in DeviceTierThresholds.VULKAN_DRIVER_DENYLIST_TOKENS,
             )
         }
     }
@@ -298,14 +400,17 @@ class DeviceTierTest {
     }
 
     @Test
-    fun `8 GiB RAM or mediaPerformanceClass 33 and above classifies as HIGH_END`() {
-        val eightGib = DeviceHardwareProfile(
+    fun `HIGH_END requires mediaPerformanceClass 33+ or flagship GPU alongside 8 GiB RAM`() {
+        val eightGibUnknownGpu = DeviceHardwareProfile(
             isLowRamDevice = false,
             totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB,
             maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
             mediaPerformanceClass = 0,
         )
-        assertEquals(DeviceTier.HIGH_END, classifyDeviceTier(eightGib))
+        assertEquals(DeviceTier.STANDARD, classifyDeviceTier(eightGibUnknownGpu))
+
+        val eightGibFlagshipGpu = eightGibUnknownGpu.copy(gpuRenderer = "Adreno (TM) 740")
+        assertEquals(DeviceTier.HIGH_END, classifyDeviceTier(eightGibFlagshipGpu))
 
         val perfClass33 = DeviceHardwareProfile(
             isLowRamDevice = false,
@@ -819,6 +924,21 @@ class DeviceTierTest {
         assertTrue(constrained.offlineOutboxMaxBytes < standard.offlineOutboxMaxBytes)
 
         assertEquals(
+            DeviceTierDefaults.CONSTRAINED_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            constrained.offlineOutboxStagedBuildsMaxBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            standard.offlineOutboxStagedBuildsMaxBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            highEnd.offlineOutboxStagedBuildsMaxBytes,
+        )
+        assertTrue(constrained.offlineOutboxStagedBuildsMaxBytes < standard.offlineOutboxStagedBuildsMaxBytes)
+        assertTrue(constrained.offlineOutboxStagedBuildsMaxBytes > constrained.offlineOutboxMaxBytes)
+
+        assertEquals(
             DeviceTierDefaults.CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
             constrained.offlineOutboxBuildsMaxBytes,
         )
@@ -972,6 +1092,15 @@ class DeviceTierTest {
 
         assertTrue(highEnd.environmentAcousticsEnabled)
         assertEquals(16, highEnd.maxBinauralAudioSources)
+
+        assertEquals(64, constrained.voiceCaptionMaxStoredSegments)
+        assertEquals(32 * 1024, constrained.voiceCaptionRingBufferBytes)
+        assertEquals(200, standard.voiceCaptionMaxStoredSegments)
+        assertEquals(64 * 1024, standard.voiceCaptionRingBufferBytes)
+        assertEquals(200, highEnd.voiceCaptionMaxStoredSegments)
+        assertEquals(64 * 1024, highEnd.voiceCaptionRingBufferBytes)
+        assertTrue(constrained.voiceCaptionMaxStoredSegments < standard.voiceCaptionMaxStoredSegments)
+        assertTrue(constrained.voiceCaptionRingBufferBytes < standard.voiceCaptionRingBufferBytes)
     }
 
     @Test
@@ -1037,5 +1166,31 @@ class DeviceTierTest {
         assertEquals(LocalGridServer.MAX_HTTP_QUEUE_CAPACITY, highEnd.localGridServerConfig.maxHttpQueueCapacity)
         assertEquals(LocalGridServer.DEFAULT_MAX_BODY_BYTES, highEnd.localGridServerConfig.maxHttpBodyBytes)
         assertEquals(LocalGridServer.DEFAULT_UDP_SOCKET_BUFFER_BYTES, highEnd.localGridServerConfig.udpSocketBufferBytes)
+    }
+
+    @Test
+    fun `legacy bake concurrency and strict decode limits scale by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(1, constrained.legacyBakeCompositeConcurrency)
+        assertEquals(2, constrained.legacyBakeFetchConcurrency)
+        assertEquals(2, constrained.legacyBakeUploadConcurrency)
+        assertEquals(256, constrained.legacyBakeDecodeTargetPx)
+        assertTrue(constrained.legacyBakeStrictDecodeBound)
+
+        assertTrue(standard.legacyBakeCompositeConcurrency > 1)
+        assertTrue(highEnd.legacyBakeCompositeConcurrency > 1)
+        assertEquals(DeviceTierDefaults.STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY, standard.legacyBakeCompositeConcurrency)
+        assertEquals(DeviceTierDefaults.HIGH_END_LEGACY_BAKE_COMPOSITE_CONCURRENCY, highEnd.legacyBakeCompositeConcurrency)
+        assertEquals(DeviceTierDefaults.STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY, standard.legacyBakeFetchConcurrency)
+        assertEquals(DeviceTierDefaults.HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY, highEnd.legacyBakeFetchConcurrency)
+        assertEquals(DeviceTierDefaults.STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY, standard.legacyBakeUploadConcurrency)
+        assertEquals(DeviceTierDefaults.HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY, highEnd.legacyBakeUploadConcurrency)
+        assertEquals(256, standard.legacyBakeDecodeTargetPx)
+        assertEquals(256, highEnd.legacyBakeDecodeTargetPx)
+        assertFalse(standard.legacyBakeStrictDecodeBound)
+        assertFalse(highEnd.legacyBakeStrictDecodeBound)
     }
 }

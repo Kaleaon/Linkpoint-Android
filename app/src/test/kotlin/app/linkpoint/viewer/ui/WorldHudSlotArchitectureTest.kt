@@ -699,6 +699,74 @@ class WorldHudSlotArchitectureTest {
             WorldHudSlotLayout.defaultChromeCoverageFraction(390f, 844f, desktopCameraHudVisible = false),
             1e-6f,
         )
+
+        // 6. hasDesktopTaskbar suppresses floating toggle horizontal/vertical clearance, obstacles, and area.
+        val chatWidthWithoutTaskbar = computeChatBarMaxWidthDp(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 480.dp,
+            hasDesktopTaskbar = false,
+        )
+        val chatWidthWithTaskbar = computeChatBarMaxWidthDp(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 480.dp,
+            hasDesktopTaskbar = true,
+        )
+        assertEquals(HUD_CHAT_BAR_MAX_WIDTH, chatWidthWithTaskbar)
+        assertTrue(
+            "Chat bar must reclaim floating toggle horizontal reserve when DesktopTaskbar is active",
+            chatWidthWithTaskbar > chatWidthWithoutTaskbar,
+        )
+
+        val placementWithoutTaskbar = computeDesktopCameraHudPlacement(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            bottomEndClusterVisible = false,
+            hasDesktopTaskbar = false,
+        )
+        val placementWithTaskbar = computeDesktopCameraHudPlacement(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            bottomEndClusterVisible = false,
+            hasDesktopTaskbar = true,
+        )
+        assertEquals(6.dp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER, placementWithoutTaskbar.panelBottomPaddingDp)
+        assertEquals(HUD_HIDDEN_BOTTOM_CLEARANCE, placementWithTaskbar.panelBottomPaddingDp)
+
+        val obstaclesWithoutTaskbar = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            placement = placementWithoutTaskbar,
+            desktopCameraHudVisible = true,
+            hasDesktopTaskbar = false,
+        )
+        val obstaclesWithTaskbar = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            placement = placementWithTaskbar,
+            desktopCameraHudVisible = true,
+            hasDesktopTaskbar = true,
+        )
+        assertEquals(2, obstaclesWithoutTaskbar.size)
+        assertEquals(1, obstaclesWithTaskbar.size)
+
+        val coverageWithoutTaskbar = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 1440f,
+            viewportHeightDp = 900f,
+            desktopCameraHudVisible = false,
+            hasDesktopTaskbar = false,
+        )
+        val coverageWithTaskbar = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 1440f,
+            viewportHeightDp = 900f,
+            desktopCameraHudVisible = false,
+            hasDesktopTaskbar = true,
+        )
+        val expectedToggleFraction = (DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * DESKTOP_TASKBAR_HEIGHT.value) / (1440f * 900f)
+        assertEquals(expectedToggleFraction, coverageWithoutTaskbar - coverageWithTaskbar, 1e-4f)
     }
 
     @Test

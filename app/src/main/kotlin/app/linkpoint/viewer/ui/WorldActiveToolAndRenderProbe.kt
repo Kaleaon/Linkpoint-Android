@@ -42,6 +42,7 @@ internal enum class WorldToolPresentationMode {
 internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationMode) {
     NONE(WorldToolPresentationMode.NONE),
     TOOLS_MENU(WorldToolPresentationMode.MODAL_SHEET),
+    COMMAND_PALETTE(WorldToolPresentationMode.MODAL_SHEET),
     QUICK_PREFS(WorldToolPresentationMode.DOCKED_VIEWPORT),
     AO(WorldToolPresentationMode.DOCKED_VIEWPORT),
     PHOTOTOOLS(WorldToolPresentationMode.DOCKED_VIEWPORT),
@@ -53,6 +54,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
+    LSL_BRIDGE(WorldToolPresentationMode.MODAL_SHEET),
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
     GRIEF_GUARD_TRAY(WorldToolPresentationMode.MODAL_SHEET),
     GESTURES(WorldToolPresentationMode.MODAL_SHEET),

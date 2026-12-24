@@ -47,6 +47,14 @@ class OfflineOutboxStagingTest {
 
         assertTrue(aliceFile.isFile)
         assertTrue(bobFile.isFile)
+        assertEquals(
+            File(File(File(filesDir, "offline_outbox"), "agni_alice"), "builds").canonicalPath,
+            aliceFile.parentFile?.canonicalPath,
+        )
+        assertEquals(
+            File(File(File(filesDir, "offline_outbox"), "agni_bob"), "builds").canonicalPath,
+            bobFile.parentFile?.canonicalPath,
+        )
         assertNotEquals(aliceFile.canonicalPath, bobFile.canonicalPath)
         assertNotEquals(aliceFile.parentFile?.canonicalPath, bobFile.parentFile?.canonicalPath)
         assertFalse(File(aliceFile.parentFile, "${aliceFile.name}.tmp").exists())
@@ -107,8 +115,8 @@ class OfflineOutboxStagingTest {
         }
 
         assertEquals(OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE, caught?.reason)
-        val buildsRoot = File(filesDir, "offline_outbox_builds")
-        assertFalse(buildsRoot.exists())
+        val outboxRoot = File(filesDir, "offline_outbox")
+        assertFalse(outboxRoot.exists())
     }
 
     @Test
@@ -136,8 +144,8 @@ class OfflineOutboxStagingTest {
         }
 
         assertEquals(OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED, caught?.reason)
-        val buildsRoot = File(filesDir, "offline_outbox_builds")
-        val leftoverFiles = buildsRoot.walkTopDown().filter { it.isFile }.toList()
+        val outboxRoot = File(filesDir, "offline_outbox")
+        val leftoverFiles = outboxRoot.walkTopDown().filter { it.isFile }.toList()
         assertTrue("No .tmp or partial .pfs files should remain after quota rejection", leftoverFiles.isEmpty())
     }
 }

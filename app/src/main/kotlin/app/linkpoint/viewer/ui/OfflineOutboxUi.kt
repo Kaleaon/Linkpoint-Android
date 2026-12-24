@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Outbox
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -335,9 +334,9 @@ internal fun OfflineOutboxTab(
                                     undoJob = scope.launch {
                                         val removed = withContext(Dispatchers.IO) {
                                             host.offlineOutboxStore.removeItem(
-                                                accountScope = account.canonicalScope,
-                                                itemId = removedItem.id,
-                                                deleteStagedFile = false,
+                                                account.canonicalScope,
+                                                removedItem.id,
+                                                deleteStagedFiles = false,
                                             )
                                         }
                                         if (removed) {
@@ -348,6 +347,7 @@ internal fun OfflineOutboxTab(
                                                     message = undoMessage,
                                                     undoLabel = undoLabel,
                                                     onUndo = {
+                                                        undone = true
                                                         scope.launch {
                                                             val restored = withContext(Dispatchers.IO) {
                                                                 host.offlineOutboxStore.restoreItem(
@@ -366,9 +366,18 @@ internal fun OfflineOutboxTab(
                                                     },
                                                 )
                                             } finally {
-                                                if (!undone && removedItem.payload is OfflineOutboxPayload.DeferredStudioBuildSync) {
-                                                    withContext(NonCancellable + Dispatchers.IO) {
-                                                        val _ = host.offlineOutboxStore.deleteStagedBuildIfUnreferenced(removedItem)
+                                                if (!undone) {
+                                                    val stagedPath = (
+                                                        removedItem.payload as? OfflineOutboxPayload.DeferredStudioBuildSync
+                                                        )?.pfsFilePath
+                                                    if (stagedPath != null) {
+                                                        withContext(NonCancellable + Dispatchers.IO) {
+                                                            val _ = host.offlineOutboxStore
+                                                                .deleteStagedBuildFileIfUnreferenced(
+                                                                    account.canonicalScope,
+                                                                    stagedPath,
+                                                                )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -604,7 +613,7 @@ internal fun OfflineOutboxItemCard(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Schedule,
+                            imageVector = LinkpointIcons.Status.PresenceAway,
                             contentDescription = null,
                             tint = cs.onTertiaryContainer,
                             modifier = Modifier.size(12.dp),
@@ -1302,6 +1311,7 @@ internal fun OfflineOutboxReviewSheet(
         subtitle = stringResource(R.string.offline_outbox_review_sheet_subtitle),
         canDismiss = !syncing,
         closeTestTag = "offline_outbox_review_close",
+        scrollableBody = false,
         modifier = Modifier.testTag("offline_outbox_review_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

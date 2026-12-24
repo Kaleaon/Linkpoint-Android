@@ -125,19 +125,22 @@ internal data class HelpAndGridStatusLinks(
 internal fun resolveHelpAndGridStatusLinks(
     grid: Grid,
     liveInfo: GridLiveInfo? = null,
-): HelpAndGridStatusLinks = HelpAndGridStatusLinks(
-    helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(liveInfo?.helpUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.helpUrl) },
-    statusPageUrl = resolveGridStatusPageUrl(grid.statusApiUrl),
-    termsUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.termsUrl),
-    splashUrl = LoginClient.sanitizeOptionalHttpUrl(liveInfo?.welcomeUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) },
-    destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl),
-    registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(liveInfo?.registerUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.registerUrl) },
-    passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(liveInfo?.passwordUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.passwordUrl) },
-)
+): HelpAndGridStatusLinks {
+    val allowCleartext = grid.allowCleartextCaps
+    return HelpAndGridStatusLinks(
+        helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(liveInfo?.helpUrl.orEmpty(), allowCleartext = allowCleartext)
+            .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.helpUrl, allowCleartext = allowCleartext) },
+        statusPageUrl = resolveGridStatusPageUrl(grid.statusApiUrl),
+        termsUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.termsUrl, allowCleartext = allowCleartext),
+        splashUrl = LoginClient.sanitizeOptionalHttpUrl(liveInfo?.welcomeUrl.orEmpty())
+            .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) },
+        destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl),
+        registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(liveInfo?.registerUrl.orEmpty(), allowCleartext = allowCleartext)
+            .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.registerUrl, allowCleartext = allowCleartext) },
+        passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(liveInfo?.passwordUrl.orEmpty(), allowCleartext = allowCleartext)
+            .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.passwordUrl, allowCleartext = allowCleartext) },
+    )
+}
 
 private data class HelpSupportLink(
     val label: String,
