@@ -223,7 +223,7 @@ class RobolectricConfigGuardrailTest {
     companion object {
         const val DEFAULT_SDK = 35
         const val DEFAULT_PHONE_QUALIFIERS = "w411dp-h891dp"
-        const val MAX_DISTINCT_CONFIG_COMBINATIONS = 26
+        const val MAX_DISTINCT_CONFIG_COMBINATIONS = 25
 
         private val EMPTY_CONFIG_DEFAULTS: Config =
             EmptyConfigFixture::class.java.getDeclaredAnnotation(Config::class.java)!!
