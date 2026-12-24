@@ -201,6 +201,11 @@
     <string name="block_keypad_bounds_min_error">%1$s以上の値を入力してください</string>
     <string name="block_keypad_bounds_range_error">%1$s〜%2$sの値を入力してください</string>
     <string name="block_keypad_clear_value_cd">値をクリア</string>
+    <string name="block_keypad_decimal_cd">小数点</string>
+    <string name="block_keypad_hardware_hint">テンキーで数字を入力 • Enter で確定</string>
+    <string name="block_keypad_hide_onscreen_pad">画面キーパッドを隠す</string>
+    <string name="block_keypad_next_axis">次の軸</string>
+    <string name="block_keypad_show_onscreen_pad">画面キーパッドを表示</string>
     <string name="bom_layer_channel_clear_local_preview">プレビューをクリア</string>
     <string name="bom_layer_channel_local_preview_active">ローカルプレビュー有効 (L$0・クライアントのみ)</string>
     <string name="bom_layer_sketch_bom">BoM をスケッチ</string>

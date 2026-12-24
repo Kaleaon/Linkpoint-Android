@@ -203,6 +203,11 @@
     <string name="block_keypad_bounds_min_error">La valeur doit être d’au moins %1$s</string>
     <string name="block_keypad_bounds_range_error">Saisissez une valeur entre %1$s et %2$s</string>
     <string name="block_keypad_clear_value_cd">Effacer la valeur</string>
+    <string name="block_keypad_decimal_cd">Point décimal</string>
+    <string name="block_keypad_hardware_hint">Saisir les chiffres au clavier • Entrée pour confirmer</string>
+    <string name="block_keypad_hide_onscreen_pad">Masquer le pavé à l\'écran</string>
+    <string name="block_keypad_next_axis">Axe suivant</string>
+    <string name="block_keypad_show_onscreen_pad">Afficher le pavé à l\'écran</string>
     <string name="bom_layer_channel_clear_local_preview">Effacer l\'aperçu</string>
     <string name="bom_layer_channel_local_preview_active">Aperçu local actif (L$0, client uniquement)</string>
     <string name="bom_layer_sketch_bom">Esquisser BoM</string>
