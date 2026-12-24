@@ -562,7 +562,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
         LazyColumn(
             state = lazyListState,
             contentPadding = PaddingValues(bottom = density.sectionSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
