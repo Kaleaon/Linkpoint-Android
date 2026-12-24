@@ -4958,16 +4958,18 @@ class LookTokenAndControlContractTest {
     @Test
     fun flatWireframeOverlayElevationCentralizedAcrossAll21LayoutPacks() {
         val palette = Palettes.ALL.first()
-        val expectedFlatWireframeKeys = setOf(LayoutPacks.TERMINAL.key, LayoutPacks.BRUTALIST.key)
+        val expectedFlatOverlayKeys = setOf(LayoutPacks.TERMINAL.key, LayoutPacks.BRUTALIST.key, LayoutPacks.METRO.key)
+        val expectedWireframeHudKeys = setOf(LayoutPacks.TERMINAL.key, LayoutPacks.BRUTALIST.key)
 
         for (pack in LayoutPacks.ALL) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack, scheme)
             val look = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
-            val expectedFlat = pack.key in expectedFlatWireframeKeys
+            val expectedFlat = pack.key in expectedFlatOverlayKeys
+            val expectedWireframeHud = pack.key in expectedWireframeHudKeys
 
             assertEquals("${pack.key} isFlatWireframeOverlay", expectedFlat, LookResolver.isFlatWireframeOverlay(pack))
-            assertEquals("${pack.key} usesWireframeHudChrome", expectedFlat, LookResolver.usesWireframeHudChrome(pack))
+            assertEquals("${pack.key} usesWireframeHudChrome", expectedWireframeHud, LookResolver.usesWireframeHudChrome(pack))
             assertEquals(
                 "${pack.key} hudChipActiveCueThicknessFor must match resolved hudChipActiveBorderWidth",
                 look.hudChipActiveBorderWidth,
@@ -5011,6 +5013,67 @@ class LookTokenAndControlContractTest {
                 assertTrue("${pack.key} active floater must preserve enabled shadow", activeFloater.shadow.enabled)
                 assertTrue("${pack.key} inactive floater must preserve enabled shadow", inactiveFloater.shadow.enabled)
             }
+        }
+    }
+
+    @Test
+    fun metroDesktopChromeStaysSharpFlatShadowFreeWithWcagBordersAcrossAllPalettes() {
+        val metroPack = LayoutPacks.METRO
+        assertTrue("METRO must resolve isFlatWireframeOverlay = true", LookResolver.isFlatWireframeOverlay(metroPack))
+        assertFalse(
+            "METRO must keep usesWireframeHudChrome = false to preserve TOP_PIVOT HUD chip policy",
+            LookResolver.usesWireframeHudChrome(metroPack),
+        )
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, metroPack)
+            val extra = buildLinkpointExtraColors(palette, metroPack, scheme)
+            val look = LookResolver.resolve(metroPack, scheme, extra, palette.effects, palette.desktopAdaptation)
+
+            assertTrue("${palette.key}/metro flatOverlayChrome must be true", look.flatOverlayChrome)
+            assertEquals("${palette.key}/metro hudChipActiveBorderWidth must stay 3.dp", 3.dp, look.hudChipActiveBorderWidth)
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(false, true)) {
+                    val tag = "${palette.key}/metro active=$isActive shaded=$isShaded"
+                    val floater = look.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    assertEquals("$tag shape must be RectangleShape", RectangleShape, floater.shape)
+                    assertEquals("$tag elevation must be 0.dp", 0.dp, floater.elevation)
+                    assertEquals("$tag shadow must be DesktopShadowSpec.NONE", DesktopShadowSpec.NONE, floater.shadow)
+                    assertEquals("$tag headerStyle must be FLAT", DesktopHeaderStyle.FLAT, floater.headerStyle)
+                    assertEquals("$tag actionButtonShape must be RectangleShape", RectangleShape, floater.actionButtonShape)
+                    val border = requireNotNull(floater.border) { "$tag must emit non-null WCAG AA border" }
+                    assertTrue("$tag border width must be >= 1.dp", border.width >= 1.dp)
+                    val borderBrushColor = (border.brush as? androidx.compose.ui.graphics.SolidColor)?.value
+                    assertNotNull("$tag border must use SolidColor brush", borderBrushColor)
+                    assertMinContrast(
+                        "$tag floater border on window surface",
+                        borderBrushColor!!,
+                        scheme.surface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+
+            val cameraHud = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = look.desktopAdaptation,
+                isBevel = false,
+                flatOverlayChrome = look.flatOverlayChrome,
+            )
+            assertEquals("${palette.key}/metro cameraHud panelShape must be RectangleShape", RectangleShape, cameraHud.panelShape)
+            assertEquals("${palette.key}/metro cameraHud buttonShape must be RectangleShape", RectangleShape, cameraHud.buttonShape)
+            assertEquals("${palette.key}/metro cameraHud shadow must be NONE", DesktopShadowSpec.NONE, cameraHud.shadow)
+            assertEquals("${palette.key}/metro cameraHud shadowElevation must be 0.dp", 0.dp, cameraHud.shadowElevation)
+
+            val menuBar = LookResolver.resolveDesktopMenuBarChrome(desktopAdaptation = look.desktopAdaptation)
+            assertEquals("${palette.key}/metro menuBar textTransform must be LOWERCASE", DesktopTextTransform.LOWERCASE, menuBar.textTransform)
+            assertEquals("${palette.key}/metro menuBar controlShape must be RectangleShape", RectangleShape, menuBar.controlShape)
+            assertEquals("${palette.key}/metro menuBar dropdownShape must be RectangleShape", RectangleShape, menuBar.dropdownShape)
+            assertEquals("${palette.key}/metro menuBar dropdownShadowElevation must be 0.dp", 0.dp, menuBar.dropdownShadowElevation)
+
+            val taskbar = LookResolver.resolveDesktopTaskbarChrome(desktopAdaptation = look.desktopAdaptation)
+            assertEquals("${palette.key}/metro taskbar buttonShape must be RectangleShape", RectangleShape, taskbar.buttonShape)
+            assertEquals("${palette.key}/metro taskbar quickChatShape must be RectangleShape", RectangleShape, taskbar.quickChatShape)
         }
     }
 

@@ -2109,6 +2109,36 @@ class ThemeAndLayoutTest {
                     assertEquals(999.dp, pack.desktopAdaptation.windowChrome.controlRadius)
                 }
 
+                LayoutPacks.METRO.key -> {
+                    val expectedMetro = requireNotNull(Palettes.byKey("metro").desktopAdaptation)
+                    assertEquals(
+                        "METRO layout must match canonical Metro desktopAdaptation",
+                        expectedMetro,
+                        pack.desktopAdaptation,
+                    )
+                    assertEquals(
+                        "METRO layout must set windowChrome.headerStyle to FLAT",
+                        DesktopHeaderStyle.FLAT,
+                        pack.desktopAdaptation.windowChrome.headerStyle,
+                    )
+                    assertEquals(26.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.SHARP, pack.desktopAdaptation.windowChrome.cornerStyle)
+                    assertEquals(0.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+                    assertEquals(1.dp, pack.desktopAdaptation.windowChrome.borderWidth)
+                    assertFalse(pack.desktopAdaptation.windowChrome.shadow.enabled)
+                    assertEquals(DesktopTextTransform.LOWERCASE, pack.desktopAdaptation.menuBar.textTransform)
+                    assertEquals(0.02f, pack.desktopAdaptation.menuBar.letterSpacingEm, 0.0001f)
+                    assertEquals(0.dp, pack.desktopAdaptation.menuBar.dropdownRadius)
+                    assertFalse(pack.desktopAdaptation.menuBar.dropdownShadow.enabled)
+                    assertEquals(0.dp, pack.desktopAdaptation.taskbar.buttonRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.cameraHud.panelRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.cameraHud.buttonRadius)
+                    assertFalse(pack.desktopAdaptation.cameraHud.shadow.enabled)
+                    assertFalse(pack.desktopAdaptation.sweep.showElbowBar)
+                }
+
                 LayoutPacks.FRUTIGER_AERO.key -> {
                     assertEquals(
                         "FRUTIGER_AERO layout must set windowChrome.headerStyle to GLASS",
@@ -2210,6 +2240,29 @@ class ThemeAndLayoutTest {
             paletteDesktopAdaptation = null,
         )
         assertEquals(pack.desktopAdaptation, resolvedFallback.desktopAdaptation)
+
+        // Verify LayoutPacks.byKey("metro") and LookResolver.resolve() preserve canonical Metro
+        // DesktopAdaptation across every palette in Palettes.ALL (including rounded/shadowed palettes).
+        val metroPack = LayoutPacks.byKey("metro")
+        assertEquals(LayoutPacks.METRO, metroPack)
+        val expectedMetroDa = requireNotNull(Palettes.byKey("metro").desktopAdaptation)
+        assertEquals(expectedMetroDa, metroPack.desktopAdaptation)
+        for (palette in Palettes.ALL) {
+            val metroScheme = buildLinkpointColorScheme(palette, metroPack)
+            val metroExtra = buildLinkpointExtraColors(palette, metroPack, metroScheme)
+            val resolvedMetro = LookResolver.resolve(
+                layout = metroPack,
+                colorScheme = metroScheme,
+                extra = metroExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            assertEquals(
+                "METRO paired with '${palette.key}' must preserve canonical Metro desktopAdaptation",
+                expectedMetroDa,
+                resolvedMetro.desktopAdaptation,
+            )
+        }
     }
 
     @Test
