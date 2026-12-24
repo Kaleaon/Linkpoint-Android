@@ -1246,7 +1246,6 @@
     <string name="commerce_linden_payment_modal_confirm_upload_l">Confirm Upload (L$ %1$s)</string>
     <string name="commerce_linden_payment_modal_current_balance">Current Balance</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">Custom L$ Amount</string>
-    <string name="commerce_linden_payment_modal_enter_positive_l_integer">Enter positive L$ integer</string>
     <string name="commerce_linden_payment_modal_exact_amount">Exact Amount</string>
     <string name="commerce_linden_payment_modal_note">Note</string>
     <string name="commerce_linden_payment_modal_object">Object</string>
@@ -1448,7 +1447,6 @@
     <string name="commerce_upload_mesh_tab_lod">LOD</string>
     <string name="commerce_upload_mesh_tab_options">Options</string>
     <string name="commerce_upload_mesh_tab_physics">Physics</string>
-    <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSICS HULL</string>
     <string name="commerce_upload_notecard_preflight_title">Notecard Pre-Flight</string>
     <string name="commerce_upload_notice_cancelled">Upload cancelled — no L$ was charged.</string>
     <string name="commerce_upload_notice_collada_converted">Converted Collada (.dae) %1$s glTF 2.0 + Multi-LOD LLMesh (%2$s) in %3$d ms.</string>
@@ -1495,15 +1493,10 @@
     <string name="commerce_upload_stat_geometry">Geometry</string>
     <string name="commerce_upload_stat_gltf_binary">glTF 2.0 Binary (.glb)</string>
     <string name="commerce_upload_stat_grid_llmesh_payload">Grid LLMesh Payload</string>
-    <string name="commerce_upload_stat_high_lod">High LOD</string>
     <string name="commerce_upload_stat_lines_characters">Lines / Characters</string>
-    <string name="commerce_upload_stat_low_lod">Low LOD</string>
-    <string name="commerce_upload_stat_lowest_lod">Lowest LOD</string>
-    <string name="commerce_upload_stat_medium_lod">Medium LOD</string>
     <string name="commerce_upload_stat_metallic_roughness">Metallic / Roughness</string>
     <string name="commerce_upload_stat_ogg_vorbis_output">Ogg Vorbis Output</string>
     <string name="commerce_upload_stat_payload_size">Payload Size</string>
-    <string name="commerce_upload_stat_physics_hull">Physics Hull</string>
     <string name="commerce_upload_stat_priority">Priority</string>
     <string name="commerce_upload_stat_skeleton_joints">Skeleton Joints</string>
     <string name="commerce_upload_stat_source_axis_unit">Source Axis / Unit</string>
@@ -3102,7 +3095,10 @@
     <string name="group_role_abilities_no_matches">No abilities match your filter.</string>
     <string name="group_role_abilities_overflow_chip">+%1$d more</string>
     <string name="group_role_abilities_search_clear_cd">Clear ability search</string>
-    <string name="group_role_abilities_search_placeholder">Search %1$d abilities…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Search %1$d ability…</item>
+        <item quantity="other">Search %1$d abilities…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Select all</string>
     <string name="group_role_action_delete">Delete</string>
     <string name="group_role_action_edit">Edit</string>
@@ -4515,20 +4511,15 @@
     <string name="offline_build_shape_prism">Prism</string>
     <string name="offline_build_shape_sphere">Sphere</string>
     <string name="offline_build_shape_torus">Torus</string>
-    <string name="offline_build_studio_alpha">Alpha</string>
-    <string name="offline_build_studio_blank_texture">Blank</string>
-    <string name="offline_build_studio_clear_texture">Clear</string>
     <string name="offline_build_studio_create_prim">Create Prim</string>
     <string name="offline_build_studio_delete">Delete</string>
     <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
-    <string name="offline_build_studio_position_section">Position (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d prim · %2$d selected</item>
         <item quantity="other">%1$d prims · %2$d selected</item>
     </plurals>
     <string name="offline_build_studio_select_all">Select All</string>
     <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
-    <string name="offline_build_studio_texture_label">Texture: %1$s</string>
     <string name="offline_build_studio_title">Offline Build Studio</string>
     <string name="offline_build_studio_viewport_cd">Offline Build Studio 3D viewport</string>
     <string name="offline_build_studio_viewport_fallback_body">3D preview is paused or unavailable on this device. Numeric Object, Texture, and Align controls remain fully active.</string>
@@ -8254,6 +8245,16 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Loading</string>
     <string name="shell_crystal_logo_content_description">Linkpoint crystal logo</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d FPS</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Offline</string>
+    <string name="shell_cyberpunk_telemetry_status_online">Online</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Reconnecting</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Simulator lagging</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Simulator healthy</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Simulator warning</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Connecting</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Frame rate: %1$s, Status: %2$s, Region: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Unavailable</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // LOCKED</string>
     <string name="shell_design_pack_link">LINK</string>
@@ -12056,7 +12057,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_error_open_file">Unable to open the selected file.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Studio plan file exceeds the %1$d MB limit.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Rezzing prim \"%1$s\" was blocked by the viewer session.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Rez stopped before any upload or prim: %1$d referenced bundled asset payloads are missing. Re-export the plan with its assets, or turn off bundled-asset upload.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">Rez stopped before any upload or prim: %1$d referenced bundled asset payload is missing. Re-export the plan with its assets, or turn off bundled-asset upload.</item>
+        <item quantity="other">Rez stopped before any upload or prim: %1$d referenced bundled asset payloads are missing. Re-export the plan with its assets, or turn off bundled-asset upload.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timed out waiting for simulator ObjectUpdate for \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez failed (%2$s). %1$d prim was already rezzed in-world.</item>
@@ -12171,7 +12175,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_alpha_mode_mask">Alpha Masking</string>
     <string name="world_build_studio_alpha_mode_none">None</string>
     <string name="world_build_studio_apply_shape_parameters">Apply Shape Parameters</string>
-    <string name="world_build_studio_apply_texture_color">Apply Texture &amp; Color</string>
     <string name="world_build_studio_apply_texture_material">Apply Texture &amp; Material</string>
     <string name="world_build_studio_apply_transform">Apply Transform</string>
     <string name="world_build_studio_base_material_load_failed">Failed to load base material asset.</string>
@@ -12881,7 +12884,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_command_palette_category_routines">Routines</string>
     <string name="world_command_palette_category_settings">Settings</string>
     <string name="world_command_palette_category_social">Social</string>
-    <string name="world_command_palette_chip_cd">Open Command Palette</string>
     <string name="world_command_palette_chip_label">Commands</string>
     <string name="world_command_palette_clear_cd">Clear search</string>
     <string name="world_command_palette_confirm_title">Confirmation required: %1$s</string>
@@ -12890,7 +12892,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_command_palette_kill_switch_banner">Emergency Kill Switch is engaged. All command execution is disabled until re-armed in Agent Control Center.</string>
     <string name="world_command_palette_listening">Listening… speak a command</string>
     <string name="world_command_palette_listening_muted_voice">Listening… spatial voice temporarily muted</string>
-    <string name="world_command_palette_matches_announcement">%1$d matches. Top match: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d match. Top match: %2$s</item>
+        <item quantity="other">%1$d matches. Top match: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">No matching commands</string>
     <string name="world_command_palette_routine_started">Started routine: %1$s</string>
     <string name="world_command_palette_run">Run</string>
@@ -14064,7 +14069,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Unsupported asset type for .oxp export</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Export stopped: %1$s exceeds this device\'s %2$d MB per-asset limit.</string>
     <string name="world_oxp_backup_export_button">Export .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">Missing %1$d assets and %2$d content items that failed to download.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">%1$d asset failed to download</item>
+        <item quantity="other">%1$d assets failed to download</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">%1$d content item failed to download</item>
+        <item quantity="other">%1$d content items failed to download</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary" tools:ignore="PluralsCandidate">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Bundle permitted scripts, notecards, sounds, and animations</string>
     <string name="world_oxp_backup_include_contents_title">Include object contents</string>

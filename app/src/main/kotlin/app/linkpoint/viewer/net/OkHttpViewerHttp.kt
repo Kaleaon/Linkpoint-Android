@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.net
 
+import android.annotation.SuppressLint
+
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -133,6 +135,9 @@ class OkHttpViewerHttp @JvmOverloads constructor(
      * skipped, matching the official viewer (which never checks hostname).
      * Default grids never touch this client.
      */
+    // Lint: trust-all is intentional and reachable only via the user's explicit
+    // per-grid allowInsecureTls opt-in (see clientFor); default grids never use it.
+    @SuppressLint("CustomX509TrustManager")
     internal val insecureTlsPolicyClient: OkHttpClient by lazy {
         val trustAll = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
@@ -151,6 +156,10 @@ class OkHttpViewerHttp @JvmOverloads constructor(
     @Volatile
     private var cachedPinnedTlsClient: Pair<String, OkHttpClient>? = null
 
+    // Lint: pinned manager rejects unless the leaf is valid and its SHA-256
+    // fingerprint matches the configured pin (constant-time compare); the
+    // hostname verifier additionally requires a SAN match. No CA fallback.
+    @SuppressLint("CustomX509TrustManager")
     private fun pinnedTlsPolicyClientFor(rawFingerprint: String): OkHttpClient? {
         val normalized = EndpointPolicy.normalizeTlsFingerprint(rawFingerprint) ?: return null
         val cached = cachedPinnedTlsClient

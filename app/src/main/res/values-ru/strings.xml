@@ -1306,7 +1306,6 @@
     <string name="commerce_linden_payment_modal_confirm_upload_l">Подтвердить загрузку (L$ %1$s)</string>
     <string name="commerce_linden_payment_modal_current_balance">Текущий баланс</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">Своя сумма L$</string>
-    <string name="commerce_linden_payment_modal_enter_positive_l_integer">Введите положительное целое число L$</string>
     <string name="commerce_linden_payment_modal_exact_amount">Точная сумма</string>
     <string name="commerce_linden_payment_modal_note">Примечание</string>
     <string name="commerce_linden_payment_modal_object">Объект</string>
@@ -1519,7 +1518,6 @@
     <string name="commerce_upload_mesh_tab_lod">Уровни</string>
     <string name="commerce_upload_mesh_tab_options">Параметры</string>
     <string name="commerce_upload_mesh_tab_physics">Физика</string>
-    <string name="commerce_upload_multi_lod_physics_hull">МУЛЬТИ-LOD И ФИЗИЧЕСКАЯ ОБОЛОЧКА</string>
     <string name="commerce_upload_notecard_preflight_title">Проверка заметки</string>
     <string name="commerce_upload_notice_cancelled">Загрузка отменена — L$ не списаны.</string>
     <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + многоуровневый LOD LLMesh (%2$s) преобразовано за %3$d мс.</string>
@@ -1568,15 +1566,10 @@
     <string name="commerce_upload_stat_geometry">Геометрия</string>
     <string name="commerce_upload_stat_gltf_binary">Двоичный glTF 2.0 (.glb)</string>
     <string name="commerce_upload_stat_grid_llmesh_payload">Объём LLMesh для сети</string>
-    <string name="commerce_upload_stat_high_lod">Высокий LOD</string>
     <string name="commerce_upload_stat_lines_characters">Строки / Символы</string>
-    <string name="commerce_upload_stat_low_lod">Низкий LOD</string>
-    <string name="commerce_upload_stat_lowest_lod">Минимальный LOD</string>
-    <string name="commerce_upload_stat_medium_lod">Средний LOD</string>
     <string name="commerce_upload_stat_metallic_roughness">Металличность / Шероховатость</string>
     <string name="commerce_upload_stat_ogg_vorbis_output">Выход Ogg Vorbis</string>
     <string name="commerce_upload_stat_payload_size">Размер данных</string>
-    <string name="commerce_upload_stat_physics_hull">Физическая оболочка</string>
     <string name="commerce_upload_stat_priority">Приоритет</string>
     <string name="commerce_upload_stat_skeleton_joints">Суставы скелета</string>
     <string name="commerce_upload_stat_source_axis_unit">Исходная ось / единица</string>
@@ -2108,6 +2101,7 @@
     <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
     <string name="diagnostics_copy_telemetry">Копировать снимок телеметрии</string>
     <string name="diagnostics_frame_time_label">Время кадра</string>
+    <string name="diagnostics_http_asset_inbound_label">Входящие HTTP-ресурсы</string>
     <string name="diagnostics_live_telemetry_title">Живая телеметрия симулятора</string>
     <string name="diagnostics_network_panel_subtitle">Трафик UDP и узел симулятора</string>
     <string name="diagnostics_network_panel_title">Сеть и стек протоколов</string>
@@ -3215,7 +3209,12 @@
     <string name="group_role_abilities_no_matches">Нет прав, соответствующих фильтру.</string>
     <string name="group_role_abilities_overflow_chip">еще +%1$d</string>
     <string name="group_role_abilities_search_clear_cd">Очистить поиск прав</string>
-    <string name="group_role_abilities_search_placeholder">Поиск среди %1$d прав…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Поиск среди %1$d права…</item>
+        <item quantity="few">Поиск среди %1$d прав…</item>
+        <item quantity="many">Поиск среди %1$d прав…</item>
+        <item quantity="other">Поиск среди %1$d права…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Выбрать все</string>
     <string name="group_role_action_delete">Удалить</string>
     <string name="group_role_action_edit">Изменить</string>
@@ -4757,13 +4756,9 @@
     <string name="offline_build_shape_prism">Призма</string>
     <string name="offline_build_shape_sphere">Сфера</string>
     <string name="offline_build_shape_torus">Тор</string>
-    <string name="offline_build_studio_alpha">Альфа</string>
-    <string name="offline_build_studio_blank_texture">Пустая</string>
-    <string name="offline_build_studio_clear_texture">Очистить</string>
     <string name="offline_build_studio_create_prim">Создать прим</string>
     <string name="offline_build_studio_delete">Удалить</string>
     <string name="offline_build_studio_empty_scene">В локальной сцене пока нет примов. Нажмите «Создать прим», чтобы начать.</string>
-    <string name="offline_build_studio_position_section">Позиция (м)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d прим · %2$d выбрано</item>
         <item quantity="few">%1$d прима · %2$d выбрано</item>
@@ -4772,7 +4767,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">Выбрать все</string>
     <string name="offline_build_studio_subtitle">Локальная мастерская примов · Без аккаунта и сети</string>
-    <string name="offline_build_studio_texture_label">Текстура: %1$s</string>
     <string name="offline_build_studio_title">Офлайн-студия строительства</string>
     <string name="offline_build_studio_viewport_cd">3D-окно автономной студии строительства</string>
     <string name="offline_build_studio_viewport_fallback_body">3D-предпросмотр приостановлен или недоступен на этом устройстве. Числовые элементы управления объектом, текстурой и выравниванием полностью активны.</string>
@@ -5215,6 +5209,22 @@
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
     <string name="outfits_avatar_health_open_button">Открыть</string>
     <string name="outfits_collapse_contents_cd">Скрыть содержимое наряда</string>
+    <string name="outfits_color_dominant_dots_cd">Основные цвета наряда</string>
+    <string name="outfits_color_filter_empty">Нет сохранённых нарядов, соответствующих этому образцу цвета.</string>
+    <string name="outfits_color_manual_picker_subtitle">Выберите образец для фильтрации нарядов по воспринимаемому сходству цветов.</string>
+    <string name="outfits_color_manual_picker_title">Выбор образца цвета</string>
+    <string name="outfits_color_manual_swatch_fallback">Выбрать образец вручную</string>
+    <string name="outfits_color_match_button">Подобрать по цвету</string>
+    <string name="outfits_color_match_button_cd">Снимите цвет реального объекта камерой для подбора нарядов</string>
+    <string name="outfits_color_match_percent">Совпадение %1$d%%</string>
+    <string name="outfits_color_swatch_charcoal">Угольный</string>
+    <string name="outfits_color_swatch_clear_cd">Сбросить цветовой фильтр</string>
+    <string name="outfits_color_swatch_cobalt">Кобальтовый</string>
+    <string name="outfits_color_swatch_crimson">Малиновый</string>
+    <string name="outfits_color_swatch_emerald">Тёмно-изумрудный</string>
+    <string name="outfits_color_swatch_gold">Золотой</string>
+    <string name="outfits_color_swatch_ivory">Слоновая кость</string>
+    <string name="outfits_color_swatch_sampled">Образец: %1$s</string>
     <string name="outfits_detach_all">Снять все аксессуары</string>
     <string name="outfits_detach_all_confirm_body">Снимает все надетые аксессуары тела за один шаг. HUD и аксессуары под блокировкой RLVa останутся надетыми.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Снимает все надетые аксессуары тела и HUD за один шаг. Аксессуары под блокировкой RLVa останутся надетыми.</string>
@@ -5227,6 +5237,41 @@
     <string name="outfits_diagnostics_section_title">Диагностика внешности</string>
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
+    <string name="outfits_hygiene_broken_links_row">Неработающие ссылки (%1$d)</string>
+    <string name="outfits_hygiene_button">Проверка</string>
+    <string name="outfits_hygiene_button_cd">Открыть проверку гардероба</string>
+    <string name="outfits_hygiene_cancel">Отмена</string>
+    <string name="outfits_hygiene_clean_badge">Всё в порядке</string>
+    <string name="outfits_hygiene_cleaned_broken">Удалено неработающих ссылок: %1$d.</string>
+    <string name="outfits_hygiene_cleaned_combined">Удалено неработающих ссылок: %1$d; пустых папок: %2$d.</string>
+    <string name="outfits_hygiene_cleaned_empty">Удалено пустых папок нарядов: %1$d.</string>
+    <string name="outfits_hygiene_cleaning">Очистка гардероба…</string>
+    <string name="outfits_hygiene_cleanup_failed">Не удалось завершить некоторые операции по очистке гардероба.</string>
+    <string name="outfits_hygiene_close_cd">Закрыть проверку гардероба</string>
+    <string name="outfits_hygiene_confirm_action">Очистить сейчас</string>
+    <string name="outfits_hygiene_confirm_broken_body">Удалить неработающие ссылки из раздела «Мои наряды» (%1$d)? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</string>
+    <string name="outfits_hygiene_confirm_combined_body">Удалить неработающие ссылки (%1$d) и переместить пустые папки нарядов в корзину (%2$d)?</string>
+    <string name="outfits_hygiene_confirm_empty_body">Переместить пустые папки нарядов в корзину (%1$d)?</string>
+    <string name="outfits_hygiene_confirm_title">Подтвердить очистку гардероба</string>
+    <string name="outfits_hygiene_crawl_incomplete">Инвентарь ещё синхронизируется. Проверка неработающих ссылок ожидает загрузки всех папок во избежание ложных срабатываний.</string>
+    <string name="outfits_hygiene_delete_empty_folders">Удалить пустые папки</string>
+    <string name="outfits_hygiene_duplicate_summary">Совпадающие предметы: %1$d</string>
+    <string name="outfits_hygiene_duplicates_row">Дубликаты (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">В этой категории проблем не найдено.</string>
+    <string name="outfits_hygiene_empty_folders_row">Пустые папки (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="one">%1$d проблема</item>
+        <item quantity="few">%1$d проблемы</item>
+        <item quantity="many">%1$d проблем</item>
+        <item quantity="other">%1$d проблемы</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">Подключитесь к гриду для удаления неработающих ссылок или пустых папок.</string>
+    <string name="outfits_hygiene_remove_broken_links">Удалить неработающие ссылки</string>
+    <string name="outfits_hygiene_review_clean">Проверить и очистить</string>
+    <string name="outfits_hygiene_title">Проверка гардероба</string>
+    <string name="outfits_hygiene_unworn_days">Последнее использование: %1$d дн. назад</string>
+    <string name="outfits_hygiene_unworn_never">Никогда не надевался</string>
+    <string name="outfits_hygiene_unworn_row">Не надевался 90 дней и более (%1$d)</string>
     <string name="outfits_item_added">Добавлено: %1$s</string>
     <string name="outfits_item_badge_in_trash">В корзине</string>
     <string name="outfits_item_detached">Откреплено: %1$s</string>
@@ -8642,6 +8687,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · В сети</string>
     <string name="shell_crystal_loader_content_description">Загрузка</string>
     <string name="shell_crystal_logo_content_description">Кристаллический логотип Linkpoint</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d к/с</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Не в сети</string>
+    <string name="shell_cyberpunk_telemetry_status_online">В сети</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Переподключение</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Задержка симулятора</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Симулятор стабилен</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Предупреждение симулятора</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Подключение</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Частота кадров: %1$s, Состояние: %2$s, Регион: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Недоступно</string>
     <string name="shell_design_pack_chevron">ШЕВРОН %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // ЗАБЛОК.</string>
     <string name="shell_design_pack_link">ЛИНК</string>
@@ -12719,7 +12774,12 @@
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Создание прима «%1$s» было заблокировано сеансом клиента.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Создание остановлено до любой загрузки или прима: отсутствуют данные встроенных ресурсов: %1$d. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">Создание остановлено до любой загрузки или прима: отсутствует %1$d файл данных встроенного ресурса. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="few">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файла данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="many">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файлов данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="other">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файла данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Превышено время ожидания ObjectUpdate от симулятора для «%1$s».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Ошибка создания (%2$s). В мире уже создан %1$d прим.</item>
@@ -12857,7 +12917,6 @@
     <string name="world_build_studio_alpha_mode_mask">Альфа-маска</string>
     <string name="world_build_studio_alpha_mode_none">Нет</string>
     <string name="world_build_studio_apply_shape_parameters">Применить параметры формы</string>
-    <string name="world_build_studio_apply_texture_color">Применить текстуру и цвет</string>
     <string name="world_build_studio_apply_texture_material">Применить текстуру и материал</string>
     <string name="world_build_studio_apply_transform">Применить трансформацию</string>
     <string name="world_build_studio_base_material_load_failed">Не удалось загрузить ресурс базового материала.</string>
@@ -13058,7 +13117,14 @@
     <string name="world_build_studio_grid_units_label">Единицы (м)</string>
     <string name="world_build_studio_grid_units_range_error">Введите значение от 0,01 до 5,0</string>
     <string name="world_build_studio_hide_uuid">Скрыть UUID</string>
+    <string name="world_build_studio_hole_size_x">Размер отверстия X</string>
+    <string name="world_build_studio_hole_size_y">Размер отверстия Y</string>
     <string name="world_build_studio_hollow">Полость</string>
+    <string name="world_build_studio_hollow_shape">Форма полости</string>
+    <string name="world_build_studio_hollow_shape_circle">Круг</string>
+    <string name="world_build_studio_hollow_shape_default">По умолчанию</string>
+    <string name="world_build_studio_hollow_shape_square">Квадрат</string>
+    <string name="world_build_studio_hollow_shape_triangle">Треугольник</string>
     <string name="world_build_studio_inspect">Осмотреть</string>
     <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
@@ -13276,9 +13342,11 @@
     <string name="world_build_studio_prev_part">Предыдущая часть</string>
     <string name="world_build_studio_price_l">Цена (L$)</string>
     <string name="world_build_studio_prim_number">Прим #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Скульптурный</string>
     <string name="world_build_studio_profile_cut_begin">Начало среза профиля</string>
     <string name="world_build_studio_profile_cut_end">Конец среза профиля</string>
     <string name="world_build_studio_quick_permissions">Быстрые права</string>
+    <string name="world_build_studio_radius_offset">Смещение радиуса</string>
     <string name="world_build_studio_read">Читать</string>
     <string name="world_build_studio_region_pos_section">Позиция в регионе (м)</string>
     <string name="world_build_studio_region_pos_subtitle">Позиция в регионе %1$s, %2$s, %3$s</string>
@@ -13286,6 +13354,7 @@
     <string name="world_build_studio_remove_from_object_title">Удалить из объекта?</string>
     <string name="world_build_studio_repeat_u">Повтор U</string>
     <string name="world_build_studio_repeat_v">Повтор V</string>
+    <string name="world_build_studio_revolutions">Обороты</string>
     <string name="world_build_studio_rgb_channels">К %1$d  З %2$d  С %3$d</string>
     <string name="world_build_studio_rot_x">Повор. X</string>
     <string name="world_build_studio_rot_y">Повор. Y</string>
@@ -13379,6 +13448,18 @@
         <item quantity="many">Остановлены скрипты (%1$d) в %2$s</item>
         <item quantity="other">Остановлены скрипты (%1$d) в %2$s</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Применить параметры скульпта</string>
+    <string name="world_build_studio_sculpt_invert">Инвертировать</string>
+    <string name="world_build_studio_sculpt_map_label">Текстура карты скульпта</string>
+    <string name="world_build_studio_sculpt_map_pick">Выбрать текстуру</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Выбрать текстуру карты скульпта</string>
+    <string name="world_build_studio_sculpt_mirror">Отразить</string>
+    <string name="world_build_studio_sculpt_status_updated">Обновление параметров скульпта отправлено</string>
+    <string name="world_build_studio_sculpt_stitching">Тип сшивки</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Цилиндр</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Плоскость</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Сфера</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Тор</string>
     <string name="world_build_studio_select_movable_only_label">Выбирать только перемещаемые объекты</string>
     <string name="world_build_studio_select_movable_only_summary">Пропускать заблокированные и неперемещаемые объекты</string>
     <string name="world_build_studio_select_owned_only_label">Выбирать только мои объекты</string>
@@ -13391,6 +13472,7 @@
         <item quantity="other">Выбрано %1$d прима · Корень #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Настроить продажу</string>
+    <string name="world_build_studio_shape_mesh_read_only">Геометрия загруженных меш-объектов доступна только для чтения и не может быть изменена здесь.</string>
     <string name="world_build_studio_shininess">Блеск</string>
     <string name="world_build_studio_shininess_high">Высокий</string>
     <string name="world_build_studio_shininess_low">Низкий</string>
@@ -13411,6 +13493,7 @@
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>
     <string name="world_build_studio_size_z">Размер Z</string>
+    <string name="world_build_studio_skew">Скос</string>
     <string name="world_build_studio_specular_color">Цвет блика</string>
     <string name="world_build_studio_specular_map">Карта бликов</string>
     <string name="world_build_studio_specular_uv">UV бликов</string>
@@ -13569,7 +13652,6 @@
     <string name="world_command_palette_category_routines">Сценарии</string>
     <string name="world_command_palette_category_settings">Настройки</string>
     <string name="world_command_palette_category_social">Общение</string>
-    <string name="world_command_palette_chip_cd">Открыть палитру команд</string>
     <string name="world_command_palette_chip_label">Команды</string>
     <string name="world_command_palette_clear_cd">Очистить поиск</string>
     <string name="world_command_palette_confirm_title">Требуется подтверждение: %1$s</string>
@@ -13578,7 +13660,12 @@
     <string name="world_command_palette_kill_switch_banner">Аварийный выключатель активен. Выполнение команд отключено до повторного включения в Центре управления агентами.</string>
     <string name="world_command_palette_listening">Слушаю… произнесите команду</string>
     <string name="world_command_palette_listening_muted_voice">Слушаю… пространственный голос временно отключён</string>
-    <string name="world_command_palette_matches_announcement">Совпадений: %1$d. Лучшее: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d совпадение. Лучшее: %2$s</item>
+        <item quantity="few">%1$d совпадения. Лучшее: %2$s</item>
+        <item quantity="many">%1$d совпадений. Лучшее: %2$s</item>
+        <item quantity="other">%1$d совпадения. Лучшее: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Нет подходящих команд</string>
     <string name="world_command_palette_routine_started">Сценарий запущен: %1$s</string>
     <string name="world_command_palette_run">Выполнить</string>
@@ -14816,7 +14903,19 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Неподдерживаемый тип ресурса для экспорта .oxp</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Экспорт остановлен: %1$s превышает лимит %2$d МБ на один ресурс для этого устройства.</string>
     <string name="world_oxp_backup_export_button">Экспорт .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">Не удалось загрузить %1$d ресурсов и %2$d элементов содержимого.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">Не удалось загрузить %1$d ресурс</item>
+        <item quantity="few">Не удалось загрузить %1$d ресурса</item>
+        <item quantity="many">Не удалось загрузить %1$d ресурсов</item>
+        <item quantity="other">Не удалось загрузить %1$d ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">не удалось загрузить %1$d элемент содержимого</item>
+        <item quantity="few">не удалось загрузить %1$d элемента содержимого</item>
+        <item quantity="many">не удалось загрузить %1$d элементов содержимого</item>
+        <item quantity="other">не удалось загрузить %1$d элемента содержимого</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Включить разрешённые скрипты, заметки, звуки и анимации</string>
     <string name="world_oxp_backup_include_contents_title">Включить содержимое объекта</string>

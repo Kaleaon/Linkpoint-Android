@@ -1275,7 +1275,6 @@
     <string name="commerce_linden_payment_modal_confirm_upload_l">Confirmar Upload (L$ %1$s)</string>
     <string name="commerce_linden_payment_modal_current_balance">Saldo actual</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">Cantidad de L$ personalizada</string>
-    <string name="commerce_linden_payment_modal_enter_positive_l_integer">Ingrese el entero positivo L$</string>
     <string name="commerce_linden_payment_modal_exact_amount">Importe exacto</string>
     <string name="commerce_linden_payment_modal_note">Nota</string>
     <string name="commerce_linden_payment_modal_object">Objeto</string>
@@ -1481,7 +1480,6 @@
     <string name="commerce_upload_mesh_tab_lod">Detalle</string>
     <string name="commerce_upload_mesh_tab_options">Opciones</string>
     <string name="commerce_upload_mesh_tab_physics">Física</string>
-    <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD Y CASCO DE FÍSICA</string>
     <string name="commerce_upload_notecard_preflight_title">Verificación previa de nota</string>
     <string name="commerce_upload_notice_cancelled">Subida cancelada — no se cobraron L$.</string>
     <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + Multi-LOD LLMesh (%2$s) convertido en %3$d ms.</string>
@@ -1529,15 +1527,10 @@
     <string name="commerce_upload_stat_geometry">Geometría</string>
     <string name="commerce_upload_stat_gltf_binary">Binario glTF 2.0 (.glb)</string>
     <string name="commerce_upload_stat_grid_llmesh_payload">Carga LLMesh de la red</string>
-    <string name="commerce_upload_stat_high_lod">LOD alto</string>
     <string name="commerce_upload_stat_lines_characters">Líneas / Caracteres</string>
-    <string name="commerce_upload_stat_low_lod">LOD bajo</string>
-    <string name="commerce_upload_stat_lowest_lod">LOD mínimo</string>
-    <string name="commerce_upload_stat_medium_lod">LOD medio</string>
     <string name="commerce_upload_stat_metallic_roughness">Metálico / Rugosidad</string>
     <string name="commerce_upload_stat_ogg_vorbis_output">Salida Ogg Vorbis</string>
     <string name="commerce_upload_stat_payload_size">Tamaño de carga</string>
-    <string name="commerce_upload_stat_physics_hull">Envolvente física</string>
     <string name="commerce_upload_stat_priority">Prioridad</string>
     <string name="commerce_upload_stat_skeleton_joints">Articulaciones del esqueleto</string>
     <string name="commerce_upload_stat_source_axis_unit">Eje / Unidad de origen</string>
@@ -2050,6 +2043,7 @@
     <string name="diagnostics_copy_system_info">Copiar información del sistema</string>
     <string name="diagnostics_copy_telemetry">Copiar instantánea de telemetría</string>
     <string name="diagnostics_frame_time_label">Tiempo de fotograma</string>
+    <string name="diagnostics_http_asset_inbound_label">Recursos HTTP entrantes</string>
     <string name="diagnostics_live_telemetry_title">Telemetría en vivo del simulador</string>
     <string name="diagnostics_network_panel_subtitle">Tráfico UDP y servidor del simulador</string>
     <string name="diagnostics_network_panel_title">Red y pila de protocolos</string>
@@ -3152,7 +3146,11 @@
     <string name="group_role_abilities_no_matches">Ningún permiso coincide con tu filtro.</string>
     <string name="group_role_abilities_overflow_chip">+%1$d más</string>
     <string name="group_role_abilities_search_clear_cd">Limpiar búsqueda de permisos</string>
-    <string name="group_role_abilities_search_placeholder">Buscar en %1$d permisos…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Buscar en %1$d permiso…</item>
+        <item quantity="many">Buscar en %1$d permisos…</item>
+        <item quantity="other">Buscar en %1$d permisos…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Seleccionar todo</string>
     <string name="group_role_action_delete">Eliminar</string>
     <string name="group_role_action_edit">Editar</string>
@@ -4628,13 +4626,9 @@
     <string name="offline_build_shape_prism">Prisma</string>
     <string name="offline_build_shape_sphere">Esfera</string>
     <string name="offline_build_shape_torus">Toro</string>
-    <string name="offline_build_studio_alpha">Alfa</string>
-    <string name="offline_build_studio_blank_texture">En blanco</string>
-    <string name="offline_build_studio_clear_texture">Borrar</string>
     <string name="offline_build_studio_create_prim">Crear prim</string>
     <string name="offline_build_studio_delete">Eliminar</string>
     <string name="offline_build_studio_empty_scene">Aún no hay prims en la escena local. Toca Crear prim para empezar.</string>
-    <string name="offline_build_studio_position_section">Posición (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d prim · %2$d seleccionado</item>
         <item quantity="many">%1$d prims · %2$d seleccionados</item>
@@ -4642,7 +4636,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">Seleccionar todo</string>
     <string name="offline_build_studio_subtitle">Espacio local de prims · Sin cuenta ni red</string>
-    <string name="offline_build_studio_texture_label">Textura: %1$s</string>
     <string name="offline_build_studio_title">Estudio de construcción sin conexión</string>
     <string name="offline_build_studio_viewport_cd">Visor 3D del Estudio de construcción sin conexión</string>
     <string name="offline_build_studio_viewport_fallback_body">La vista previa 3D está en pausa o no está disponible en este dispositivo. Los controles numéricos de Objeto, Textura y Alineación siguen totalmente activos.</string>
@@ -5070,6 +5063,22 @@
     <string name="outfits_avatar_health_card_subtitle">Detén animaciones bloqueadas, revoca permisos de scripts o restablece un esqueleto deformado</string>
     <string name="outfits_avatar_health_open_button">Abrir</string>
     <string name="outfits_collapse_contents_cd">Ocultar contenido del atuendo</string>
+    <string name="outfits_color_dominant_dots_cd">Colores dominantes del atuendo</string>
+    <string name="outfits_color_filter_empty">Ningún atuendo guardado coincide con esta muestra de color.</string>
+    <string name="outfits_color_manual_picker_subtitle">Elige una muestra para filtrar atuendos por similitud perceptual del color.</string>
+    <string name="outfits_color_manual_picker_title">Elegir una muestra de color</string>
+    <string name="outfits_color_manual_swatch_fallback">Elegir muestra manualmente</string>
+    <string name="outfits_color_match_button">Combinar color</string>
+    <string name="outfits_color_match_button_cd">Captura un color del mundo real con la cámara para buscar atuendos similares</string>
+    <string name="outfits_color_match_percent">%1$d%% de coincidencia</string>
+    <string name="outfits_color_swatch_charcoal">Gris carbón</string>
+    <string name="outfits_color_swatch_clear_cd">Quitar filtro de color</string>
+    <string name="outfits_color_swatch_cobalt">Azul cobalto</string>
+    <string name="outfits_color_swatch_crimson">Carmesí</string>
+    <string name="outfits_color_swatch_emerald">Verde esmeralda oscuro</string>
+    <string name="outfits_color_swatch_gold">Dorado</string>
+    <string name="outfits_color_swatch_ivory">Marfil</string>
+    <string name="outfits_color_swatch_sampled">Muestra: %1$s</string>
     <string name="outfits_detach_all">Desacoplar todo</string>
     <string name="outfits_detach_all_confirm_body">Desacopla todos los anexos corporales puestos en un paso. Los HUD y los anexos bloqueados por RLVa permanecen puestos.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Desacopla todos los anexos corporales y los HUD puestos en un paso. Los anexos bloqueados por RLVa permanecen puestos.</string>
@@ -5082,6 +5091,40 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de apariencia</string>
     <string name="outfits_empty_contents">No hay prendas ni anexos en este atuendo.</string>
     <string name="outfits_expand_contents_cd">Mostrar contenido del atuendo</string>
+    <string name="outfits_hygiene_broken_links_row">Enlaces rotos (%1$d)</string>
+    <string name="outfits_hygiene_button">Mantenimiento</string>
+    <string name="outfits_hygiene_button_cd">Abrir la revisión del armario</string>
+    <string name="outfits_hygiene_cancel">Cancelar</string>
+    <string name="outfits_hygiene_clean_badge">Todo en orden</string>
+    <string name="outfits_hygiene_cleaned_broken">Enlaces rotos eliminados: %1$d.</string>
+    <string name="outfits_hygiene_cleaned_combined">Enlaces rotos eliminados: %1$d; carpetas vacías eliminadas: %2$d.</string>
+    <string name="outfits_hygiene_cleaned_empty">Carpetas de atuendos vacías eliminadas: %1$d.</string>
+    <string name="outfits_hygiene_cleaning">Limpiando el armario…</string>
+    <string name="outfits_hygiene_cleanup_failed">No se pudieron completar algunas operaciones de limpieza del armario.</string>
+    <string name="outfits_hygiene_close_cd">Cerrar el mantenimiento del armario</string>
+    <string name="outfits_hygiene_confirm_action">Limpiar ahora</string>
+    <string name="outfits_hygiene_confirm_broken_body">¿Eliminar los enlaces rotos de Mis atuendos (%1$d)? Nunca se modifican los enlaces del atuendo actual activo ni de la biblioteca.</string>
+    <string name="outfits_hygiene_confirm_combined_body">¿Eliminar enlaces rotos (%1$d) y mover carpetas de atuendos vacías a la papelera (%2$d)?</string>
+    <string name="outfits_hygiene_confirm_empty_body">¿Mover a la papelera las carpetas de atuendos vacías (%1$d)?</string>
+    <string name="outfits_hygiene_confirm_title">Confirmar limpieza del armario</string>
+    <string name="outfits_hygiene_crawl_incomplete">El inventario aún se está sincronizando. La revisión de enlaces rotos espera a que se carguen todas las carpetas para evitar falsos positivos.</string>
+    <string name="outfits_hygiene_delete_empty_folders">Eliminar carpetas vacías</string>
+    <string name="outfits_hygiene_duplicate_summary">Elementos coincidentes: %1$d</string>
+    <string name="outfits_hygiene_duplicates_row">Duplicados (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">No se encontraron problemas en esta categoría.</string>
+    <string name="outfits_hygiene_empty_folders_row">Carpetas vacías (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="one">%1$d problema</item>
+        <item quantity="many">%1$d problemas</item>
+        <item quantity="other">%1$d problemas</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">Conéctate a la cuadrícula para limpiar enlaces rotos o carpetas vacías.</string>
+    <string name="outfits_hygiene_remove_broken_links">Eliminar enlaces rotos</string>
+    <string name="outfits_hygiene_review_clean">Revisar y limpiar</string>
+    <string name="outfits_hygiene_title">Mantenimiento del armario</string>
+    <string name="outfits_hygiene_unworn_days">Último uso: hace %1$d d</string>
+    <string name="outfits_hygiene_unworn_never">Nunca usado</string>
+    <string name="outfits_hygiene_unworn_row">Sin usar durante 90 días o más (%1$d)</string>
     <string name="outfits_item_added">Se añadió %1$s</string>
     <string name="outfits_item_badge_in_trash">En la papelera</string>
     <string name="outfits_item_detached">Se quitó el adjunto %1$s</string>
@@ -8411,6 +8454,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_winamp_status_online">Second Life · En línea</string>
     <string name="shell_crystal_loader_content_description">Cargando</string>
     <string name="shell_crystal_logo_content_description">Logotipo de cristal de Linkpoint</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d IPS</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Sin conexión</string>
+    <string name="shell_cyberpunk_telemetry_status_online">En línea</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Reconectando</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Simulador con retraso</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Simulador estable</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Advertencia del simulador</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Conectando</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Frecuencia de fotogramas: %1$s, Estado: %2$s, Región: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">No disponible</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">ENLACE</string>
@@ -12344,7 +12397,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_error_open_file">No se pudo abrir el archivo seleccionado.</string>
     <string name="world_build_rez_studio_plan_error_too_large">El archivo de plan de estudio supera el límite de %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">La sesión del visor bloqueó la creación del prim \"%1$s\".</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">La creación se detuvo antes de cualquier subida o prim: faltan %1$d datos de recursos incluidos referenciados. Vuelve a exportar el plan con sus recursos o desactiva la subida de recursos incluidos.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">La creación se detuvo antes de cualquier subida o prim: falta %1$d archivo de datos de un recurso incluido referenciado. Vuelve a exportar el plan con sus recursos o desactiva la subida de recursos incluidos.</item>
+        <item quantity="many">La creación se detuvo antes de cualquier subida o prim: faltan %1$d archivos de datos de recursos incluidos referenciados. Vuelve a exportar el plan con sus recursos o desactiva la subida de recursos incluidos.</item>
+        <item quantity="other">La creación se detuvo antes de cualquier subida o prim: faltan %1$d archivos de datos de recursos incluidos referenciados. Vuelve a exportar el plan con sus recursos o desactiva la subida de recursos incluidos.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Se agotó el tiempo de espera del ObjectUpdate del simulador para \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Error al crear (%2$s). Ya se creó %1$d prim en el mundo.</item>
@@ -12470,7 +12527,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_alpha_mode_mask">Máscara alfa</string>
     <string name="world_build_studio_alpha_mode_none">Ninguno</string>
     <string name="world_build_studio_apply_shape_parameters">Parámetros de forma de aplicación</string>
-    <string name="world_build_studio_apply_texture_color">Aplicar textura y color</string>
     <string name="world_build_studio_apply_texture_material">Aplicar textura y material</string>
     <string name="world_build_studio_apply_transform">Aplicar transformación</string>
     <string name="world_build_studio_base_material_load_failed">Error al cargar el recurso de material base.</string>
@@ -12669,7 +12725,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_grid_units_label">Unidades (m)</string>
     <string name="world_build_studio_grid_units_range_error">Introduce un valor entre 0,01 y 5,0</string>
     <string name="world_build_studio_hide_uuid">Ocultar UUID</string>
+    <string name="world_build_studio_hole_size_x">Tamaño del agujero X</string>
+    <string name="world_build_studio_hole_size_y">Tamaño del agujero Y</string>
     <string name="world_build_studio_hollow">Hueco</string>
+    <string name="world_build_studio_hollow_shape">Forma del hueco</string>
+    <string name="world_build_studio_hollow_shape_circle">Círculo</string>
+    <string name="world_build_studio_hollow_shape_default">Predeterminada</string>
+    <string name="world_build_studio_hollow_shape_square">Cuadrado</string>
+    <string name="world_build_studio_hollow_shape_triangle">Triángulo</string>
     <string name="world_build_studio_inspect">Inspeccionar</string>
     <string name="world_build_studio_invalid_number_error">Número no válido</string>
     <string name="world_build_studio_invalid_uuid_error">Ingrese un UUID válido de 36 caracteres o elija el Inventario.</string>
@@ -12886,9 +12949,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_prev_part">Parte anterior</string>
     <string name="world_build_studio_price_l">Precio (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Esculpido</string>
     <string name="world_build_studio_profile_cut_begin">Inicio de corte de perfil</string>
     <string name="world_build_studio_profile_cut_end">Fin de corte de perfil</string>
     <string name="world_build_studio_quick_permissions">Permisos rápidos</string>
+    <string name="world_build_studio_radius_offset">Desplazamiento del radio</string>
     <string name="world_build_studio_read">Leer</string>
     <string name="world_build_studio_region_pos_section">Posición regional (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Posición regional %1$s, %2$s, %3$s</string>
@@ -12896,6 +12961,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_remove_from_object_title">¿Retirarse del objeto?</string>
     <string name="world_build_studio_repeat_u">Repito U</string>
     <string name="world_build_studio_repeat_v">Repito V</string>
+    <string name="world_build_studio_revolutions">Vueltas</string>
     <string name="world_build_studio_rgb_channels">R %1$d  V %2$d  A %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>
     <string name="world_build_studio_rot_y">Rot. Y</string>
@@ -12981,6 +13047,18 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Se detuvieron %1$d scripts en %2$s</item>
         <item quantity="other">Se detuvieron %1$d scripts en %2$s</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Aplicar parámetros de esculpido</string>
+    <string name="world_build_studio_sculpt_invert">Invertir</string>
+    <string name="world_build_studio_sculpt_map_label">Textura del mapa de esculpido</string>
+    <string name="world_build_studio_sculpt_map_pick">Elegir textura</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Elegir textura del mapa de esculpido</string>
+    <string name="world_build_studio_sculpt_mirror">Reflejar</string>
+    <string name="world_build_studio_sculpt_status_updated">Actualización de parámetros de esculpido enviada</string>
+    <string name="world_build_studio_sculpt_stitching">Tipo de unión</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Cilindro</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Plano</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Esfera</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Toro</string>
     <string name="world_build_studio_select_movable_only_label">Seleccionar solo objetos movibles</string>
     <string name="world_build_studio_select_movable_only_summary">Omitir objetos bloqueados o no movibles</string>
     <string name="world_build_studio_select_owned_only_label">Seleccionar solo mis objetos</string>
@@ -12992,6 +13070,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d prims seleccionados · Root #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Venta de conjunto</string>
+    <string name="world_build_studio_shape_mesh_read_only">Los objetos de malla subidos tienen geometría de solo lectura y no se pueden modificar aquí.</string>
     <string name="world_build_studio_shininess">Brillo especular</string>
     <string name="world_build_studio_shininess_high">Alto</string>
     <string name="world_build_studio_shininess_low">Bajo</string>
@@ -13012,6 +13091,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_size_x">Tamaño X</string>
     <string name="world_build_studio_size_y">Tamaño Y</string>
     <string name="world_build_studio_size_z">Tamaño Z</string>
+    <string name="world_build_studio_skew">Sesgo</string>
     <string name="world_build_studio_specular_color">Color especular</string>
     <string name="world_build_studio_specular_map">Mapa especular</string>
     <string name="world_build_studio_specular_uv">UV especular</string>
@@ -13169,7 +13249,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_command_palette_category_routines">Rutinas</string>
     <string name="world_command_palette_category_settings">Ajustes</string>
     <string name="world_command_palette_category_social">Social</string>
-    <string name="world_command_palette_chip_cd">Abrir paleta de comandos</string>
     <string name="world_command_palette_chip_label">Comandos</string>
     <string name="world_command_palette_clear_cd">Borrar búsqueda</string>
     <string name="world_command_palette_confirm_title">Confirmación requerida: %1$s</string>
@@ -13178,7 +13257,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_command_palette_kill_switch_banner">El interruptor de emergencia está activado. Toda ejecución de comandos está deshabilitada hasta reactivarlo en el Centro de control de agentes.</string>
     <string name="world_command_palette_listening">Escuchando… di un comando</string>
     <string name="world_command_palette_listening_muted_voice">Escuchando… voz espacial silenciada temporalmente</string>
-    <string name="world_command_palette_matches_announcement">%1$d coincidencias. Mejor resultado: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d coincidencia. Mejor resultado: %2$s</item>
+        <item quantity="many">%1$d coincidencias. Mejor resultado: %2$s</item>
+        <item quantity="other">%1$d coincidencias. Mejor resultado: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Sin comandos coincidentes</string>
     <string name="world_command_palette_routine_started">Rutina iniciada: %1$s</string>
     <string name="world_command_palette_run">Ejecutar</string>
@@ -14381,7 +14464,17 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Tipo de recurso no compatible con la exportación .oxp</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Exportación detenida: %1$s supera el límite de %2$d MB por recurso de este dispositivo.</string>
     <string name="world_oxp_backup_export_button">Exportar .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">Faltan %1$d recursos y %2$d elementos de contenido que no se pudieron descargar.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">No se pudo descargar %1$d recurso</item>
+        <item quantity="many">No se pudieron descargar %1$d recursos</item>
+        <item quantity="other">No se pudieron descargar %1$d recursos</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">no se pudo descargar %1$d elemento de contenido</item>
+        <item quantity="many">no se pudieron descargar %1$d elementos de contenido</item>
+        <item quantity="other">no se pudieron descargar %1$d elementos de contenido</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Error en la exportación (%1$d de %2$d recursos descargados): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Incluir scripts, tarjetas, sonidos y animaciones permitidos</string>
     <string name="world_oxp_backup_include_contents_title">Incluir contenido del objeto</string>
