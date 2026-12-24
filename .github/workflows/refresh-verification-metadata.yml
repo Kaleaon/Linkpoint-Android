@@ -186,7 +186,7 @@ jobs:
             spotlessCheck \
             -PspotlessRatchetFrom=HEAD \
             :core:compileTestKotlin \
-            :core:settingsTest \
+            :core:compileSettingsTestKotlin \
             :core:compileBenchmarkTestKotlin \
             :core:compileLiveTestKotlin \
             :mockgrid:compileTestKotlin \
@@ -201,6 +201,8 @@ jobs:
           # Resolve all Android, Wear, and macrobenchmark configurations and compile Kotlin/AAR metadata without running unit tests, lint analysis, or full APK builds.
           ./gradlew \
             resolveVerificationDependencies \
+            :viewer-contracts:compileDebugUnitTestKotlin \
+            :viewer-contracts:compileReleaseKotlin \
             :world:compileDebugUnitTestKotlin \
             :world:compileDebugTestFixturesKotlin \
             :world:compileReleaseKotlin \
@@ -256,6 +258,8 @@ jobs:
             --stacktrace
           ./gradlew \
             resolveVerificationDependencies \
+            :viewer-contracts:compileDebugUnitTestKotlin \
+            :viewer-contracts:compileReleaseKotlin \
             :world:compileDebugUnitTestKotlin \
             :world:compileDebugTestFixturesKotlin \
             :world:compileReleaseKotlin \
