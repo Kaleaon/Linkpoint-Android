@@ -4222,7 +4222,17 @@ class LookTokenAndControlContractTest {
 
                         ShadowPolicy.NONE, ShadowPolicy.ELEVATED -> {
                             assertFalse("${pack.key} must not use bevel frame", chrome.isBevelFrame)
-                            assertNotNull("${pack.key} must emit border", chrome.border)
+                            val isBorderlessTonal = pack.look.card == CardStyle.TONAL && wc.borderWidth <= 0.dp
+                            if (pack.look.card == CardStyle.TONAL) {
+                                assertEquals("${pack.key} TONAL floater must use surfaceContainerHigh", scheme.surfaceContainerHigh, chrome.windowSurface)
+                            }
+                            if (isBorderlessTonal) {
+                                assertNull("${pack.key} borderless TONAL floater must omit outer border", chrome.border)
+                                assertEquals("${pack.key} borderless TONAL floater must have 0.dp borderWidth", 0.dp, chrome.borderWidth)
+                                assertEquals("${pack.key} borderless TONAL floater must have 0.dp actionButtonBorderWidth", 0.dp, chrome.actionButtonBorderWidth)
+                            } else {
+                                assertNotNull("${pack.key} must emit border", chrome.border)
+                            }
                             if (resolvedLook.flatOverlayChrome) {
                                 assertEquals("${pack.key} flat wireframe floater must have 0dp elevation", 0.dp, chrome.elevation)
                                 assertEquals(
@@ -4249,10 +4259,10 @@ class LookTokenAndControlContractTest {
                                 }
                                 assertEquals("${pack.key} LCARS shape active=$isActive shaded=$isShaded", expectedShape, chrome.shape)
                             } else {
-                                val expectedBorderWidth = if (pack.look.card == CardStyle.CHAMFER) {
-                                    wc.borderWidth.coerceAtLeast(1.25.dp)
-                                } else {
-                                    wc.borderWidth.coerceAtLeast(1.dp)
+                                val expectedBorderWidth = when {
+                                    pack.look.card == CardStyle.CHAMFER -> wc.borderWidth.coerceAtLeast(1.25.dp)
+                                    isBorderlessTonal -> 0.dp
+                                    else -> wc.borderWidth.coerceAtLeast(1.dp)
                                 }
                                 assertEquals(expectedBorderWidth, chrome.borderWidth)
                                 if (pack.look.card == CardStyle.CHAMFER) {
