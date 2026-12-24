@@ -1093,6 +1093,7 @@ open class LocalGridService : Service() {
 
         private class PendingTeardown(task: () -> Unit) {
             lateinit var future: Future<*>
+
             @Volatile private var retry: (() -> Unit)? = task
 
             @Synchronized
@@ -1110,8 +1111,7 @@ open class LocalGridService : Service() {
 
         private val projectSaveStates = ConcurrentHashMap<String, ProjectSaveState>()
 
-        private fun projectSaveState(rootDir: File): ProjectSaveState =
-            projectSaveStates.computeIfAbsent(runCatching { rootDir.canonicalPath }.getOrElse { rootDir.absoluteFile.normalize().path }) { ProjectSaveState() }
+        private fun projectSaveState(rootDir: File): ProjectSaveState = projectSaveStates.computeIfAbsent(runCatching { rootDir.canonicalPath }.getOrElse { rootDir.absoluteFile.normalize().path }) { ProjectSaveState() }
 
         private val teardownAutosaveExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
             Thread(r, "linkpoint-local-grid-teardown-io").apply { isDaemon = true }

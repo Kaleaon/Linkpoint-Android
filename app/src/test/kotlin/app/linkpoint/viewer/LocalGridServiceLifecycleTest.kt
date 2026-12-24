@@ -977,8 +977,12 @@ class LocalGridServiceLifecycleTest {
                     LocalScenePrim(
                         localId = 89L,
                         name = "Last unsaved edit",
-                        x = 130f, y = 130f, z = 26f,
-                        sx = 1f, sy = 1f, sz = 5f,
+                        x = 130f,
+                        y = 130f,
+                        z = 26f,
+                        sx = 1f,
+                        sy = 1f,
+                        sz = 5f,
                     ),
                 ),
             )
@@ -1022,8 +1026,12 @@ class LocalGridServiceLifecycleTest {
                     LocalScenePrim(
                         localId = 90L,
                         name = "Recovered pending save",
-                        x = 130f, y = 130f, z = 26f,
-                        sx = 1f, sy = 1f, sz = 5f,
+                        x = 130f,
+                        y = 130f,
+                        z = 26f,
+                        sx = 1f,
+                        sy = 1f,
+                        sz = 5f,
                     ),
                 ),
             )

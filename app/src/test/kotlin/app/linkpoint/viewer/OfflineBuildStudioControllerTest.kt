@@ -118,16 +118,21 @@ class OfflineBuildStudioControllerTest {
     fun editAfterSnapshotRemainsJournaledUntilNextAutosave() = runTest {
         val io = StandardTestDispatcher(testScheduler)
         var afterMainCapture: (() -> Unit)? = null
+
         val main = object : CoroutineDispatcher() {
             override fun dispatch(context: CoroutineContext, block: Runnable) {
-                io.dispatch(context, Runnable {
-                    block.run()
-                    val edit = afterMainCapture
-                    afterMainCapture = null
-                    edit?.invoke()
-                })
+                io.dispatch(
+                    context,
+                    Runnable {
+                        block.run()
+                        val edit = afterMainCapture
+                        afterMainCapture = null
+                        edit?.invoke()
+                    },
+                )
             }
         }
+
         val controller = OfflineBuildStudioController(
             filesDir = tempFilesDir,
             studioLocalAssetStore = newAssetStore(),
