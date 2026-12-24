@@ -948,10 +948,10 @@ private fun AutomationRuleCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = onEdit,
