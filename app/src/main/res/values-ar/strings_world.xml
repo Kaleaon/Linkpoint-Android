@@ -1620,6 +1620,7 @@
     <string name="world_build_axis_step_group_cd">حجم الخطوة</string>
     <string name="world_build_copy_to_inventory_cd">نسخ العنصر إلى المخزون</string>
     <string name="world_build_edit_kind_features">الميزات</string>
+    <string name="world_build_edit_kind_legacy_material">المادة</string>
     <string name="world_build_edit_kind_object_flags">علامات الكائن</string>
     <string name="world_build_edit_kind_object_sale">إعدادات البيع</string>
     <string name="world_build_edit_kind_shape">الشكل</string>
@@ -1901,8 +1902,15 @@
         <item quantity="other">جميع الأوجه (%1$d وجه)</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">جميع الواجهات (%1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">حد القناع</string>
+    <string name="world_build_studio_alpha_mode">وضع ألفا</string>
+    <string name="world_build_studio_alpha_mode_blend">مزج ألفا</string>
+    <string name="world_build_studio_alpha_mode_emissive">قناع مضيء</string>
+    <string name="world_build_studio_alpha_mode_mask">قناع ألفا</string>
+    <string name="world_build_studio_alpha_mode_none">بلا</string>
     <string name="world_build_studio_apply_shape_parameters">بارامترات شظايا التطبيق</string>
     <string name="world_build_studio_apply_texture_color">نسيج تطبيقي</string>
+    <string name="world_build_studio_apply_texture_material">تطبيق النسيج والمادة</string>
     <string name="world_build_studio_apply_transform">تطبيق التحولات</string>
     <string name="world_build_studio_base_material_load_failed">فشل تحميل أصل المادة الأساسية.</string>
     <string name="world_build_studio_blank">فارغ</string>
@@ -1984,6 +1992,7 @@
     <string name="world_build_studio_edit">تحرير</string>
     <string name="world_build_studio_edit_linked">تعديل الأجزاء المرتبطة</string>
     <string name="world_build_studio_edit_permissions">أذون الإصدار</string>
+    <string name="world_build_studio_environment">البيئة</string>
     <string name="world_build_studio_eyedropper_apply_color">تطبيق اللون</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">اللون الملتقط %1$s، أحمر %2$d، أخضر %3$d، أزرق %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">تطبيق عينة اللون %1$s</string>
@@ -2077,6 +2086,7 @@
     <string name="world_build_studio_flag_shadows">الظلال</string>
     <string name="world_build_studio_flag_temporary">مؤقت</string>
     <string name="world_build_studio_fullbright">سطوع كامل</string>
+    <string name="world_build_studio_glossiness">اللمعان</string>
     <string name="world_build_studio_glow">توهّج</string>
     <string name="world_build_studio_grid_decimal_precision_label">الدقة العشرية</string>
     <string name="world_build_studio_grid_frame_cd">إطار الإحداثيات</string>
@@ -2104,6 +2114,12 @@
     <string name="world_build_studio_inspect">فحص</string>
     <string name="world_build_studio_invalid_number_error">رقم غير صالح</string>
     <string name="world_build_studio_invalid_uuid_error">أدخلوا جهازاً صالحاً من طراز UUID أو إختطاف من Inventory.</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">النتوء</string>
+    <string name="world_build_studio_legacy_channel_diffuse">منتشر</string>
+    <string name="world_build_studio_legacy_channel_shininess">اللمعان</string>
+    <string name="world_build_studio_legacy_map_clear">مسح</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">لا تعلن هذه المنطقة عن RenderMaterials. تبقى تعديلات النسيج المنتشر متاحة بينما تم تعطيل كتابة مواد Blinn-Phong.</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">لا يمكن حفظ أنسجة المعاينة المحلية في مواد المحاكي. يرجى رفع النسيج أولاً.</string>
     <string name="world_build_studio_legacy_tint_color">لون الصبغة</string>
     <string name="world_build_studio_limit_select_distance_label">تحديد أقصى مسافة للاختيار</string>
     <string name="world_build_studio_link">ربط</string>
@@ -2206,6 +2222,8 @@
     <string name="world_build_studio_next_part">الجزء التالي</string>
     <string name="world_build_studio_no_asset_selected">لم يُختار أحد</string>
     <string name="world_build_studio_no_copy_badge">غير قابل للنسخ (يُنقل خارج المخزون)</string>
+    <string name="world_build_studio_normal_map">خريطة العموديات</string>
+    <string name="world_build_studio_normal_uv">إحداثيات UV للعموديات</string>
     <string name="world_build_studio_notecard_load_failed">تعذر تحميل البطاقة الملاحظية.</string>
     <string name="world_build_studio_notecard_object_id_unavailable">معرّف الكائن غير متاح.</string>
     <string name="world_build_studio_object_contains_no_items">الاعتراض لا يحتوي على أي بنود.</string>
@@ -2465,6 +2483,9 @@
     <string name="world_build_studio_size_x">الحجم X</string>
     <string name="world_build_studio_size_y">الحجم Y</string>
     <string name="world_build_studio_size_z">الحجم Z</string>
+    <string name="world_build_studio_specular_color">لون الانعكاس</string>
+    <string name="world_build_studio_specular_map">خريطة الانعكاس</string>
+    <string name="world_build_studio_specular_uv">إحداثيات UV للانعكاس</string>
     <string name="world_build_studio_status_added_item">تمت إضافة %1$s</string>
     <string name="world_build_studio_status_applied_base_material">تم تطبيق المادة الأساسية على %1$s</string>
     <string name="world_build_studio_status_applied_transform">تم تطبيق التحويل والتدوير</string>
@@ -2499,6 +2520,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">تم تحديث أذونات المالك التالي</string>
     <string name="world_build_studio_status_updated_sale_settings">تم تحديث إعدادات البيع</string>
     <string name="world_build_studio_status_updated_texture">تم تحديث النسيج والمظهر</string>
+    <string name="world_build_studio_surface_reflectance">انعكاس السطح</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">مزامنة مع UV المنتشر</string>
     <string name="world_build_studio_tab_align">محاذاة</string>
     <string name="world_build_studio_tab_contents">المحتويات</string>
     <string name="world_build_studio_tab_create">الإبداع</string>
