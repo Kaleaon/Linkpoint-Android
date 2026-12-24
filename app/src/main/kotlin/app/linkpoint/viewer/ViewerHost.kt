@@ -3547,11 +3547,13 @@ class ViewerHost(
 
             override fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult = session.detachInventoryItemResult(itemId, pointName)
 
-            override fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = session.restoreTryOnAttachmentItemResult(itemId, pointId)
+            override suspend fun validateRestoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = session.validateTryOnAttachmentRestoreResult(itemId, pointId)
+
+            override suspend fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = session.restoreTryOnAttachmentItemResult(itemId, pointId)
 
             override fun takeOffWearable(itemId: UUID): OutfitActionResult = session.takeOffWearableItemResult(itemId)
 
-            override fun restoreWearable(
+            override suspend fun restoreWearable(
                 itemId: UUID,
                 slot: app.linkpoint.core.model.WearableType,
             ): OutfitActionResult = session.restoreTryOnWearableItemResult(itemId, slot)
@@ -14686,6 +14688,7 @@ class ViewerHost(
         animations.updateTierLimits(streamingTier)
         sounds.updateTierLimits(streamingTier)
         soundController.updateMaxBinauralSources(nextDefaults.maxBinauralAudioSources)
+        voiceLiveCaptions.updateMaxStoredSegments(nextDefaults.voiceCaptionMaxStoredSegments)
         val prevTextureMaxDim = textures.maxDimension
         textures.updateTierLimits(TextureMemoryTier.fromDeviceTier(newTier))
         if (!prefs.hasPersistedKey("max_texture_dimension")) {
@@ -15965,6 +15968,7 @@ class ViewerHost(
         }
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
+        voiceLiveCaptions.trimMemory(tier)
         bugReporter.trimMemory(tier)
         uiSounds.trimMemory(aggressive = aggressive)
         val _ = scope.launch(Dispatchers.IO) {
