@@ -6767,4 +6767,119 @@ class LookTokenAndControlContractTest {
         val previewBorder = previewCardBorder(lcarsLook, scheme, lcarsPack)
         assertEquals(lcarsLook.controlBorderWidth, previewBorder?.width)
     }
+
+    @Test
+    fun brutalistOverlayAndBannerTokensResolveToOpaqueAcrossAll128PaletteModes() {
+        val brutalistPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BRUTALIST }
+        val auditedModes = listOf(
+            "standard" to brutalistPack,
+            "void" to LayoutPacks.LCARS,
+        )
+        var checkedModes = 0
+        for (palette in Palettes.ALL) {
+            for ((modeName, schemeLayout) in auditedModes) {
+                checkedModes++
+                val scheme = buildLinkpointColorScheme(palette, schemeLayout)
+                val extra = buildLinkpointExtraColors(palette, schemeLayout, scheme)
+                val look = LookResolver.resolve(brutalistPack, scheme, extra)
+                val label = "${palette.key} ($modeName)"
+
+                assertEquals("hudOverlaySurfaceAlpha must be 1.0f in Brutalist ($label)", 1.0f, look.hudOverlaySurfaceAlpha, 0.0001f)
+                assertEquals("hudBannerSurfaceAlpha must be 1.0f in Brutalist ($label)", 1.0f, look.hudBannerSurfaceAlpha, 0.0001f)
+                assertEquals("hudOverlayBorderAlpha must be 1.0f in Brutalist ($label)", 1.0f, look.hudOverlayBorderAlpha, 0.0001f)
+                assertEquals("hudBannerBorderAlpha must be 1.0f in Brutalist ($label)", 1.0f, look.hudBannerBorderAlpha, 0.0001f)
+
+                val overlaySurface = scheme.hudOverlaySurface(look)
+                assertEquals("hudOverlaySurface must resolve opaque in Brutalist ($label)", 1.0f, overlaySurface.alpha, 0.0001f)
+                assertTrue(
+                    "onSurface text contrast < 4.5:1 on Brutalist hudOverlaySurface ($label)",
+                    ColorContrast.contrastRatio(scheme.onSurface, overlaySurface) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "onSurfaceVariant text contrast < 4.5:1 on Brutalist hudOverlaySurface ($label)",
+                    ColorContrast.contrastRatio(scheme.onSurfaceVariant, overlaySurface) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "primary text contrast < 4.5:1 on Brutalist hudOverlaySurface ($label)",
+                    ColorContrast.contrastRatio(scheme.primary, overlaySurface) >= ColorContrast.WCAG_AA_TEXT,
+                )
+
+                val lensSurface = scheme.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha)
+                val heroBadgeSurface = scheme.surfaceContainerHighest.copy(alpha = look.hudBannerSurfaceAlpha)
+                val errorBannerSurface = scheme.errorContainer.copy(alpha = look.hudBannerSurfaceAlpha)
+                assertEquals("lensSurface must be opaque in Brutalist ($label)", 1.0f, lensSurface.alpha, 0.0001f)
+                assertEquals("heroBadgeSurface must be opaque in Brutalist ($label)", 1.0f, heroBadgeSurface.alpha, 0.0001f)
+                assertEquals("errorBannerSurface must be opaque in Brutalist ($label)", 1.0f, errorBannerSurface.alpha, 0.0001f)
+
+                val overlayBorders = listOf(
+                    "outlineVariant" to scheme.hudOverlayBorderColor(look, surfaceBackground = overlaySurface),
+                    "primary" to scheme.hudOverlayBorderColor(look, baseColor = scheme.primary, surfaceBackground = overlaySurface),
+                    "warn" to scheme.hudOverlayBorderColor(look, baseColor = extra.warn, surfaceBackground = overlaySurface),
+                    "bannerPrimary" to scheme.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = scheme.primary,
+                        minAlpha = look.hudBannerBorderAlpha,
+                        surfaceBackground = overlaySurface,
+                    ),
+                    "bannerError" to scheme.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = scheme.error,
+                        minAlpha = look.hudBannerBorderAlpha,
+                        surfaceBackground = heroBadgeSurface,
+                    ),
+                )
+                for ((borderName, borderColor) in overlayBorders) {
+                    assertEquals(
+                        "$borderName border must be opaque in Brutalist ($label)",
+                        1.0f,
+                        borderColor.alpha,
+                        0.0001f,
+                    )
+                    val bg = if (borderName == "bannerError") heroBadgeSurface else overlaySurface
+                    assertTrue(
+                        "$borderName border contrast < 3.0:1 in Brutalist ($label)",
+                        ColorContrast.contrastRatio(borderColor, bg) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+        assertTrue("Expected at least 128 canonical palette modes checked, got $checkedModes", checkedModes >= 128)
+    }
+
+    @Test
+    fun nonBrutalistOverlayTokensPreserveTranslucencyAndWcagAaContrast() {
+        val translucentPacks = LayoutPacks.ALL.filter {
+            it.navChrome != NavChrome.BRUTALIST && it.navChrome != NavChrome.CYBERPUNK
+        }
+        assertTrue("Expected non-Brutalist packs to exist", translucentPacks.isNotEmpty())
+        val samplePalettes = listOf(Palettes.ALL.first(), Palettes.byKey("lcars"), Palettes.ALL.last())
+        for (pack in translucentPacks) {
+            for (palette in samplePalettes) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra)
+                val label = "${pack.key}/${palette.key}"
+
+                assertTrue("Expected translucent hudOverlaySurfaceAlpha < 1.0f ($label)", look.hudOverlaySurfaceAlpha < 1.0f)
+                assertEquals(
+                    "Expected HUD_OVERLAY_SURFACE_ALPHA banner surface alpha ($label)",
+                    HUD_OVERLAY_SURFACE_ALPHA,
+                    look.hudBannerSurfaceAlpha,
+                    0.0001f,
+                )
+
+                val overlaySurface = scheme.hudOverlaySurface(look)
+                val overBlack = ColorContrast.compositeOver(overlaySurface, Color.Black)
+                val overWhite = ColorContrast.compositeOver(overlaySurface, Color.White)
+                assertTrue(
+                    "onSurface contrast < 4.5:1 over black ($label)",
+                    ColorContrast.contrastRatio(scheme.onSurface, overBlack) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "onSurface contrast < 4.5:1 over white ($label)",
+                    ColorContrast.contrastRatio(scheme.onSurface, overWhite) >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+    }
 }

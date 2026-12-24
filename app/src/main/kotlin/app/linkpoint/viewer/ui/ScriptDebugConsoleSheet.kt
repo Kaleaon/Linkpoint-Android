@@ -57,6 +57,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
@@ -279,7 +281,7 @@ fun ScriptDebugConsoleSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.surfaceContainerLow.copy(alpha = 0.65f))
+                    .background(cs.hudOverlaySurface(look))
                     .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
                     .testTag("script_debug_object_action_bar"),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -378,7 +380,7 @@ fun ScriptDebugConsoleSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.surfaceContainerLow.copy(alpha = 0.65f))
+                    .background(cs.hudOverlaySurface(look))
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
@@ -723,13 +725,22 @@ fun ProjectedScriptErrorOverlay(
                     .audioClickable(role = Role.Button) { onSelectObject(badge.objectId) }
                     .testTag("world_script_error_badge_${badge.objectId}"),
             ) {
+                val badgeBgColor = cs.hudOverlaySurface(look)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(if (reducedMotion) 36.dp else 38.dp)
                         .clip(look.badgeShape)
-                        .background(cs.surface.copy(alpha = 0.86f))
-                        .themedBorder(color = lp.warn.copy(alpha = 0.85f), width = 1.5.dp, shape = look.badgeShape),
+                        .background(badgeBgColor)
+                        .themedBorder(
+                            color = cs.hudOverlayBorderColor(
+                                look = look,
+                                baseColor = lp.warn,
+                                surfaceBackground = badgeBgColor,
+                            ),
+                            width = 1.5.dp,
+                            shape = look.badgeShape,
+                        ),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Status.Warning,

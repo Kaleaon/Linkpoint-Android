@@ -3402,7 +3402,7 @@ internal fun HeaderActionIcons(
                     val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
-                        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
+                        containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
                         border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, width = LocalLinkpointLayout.current.borderWidth),
                         modifier = Modifier.fillMaxWidth(),
                     ) {

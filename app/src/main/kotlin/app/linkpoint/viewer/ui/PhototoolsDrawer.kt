@@ -94,6 +94,7 @@ import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -979,7 +980,7 @@ private fun PhototoolsEnvironmentTabContent(
     controlCap.phototoolsPostFxNoticeKey?.let { noticeKey ->
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
-            containerColor = cs.surfaceContainerLow.copy(alpha = 0.85f),
+            containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
             contentColor = cs.onSurfaceVariant,
             modifier =
             Modifier
@@ -1140,7 +1141,7 @@ private fun PhototoolsEnvironmentTabContent(
     if (backendCap.phototoolsGlesNotice != null) {
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
-            containerColor = cs.surfaceContainerLow.copy(alpha = 0.85f),
+            containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
             contentColor = cs.onSurfaceVariant,
             modifier =
             Modifier
