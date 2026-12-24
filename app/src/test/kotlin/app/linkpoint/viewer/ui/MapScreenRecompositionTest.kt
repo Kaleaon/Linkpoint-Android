@@ -434,9 +434,40 @@ class MapScreenRecompositionTest {
             mapScreenRoot.contains("host.session.agentPosition.collectAsState()"),
         )
         assertTrue("MapScreen must delegate tile grid to WorldMapTileLayer", mapScreenRoot.contains("WorldMapTileLayer("))
-        assertTrue("MapScreen must scale tile cache and span from host.deviceTier", mapScreenRoot.contains("DeviceTierDefaults.forTier(host.deviceTier)"))
-        assertTrue("MapScreen must clear tileBitmapCache when host.mapTileCacheTrimSignal fires", mapScreenRoot.contains("host.mapTileCacheTrimSignal"))
-        assertTrue("MapScreen must pass tier-scaled maxHalfSpan to WorldMapTileLayer", mapScreenRoot.contains("maxHalfSpan = tierDefaults.worldMapRenderHalfSpan"))
+        assertTrue(
+            "MapScreen must observe device-tier changes from the host",
+            mapScreenRoot.contains("val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()"),
+        )
+        assertTrue(
+            "MapScreen must update cached tier defaults when the host tier changes",
+            mapScreenRoot.contains("val tierDefaults = remember(deviceTier) { DeviceTierDefaults.forTier(deviceTier) }"),
+        )
+        assertTrue(
+            "MapScreen must recreate the tile bitmap cache when its tier-scaled capacity changes",
+            mapScreenRoot.contains("remember(activeGridCacheKey, tierDefaults.worldMapTileBitmapCacheEntries)") &&
+                mapScreenRoot.contains("MapTileBitmapLruCache<ImageBitmap>(maxEntries = tierDefaults.worldMapTileBitmapCacheEntries)"),
+        )
+        assertTrue(
+            "MapScreen must clear tileBitmapCache when host.mapTileCacheTrimSignal fires",
+            mapScreenRoot.contains(
+                "LaunchedEffect(host, tileBitmapCache) {\n" +
+                    "        host.mapTileCacheTrimSignal.drop(1).collect {\n" +
+                    "            tileBitmapCache.clear()",
+            ),
+        )
+        val canvasPanelIdx = src.indexOf("private fun WorldMapCanvasPanel(")
+        assertTrue("MapScreen must delegate drawing to WorldMapCanvasPanel", canvasPanelIdx in mapScreenStart until tileLayerIdx)
+        val screenBody = src.substring(mapScreenStart, canvasPanelIdx)
+        val canvasPanelBody = src.substring(canvasPanelIdx, tileLayerIdx)
+        assertTrue(
+            "MapScreen must pass tier defaults into WorldMapCanvasPanel",
+            screenBody.contains("WorldMapCanvasPanel(") && screenBody.contains("tierDefaults = tierDefaults"),
+        )
+        assertTrue(
+            "WorldMapCanvasPanel must pass tier-scaled maxHalfSpan to WorldMapTileLayer",
+            canvasPanelBody.contains("WorldMapTileLayer(") &&
+                canvasPanelBody.contains("maxHalfSpan = tierDefaults.worldMapRenderHalfSpan"),
+        )
         assertTrue("MapScreen must delegate live overlay to WorldMapLiveOverlay", mapScreenRoot.contains("WorldMapLiveOverlay("))
         assertTrue("MapScreen must delegate inspector subtitle to MapInspectorSubtitle", mapScreenRoot.contains("MapInspectorSubtitle("))
         assertTrue("MapScreen must delegate mini-map to MiniMapView", mapScreenRoot.contains("MiniMapView("))

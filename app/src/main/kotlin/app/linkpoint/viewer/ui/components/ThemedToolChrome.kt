@@ -3838,6 +3838,7 @@ fun ThemedHudChip(
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         Row(
             modifier = modifier
+                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
                 .then(semanticsModifier)
                 .then(interactionModifier)
                 .minimumInteractiveComponentSize()

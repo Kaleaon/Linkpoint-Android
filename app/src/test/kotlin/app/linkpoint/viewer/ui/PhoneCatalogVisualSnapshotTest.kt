@@ -34,7 +34,9 @@ import java.util.TimeZone
  * Shared specification for the phone Roborazzi visual snapshot suite ([PhoneCatalogVisualSnapshotTest])
  * and its completeness/deduplication guardrail ([CatalogVisualSnapshotCompletenessTest]).
  */
-object PhoneCatalogVisualSnapshotSpec {
+object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
+    override val suiteClassName: String = "PhoneCatalogVisualSnapshotTest"
+
     const val SNAPSHOT_PREFIX = "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest"
 
     const val BUCKET_STANDARD_PHONE_412DP = "standardPhone412dp"
@@ -55,6 +57,29 @@ object PhoneCatalogVisualSnapshotSpec {
     )
 
     const val NAV_CHROME_PACK_SCREEN_ID = "chat"
+
+    fun invariantConfigNameForBucket(bucket: String): String = when (bucket) {
+        BUCKET_LANDSCAPE_PHONE_640DP -> "landscape_phone_640dp"
+        BUCKET_FONT_SCALE_150_PHONE_360DP -> "compact_phone_360dp_shell_chrome_font_scale_1.5x"
+        else -> "phone_catalog_$bucket"
+    }
+
+    override val invariantConfigNames: Set<String>
+        get() = REQUIRED_BUCKETS.mapTo(linkedSetOf()) { invariantConfigNameForBucket(it) }
+
+    override val expectedSnapshotFileNames: List<String>
+        get() = buildList {
+            for (bucket in REQUIRED_BUCKETS) {
+                for (screenId in expectedScreenIdsForBucket(bucket)) {
+                    add(snapshotFileName(screenId = screenId, bucket = bucket))
+                }
+            }
+            for (pack in LayoutPacks.ALL) {
+                add(navChromePackSnapshotFileName(pack))
+            }
+        }
+
+    override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("$SNAPSHOT_PREFIX.")
 
     fun expectedScreenIdsForBucket(bucket: String): List<String> {
         val allIds = CatalogScreenRegistry.ENTRIES.map { it.id }
@@ -163,6 +188,9 @@ class PhoneCatalogVisualSnapshotTest {
             sharedPreservedExternalBytes = 0L,
             clearAllReclaimableBytes = 0L,
         )
+        val bucket = config.name
+        val invariantConfigName = PhoneCatalogVisualSnapshotSpec.invariantConfigNameForBucket(bucket)
+        val effectiveConfig = config.copy(name = invariantConfigName)
         composeRule.mainClock.autoAdvance = false
         var activeEntry by mutableStateOf(entries.first())
         entries.first().setup(app)
@@ -172,11 +200,12 @@ class PhoneCatalogVisualSnapshotTest {
                 CatalogScreenRegistry.MatrixScreenHost(
                     host = app.host,
                     entry = activeEntry,
-                    config = config,
+                    config = effectiveConfig,
                 )
             }
         }
 
+        val allViolations = mutableListOf<LayoutInvariantViolation>()
         for ((index, entry) in entries.withIndex()) {
             if (index > 0) {
                 composeRule.runOnUiThread {
@@ -194,15 +223,27 @@ class PhoneCatalogVisualSnapshotTest {
             }
             val snapshotFile = snapshotOutputFile(
                 PhoneCatalogVisualSnapshotSpec.snapshotFileName(
-                    bucket = config.name,
+                    bucket = bucket,
                     screenId = entry.id,
                 ),
             )
-            composeRule.onRoot().captureRoboImage(
+            allViolations += VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
+                composeRule = composeRule,
+                entry = entry,
+                config = effectiveConfig,
                 file = snapshotFile,
-                roborazziOptions = SNAPSHOT_OPTIONS,
             )
         }
+
+        val evaluation = LayoutInvariantBaseline.evaluate(
+            configName = invariantConfigName,
+            observedViolations = allViolations,
+            screenIds = entries.mapTo(linkedSetOf()) { it.id },
+        )
+        assertTrue(
+            evaluation.formatFailureReport(),
+            evaluation.isClean,
+        )
     }
 
     private fun captureAll23CanonicalScreens(config: FormFactorMatrixConfig) {

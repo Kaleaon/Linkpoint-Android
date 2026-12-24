@@ -95,6 +95,72 @@ class SharedStateAndParityTest {
         assertEquals(ScreenSubViewRegistry.SCREEN_PROFILE, resolveSubViewKey(NavDestination.MORE, "PROFILE", null))
     }
 
+    // Match whole identifiers, including imports renamed with "as", not suffixes of
+    // the themed wrappers. Newlines between a callee and its argument list are legal Kotlin.
+    private fun rawProgressCalls(relativePath: String, source: String): List<String> {
+        val code = source.lineSequence().map { line ->
+            val trimmed = line.trimStart()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) "" else line
+        }.joinToString("\n")
+        val aliasRegex = Regex("""(?m)^[ \t]*import[ \t]+androidx\.compose\.material3?\.LinearProgressIndicator[ \t]+as[ \t]+(`[^`\r\n]+`|[A-Za-z_][A-Za-z0-9_]*)""")
+        val callees = (listOf("LinearProgressIndicator", "`LinearProgressIndicator`") + aliasRegex.findAll(code).map { it.groupValues[1] }).distinct()
+        val callRegex = Regex("""(?<![\p{L}\p{N}_`])(?:${callees.joinToString("|") { Regex.escape(it) }})\s*\(""")
+        val calls = callRegex.findAll(code).toList()
+
+        // Exactly the two public themed overloads may delegate to Material; the
+        // rectangular and rounded branches each render one indicator. Do not exempt
+        // the rest of the (large) ThemedControls source file or any other path.
+        val wrappers = if (relativePath == "components/ThemedControls.kt") {
+            Regex("""(?ms)^fun[ \t]+ThemedLinearProgressIndicator[ \t]*\(.*?^}""")
+                .findAll(code).toList()
+        } else {
+            emptyList()
+        }
+        val delegated = wrappers.take(2).flatMap { wrapper ->
+            calls.filter { it.range.first in wrapper.range }.take(2)
+        }.map { it.range.first }.toSet()
+
+        return calls.filterNot { it.range.first in delegated }.map { hit ->
+            val lineNumber = code.take(hit.range.first).count { it == '\n' } + 1
+            "$relativePath:$lineNumber: ${hit.value.trim()}"
+        }
+    }
+
+    @Test
+    fun `raw progress scanner rejects direct qualified aliased and split line calls`() {
+        val source = """
+            import androidx.compose.material3.LinearProgressIndicator as RawProgress
+            ThemedLinearProgressIndicator()
+            SkinRetroLinearProgressIndicator()
+            LinearProgressIndicator()
+            androidx.compose.material.LinearProgressIndicator()
+            RawProgress
+                ()
+            `LinearProgressIndicator`()
+        """.trimIndent()
+        assertEquals(4, rawProgressCalls("Screen.kt", source).size)
+    }
+
+    @Test
+    fun `raw progress scanner permits only established themed delegates`() {
+        val source = """
+            fun ThemedLinearProgressIndicator(progress: Float) {
+                LinearProgressIndicator()
+                LinearProgressIndicator()
+            }
+            fun ThemedLinearProgressIndicator() {
+                LinearProgressIndicator()
+                LinearProgressIndicator()
+            }
+            fun OtherControl() {
+                LinearProgressIndicator()
+            }
+        """.trimIndent()
+        assertEquals(1, rawProgressCalls("components/ThemedControls.kt", source).size)
+        assertEquals(5, rawProgressCalls("Screen.kt", source).size)
+        assertEquals(5, rawProgressCalls("other/ThemedControls.kt", source).size)
+    }
+
     @Test
     fun `UI sources contain zero bare Empty helpers and zero raw LinearProgressIndicator calls`() {
         val uiDir = listOf(
@@ -109,14 +175,13 @@ class SharedStateAndParityTest {
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
-                file.readLines().forEachIndexed { idx, line ->
+                val source = file.readText()
+                rawLinearProgressHits += rawProgressCalls(file.relativeTo(uiDir).invariantSeparatorsPath, source)
+                source.lineSequence().forEachIndexed { idx, line ->
                     val trimmed = line.trim()
                     if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
                     if (emptyRegex.containsMatchIn(line) && !trimmed.startsWith("data class Empty(")) {
                         bareEmptyHits += "${file.name}:${idx + 1}: $trimmed"
-                    }
-                    if (line.contains("LinearProgressIndicator(")) {
-                        rawLinearProgressHits += "${file.name}:${idx + 1}: $trimmed"
                     }
                 }
             }

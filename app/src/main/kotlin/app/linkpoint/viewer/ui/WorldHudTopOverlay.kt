@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -56,6 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -500,8 +500,8 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 chipsContent()
             }
         } else if (singleRowTopEssentials) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            LinkpointHorizontalScrollStrip(
+                modifier = Modifier.testTag("world_top_essentials_bar"),
                 horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
