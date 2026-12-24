@@ -404,8 +404,7 @@ internal fun RezStudioPlanWizardDialog(
                 )
             } catch (e: IOException) {
                 selectedProject = null
-                val detail = e.message?.takeIf { it.isNotBlank() }
-                    ?: resources.getString(R.string.world_build_rez_studio_plan_error_open_file)
+                val detail = e.toUserFacingError(context, R.string.world_build_rez_studio_plan_error_open_file, logTag = "RezStudioPlanWizard")
                 loadError = resources.getString(
                     R.string.world_build_rez_studio_plan_load_error,
                     detail,

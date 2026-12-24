@@ -57,6 +57,15 @@ class LocalizedErrorModelsRobolectricTest {
     }
 
     @Test
+    fun offlineColladaFailureDoesNotExposeRawExceptionDetails() {
+        val context = germanContext()
+        val rawDetail = "private-file-identifier-6a0995"
+        val message = formatOfflineColladaExportError(context, IllegalStateException(rawDetail))
+        assertFalse(message.contains(rawDetail))
+        assertTrue(message.contains(context.getString(R.string.shell_dest_unknown_error)))
+    }
+
+    @Test
     fun formatScriptLintDiagnosticLocalizesAllReasonsAndSeveritiesInGerman() {
         val deContext = germanContext()
         val reasons = listOf(

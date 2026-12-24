@@ -201,7 +201,7 @@ internal suspend fun ingestBulkUriToItem(
             is BulkSpoolWriteResult.Error -> {
                 if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
                 skippedItem(
-                    reason = writeResult.message?.takeIf { it.isNotBlank() }
+                    reason = writeResult.cause?.toUserFacingError(ctx, R.string.commerce_upload_error_load_selected_asset)
                         ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
                     kind = kind,
                 )

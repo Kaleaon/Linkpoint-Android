@@ -233,20 +233,19 @@ internal fun formatOfflineColladaExportSuccess(
 }
 
 internal fun formatOfflineColladaExportError(
-    resources: Resources,
+    context: Context,
     error: Throwable,
 ): String = when (error) {
-    is PrimToColladaExporter.FaceLimitExceededException -> resources.getString(
+    is PrimToColladaExporter.FaceLimitExceededException -> context.getString(
         R.string.offline_build_collada_face_limit_error,
         error.primName,
         error.faceCount,
         error.maxFaces,
     )
 
-    else -> resources.getString(
+    else -> context.getString(
         R.string.offline_build_collada_export_failed,
-        error.message?.takeIf { it.isNotBlank() }
-            ?: resources.getString(R.string.shell_dest_unknown_error),
+        error.toUserFacingError(context, R.string.shell_dest_unknown_error),
     )
 }
 
@@ -449,7 +448,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx, R.string.shell_dest_unknown_error),
                             ),
                             isError = true,
                         )
@@ -510,7 +509,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx, R.string.shell_dest_unknown_error),
                             ),
                             isError = true,
                         )
@@ -562,8 +561,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx, R.string.shell_dest_unknown_error),
                             ),
                             isError = true,
                         )
@@ -720,7 +718,7 @@ internal fun OfflineBuildStudioScreen(
                     },
                     onFailure = { err ->
                         BuildStudioStatus(
-                            message = formatOfflineColladaExportError(resources, err),
+                            message = formatOfflineColladaExportError(ctx, err),
                             isError = true,
                         )
                     },
@@ -882,8 +880,7 @@ internal fun OfflineBuildStudioScreen(
                             statusBanner = BuildStudioStatus(
                                 message = ctx.getString(
                                     R.string.shell_dest_pfs_failed,
-                                    e.message?.takeIf { it.isNotBlank() }
-                                        ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                    e.toUserFacingError(ctx, R.string.shell_dest_unknown_error),
                                 ),
                                 isError = true,
                             )
@@ -1020,7 +1017,7 @@ internal fun OfflineBuildStudioScreen(
                         },
                         onFailure = { err ->
                             statusBanner = BuildStudioStatus(
-                                message = formatOfflineColladaExportError(resources, err),
+                                message = formatOfflineColladaExportError(ctx, err),
                                 isError = true,
                             )
                         },

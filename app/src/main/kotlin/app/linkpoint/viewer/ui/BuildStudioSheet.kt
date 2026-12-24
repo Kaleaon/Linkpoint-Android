@@ -536,11 +536,13 @@ fun BuildStudioSheet(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val backend = remember(session, disconnectedMsg, host.legacyMaterials) {
+    val errorContext = LocalContext.current
+    val backend = remember(session, disconnectedMsg, host.legacyMaterials, errorContext) {
         LiveSessionBuildBackend(
             session = session,
             disconnectedMessage = disconnectedMsg,
             legacyMaterialFetcher = host.legacyMaterials,
+            taskPermissionError = { it.toUserFacingError(errorContext, R.string.core_notice_no_modify_object) },
         )
     }
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
