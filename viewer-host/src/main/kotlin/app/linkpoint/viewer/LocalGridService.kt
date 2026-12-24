@@ -76,7 +76,12 @@ import java.util.concurrent.atomic.AtomicLong
 sealed interface LocalGridStatus {
     data object Stopped : LocalGridStatus
     data object Starting : LocalGridStatus
-    data class Hosting(val loginUrl: String, val shareable: Boolean, val inviteCode: String?) : LocalGridStatus
+    data class Hosting(
+        val loginUrl: String,
+        val shareable: Boolean,
+        val inviteCode: String?,
+        val tlsFingerprintSha256: String? = null,
+    ) : LocalGridStatus
     data class Failed(val message: String) : LocalGridStatus
 
     /**
@@ -497,6 +502,7 @@ open class LocalGridService : Service() {
                     NO_SAVED_REVISION
                 }
                 val loginUrl = grid.endpoint.loginUrl
+                val tlsFingerprintSha256 = grid.endpoint.tlsCertSha256Fingerprint
                 val installed = synchronized(serverLock) {
                     if (!isActive || isDestroyed || startupGeneration.get() != generation) {
                         false
@@ -507,7 +513,7 @@ open class LocalGridService : Service() {
                         }
                         server = grid
                         LocalGridRuntime.update(
-                            LocalGridStatus.Hosting(loginUrl, shareable, inviteCode),
+                            LocalGridStatus.Hosting(loginUrl, shareable, inviteCode, tlsFingerprintSha256),
                             secret = serverSecret,
                             server = grid,
                         )
@@ -524,6 +530,7 @@ open class LocalGridService : Service() {
                             serviceName = LocalGridServer.REGION_NAME,
                             port = grid.endpoint.httpPort,
                             regionName = LocalGridServer.REGION_NAME,
+                            tlsFingerprintSha256 = tlsFingerprintSha256,
                         )
                     } else {
                         unregisterNsdAdvertisement()
@@ -942,11 +949,13 @@ open class LocalGridService : Service() {
         serviceName: String,
         port: Int,
         regionName: String,
+        tlsFingerprintSha256: String? = null,
     ) {
         nsdAdvertiser.register(
             serviceName = serviceName,
             port = port,
             regionName = regionName,
+            tlsFingerprintSha256 = tlsFingerprintSha256,
         )
     }
 

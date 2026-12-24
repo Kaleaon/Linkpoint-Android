@@ -52,7 +52,7 @@ app/src/test/kotlin/app/linkpoint/viewer/security/BiometricGatePolicyTest.kt 16
 app/src/test/kotlin/app/linkpoint/viewer/theme/LookTokenAndControlContractTest.kt 86
 app/src/test/kotlin/app/linkpoint/viewer/theme/TypographyScaleAndMicroLabelTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/theme/UiEffectsPolicyTest.kt 31
-app/src/test/kotlin/app/linkpoint/viewer/ui/AccountMaturityUiContractTest.kt 20
+app/src/test/kotlin/app/linkpoint/viewer/ui/AccountMaturityUiContractTest.kt 21
 app/src/test/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpitTest.kt 54
 app/src/test/kotlin/app/linkpoint/viewer/ui/AreaSearchCoroutineOffloadTest.kt 35
 app/src/test/kotlin/app/linkpoint/viewer/ui/AssetUploadLogicTest.kt 11

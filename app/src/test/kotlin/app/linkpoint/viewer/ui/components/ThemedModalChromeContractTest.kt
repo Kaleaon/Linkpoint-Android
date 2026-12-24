@@ -807,6 +807,7 @@ class ThemedModalChromeContractTest {
         "PhototoolsEnvironmentTab.kt",
         "PhototoolsLookTab.kt",
         "SecurityBiometricSettingsPanel.kt",
+        "AccountMaturitySettingsPanel.kt",
         "McpControlCenterScreen.kt",
     )
 

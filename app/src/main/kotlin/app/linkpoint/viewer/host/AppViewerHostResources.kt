@@ -804,6 +804,7 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_SYNCED -> R.plurals.offline_outbox_sync_notice_partial_synced
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_SUCCEEDED -> R.plurals.offline_outbox_sync_notice_succeeded
         ViewerHostPluralKey.QUICK_ROUTINE_STATUS_COMPLETED -> R.plurals.quick_routine_status_completed
+        ViewerHostPluralKey.SERVICE_STATUS_COMPANION_ALTS_ONLINE -> R.plurals.service_status_companion_alts_online
         ViewerHostPluralKey.SETTINGS_CACHE_OPERATION_PURGED -> R.plurals.settings_cache_operation_purged
         ViewerHostPluralKey.SHELL_BUG_REPORT_SAVE_RESULT_SAVED_REPORTS -> R.plurals.shell_bug_report_save_result_saved_reports
         ViewerHostPluralKey.SHELL_BUG_REPORT_UPLOAD_FAILED_MANY -> R.plurals.shell_bug_report_upload_failed_many

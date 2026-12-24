@@ -805,6 +805,7 @@ enum class ViewerHostPluralKey(
     OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_SYNCED("Synced %1\$d item", "Synced %1\$d items"),
     OFFLINE_OUTBOX_SYNC_NOTICE_SUCCEEDED("Synced %1\$d queued item.", "Synced %1\$d queued items."),
     QUICK_ROUTINE_STATUS_COMPLETED("%1\$s complete (%2\$d step)", "%1\$s complete (%2\$d steps)"),
+    SERVICE_STATUS_COMPANION_ALTS_ONLINE("%1\$d alt online", "%1\$d alts online"),
     SETTINGS_CACHE_OPERATION_PURGED("Purged %1\$d older cached file (%2\$s).", "Purged %1\$d older cached files (%2\$s)."),
     SHELL_BUG_REPORT_SAVE_RESULT_SAVED_REPORTS("Saved %1\$d report to %2\$s", "Saved %1\$d reports to %2\$s"),
     SHELL_BUG_REPORT_UPLOAD_FAILED_MANY("Failed to send %1\$d bug report; queued to retry.", "Failed to send %1\$d bug reports; queued to retry."),
