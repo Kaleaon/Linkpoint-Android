@@ -3550,7 +3550,8 @@ class LookTokenAndControlContractTest {
         assertEquals(1.dp, resolved.hudOverlayBorderWidth)
         assertEquals(RoundedCornerShape(2.dp), resolved.hudStatusIndicatorShape)
         assertEquals(0.88f, resolved.hudChipInactiveAlpha, 0.0001f)
-        assertEquals(0.94f, resolved.hudOverlaySurfaceAlpha, 0.0001f)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, resolved.hudOverlaySurfaceAlpha, 0.0001f)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, resolved.hudMacroStripSurfaceAlpha, 0.0001f)
         assertEquals(0.9.sp, resolved.hudChipLabelLetterSpacing)
 
         val pipBoyResolved = LookResolver.resolve(

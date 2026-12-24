@@ -72,20 +72,24 @@ class UiSemanticTokenGuardrailTest {
     )
     private val inlineContainerAlphaExemptionRegex = Regex("""//\s*guardrail-allow-container-alpha:\s*\S+""")
     private val hudOverlaySurfaceCopyAlphaRegex = Regex(
-        """\b(?:surface|surfaceContainer|surfaceContainerLow|surfaceContainerHigh|surfaceContainerLowest|surfaceContainerHighest)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
+        """\b(?:surface|surfaceContainer|surfaceContainerLowest|surfaceContainerLow|surfaceContainerHigh|surfaceContainerHighest)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
+    )
+    private val hudOverlaySurfaceTokenCopyAlphaRegex = Regex(
+        """\b(?:surface|surfaceContainer|surfaceContainerLowest|surfaceContainerLow|surfaceContainerHigh|surfaceContainerHighest)\.copy\s*\([^)]*?\balpha\s*=\s*[A-Za-z0-9_.]*\b(?:hudOverlaySurfaceAlpha|hudMacroStripSurfaceAlpha)\b[^)]*\)""",
     )
 
     /**
      * Ratcheted per-file allowlist of existing translucent (`< 1.0f`)
-     * `surface`/`surfaceContainer`/`surfaceContainerLow`/`surfaceContainerHigh`/
-     * `surfaceContainerLowest`/`surfaceContainerHighest` `.copy(alpha = ...)` usages under
+     * `surface`/`surfaceContainer`/`surfaceContainerLowest`/`surfaceContainerLow`/
+     * `surfaceContainerHigh`/`surfaceContainerHighest` `.copy(alpha = ...)` usages under
      * `viewer/ui/` (verified non-text decorative, sheet, skin-gated chrome, or legacy fills).
      *
-     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` (`0.95f` alpha floor,
-     * `1.0f` in Brutalist mode) or `look.hudOverlaySurfaceAlpha` / `look.hudBannerSurfaceAlpha` to
-     * preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes over `#000000`
-     * and `#FFFFFF` scenes and ensure opaque `1.0f` panels in Brutalist mode. Do not add new files
-     * or increase ceilings here; lower or remove entries as remaining usages are migrated.
+     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` or
+     * `ColorScheme.hudDisabledOverlaySurface(look)` (`0.95f` alpha floor, `1.0f` in Brutalist
+     * mode) or `look.hudBannerSurfaceAlpha` to preserve >= 4.5:1 WCAG 2.1 AA contrast across all
+     * 128 canonical palette modes over `#000000` and `#FFFFFF` scenes and ensure opaque `1.0f`
+     * panels in Brutalist mode. Do not add new files or increase ceilings here; lower or remove
+     * entries as remaining usages are migrated.
      */
     private val legacySubFloorHudSurfaceFillCeilings = mapOf(
         "AnimationExplorerPanel.kt" to 1,
@@ -1776,6 +1780,18 @@ class UiSemanticTokenGuardrailTest {
                 violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
             }
         }
+        generateSequence(hudOverlaySurfaceTokenCopyAlphaRegex.find(code)) { it.next() }.forEach { match ->
+            if (borderRanges.any { match.range.first in it }) return@forEach
+
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (isInsideBorderVariableDeclaration(lines, startLineIdx)) return@forEach
+
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
         return violations
     }
 
@@ -1815,11 +1831,13 @@ class UiSemanticTokenGuardrailTest {
         )
 
         assertTrue(
-            "Found hardcoded translucent surface/surfaceContainer/surfaceContainerLow/surfaceContainerHigh/" +
-                "surfaceContainerLowest/surfaceContainerHighest .copy(alpha = ...) fills (< 1.0f) under viewer/ui/ " +
-                "(use cs.hudOverlaySurface(look) or look.hudOverlaySurfaceAlpha / look.hudBannerSurfaceAlpha on " +
-                "floating overlays so Brutalist mode resolves to opaque 1.0f and non-Brutalist packs preserve " +
-                ">= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes):\n" +
+            "Found hardcoded translucent surface/surfaceContainer/surfaceContainerLowest/surfaceContainerLow/" +
+                "surfaceContainerHigh/surfaceContainerHighest .copy(alpha = ...) fills (< 1.0f) or raw " +
+                "look.hudOverlaySurfaceAlpha/look.hudMacroStripSurfaceAlpha copies under viewer/ui/ " +
+                "(use cs.hudOverlaySurface(look), cs.hudDisabledOverlaySurface(look), or " +
+                "look.hudBannerSurfaceAlpha on floating overlays so Brutalist mode resolves to opaque 1.0f " +
+                "and non-Brutalist packs preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical " +
+                "palette modes):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -1852,11 +1870,14 @@ class UiSemanticTokenGuardrailTest {
             "val m = cs.surfaceContainerLowest.copy(alpha = 0.88f)",
             "val n = cs.surfaceContainerHighest.copy(alpha = 0.72f)",
             "val o = cs.surfaceContainer.copy(alpha = 0.97f)",
-            "val p = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha)",
+            "val p = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
+            "val q = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
+            "val r = cs.hudDisabledOverlaySurface(look)",
+            "val s = cs.hudOverlaySurface(look, baseColor = cs.surfaceContainerLowest)",
         )
         val violations = findSubFloorHudSurfaceFillViolations("SampleOverlay.kt", sampleLines)
         assertEquals(
-            "Expected exactly 9 hardcoded translucent surface fill violations, got: $violations",
+            "Expected exactly 11 hardcoded translucent or raw-token surface fill violations, got: $violations",
             listOf(
                 "SampleOverlay.kt:1: val a = cs.surface.copy(alpha = 0.90f)",
                 "SampleOverlay.kt:2: val b = cs.surfaceContainer.copy(alpha = 0.92f)",
@@ -1867,6 +1888,8 @@ class UiSemanticTokenGuardrailTest {
                 "SampleOverlay.kt:22: val m = cs.surfaceContainerLowest.copy(alpha = 0.88f)",
                 "SampleOverlay.kt:23: val n = cs.surfaceContainerHighest.copy(alpha = 0.72f)",
                 "SampleOverlay.kt:24: val o = cs.surfaceContainer.copy(alpha = 0.97f)",
+                "SampleOverlay.kt:25: val p = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
+                "SampleOverlay.kt:26: val q = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
             ),
             violations,
         )

@@ -300,7 +300,7 @@ internal fun HudPrecisionLoupeOverlay(
             lensWidthPx = loupeDiameterPx,
             lensHeightPx = loupeDiameterPx,
         )
-        val lensBgColor = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha)
+        val lensBgColor = cs.hudOverlaySurface(look, baseColor = cs.surfaceContainerLowest)
         val crosshairStrokePx = with(density) { 1.dp.toPx() }
         val crosshairColor = cs.primary.copy(alpha = 0.78f)
         val reticleFillColor = cs.primary.copy(alpha = 0.22f)

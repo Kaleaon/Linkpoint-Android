@@ -1052,7 +1052,8 @@ internal fun VoiceLiveCaptionOverlayContent(
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val density = LocalDensity.current
     val minOffsetPx = with(density) { verticalBounds.safeMinOffsetDp.dp.toPx() }
     val maxOffsetPx = with(density) { verticalBounds.safeMaxOffsetDp.dp.toPx() }
@@ -1206,7 +1207,6 @@ internal fun VoiceLiveCaptionOverlayContent(
         state.error != null ||
         lines.isNotEmpty()
 
-    val look = LocalLinkpointLook.current
     val captionSurfaceColor = cs.hudOverlaySurface(look)
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
