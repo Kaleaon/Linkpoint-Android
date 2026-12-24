@@ -488,6 +488,7 @@ fun AppearanceBottomSheet(
                         )
                     }
                 }
+                val isCompactStudioViewport = rememberIsCompactViewport()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -524,12 +525,14 @@ fun AppearanceBottomSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = null,
-                                    tint = tabColor,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                if (!isCompactStudioViewport) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = null,
+                                        tint = tabColor,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                                 Text(
                                     text = stringResource(tab.labelRes),
                                     style = MaterialTheme.typography.labelLarge,
