@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusWeak
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Vibration
@@ -322,6 +320,8 @@ internal fun WorldToolsMenuSheetContent(
     liveFaceStreaming: Boolean = false,
     onToggleLiveFace: () -> Unit = {},
     lslBridgeActive: Boolean = false,
+    complexityXRayEnabled: Boolean = false,
+    onToggleComplexityXRay: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val fontScale = currentEffectiveFontScale()
@@ -412,7 +412,7 @@ internal fun WorldToolsMenuSheetContent(
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.settings_outfits_appearance_body_shape),
-                    icon = LinkpointIcons.System.Sliders,
+                    icon = LinkpointIcons.System.SlidersHorizontal,
                     selected = activeTool == ActiveWorldTool.BODY_SHAPE,
                     onClick = { onSelectTool(ActiveWorldTool.BODY_SHAPE) },
                     modifier = Modifier.testTag("world_body_shape_chip"),
@@ -491,6 +491,20 @@ internal fun WorldToolsMenuSheetContent(
                     modifier = Modifier.testTag("world_tools_target_picker_chip"),
                 ),
                 WorldToolChipSpec(
+                    label = stringResource(R.string.world_command_palette_chip_label),
+                    icon = LinkpointIcons.Action.Search,
+                    selected = activeTool == ActiveWorldTool.COMMAND_PALETTE,
+                    onClick = { onSelectTool(ActiveWorldTool.COMMAND_PALETTE) },
+                    modifier = Modifier.testTag("world_tools_command_palette_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.world_hud_complexity_xray_chip),
+                    icon = LinkpointIcons.System.PerformanceFps,
+                    selected = complexityXRayEnabled,
+                    onClick = onToggleComplexityXRay,
+                    modifier = Modifier.testTag("world_tools_complexity_xray_chip"),
+                ),
+                WorldToolChipSpec(
                     label = stringResource(
                         if (lslBridgeActive) {
                             R.string.world_tools_lsl_bridge_active
@@ -518,7 +532,7 @@ internal fun WorldToolsMenuSheetContent(
                 add(
                     WorldToolChipSpec(
                         label = stringResource(R.string.world_tools_quick_routines),
-                        icon = Icons.Filled.AutoAwesome,
+                        icon = LinkpointIcons.System.EffectsSparkle,
                         selected = activeTool == ActiveWorldTool.QUICK_PREFS,
                         onClick = { onSelectTool(ActiveWorldTool.QUICK_PREFS) },
                         modifier = Modifier.testTag("world_quick_routines_chip"),
@@ -698,7 +712,7 @@ internal fun WorldToolsMenuSheetContent(
                                         R.string.world_tools_grief_panic_shield
                                     },
                                 ),
-                                icon = Icons.Filled.Shield,
+                                icon = LinkpointIcons.System.PermissionsShield,
                                 isDestructive = true,
                                 onClick = onToggleGriefPanicShield,
                                 modifier = Modifier
@@ -715,7 +729,7 @@ internal fun WorldToolsMenuSheetContent(
                                     } else {
                                         stringResource(R.string.world_tools_grief_quarantine_tray)
                                     },
-                                    icon = Icons.Filled.Shield,
+                                    icon = LinkpointIcons.System.PermissionsShield,
                                     isDestructive = false,
                                     onClick = { onSelectTool(ActiveWorldTool.GRIEF_GUARD_TRAY) },
                                     modifier = Modifier
@@ -730,7 +744,7 @@ internal fun WorldToolsMenuSheetContent(
                                     } else {
                                         stringResource(R.string.world_tools_rlva_count, rlvaRestrictionsCount)
                                     },
-                                    icon = Icons.Filled.Shield,
+                                    icon = LinkpointIcons.System.PermissionsShield,
                                     isDestructive = false,
                                     onClick = { onSelectTool(ActiveWorldTool.RLVA_AUDIT) },
                                     modifier = Modifier

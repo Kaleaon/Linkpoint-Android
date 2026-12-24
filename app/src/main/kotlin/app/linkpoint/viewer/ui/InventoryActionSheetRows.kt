@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -46,10 +43,11 @@ internal fun InventoryActionSheetShareRow(
     caps: InventoryActionCapabilities,
     rlvaAllowsShare: Boolean,
     onShare: (InventoryTarget) -> Unit,
+    activeWornItemIds: Set<UUID> = emptySet(),
 ) {
     val showShareRow = (target is InventoryTarget.Item && !inv.isLibraryItem(target.item)) ||
         caps.canShare ||
-        (!rlvaAllowsShare && InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = true).canShare)
+        (!rlvaAllowsShare && InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = true, activeWornItemIds = activeWornItemIds).canShare)
     if (!showShareRow) return
     val shareSubtitle = when {
         caps.canShare -> stringResource(R.string.inventory_action_share_subtitle)
@@ -61,6 +59,9 @@ internal fun InventoryActionSheetShareRow(
 
         target is InventoryTarget.Item && target.item.isLink ->
             stringResource(R.string.inventory_action_share_disabled_link)
+
+        target is InventoryTarget.Item && !target.item.canOwnerCopy && target.item.id in activeWornItemIds ->
+            stringResource(R.string.inventory_share_blocked_worn_no_copy_item)
 
         else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
     }
@@ -79,7 +80,7 @@ internal fun InventoryActionSheetShareRow(
         },
         leadingContent = {
             Icon(
-                Icons.Filled.PersonAdd,
+                LinkpointIcons.Avatar.AddFriend,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -117,7 +118,7 @@ internal fun InventoryActionSheetLinkItems(
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_action_find_all_links)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_find_all_links_subtitle)) },
-            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button) { onFindAllLinks(target) }
@@ -235,7 +236,7 @@ internal fun InventoryLinkedFolderOutfitActions(
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
         supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
-        leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .alpha(rowAlpha)

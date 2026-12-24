@@ -30,12 +30,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
@@ -334,10 +336,14 @@ class DesktopCameraHudComposeRobolectricTest {
             scrim = win95Cs.scrim,
         )
 
-        // Contract: ShadowPolicy.BEVEL omits flat BorderStroke; non-bevel packs retain it.
+        // Contract: ShadowPolicy.BEVEL and borderless CardStyle.TONAL omit flat BorderStroke; other non-bevel packs retain it.
         assertNull(
             "WIN95 ShadowPolicy.BEVEL must omit flat BorderStroke on DesktopCameraHud",
             resolveDesktopCameraHudBorder(LayoutPacks.WIN95.cameraHud, LayoutPacks.WIN95, win95Cs.outlineVariant),
+        )
+        assertNull(
+            "M3_EXPRESSIVE borderless CardStyle.TONAL must omit flat BorderStroke on DesktopCameraHud",
+            resolveDesktopCameraHudBorder(LayoutPacks.M3_EXPRESSIVE.cameraHud, LayoutPacks.M3_EXPRESSIVE, win95Cs.outlineVariant),
         )
         for (pack in listOf(LayoutPacks.POLISHED, LayoutPacks.SWISS, LayoutPacks.CYBERPUNK)) {
             assertNotNull(
@@ -790,5 +796,43 @@ class DesktopCameraHudComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("test_themed_hud_icon_button").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun worldViewportRetainsFloatingToggleWithoutDesktopTaskbarAndHidesItWhenTaskbarIsActive() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val previousCamHudVisible = host.desktopCameraHudVisible.value
+        host.setDesktopCameraHudVisible(false)
+        var hasDesktopTaskbar by mutableStateOf(false)
+        try {
+            composeRule.setContent {
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    WorldScreenHudTestHost(
+                        host = host,
+                        selection = selection,
+                        hasDesktopTaskbar = hasDesktopTaskbar,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Wide tablet (1024x768dp) without DesktopTaskbar keeps the floating toggle and toggles DesktopCameraHud.
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(1)
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.desktopCameraHudVisible.value)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+
+            // When DesktopTaskbar is active, WorldViewportAndOverlayHost suppresses its floating toggle
+            // while keeping DesktopCameraHud mounted.
+            composeRule.runOnIdle { hasDesktopTaskbar = true }
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(0)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+        } finally {
+            host.setDesktopCameraHudVisible(previousCamHudVisible)
+        }
     }
 }

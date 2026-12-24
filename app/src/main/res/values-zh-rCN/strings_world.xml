@@ -196,6 +196,10 @@
     <string name="automation_trigger_thermal">温控</string>
     <string name="automation_undo_button">撤销</string>
     <string name="automation_update_step_button">更新步骤</string>
+    <string name="block_keypad_bounds_max_error">数值不能超过 %1$s</string>
+    <string name="block_keypad_bounds_min_error">数值不能小于 %1$s</string>
+    <string name="block_keypad_bounds_range_error">请输入 %1$s 至 %2$s 之间的数值</string>
+    <string name="block_keypad_clear_value_cd">清除数值</string>
     <string name="bom_layer_channel_clear_local_preview">清除预览</string>
     <string name="bom_layer_channel_local_preview_active">本地预览已启用（L$0，仅客户端）</string>
     <string name="bom_layer_sketch_bom">绘制 BoM</string>
@@ -1003,6 +1007,41 @@
     <string name="world_ao_confirm_delete_set_title">删除 AO 设置 ?</string>
     <string name="world_ao_cycle_chip">轮换</string>
     <string name="world_ao_cycle_interval_label">轮换间隔</string>
+    <string name="world_ao_dance_add_chip">添加舞蹈</string>
+    <string name="world_ao_dance_add_picker_title">添加舞蹈到舞池</string>
+    <string name="world_ao_dance_auto_tempo">自动</string>
+    <plurals name="world_ao_dance_beats_chip">
+        <item quantity="other">%1$d 拍</item>
+    </plurals>
+    <string name="world_ao_dance_bpm_manual">%1$d BPM · 手动打拍</string>
+    <string name="world_ao_dance_bpm_parcel_stream">%1$d BPM · 地块音频流</string>
+    <string name="world_ao_dance_bpm_waiting">— BPM · 地块音频流</string>
+    <string name="world_ao_dance_pause">暂停舞池</string>
+    <string name="world_ao_dance_play">开始舞池</string>
+    <string name="world_ao_dance_queue_empty">尚未排队任何舞蹈。点击“添加舞蹈”以组建节拍舞单。</string>
+    <string name="world_ao_dance_queue_header">舞蹈队列 (%1$d)</string>
+    <string name="world_ao_dance_remove_cd">从舞蹈队列移除 %1$s</string>
+    <string name="world_ao_dance_resume">继续舞池</string>
+    <string name="world_ao_dance_status_previewing">预览中</string>
+    <string name="world_ao_dance_status_queued">排队中</string>
+    <string name="world_ao_dance_subtitle_locked">节拍舞池 · %1$d BPM · 已锁定</string>
+    <string name="world_ao_dance_subtitle_manual">节拍舞池 · %1$d BPM · 手动</string>
+    <string name="world_ao_dance_subtitle_waiting">节拍舞池 · 等待节拍</string>
+    <string name="world_ao_dance_sync_decline">拒绝</string>
+    <string name="world_ao_dance_sync_fallback_solo">群舞同步已结束 — 继续单人节拍舞蹈。</string>
+    <string name="world_ao_dance_sync_idle_summary">与附近的 Linkpoint 好友在节拍上同步切换舞蹈</string>
+    <string name="world_ao_dance_sync_invite_nearby">邀请附近</string>
+    <string name="world_ao_dance_sync_invite_received">%1$s 邀请你加入同步群舞会话</string>
+    <string name="world_ao_dance_sync_invite_title">邀请附近居民加入同步群舞</string>
+    <string name="world_ao_dance_sync_join">加入同步</string>
+    <string name="world_ao_dance_sync_leave">退出同步</string>
+    <string name="world_ao_dance_sync_no_nearby">当前地块未检测到附近居民。</string>
+    <string name="world_ao_dance_sync_start">同步群组</string>
+    <plurals name="world_ao_dance_sync_status">
+        <item quantity="other">%1$d 位舞者已同步 · 下次切换在第 %2$d 小节</item>
+    </plurals>
+    <string name="world_ao_dance_sync_title">同步群舞</string>
+    <string name="world_ao_dance_tap_tempo">手动打拍</string>
     <string name="world_ao_delete_active_set_cd">删除当前 AO 套装</string>
     <string name="world_ao_hud_fallback">HUD 动画器</string>
     <string name="world_ao_import_generic_error">错误</string>
@@ -1017,6 +1056,9 @@
     <string name="world_ao_panel_title">动作覆盖器 (AO)</string>
     <string name="world_ao_play_anim_cd">播放 %1$s</string>
     <string name="world_ao_prev_anim_cd">上一个动画</string>
+    <string name="world_ao_preview_anim_cd">本地预览 %1$s</string>
+    <string name="world_ao_preview_banner_text">本地预览中：%1$s（仅自己可见）</string>
+    <string name="world_ao_preview_stop_action">停止</string>
     <string name="world_ao_remove_from_slot_cd">从 %2$s 中移除 %1$s</string>
     <string name="world_ao_rename_set_cd">重命名当前 AO 套装</string>
     <string name="world_ao_rename_set_save">保存</string>
@@ -1030,6 +1072,7 @@
     <string name="world_ao_sit_mode_off_summary">从不覆盖家具坐姿；坐下时暂停 AO</string>
     <string name="world_ao_sit_mode_smart">智能</string>
     <string name="world_ao_sit_mode_smart_summary">在无脚本座椅上播放 AO 坐姿，在脚本家具上自动让位</string>
+    <string name="world_ao_stop_preview_anim_cd">停止本地预览 %1$s</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 冲突（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">鼠标视角中已暂停</string>
     <string name="world_ao_subtitle_no_override">已激活 · %1$s（未分配覆盖）</string>
@@ -1040,6 +1083,8 @@
     <string name="world_ao_subtitle_yielded">已让位于 %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">已让位于脚本家具</string>
     <string name="world_ao_subtitle_yielded_furniture_named">已让位于 %1$s</string>
+    <string name="world_ao_tab_dance_deck">节拍舞池</string>
+    <string name="world_ao_tab_slots">AO 槽位</string>
     <string name="world_ao_transport_idle_format">已启用：%1$s</string>
     <string name="world_ao_transport_off">客户端 AO 已关闭</string>
     <string name="world_ao_yield_hud_summary">当穿戴的脚本 HUD 驱动化身动画时暂停客户端 AO</string>
@@ -1308,6 +1353,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">生成工作室方案前请先重新连接到区域。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">此工作室方案不包含可生成的图元。</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">链接组图元数量（%1$d）超过允许上限（%2$d）。</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">正在等待你在区域中的位置信息，然后才能生成对象。</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">正在等待模拟器返回当前地块信息。</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">当前受 RLVa 限制，无法生成对象。</string>
     <string name="world_build_rez_studio_plan_budget_label">目标预算：%1$d LI（剩余 %2$d）</string>
@@ -1590,6 +1636,14 @@
     <string name="world_build_studio_features_section_physics">物理</string>
     <string name="world_build_studio_features_section_projector">灯光投影仪</string>
     <string name="world_build_studio_features_section_reflection_probe">反射探针</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">最大距离</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">限制: %1$sm</string>
+    <string name="world_build_studio_filter_movable_chip">可移动</string>
+    <string name="world_build_studio_filter_my_objects_chip">我的物体</string>
+    <string name="world_build_studio_filter_rejected_generic">已由当前选择过滤器跳过</string>
+    <string name="world_build_studio_filter_rejected_not_movable">已跳过：该物体已锁定或不可移动</string>
+    <string name="world_build_studio_filter_rejected_not_owned">已跳过：该物体不属于你</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">已跳过：物体超出 %1$sm 选择距离限制</string>
     <string name="world_build_studio_fix_invalid_numbers_status">应用前请修正无效的数字字段</string>
     <string name="world_build_studio_flag_locked">已锁定</string>
     <string name="world_build_studio_flag_phantom">幻影</string>
@@ -1606,13 +1660,14 @@
     <string name="world_build_studio_grid_frame_world">世界</string>
     <string name="world_build_studio_grid_options">网格选项</string>
     <string name="world_build_studio_grid_options_saved_status">已保存网格选项</string>
-    <string name="world_build_studio_grid_options_title">网格选项</string>
+    <string name="world_build_studio_grid_options_title">网格与选择选项</string>
     <string name="world_build_studio_grid_precision_dec_cd">减少小数位数</string>
     <string name="world_build_studio_grid_precision_inc_cd">增加小数位数</string>
     <string name="world_build_studio_grid_reference_label">参考对象</string>
     <string name="world_build_studio_grid_reference_none">请选择作为参考的图元</string>
     <string name="world_build_studio_grid_rotation_step_label">旋转步进 (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">请输入 0.01 到 359.99 之间的数值</string>
+    <string name="world_build_studio_grid_section_title">网格</string>
     <string name="world_build_studio_grid_snap_off">吸附</string>
     <string name="world_build_studio_grid_snap_on">吸附：%1$sm</string>
     <string name="world_build_studio_grid_sub_units_label">吸附到子单位</string>
@@ -1624,6 +1679,7 @@
     <string name="world_build_studio_invalid_number_error">无效数字</string>
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
     <string name="world_build_studio_legacy_tint_color">着色颜色</string>
+    <string name="world_build_studio_limit_select_distance_label">限制选择距离</string>
     <string name="world_build_studio_link">链接</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="other">已链接 %1$d 个图元（根 #%2$d）</item>
@@ -1658,6 +1714,9 @@
     <string name="world_build_studio_mapping">贴图映射</string>
     <string name="world_build_studio_mapping_default">默认</string>
     <string name="world_build_studio_mapping_planar">平面</string>
+    <string name="world_build_studio_max_select_distance_label">最大选择距离 (m)</string>
+    <string name="world_build_studio_max_select_distance_range_error">请输入 1 到 256 之间的数值</string>
+    <string name="world_build_studio_max_select_distance_range_hint">范围：距化身 1 至 256 米</string>
     <string name="world_build_studio_media_active_title">活动媒体 · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">活动媒体 · 自动尺寸</string>
     <string name="world_build_studio_media_align_uv">对齐 UV</string>
@@ -1901,6 +1960,11 @@
     <plurals name="world_build_studio_scripts_stop_all_status">
         <item quantity="other">已停止 %2$s 中的 %1$d 个脚本</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">仅选择可移动物体</string>
+    <string name="world_build_studio_select_movable_only_summary">跳过已锁定或不可移动的物体</string>
+    <string name="world_build_studio_select_owned_only_label">仅选择我的物体</string>
+    <string name="world_build_studio_select_owned_only_summary">忽略其他居民拥有的基本体</string>
+    <string name="world_build_studio_selection_filters_section_title">选择过滤器</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>
@@ -2773,6 +2837,9 @@
     <string name="world_map_jump_go">跳转</string>
     <string name="world_map_jump_grid_x">网格 X（0–65535）</string>
     <string name="world_map_jump_grid_y">网格 Y（0–65535）</string>
+    <string name="world_map_jump_to_coordinates">跳转到坐标 &lt;%1$d, %2$d, %3$d&gt;</string>
+    <string name="world_map_jump_to_coordinates_current_region">当前区域 · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">已选区域 · %1$s</string>
     <string name="world_map_landmark_create_failed">无法创建地标</string>
     <string name="world_map_landmark_created_inventory">已在物品栏中创建地标</string>
     <string name="world_map_landmark_saved_pinned">地标已保存并固定到收藏夹</string>

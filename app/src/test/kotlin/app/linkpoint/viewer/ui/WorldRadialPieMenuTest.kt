@@ -256,6 +256,14 @@ class WorldRadialPieMenuTest {
             )
         }
 
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3Cs, m3Extra)
+        assertNull(
+            "${LayoutPacks.M3_EXPRESSIVE.key} must suppress explicit border under CardStyle.TONAL",
+            resolveRadialPieButtonBorder(look = m3Look, fallbackColor = fallbackColor),
+        )
+
         for (nonRetroPack in listOf(LayoutPacks.POLISHED, LayoutPacks.METRO, LayoutPacks.CYBERPUNK, LayoutPacks.SKEUOMORPH)) {
             val cs = buildLinkpointColorScheme(palette, nonRetroPack)
             val extra = buildLinkpointExtraColors(palette, nonRetroPack)
@@ -266,5 +274,30 @@ class WorldRadialPieMenuTest {
                 resolveRadialPieButtonBorder(look = look, fallbackColor = fallbackColor),
             )
         }
+    }
+
+    @Test
+    fun resolveRadialPieSlicesDisablesSitWithUnavailableStateForWornAttachments() {
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = false,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = true,
+            isAttachment = true,
+        )
+
+        assertEquals(8, slices.size)
+        assertEquals(RadialPieAction.entries, slices.map { it.action })
+        val byAction = slices.associateBy { it.action }
+        assertTrue("TOUCH must remain enabled on worn attachments", byAction.getValue(RadialPieAction.TOUCH).enabled)
+        assertFalse("SIT must be disabled on worn attachments", byAction.getValue(RadialPieAction.SIT).enabled)
+        assertEquals(
+            "Unavailable",
+            byAction.getValue(RadialPieAction.SIT).stateDescription,
+        )
     }
 }
