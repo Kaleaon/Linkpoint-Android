@@ -134,7 +134,7 @@ fun LslBridgeControlsContent(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (showEnableToggle) {
             ThemedSwitchRow(
@@ -160,7 +160,7 @@ fun LslBridgeControlsContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(LocalLinkpointDensity.current.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -305,7 +305,7 @@ fun LslBridgeControlsContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(LocalLinkpointDensity.current.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.lsl_bridge_setup_guide_title))
                         Text(
@@ -317,7 +317,7 @@ fun LslBridgeControlsContent(
                             text = LslClientBridgeController.LINKPOINT_BRIDGE_LSL_SCRIPT.lineSequence()
                                 .take(8)
                                 .joinToString("\n"),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = look.monoFontFamily),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                             color = cs.onSurface,
                         )
                         ThemedButton(

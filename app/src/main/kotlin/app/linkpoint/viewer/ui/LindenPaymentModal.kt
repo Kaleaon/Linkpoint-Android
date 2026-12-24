@@ -864,7 +864,7 @@ fun LindenPaymentModal(
                         val keypadTriggerCd = stringResource(R.string.commerce_linden_payment_keypad_trigger_cd)
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.CARD,
@@ -897,7 +897,7 @@ fun LindenPaymentModal(
                                 ) {
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     ) {
                                         Text(
                                             text = stringResource(R.string.commerce_linden_payment_modal_custom_l_amount),
@@ -907,7 +907,7 @@ fun LindenPaymentModal(
                                         if (customInput.isNotEmpty()) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                             ) {
                                                 Text(
                                                     text = "L$",

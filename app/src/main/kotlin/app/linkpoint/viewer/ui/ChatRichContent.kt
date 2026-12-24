@@ -464,7 +464,7 @@ private fun LandmarkMapFallbackPanel(
             }
             .padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("landmark_card_fallback_panel"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
@@ -561,7 +561,7 @@ internal fun LandmarkCard(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             Text(
                                 text = destination.region,
@@ -648,7 +648,7 @@ internal fun LandmarkCard(
                             } else {
                                 null
                             },
-                            border = if (isSaved) look.borderStroke(cs.primary, 1.dp) else null,
+                            border = if (isSaved) look.borderStroke(color = cs.primary, width = 1.dp, enforceContrast = false) else null,
                             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

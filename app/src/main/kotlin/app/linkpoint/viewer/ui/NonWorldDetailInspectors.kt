@@ -559,11 +559,7 @@ internal fun InventoryDetailInspector(
                         }
                     },
                     enabled = isConnected && !isTrashBusy && !isRenameBusy,
-                    variant = if (primaryOpenActionLabelRes == null) {
-                        ThemedButtonVariant.PRIMARY
-                    } else {
-                        ThemedButtonVariant.OUTLINED
-                    },
+                    variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_inventory_action_wear"),

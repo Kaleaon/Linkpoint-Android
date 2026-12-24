@@ -51,6 +51,8 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
@@ -849,6 +851,22 @@ private fun liquidGlassSpecularCapBrush(
     ),
 )
 
+/** Shared glass-surface round rect (fill or rim stroke) for the fallback/shader paths below. */
+private fun DrawScope.drawGlassRoundRect(
+    color: Color,
+    cornerRadius: CornerRadius,
+    style: DrawStyle = Fill,
+) {
+    drawRoundRect(color = color, cornerRadius = cornerRadius, style = style)
+}
+
+private fun DrawScope.drawGlassRoundRect(
+    brush: Brush,
+    cornerRadius: CornerRadius,
+) {
+    drawRoundRect(brush = brush, cornerRadius = cornerRadius)
+}
+
 private fun DrawScope.drawOpaqueGlassFallback(
     fillColor: Color,
     topCorner: CornerRadius,
@@ -863,12 +881,12 @@ private fun DrawScope.drawOpaqueGlassFallback(
             drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
         }
     } else {
-        drawRoundRect(
+        drawGlassRoundRect(
             color = opaqueFill,
             cornerRadius = topCorner,
         )
         if (rimStroke != null) {
-            drawRoundRect(
+            drawGlassRoundRect(
                 color = borderColor,
                 cornerRadius = topCorner,
                 style = rimStroke,
@@ -945,13 +963,13 @@ private fun DrawScope.drawLiquidGlassSurface(
                 drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
             }
         } else {
-            drawRoundRect(
+            drawGlassRoundRect(
                 brush = shaderBrush,
                 cornerRadius = topCorner,
             )
             if (rimStroke != null) {
                 // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-                drawRoundRect(
+                drawGlassRoundRect(
                     color = borderColor,
                     cornerRadius = topCorner,
                     style = rimStroke,
@@ -965,11 +983,11 @@ private fun DrawScope.drawLiquidGlassSurface(
             drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
         }
     } else {
-        drawRoundRect(
+        drawGlassRoundRect(
             brush = fallbackFillBrush,
             cornerRadius = topCorner,
         )
-        drawRoundRect(
+        drawGlassRoundRect(
             brush = specularCapBrush,
             cornerRadius = topCorner,
         )

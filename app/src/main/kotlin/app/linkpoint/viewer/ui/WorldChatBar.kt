@@ -4,9 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,6 +127,7 @@ import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
@@ -2627,15 +2626,18 @@ private fun WorldChatTrailingActions(
                 )
             }
             if (onDictateLongClick != null) {
-                @OptIn(ExperimentalFoundationApi::class)
+                val dictateLongClickLabel = stringResource(R.string.world_command_palette_chip_cd)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
                         .clip(look.buttonShape)
-                        .combinedClickable(
+                        .audioCombinedClickable(
                             role = Role.Button,
+                            onClickLabel = dictateActionLabel,
+                            onLongClickLabel = dictateLongClickLabel,
+                            sound = null,
                             onClick = onDictateClick,
                             onLongClick = onDictateLongClick,
                         )

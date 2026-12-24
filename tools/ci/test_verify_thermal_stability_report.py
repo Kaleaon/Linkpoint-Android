@@ -876,6 +876,14 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             verifier.validate_baseline_document(bad_iso)
 
     def test_write_baseline_records_explicit_provenance_flags(self) -> None:
+        # Explicit flags only: scrub the CI env fallback (GITHUB_WORKFLOW /
+        # GITHUB_RUN_ID) so provenance carries exactly the flag values.
+        saved_env = {
+            key: os.environ.pop(key)
+            for key in ("GITHUB_WORKFLOW", "GITHUB_RUN_ID")
+            if key in os.environ
+        }
+        self.addCleanup(os.environ.update, saved_env)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "thermal-stability-report-filament.json").write_text(
