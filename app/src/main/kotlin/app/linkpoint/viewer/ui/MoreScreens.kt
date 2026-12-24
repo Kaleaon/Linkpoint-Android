@@ -24,10 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Public
@@ -304,7 +302,7 @@ internal enum class MoreScreen(
     GROUPS(
         labelRes = R.string.more_groups_label,
         subtitleRes = R.string.more_groups_subtitle,
-        icon = Icons.Filled.Groups,
+        icon = LinkpointIcons.Avatar.NearbyGroup,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     NOTICES(
@@ -372,7 +370,7 @@ internal enum class MoreScreen(
     OFFLINE_GRID(
         labelRes = R.string.more_offline_grid_label,
         subtitleRes = R.string.more_offline_grid_subtitle,
-        icon = Icons.Filled.Dns,
+        icon = LinkpointIcons.System.Database,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     GRID_CONSOLE(
