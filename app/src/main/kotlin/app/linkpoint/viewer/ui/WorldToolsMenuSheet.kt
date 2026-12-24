@@ -320,6 +320,8 @@ internal fun WorldToolsMenuSheetContent(
     liveFaceStreaming: Boolean = false,
     onToggleLiveFace: () -> Unit = {},
     lslBridgeActive: Boolean = false,
+    complexityXRayEnabled: Boolean = false,
+    onToggleComplexityXRay: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val fontScale = currentEffectiveFontScale()
@@ -410,7 +412,7 @@ internal fun WorldToolsMenuSheetContent(
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.settings_outfits_appearance_body_shape),
-                    icon = LinkpointIcons.System.Sliders,
+                    icon = LinkpointIcons.System.SlidersHorizontal,
                     selected = activeTool == ActiveWorldTool.BODY_SHAPE,
                     onClick = { onSelectTool(ActiveWorldTool.BODY_SHAPE) },
                     modifier = Modifier.testTag("world_body_shape_chip"),
@@ -487,6 +489,20 @@ internal fun WorldToolsMenuSheetContent(
                     selected = activeTool == ActiveWorldTool.TARGET_PICKER,
                     onClick = { onSelectTool(ActiveWorldTool.TARGET_PICKER) },
                     modifier = Modifier.testTag("world_tools_target_picker_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.world_command_palette_chip_label),
+                    icon = LinkpointIcons.Action.Search,
+                    selected = activeTool == ActiveWorldTool.COMMAND_PALETTE,
+                    onClick = { onSelectTool(ActiveWorldTool.COMMAND_PALETTE) },
+                    modifier = Modifier.testTag("world_tools_command_palette_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.world_hud_complexity_xray_chip),
+                    icon = LinkpointIcons.System.PerformanceFps,
+                    selected = complexityXRayEnabled,
+                    onClick = onToggleComplexityXRay,
+                    modifier = Modifier.testTag("world_tools_complexity_xray_chip"),
                 ),
                 WorldToolChipSpec(
                     label = stringResource(

@@ -510,6 +510,7 @@ fun WorldActionSheet(
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
     val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val canSitTarget = !hit.isAvatar && session.scene.canSitOn(obj) && session.scene.canSitOn(liveObj)
     val worldActionRoot =
         if (!hit.isAvatar && attachRoot == null) {
             session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
@@ -965,7 +966,7 @@ fun WorldActionSheet(
                             )
                         }
                     }
-                    if (targetId != null) {
+                    if (targetId != null && canSitTarget) {
                         add {
                             ThemedHudChip(
                                 label = sitLabel,
@@ -2020,6 +2021,7 @@ fun ObjectDetailsDialog(
     val sitBlockedByRlva = sitReach.blockedByRlva
     val unsitBlockedByRlva = !canUnsitByRlva
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
+    val canSitTarget = !hit.isAvatar && session.scene.canSitOn(obj) && session.scene.canSitOn(liveObj)
     val dialogMediaFace = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
     val dialogMediaImpl =
         if (targetId != null && dialogMediaFace != null) {
@@ -2217,7 +2219,7 @@ fun ObjectDetailsDialog(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_world_action_stand)) }
                 }
-                if (targetId != null) {
+                if (targetId != null && canSitTarget) {
                     ThemedButton(
                         enabled = !sitBlockedByRlva,
                         onClick = {
@@ -2403,7 +2405,7 @@ private fun WorldActionAvatarComplexitySection(
         } ?: stringResource(R.string.world_action_section_render_override)
     WorldActionAccordionSection(
         title = arcLabel,
-        icon = LinkpointIcons.System.Sliders,
+        icon = LinkpointIcons.System.SlidersHorizontal,
         count = 3,
         expanded = showRenderOverride,
         onToggle = onToggleRenderOverride,

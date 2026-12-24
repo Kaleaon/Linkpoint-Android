@@ -1055,16 +1055,17 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
                 ?.let(::File)
+        val verifyRemote = verifyUpstreamRemote.getOrElse(false)
         SkinContractsVerifier.verify(
             skinContractsFile = skinContractsFile.get().asFile,
             canonicalTokensFile = canonicalSnapshot,
             upstreamDesignRepoDir = upstreamDir,
-            verifyUpstreamRemote = verifyUpstreamRemote.getOrElse(false),
+            verifyUpstreamRemote = verifyRemote,
         )
         IconRegistryCodegen.verifyProvenance(
             iconRegistryFile = iconRegistryFile.get().asFile,
             upstreamDesignRepoDir = upstreamDir,
-            verifyUpstreamRemote = verifyUpstreamRemote.getOrElse(false),
+            verifyUpstreamRemote = verifyRemote,
         )
         val outFile = reportFile.get().asFile
         outFile.parentFile?.mkdirs()

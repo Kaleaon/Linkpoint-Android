@@ -712,57 +712,57 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
                 )
             }
 
-            // 5. Icon registry provenance self-tests (offline, tampered, and mock upstream git repo).
+            // 5. Icon registry live snapshot passes offline provenance verification.
             IconRegistryCodegen.verifyProvenance(liveIconRegistry)
 
-            fun cloneLiveIcons(): MutableMap<String, Any?> {
-                val raw = liveIconRegistry.readText(Charsets.UTF_8)
-                return JsonSlurper().parseText(raw) as MutableMap<String, Any?>
-            }
-
-            val tamperedIconMap = cloneLiveIcons()
-            val iconList = tamperedIconMap["icons"] as List<MutableMap<String, Any?>>
-            iconList.first()["description"] = "Tampered local icon description"
-            val tamperedIconFile = File(tempRoot, "tampered-icon-registry.json")
-            writeJson(tamperedIconFile, tamperedIconMap)
+            // 6. Tampering with an icon entry fails offline on contentHash mismatch.
+            val tamperedIconsMap =
+                JsonSlurper().parseText(liveIconRegistry.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            val iconList = (tamperedIconsMap["icons"] as List<MutableMap<String, Any?>>).toMutableList()
+            iconList[0] = iconList[0].toMutableMap().apply { put("description", "Tampered local icon description") }
+            tamperedIconsMap["icons"] = iconList
+            val tamperedIconsFile = File(tempRoot, "tampered-icon-registry.json")
+            writeJson(tamperedIconsFile, tamperedIconsMap)
             expectFailure("tampered icon registry contentHash", "contentHash mismatch") {
-                IconRegistryCodegen.verifyProvenance(tamperedIconFile)
+                IconRegistryCodegen.verifyProvenance(tamperedIconsFile)
             }
 
-            val mismatchedIconSourceMap = cloneLiveIcons()
-            val iconList2 = mismatchedIconSourceMap["icons"] as List<MutableMap<String, Any?>>
-            iconList2.first()["description"] = "Local edit without upstream sync"
-            mismatchedIconSourceMap["contentHash"] = SkinContractsVerifier.computeContentHash(mismatchedIconSourceMap)
+            // 7. Recomputing contentHash without matching sourceContentHash fails provenance check.
+            tamperedIconsMap["contentHash"] = SkinContractsVerifier.computeContentHash(tamperedIconsMap)
             val mismatchedIconSourceFile = File(tempRoot, "mismatched-icon-source-hash.json")
-            writeJson(mismatchedIconSourceFile, mismatchedIconSourceMap)
-            expectFailure("mismatched icon sourceContentHash", "sourceContentHash mismatch") {
+            writeJson(mismatchedIconSourceFile, tamperedIconsMap)
+            expectFailure("mismatched icon registry sourceContentHash", "sourceContentHash mismatch") {
                 IconRegistryCodegen.verifyProvenance(mismatchedIconSourceFile)
             }
 
-            val upstreamIconPayload =
-                cloneLiveIcons().apply {
+            // 8. Cross-repo git verification for icon-registry.v1.json passes for matching commit and fails for drifted commit.
+            val liveIconRegistryClone =
+                JsonSlurper().parseText(liveIconRegistry.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            val upstreamIconsPayload =
+                liveIconRegistryClone.toMutableMap().apply {
                     remove("sourceCommit")
+                    remove("contentHash")
                     remove("sourceContentHash")
                 }
             val upstreamIconsFile = File(mockUpstreamRepo, "docs/icon-registry.v1.json")
-            writeJson(upstreamIconsFile, upstreamIconPayload)
+            writeJson(upstreamIconsFile, upstreamIconsPayload)
             runGit(mockUpstreamRepo, "add", "docs/icon-registry.v1.json")
             runGit(mockUpstreamRepo, "commit", "-m", "matching upstream icon registry")
-            val matchingIconCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
+            val matchingIconsCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
 
-            val syncedIconAndroid =
-                cloneLiveIcons().apply {
-                    put("sourceCommit", matchingIconCommit)
+            val syncedIconsAndroid =
+                liveIconRegistryClone.toMutableMap().apply {
+                    put("sourceCommit", matchingIconsCommit)
                 }
-            val syncedIconAndroidFile = File(tempRoot, "synced-icon-android.json")
-            writeJson(syncedIconAndroidFile, syncedIconAndroid)
+            val syncedIconsAndroidFile = File(tempRoot, "synced-icon-registry.json")
+            writeJson(syncedIconsAndroidFile, syncedIconsAndroid)
             IconRegistryCodegen.verifyProvenance(
-                iconRegistryFile = syncedIconAndroidFile,
+                iconRegistryFile = syncedIconsAndroidFile,
                 upstreamDesignRepoDir = mockUpstreamRepo,
             )
 
             val driftedUpstreamIcons =
-                cloneLiveIcons().apply {
+                liveIconRegistryClone.toMutableMap().apply {
                     remove("sourceCommit")
                     remove("contentHash")
                     remove("sourceContentHash")
@@ -771,17 +771,17 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
             writeJson(upstreamIconsFile, driftedUpstreamIcons)
             runGit(mockUpstreamRepo, "add", "docs/icon-registry.v1.json")
             runGit(mockUpstreamRepo, "commit", "-m", "drifted upstream icon registry")
-            val driftedIconCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
+            val driftedIconsCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
 
-            val driftedIconAndroid =
-                cloneLiveIcons().apply {
-                    put("sourceCommit", driftedIconCommit)
+            val driftedIconsAndroid =
+                liveIconRegistryClone.toMutableMap().apply {
+                    put("sourceCommit", driftedIconsCommit)
                 }
-            val driftedIconAndroidFile = File(tempRoot, "drifted-icon-android.json")
-            writeJson(driftedIconAndroidFile, driftedIconAndroid)
-            expectFailure("upstream icon provenance mismatch", "upstream provenance mismatch") {
+            val driftedIconsAndroidFile = File(tempRoot, "drifted-icon-registry.json")
+            writeJson(driftedIconsAndroidFile, driftedIconsAndroid)
+            expectFailure("icon registry upstream provenance mismatch", "upstream provenance mismatch") {
                 IconRegistryCodegen.verifyProvenance(
-                    iconRegistryFile = driftedIconAndroidFile,
+                    iconRegistryFile = driftedIconsAndroidFile,
                     upstreamDesignRepoDir = mockUpstreamRepo,
                 )
             }
