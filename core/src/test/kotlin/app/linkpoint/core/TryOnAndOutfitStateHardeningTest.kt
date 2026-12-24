@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -49,6 +50,13 @@ class TryOnAndOutfitStateHardeningTest {
             scope.cancel()
             dispatcher.close()
         }
+    }
+
+    private fun decodeAgentSetAppearanceSerial(body: ByteArray): Long {
+        val r = WireReader(body)
+        val _ = r.uuid() // AgentID
+        val _ = r.uuid() // SessionID
+        return r.u32()
     }
 
     private fun decodeAgentSetAppearanceVisualParams(body: ByteArray): ByteArray {
@@ -555,7 +563,9 @@ class TryOnAndOutfitStateHardeningTest {
                     val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
 
                     // Worn SHIRT has NULL_UUID assetId (unresolved), PANTS slot is truly empty.
-                    val initialBakeCount = sim.packets.count { it.first == Msg.AgentSetAppearance }
+                    val initialBakeSerial = sim.packets
+                        .filter { it.first == Msg.AgentSetAppearance }
+                        .maxOfOrNull { decodeAgentSetAppearanceSerial(it.second) } ?: 0L
                     injectWornWearables(
                         sim = sim,
                         serial = 1L,
@@ -564,9 +574,16 @@ class TryOnAndOutfitStateHardeningTest {
                     val _ = session.wornWearables.awaitState(what = "shirt with NULL_UUID worn") {
                         it[WearableType.SHIRT]?.any { w -> w.itemId == shirtItemId } == true
                     }
-                    // Wait for the automatic AgentWearablesUpdate-triggered bake to finish before seeding visual params.
+                    // AgentSetAppearance is reliable UDP; FakeSim records retransmissions as well.
+                    // A duplicate of a previous serial must not satisfy the initial-bake barrier.
                     val _ = sim.awaitState(timeoutMs = 6_000, what = "initial AgentWearablesUpdate bake") { s ->
-                        s.packets.count { it.first == Msg.AgentSetAppearance } > initialBakeCount
+                        s.packets.firstOrNull {
+                            it.first == Msg.AgentSetAppearance &&
+                                decodeAgentSetAppearanceSerial(it.second) > initialBakeSerial
+                        }
+                    }
+                    val _ = session.appearanceSyncState.awaitState(what = "initial legacy bake terminal state") {
+                        it is AppearanceSyncState.Succeeded || it is AppearanceSyncState.Failed
                     }
 
                     // Seed persisted visual params with custom non-default SHIRT and PANTS values.
@@ -584,10 +601,21 @@ class TryOnAndOutfitStateHardeningTest {
                         authoritative = true,
                     )
 
-                    val beforeBake = sim.packets.count { it.first == Msg.AgentSetAppearance }
+                    val seeded = requireNotNull(session.scene.avatarAppearance(sim.agent)).persistedVisualParams
+                    assertEquals(customShirtByte, seeded[shirtIdx].toInt() and 0xFF)
+                    assertEquals(customPantsByte, seeded[pantsIdx].toInt() and 0xFF)
+
+                    val beforeBakeSerial = sim.packets
+                        .filter { it.first == Msg.AgentSetAppearance }
+                        .maxOf { decodeAgentSetAppearanceSerial(it.second) }
                     session.rebakeAvatarTextures()
+                    // Select the first newer serial, not a packet with the expected parameter values:
+                    // the assertions below must still expose a genuine production regression.
                     val bakePkt = sim.awaitState(timeoutMs = 6_000, what = "legacy bake AgentSetAppearance") { s ->
-                        s.packets.filter { it.first == Msg.AgentSetAppearance }.getOrNull(beforeBake)
+                        s.packets.firstOrNull {
+                            it.first == Msg.AgentSetAppearance &&
+                                decodeAgentSetAppearanceSerial(it.second) > beforeBakeSerial
+                        }
                     }
 
                     val sent = decodeAgentSetAppearanceVisualParams(bakePkt.second)

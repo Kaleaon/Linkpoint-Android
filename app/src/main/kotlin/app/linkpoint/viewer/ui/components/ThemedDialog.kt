@@ -106,6 +106,8 @@ internal data class ModalChromeTokens(
 private const val MODAL_FROSTED_GLASS_ALPHA = 0.88f
 private const val MODAL_FROSTED_GLASS_REFRACTION = 0.95f
 
+val DEFAULT_DIALOG_MAX_WIDTH: Dp = 460.dp
+
 /**
  * Resolves WCAG 2.2 AA verified modal chrome tokens (`>= 4.5:1` text, `>= 3.0:1` border and
  * drag-handle contrast) from [panelChromeStyle] and [ResolvedLook] for any palette × layout pair.
@@ -618,7 +620,7 @@ data class AdaptiveDialogSpec(
     val applyReadingMeasure: Boolean,
 )
 
-internal val ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP: Dp = 460.dp
+internal val ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP: Dp = DEFAULT_DIALOG_MAX_WIDTH
 internal val ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP: Dp = 680.dp
 internal val ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP: Dp = 720.dp
 internal val ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP: Dp = 860.dp
@@ -907,7 +909,11 @@ internal fun ThemedDialog(
                     )
                     val effectiveMaxWidth = maxWidth ?: adaptiveDialogSpec.maxWidth
                     val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
-                    val effectiveApplyReadingMeasure = applyReadingMeasure ?: adaptiveDialogSpec.applyReadingMeasure
+                    val effectiveApplyReadingMeasure = applyReadingMeasure ?: if (maxWidth != null) {
+                        maxWidth != Dp.Unspecified && maxWidth <= DEFAULT_DIALOG_MAX_WIDTH
+                    } else {
+                        adaptiveDialogSpec.applyReadingMeasure
+                    }
                     val baseMaxWidth = if (effectiveMaxWidth != Dp.Unspecified) {
                         if (effectiveApplyReadingMeasure) {
                             resolvedLook.measure?.coerceAtMost(effectiveMaxWidth) ?: effectiveMaxWidth
