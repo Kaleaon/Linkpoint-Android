@@ -2199,11 +2199,12 @@ if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s-
   errors << ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags"
 end
 
-required_verification_tasks = %w[
-  :core:settingsTest
+required_common_verification_tasks = %w[
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
   resolveVerificationDependencies
+  :viewer-contracts:compileDebugUnitTestKotlin
+  :viewer-contracts:compileReleaseKotlin
   :world:compileDebugUnitTestKotlin
   :world:compileDebugTestFixturesKotlin
   :world:compileReleaseKotlin
@@ -2223,6 +2224,8 @@ required_verification_tasks = %w[
   :wear:compileReleaseKotlin
   :macrobenchmark:compileBenchmarkKotlin
 ]
+required_write_verification_tasks = [":core:compileSettingsTestKotlin"] + required_common_verification_tasks
+required_strict_verification_tasks = [":core:settingsTest"] + required_common_verification_tasks
 
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
@@ -2236,7 +2239,11 @@ required_verification_tasks = %w[
   if write_cmd_matches.empty?
     errors << "#{rel_path}: missing local ./gradlew --write-verification-metadata command"
   else
-    required_verification_tasks.each do |task|
+    settings_test_re = /(?:^|\s):core:settingsTest(?:\s|$)/
+    if write_cmd_matches.any? { |cmd| cmd.match?(settings_test_re) }
+      errors << "#{rel_path}: local --write-verification-metadata command must use :core:compileSettingsTestKotlin instead of :core:settingsTest"
+    end
+    required_write_verification_tasks.each do |task|
       task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
       if write_cmd_matches.any? { |cmd| !cmd.match?(task_re) }
         errors << "#{rel_path}: local --write-verification-metadata command must include #{task}"
@@ -2709,14 +2716,44 @@ else
     end
   end
 
-  required_verification_tasks.each do |task|
+  settings_test_re = /(?:^|\s):core:settingsTest(?:\s|$)/
+  if write_cmds.any? { |cmd| cmd.match?(settings_test_re) }
+    errors << "refresh-verification-metadata.yml (job compute-refresh): write-verification-metadata step must use :core:compileSettingsTestKotlin instead of :core:settingsTest"
+  end
+
+  required_write_verification_tasks.each do |task|
     task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
     if write_cmds.none? { |cmd| cmd.match?(task_re) }
       errors << "refresh-verification-metadata.yml (job compute-refresh): write-verification-metadata step must include #{task}"
     end
+  end
 
+  required_strict_verification_tasks.each do |task|
+    task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
     if strict_cmds.none? { |cmd| cmd.match?(task_re) }
       errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification step must include #{task}"
+    end
+  end
+
+  settings_gradle_path = File.join(repo_root, "settings.gradle.kts")
+  if !File.exist?(settings_gradle_path)
+    errors << "settings.gradle.kts: required file is missing"
+  else
+    settings_included_modules = File.read(settings_gradle_path, encoding: "UTF-8")
+                                    .lines
+                                    .reject { |line| line.lstrip.start_with?("//") }
+                                    .join
+                                    .scan(/\binclude\(\s*"(:[A-Za-z0-9_-]+)"\s*\)/)
+                                    .flatten
+                                    .uniq
+    settings_included_modules.each do |mod|
+      mod_task_re = /(?:^|\s)#{Regexp.escape(mod)}:[A-Za-z0-9_:-]+(?:\s|$)/
+      if write_cmds.none? { |cmd| cmd.match?(mod_task_re) }
+        errors << "refresh-verification-metadata.yml (job compute-refresh): write-verification-metadata step must include a task for settings.gradle.kts module #{mod}"
+      end
+      if strict_cmds.none? { |cmd| cmd.match?(mod_task_re) }
+        errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification step must include a task for settings.gradle.kts module #{mod}"
+      end
     end
   end
 end

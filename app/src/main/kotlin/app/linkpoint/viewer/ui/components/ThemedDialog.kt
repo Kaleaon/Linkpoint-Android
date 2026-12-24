@@ -984,6 +984,7 @@ internal fun ThemedDialog(
                         bevelShadow = 3.dp,
                         isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
                         flatOverlayChrome = style.flatOverlayChrome,
+                        suppressTonalElevation = style.suppressTonalElevation,
                     )
                     val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
                         tonalElevation

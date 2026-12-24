@@ -227,7 +227,7 @@ core/src/test/kotlin/app/linkpoint/core/SoundProtocolTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/StackedWearablesTest.kt 8
 core/src/test/kotlin/app/linkpoint/core/TeleportEventQueueRecoveryTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/TeleportFailureClassificationTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/TeleportSessionLifecycleTest.kt 18
+core/src/test/kotlin/app/linkpoint/core/TeleportSessionLifecycleTest.kt 17
 core/src/test/kotlin/app/linkpoint/core/TemporaryAttachmentMetadataTest.kt 4
 core/src/test/kotlin/app/linkpoint/core/TestViewerSessionGuardrailTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/TextureFetcherConcurrencyTest.kt 13
