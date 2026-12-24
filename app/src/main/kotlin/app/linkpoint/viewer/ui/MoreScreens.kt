@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -769,8 +770,8 @@ fun MoreScreen(
                                             isFrosted -> {
                                                 Modifier.themedLiquidGlass(
                                                     cornerRadius = layout.cornerMedium,
-                                                    alpha = 0.78f,
-                                                    refractionStrength = 0.85f,
+                                                    alpha = MORE_SECTION_FROSTED_ALPHA,
+                                                    refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
                                                 )
                                             }
 
@@ -942,7 +943,25 @@ private fun MoreHubTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val navChrome = layout.navChrome
+    val subtitleColor = remember(
+        isFrosted,
+        tileSurfaceColor,
+        cs.surfaceContainerHigh,
+        cs.onSurfaceVariant,
+        lp.specularHighlight,
+        lp.isLight,
+    ) {
+        resolveMoreHubTileSubtitleColor(
+            isFrosted = isFrosted,
+            tileSurfaceColor = tileSurfaceColor,
+            sectionBaseColor = cs.surfaceContainerHigh,
+            preferredSubtitleColor = cs.onSurfaceVariant,
+            specularHighlight = lp.specularHighlight,
+            isLight = lp.isLight,
+        )
+    }
     val tileElevation =
         if (navChrome == NavChrome.SKEUOMORPH) {
             look.cardElevation
@@ -952,11 +971,7 @@ private fun MoreHubTile(
     val tileDecor =
         when {
             isFrosted -> {
-                Modifier.themedLiquidGlass(
-                    cornerRadius = layout.cornerMedium,
-                    alpha = 0.76f,
-                    refractionStrength = 0.85f,
-                )
+                Modifier
             }
 
             navChrome == NavChrome.WINAMP_CLASSIC ||
@@ -1096,7 +1111,7 @@ private fun MoreHubTile(
                     Text(
                         text = tile.subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = subtitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1832,6 +1847,42 @@ internal fun MoreProfileCard(
     }
 }
 
+internal const val MORE_SECTION_FROSTED_ALPHA: Float = 0.78f
+internal const val MORE_SECTION_FROSTED_REFRACTION: Float = 0.85f
+internal const val FROSTED_MORE_TILE_FILL_ALPHA: Float = 0.52f
+
+internal fun resolveMoreHubTileSubtitleColor(
+    isFrosted: Boolean,
+    tileSurfaceColor: Color,
+    sectionBaseColor: Color,
+    preferredSubtitleColor: Color,
+    specularHighlight: Color,
+    isLight: Boolean,
+): Color {
+    if (!isFrosted) return preferredSubtitleColor
+    val sectionTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = sectionBaseColor,
+        alpha = MORE_SECTION_FROSTED_ALPHA,
+        highlight = specularHighlight,
+        isLight = isLight,
+        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
+    )
+    val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+        tint = sectionTint,
+        highlight = specularHighlight,
+        isLight = isLight,
+        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
+    )
+    val compositedBackgrounds = envelope.map { sectionBg ->
+        tileSurfaceColor.compositeOver(sectionBg)
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = preferredSubtitleColor,
+        backgrounds = compositedBackgrounds,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+}
+
 internal data class MoreHubChromeConfig(
     val profileSurfaceColor: Color,
     val tileSurfaceColor: Color,
@@ -1876,7 +1927,8 @@ internal fun resolveMoreHubChromeConfig(
             else -> look.cardSurface
         },
         tileSurfaceColor = when {
-            isFrosted || aeroGlossActive -> Color.Transparent
+            isFrosted -> look.tileSurface.copy(alpha = FROSTED_MORE_TILE_FILL_ALPHA)
+            aeroGlossActive -> Color.Transparent
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.tileSurface.copy(alpha = 1f)
             else -> look.tileSurface
         },
