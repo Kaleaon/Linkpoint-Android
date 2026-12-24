@@ -652,6 +652,8 @@
     <string name="offline_grid_iar_limit_folders">يتجاوز الأرشيف حد المجلدات (%1$s)</string>
     <string name="offline_grid_iar_limit_items">يتجاوز الأرشيف حد العناصر (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">يتجاوز الأرشيف الحد الأقصى للحجم بعد فك الضغط (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">تم بلوغ سعة مخزن الأصول المحلي (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">تم بلوغ الحد الأقصى لعدد الأصول المحلية (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
     <string name="offline_grid_iar_malformed_path">يحتوي الأرشيف على مسار غير آمن أو غير صالح.</string>
     <string name="offline_grid_iar_open_failed">تعذر فتح أرشيف .iar المحدد.</string>
     <string name="offline_grid_iar_select_folders">اختر المجلدات للاستيراد</string>
