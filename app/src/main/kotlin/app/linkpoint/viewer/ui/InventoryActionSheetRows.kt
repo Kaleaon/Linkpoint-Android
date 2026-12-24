@@ -46,10 +46,11 @@ internal fun InventoryActionSheetShareRow(
     caps: InventoryActionCapabilities,
     rlvaAllowsShare: Boolean,
     onShare: (InventoryTarget) -> Unit,
+    activeWornItemIds: Set<UUID> = emptySet(),
 ) {
     val showShareRow = (target is InventoryTarget.Item && !inv.isLibraryItem(target.item)) ||
         caps.canShare ||
-        (!rlvaAllowsShare && InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = true).canShare)
+        (!rlvaAllowsShare && InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = true, activeWornItemIds = activeWornItemIds).canShare)
     if (!showShareRow) return
     val shareSubtitle = when {
         caps.canShare -> stringResource(R.string.inventory_action_share_subtitle)
@@ -61,6 +62,9 @@ internal fun InventoryActionSheetShareRow(
 
         target is InventoryTarget.Item && target.item.isLink ->
             stringResource(R.string.inventory_action_share_disabled_link)
+
+        target is InventoryTarget.Item && !target.item.canOwnerCopy && target.item.id in activeWornItemIds ->
+            stringResource(R.string.inventory_share_blocked_worn_no_copy_item)
 
         else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
     }

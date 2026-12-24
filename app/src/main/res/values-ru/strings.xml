@@ -196,6 +196,7 @@
     <string name="core_notice_ancestor_contains_worn_item">Папка %1$s содержит надетый предмет %2$s и не может быть перемещена в Корзину. Сначала снимите или открепите его.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Папка %1$s содержит надетый предмет %2$s и не может быть удалена. Сначала снимите или открепите его.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Папка %1$s содержит надетый предмет %2$s и не может быть очищена. Сначала снимите или открепите его.</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">Папка %1$s содержит надетый некопируемый объект %2$s и не может быть передана. Сначала снимите или отсоедините его.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Пропущена %1$d повреждённая ссылка в наряде.</item>
         <item quantity="few">Пропущены %1$d повреждённые ссылки в наряде.</item>
@@ -432,6 +433,8 @@
     <string name="core_notice_wearables_syncing">Одежда ещё синхронизируется с сервером. Повторите попытку через мгновение.</string>
     <string name="core_notice_worn_item_cannot_delete">Предмет %1$s сейчас надет и не может быть удалён. Сначала снимите или открепите его.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Надетые предметы нельзя удалить. Сначала снимите или открепите их.</string>
+    <string name="core_notice_worn_item_cannot_share">%1$s сейчас надет и не может быть передан без права копирования. Сначала снимите или отсоедините его.</string>
+    <string name="core_notice_worn_item_cannot_share_generic">Надетые некопируемые объекты нельзя передать. Сначала снимите или отсоедините надетый объект.</string>
     <string name="core_notice_worn_item_cannot_trash">Предмет %1$s сейчас надет и не может быть перемещён в Корзину. Сначала снимите или открепите его.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Надетые предметы нельзя переместить в Корзину. Сначала снимите или открепите их.</string>
     <string name="core_recovery_attempts_progress">Попытка %1$d из %2$d</string>
@@ -1352,6 +1355,7 @@
     <string name="inventory_share_blocked_current_outfit_item">Предметы из текущего наряда нельзя передавать напрямую.</string>
     <string name="inventory_share_blocked_folder_contains_links">Папки со ссылками инвентаря нельзя передавать напрямую.</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">Папки с непередаваемыми предметами нельзя передавать.</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">Папки, содержащие надетые некопируемые объекты, нельзя передать. Сначала снимите или отсоедините надетые объекты.</string>
     <string name="inventory_share_blocked_folder_generic">Эту папку нельзя передать.</string>
     <string name="inventory_share_blocked_item_generic">Этот предмет нельзя передать.</string>
     <string name="inventory_share_blocked_library_folder">Папки библиотеки нельзя передавать напрямую.</string>
@@ -1363,6 +1367,7 @@
     <string name="inventory_share_blocked_trash_folder">Переместите эту папку из корзины перед передачей.</string>
     <string name="inventory_share_blocked_trash_item">Переместите этот предмет из корзины перед передачей.</string>
     <string name="inventory_share_blocked_user_protected_folder">Защищёнными папками нельзя делиться. Сначала снимите защиту с папки.</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">Этот некопируемый объект сейчас надет. Снимите или отсоедините его перед передачей.</string>
     <string name="inventory_share_clear_search_cd">Очистить поиск</string>
     <string name="inventory_share_dialog_title">Поделиться «%1$s»</string>
     <string name="inventory_share_directory_placeholder">Поиск в каталоге по имени или UUID…</string>

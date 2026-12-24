@@ -204,6 +204,7 @@
     <string name="core_notice_ancestor_contains_worn_item">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن إفراغه. انزعه أو افصله أولاً.</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن مشاركته. اخلعه أو افصله أولاً.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="zero">تم تخطي %1$d روابط معطلة في الزي.</item>
         <item quantity="one">تم تخطي رابط معطل واحد (%1$d) في الزي.</item>
@@ -460,6 +461,8 @@
     <string name="core_notice_wearables_syncing">لا تزال الملابس قيد المزامنة مع الخادم. حاول مرة أخرى بعد لحظة.</string>
     <string name="core_notice_worn_item_cannot_delete">العنصر %1$s مرتدى حالياً ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">لا يمكن حذف العناصر المرتداة. انزع العنصر أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_share">العنصر %1$s قيد الارتداء حاليًا ولا يمكن مشاركته دون إذن النسخ. اخلعه أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_share_generic">لا يمكن مشاركة العناصر المرتداة غير القابلة للنسخ. اخلع العنصر المرتدى أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_trash">العنصر %1$s مرتدى حالياً ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">لا يمكن نقل العناصر المرتداة إلى سلة المهملات. انزع العنصر أو افصله أولاً.</string>
     <string name="core_recovery_attempts_progress">المحاولة %1$d من %2$d</string>
@@ -1442,6 +1445,7 @@
     <string name="inventory_share_blocked_current_outfit_item">لا يمكن مشاركة العناصر الموجودة في الزي الحالي مباشرةً.</string>
     <string name="inventory_share_blocked_folder_contains_links">لا يمكن مشاركة المجلدات التي تحتوي على روابط مخزون مباشرةً.</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">لا يمكن مشاركة المجلدات التي تحتوي على عناصر غير قابلة للتحويل.</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">لا يمكن مشاركة المجلدات التي تحتوي على عناصر مرتداة غير قابلة للنسخ. اخلع العناصر المرتداة أو افصلها أولاً.</string>
     <string name="inventory_share_blocked_folder_generic">لا يمكن مشاركة هذا المجلد.</string>
     <string name="inventory_share_blocked_item_generic">لا يمكن مشاركة هذا العنصر.</string>
     <string name="inventory_share_blocked_library_folder">لا يمكن مشاركة مجلدات المكتبة مباشرةً.</string>
@@ -1453,6 +1457,7 @@
     <string name="inventory_share_blocked_trash_folder">انقل هذا المجلد خارج سلة المهملات قبل مشاركته.</string>
     <string name="inventory_share_blocked_trash_item">انقل هذا العنصر خارج سلة المهملات قبل مشاركته.</string>
     <string name="inventory_share_blocked_user_protected_folder">لا يمكن مشاركة المجلدات المحمية. قم بإلغاء حماية المجلد أولًا.</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">هذا العنصر غير القابل للنسخ قيد الارتداء حاليًا. اخلعه أو افصله قبل المشاركة.</string>
     <string name="inventory_share_clear_search_cd">مسح البحث</string>
     <string name="inventory_share_dialog_title">مشاركة \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">ابحث في الدليل بالاسم أو UUID…</string>
