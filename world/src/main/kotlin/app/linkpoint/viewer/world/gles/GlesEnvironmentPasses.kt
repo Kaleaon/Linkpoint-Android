@@ -151,6 +151,26 @@ internal object GlesSkyColorPolicy {
  * fog density modulation, waterline meniscus intensity, and up-to-four displacer cut slots.
  */
 internal object GlesWaterUniformPolicy {
+    data class SurfaceFlags(
+        val useTerrainHeight: Float,
+        val useRippleMap: Float,
+    )
+
+    private val PRIM_SURFACE_FLAGS = SurfaceFlags(
+        useTerrainHeight = 0f,
+        useRippleMap = 0f,
+    )
+
+    fun resolveRegionSurfaceFlags(
+        hasTerrainHeight: Boolean,
+        rippleActive: Boolean,
+    ): SurfaceFlags = SurfaceFlags(
+        useTerrainHeight = if (hasTerrainHeight) 1f else 0f,
+        useRippleMap = if (rippleActive) 1f else 0f,
+    )
+
+    fun resolvePrimSurfaceFlags(): SurfaceFlags = PRIM_SURFACE_FLAGS
+
     data class UnderwaterUniformState(
         val isUnderwater: Boolean,
         val fogDensity: Float,
@@ -2001,6 +2021,11 @@ class GlesEnvironmentPasses(
         GLES20.glUniform1f(program.uniform("uNormalMapFlipY"), if (hasNorm && waterNormalFlipY) 1f else 0f)
 
         val hasTerrainHeight = waterTerrainHeightTex != 0
+        val rippleActive = waterRippleField.isActive && waterRippleField.activeTextureId != 0
+        val regionSurfaceFlags = GlesWaterUniformPolicy.resolveRegionSurfaceFlags(
+            hasTerrainHeight = hasTerrainHeight,
+            rippleActive = rippleActive,
+        )
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(
             GLES20.GL_TEXTURE_2D,
@@ -2009,7 +2034,7 @@ class GlesEnvironmentPasses(
         val uTerrainHeightMapLoc = program.uniform("uTerrainHeightMap")
         if (uTerrainHeightMapLoc >= 0) GLES20.glUniform1i(uTerrainHeightMapLoc, 1)
         val uUseTerrainHeightLoc = program.uniform("uUseTerrainHeight")
-        if (uUseTerrainHeightLoc >= 0) GLES20.glUniform1f(uUseTerrainHeightLoc, if (hasTerrainHeight) 1f else 0f)
+        if (uUseTerrainHeightLoc >= 0) GLES20.glUniform1f(uUseTerrainHeightLoc, regionSurfaceFlags.useTerrainHeight)
         val uTerrainHeightRangeLoc = program.uniform("uTerrainHeightRange")
         if (uTerrainHeightRangeLoc >= 0) {
             GLES20.glUniform2f(uTerrainHeightRangeLoc, waterTerrainHeightMinZ, waterTerrainHeightSpanZ)
@@ -2111,7 +2136,6 @@ class GlesEnvironmentPasses(
         }
 
         val rippleUnit = if (isEs3) 5 else 2
-        val rippleActive = waterRippleField.isActive && waterRippleField.activeTextureId != 0
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + rippleUnit)
         GLES20.glBindTexture(
             GLES20.GL_TEXTURE_2D,
@@ -2134,7 +2158,12 @@ class GlesEnvironmentPasses(
             }
         }
         val uUseRippleMapLoc = program.uniform("uUseRippleMap")
-        if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, if (rippleActive) 1f else 0f)
+        if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, regionSurfaceFlags.useRippleMap)
+
+        fun uploadSurfaceFlags(flags: GlesWaterUniformPolicy.SurfaceFlags) {
+            if (uUseTerrainHeightLoc >= 0) GLES20.glUniform1f(uUseTerrainHeightLoc, flags.useTerrainHeight)
+            if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, flags.useRippleMap)
+        }
 
         // 1. Region water plane
         if (waterVbo != 0 && waterIbo != 0) {
@@ -2168,7 +2197,10 @@ class GlesEnvironmentPasses(
                 if (frustumCuller != null && !GlesWaterPrimRenderer.isSurfaceVisible(prim, frustumCuller)) {
                     continue
                 }
-                drewAnyPrim = true
+                if (!drewAnyPrim) {
+                    uploadSurfaceFlags(GlesWaterUniformPolicy.resolvePrimSurfaceFlags())
+                    drewAnyPrim = true
+                }
                 Matrix.setIdentityM(waterModelMatrix, 0)
                 waterModelMatrix[14] = prim.waterLevel
                 val primUnderwater = GlesWaterUniformPolicy.resolvePrimUnderwater(
@@ -2220,6 +2252,7 @@ class GlesEnvironmentPasses(
                 GLES20.glUniform4fv(uWaveDirsLoc, 1, waterWaveDirs, 0)
                 uploadUnderwater(regionUnderwater)
                 uploadDisplacers(regionDisplacers)
+                uploadSurfaceFlags(regionSurfaceFlags)
                 if (isEs3) {
                     if (uWaterPassFlagsLoc >= 0) {
                         GLES20.glUniform4f(
