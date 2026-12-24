@@ -55,6 +55,7 @@ data class MemoryBudgetProfile(
     // JVM heap audio PCM & UI image caches
     val soundPcmCacheBytes: Long,
     val coilMemoryCacheBytes: Long,
+    val mapTileCacheBytes: Long = DEFAULT_MAP_TILE_CACHE_BYTES,
     val localTextureCacheBytes: Long = LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES,
     // JVM heap shared render resource pools
     val sharedTexturePoolBytes: Long,
@@ -92,7 +93,7 @@ data class MemoryBudgetProfile(
         get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
 
     /**
-     * Sum of all 17 independent JVM-heap-resident caches.
+     * Sum of all 18 independent JVM-heap-resident caches.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -111,6 +112,7 @@ data class MemoryBudgetProfile(
             soundRawCacheBytes +
             soundPcmCacheBytes +
             coilMemoryCacheBytes +
+            mapTileCacheBytes +
             localTextureCacheBytes +
             sharedTexturePoolBytes +
             sharedGeometryPoolBytes +
@@ -138,6 +140,7 @@ data class MemoryBudgetProfile(
         const val DEFAULT_VRAM_BUDGET_MB: Int = 256
         const val DEFAULT_SOUND_PCM_CACHE_BYTES: Long = 24L * MIB
         const val DEFAULT_COIL_MEMORY_CACHE_BYTES: Long = 32L * MIB
+        const val DEFAULT_MAP_TILE_CACHE_BYTES: Long = 16L * MIB
         const val CONSTRAINED_HEAP_TARGET_PERCENT: Long = 52L
         const val ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES: Long = 512L
         private const val MIN_SUBSYSTEM_CACHE_BYTES: Long = 512L * 1024L
@@ -237,6 +240,7 @@ data class MemoryBudgetProfile(
                     soundRawCacheBytes = SoundFetcher.DEFAULT_MAX_CACHE_BYTES,
                     soundPcmCacheBytes = DEFAULT_SOUND_PCM_CACHE_BYTES,
                     coilMemoryCacheBytes = DEFAULT_COIL_MEMORY_CACHE_BYTES,
+                    mapTileCacheBytes = DEFAULT_MAP_TILE_CACHE_BYTES,
                     localTextureCacheBytes = LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES,
                     sharedTexturePoolBytes = sharedTexBytes,
                     sharedGeometryPoolBytes = sharedGeomBytes,
@@ -320,9 +324,10 @@ data class MemoryBudgetProfile(
                 (legacyMaterialBudgetBytes / ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES).toInt(),
             ).coerceIn(64, LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES)
             val backgroundPendingWrite = heapShare(5L, BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES)
-            val soundRaw = heapShare(7L, SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
-            val soundPcm = heapShare(7L, DEFAULT_SOUND_PCM_CACHE_BYTES)
-            val coilMem = heapShare(7L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
+            val soundRaw = heapShare(6L, SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
+            val soundPcm = heapShare(6L, DEFAULT_SOUND_PCM_CACHE_BYTES)
+            val coilMem = heapShare(6L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
+            val mapTiles = heapShare(3L, DEFAULT_MAP_TILE_CACHE_BYTES)
             val localTextureMaxCap = if (isConstrainedTier || isConstrainedPhysicalRam || safeHeapBytes < HIGH_END_HEAP_THRESHOLD_BYTES) {
                 LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES
             } else {
@@ -441,6 +446,7 @@ data class MemoryBudgetProfile(
                 soundRawCacheBytes = soundRaw,
                 soundPcmCacheBytes = soundPcm,
                 coilMemoryCacheBytes = coilMem,
+                mapTileCacheBytes = mapTiles,
                 localTextureCacheBytes = localTextures,
                 sharedTexturePoolBytes = sharedTexBytes,
                 sharedGeometryPoolBytes = sharedGeomBytes,
