@@ -2539,14 +2539,14 @@ fun SkinSlider(
                                     )
                             } else {
                                 Modifier
-                                    .clip(CircleShape)
+                                    .clip(resolved.controlThumbShape)
                                     .background(resolved.controlThumbOn.copy(alpha = 1f))
-                                    .border(1.5.dp, thumbBorder, CircleShape)
+                                    .border(1.5.dp, thumbBorder, resolved.controlThumbShape)
                             }
                             Box(
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .then(thumbSurfaceModifier)
                                     .testTag(if (glassEnabled) "skin_slider_thumb_frosted_glass" else "skin_slider_thumb_frosted_glass_solid"),
                             )
@@ -2557,10 +2557,10 @@ fun SkinSlider(
                             Box(
                                 modifier = Modifier
                                     .size(16.dp)
-                                    .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
-                                    .clip(CircleShape)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
                                     .background(colors.fill)
-                                    .border(1.5.dp, colors.border, CircleShape),
+                                    .border(1.5.dp, colors.border, resolved.controlThumbShape),
                             )
                         }
 
