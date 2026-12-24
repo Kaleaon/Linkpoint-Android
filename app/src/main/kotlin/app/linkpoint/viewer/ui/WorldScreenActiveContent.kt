@@ -69,6 +69,7 @@ internal fun WorldScreenActiveContent(
     onOpenMoreDestination: (String) -> Unit,
     onOpenWorldMap: () -> Unit,
     isSplitCockpitDocked: Boolean,
+    isDesktopFloatersActive: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)?,
     viewportFocusReturnNonce: Int = 0,
     onFirstViewportFrameReady: () -> Unit,
@@ -169,6 +170,7 @@ internal fun WorldScreenActiveContent(
     state.onOpenMoreDestination = onOpenMoreDestination
     state.onOpenWorldMap = onOpenWorldMap
     state.isSplitCockpitDocked = isSplitCockpitDocked
+    state.isDesktopFloatersActive = isDesktopFloatersActive
     state.onOpenDockedPane = onOpenDockedPane
     state.viewportFocusReturnNonce = viewportFocusReturnNonce
     state.onFirstViewportFrameReady = onFirstViewportFrameReady

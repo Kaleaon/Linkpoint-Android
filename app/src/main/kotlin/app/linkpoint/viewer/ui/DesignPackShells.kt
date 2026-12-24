@@ -2411,6 +2411,7 @@ internal fun M3ExpressiveShell(
                 ThemedSurface(
                     shape = bodySheetShape,
                     containerColor = cs.background,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .keyboardSafeScaffoldBody(pad)
                         .testTag("shell_m3_expressive_body_sheet"),
