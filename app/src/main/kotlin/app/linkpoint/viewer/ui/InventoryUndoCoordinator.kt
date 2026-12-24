@@ -73,6 +73,8 @@ internal sealed class InventoryUndoOutcome {
         val isRedo: Boolean,
         val appliedCount: Int,
         val skippedMissingCount: Int = 0,
+        val failedCount: Int = 0,
+        val failureDetails: List<String> = emptyList(),
     ) : InventoryUndoOutcome()
 
     data object NothingToApply : InventoryUndoOutcome()
@@ -86,6 +88,8 @@ internal sealed class InventoryUndoOutcome {
         val command: InventoryUndoCommand,
         val isRedo: Boolean,
         val cause: Exception,
+        val failedCount: Int = 0,
+        val failureDetails: List<String> = emptyList(),
     ) : InventoryUndoOutcome()
 }
 
@@ -370,6 +374,8 @@ internal class InventoryUndoCoordinator(
                 InventoryUndoOutcome.StaleTarget(command = command, isRedo = false)
             } else {
                 var applied = 0
+                var failed = 0
+                val errors = ArrayList<String>()
                 val groupedByDest = validEntries.groupBy { it.previousParentId }
                 for ((destId, group) in groupedByDest) {
                     if (group.size == 1) {
@@ -385,18 +391,18 @@ internal class InventoryUndoCoordinator(
                         val itemIds = group.filterNot { it.isFolder }.map { it.id }
                         val bulk = executor.moveBulk(folderIds, itemIds, destId)
                         applied += bulk.succeeded
+                        failed += bulk.failed
+                        errors.addAll(bulk.errors)
                     }
                 }
-                if (applied == 0) {
-                    InventoryUndoOutcome.StaleTarget(command = command, isRedo = false)
-                } else {
-                    InventoryUndoOutcome.Applied(
-                        command = command,
-                        isRedo = false,
-                        appliedCount = applied,
-                        skippedMissingCount = (command.entries.size - applied).coerceAtLeast(0),
-                    )
-                }
+                buildBulkOutcome(
+                    command = command,
+                    isRedo = false,
+                    appliedCount = applied,
+                    skippedMissingCount = command.entries.size - validEntries.size,
+                    failedCount = failed,
+                    rawErrors = errors,
+                )
             }
         }
 
@@ -416,6 +422,8 @@ internal class InventoryUndoCoordinator(
                     }
                 }
                 var applied = 0
+                var failed = 0
+                val errors = ArrayList<String>()
                 val groupedDirect = directRestore.groupBy { it.previousParentId }
                 for ((destId, group) in groupedDirect) {
                     if (group.size == 1) {
@@ -431,6 +439,8 @@ internal class InventoryUndoCoordinator(
                         val itemIds = group.filterNot { it.isFolder }.map { it.id }
                         val bulk = executor.moveBulk(folderIds, itemIds, destId)
                         applied += bulk.succeeded
+                        failed += bulk.failed
+                        errors.addAll(bulk.errors)
                     }
                 }
                 if (fallbackRestore.size == 1) {
@@ -446,17 +456,17 @@ internal class InventoryUndoCoordinator(
                     val itemIds = fallbackRestore.filterNot { it.isFolder }.map { it.id }
                     val bulk = executor.restoreBulkFromTrash(folderIds, itemIds)
                     applied += bulk.succeeded
+                    failed += bulk.failed
+                    errors.addAll(bulk.errors)
                 }
-                if (applied == 0) {
-                    InventoryUndoOutcome.StaleTarget(command = command, isRedo = false)
-                } else {
-                    InventoryUndoOutcome.Applied(
-                        command = command,
-                        isRedo = false,
-                        appliedCount = applied,
-                        skippedMissingCount = (command.entries.size - applied).coerceAtLeast(0),
-                    )
-                }
+                buildBulkOutcome(
+                    command = command,
+                    isRedo = false,
+                    appliedCount = applied,
+                    skippedMissingCount = command.entries.size - liveEntries.size,
+                    failedCount = failed,
+                    rawErrors = errors,
+                )
             }
         }
     }
@@ -506,16 +516,14 @@ internal class InventoryUndoCoordinator(
                     val folderIds = validEntries.filter { it.isFolder }.map { it.id }
                     val itemIds = validEntries.filterNot { it.isFolder }.map { it.id }
                     val bulk = executor.moveBulk(folderIds, itemIds, command.destinationFolderId)
-                    if (bulk.succeeded == 0) {
-                        InventoryUndoOutcome.StaleTarget(command = command, isRedo = true)
-                    } else {
-                        InventoryUndoOutcome.Applied(
-                            command = command,
-                            isRedo = true,
-                            appliedCount = bulk.succeeded,
-                            skippedMissingCount = (command.entries.size - bulk.succeeded).coerceAtLeast(0),
-                        )
-                    }
+                    buildBulkOutcome(
+                        command = command,
+                        isRedo = true,
+                        appliedCount = bulk.succeeded,
+                        skippedMissingCount = command.entries.size - validEntries.size,
+                        failedCount = bulk.failed,
+                        rawErrors = bulk.errors,
+                    )
                 }
             }
         }
@@ -541,22 +549,60 @@ internal class InventoryUndoCoordinator(
                 val folderIds = validEntries.filter { it.isFolder }.map { it.id }
                 val itemIds = validEntries.filterNot { it.isFolder }.map { it.id }
                 val bulk = executor.trashBulk(folderIds, itemIds)
-                if (bulk.succeeded == 0) {
-                    InventoryUndoOutcome.StaleTarget(command = command, isRedo = true)
-                } else {
-                    InventoryUndoOutcome.Applied(
-                        command = command,
-                        isRedo = true,
-                        appliedCount = bulk.succeeded,
-                        skippedMissingCount = (command.entries.size - bulk.succeeded).coerceAtLeast(0),
-                    )
-                }
+                buildBulkOutcome(
+                    command = command,
+                    isRedo = true,
+                    appliedCount = bulk.succeeded,
+                    skippedMissingCount = command.entries.size - validEntries.size,
+                    failedCount = bulk.failed,
+                    rawErrors = bulk.errors,
+                )
             }
         }
     }
 
     companion object {
         const val DEFAULT_MAX_CAPACITY: Int = 20
+        private const val DEFAULT_BULK_FAILURE_MESSAGE: String = "Bulk inventory operation failed."
+
+        private fun buildBulkOutcome(
+            command: InventoryUndoCommand,
+            isRedo: Boolean,
+            appliedCount: Int,
+            skippedMissingCount: Int,
+            failedCount: Int,
+            rawErrors: List<String>,
+        ): InventoryUndoOutcome {
+            val failureDetails = rawErrors
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            return when {
+                appliedCount > 0 -> InventoryUndoOutcome.Applied(
+                    command = command,
+                    isRedo = isRedo,
+                    appliedCount = appliedCount,
+                    skippedMissingCount = skippedMissingCount.coerceAtLeast(0),
+                    failedCount = failedCount.coerceAtLeast(0),
+                    failureDetails = failureDetails,
+                )
+
+                failedCount > 0 -> InventoryUndoOutcome.Failed(
+                    command = command,
+                    isRedo = isRedo,
+                    cause = IllegalStateException(
+                        failureDetails.firstOrNull() ?: DEFAULT_BULK_FAILURE_MESSAGE,
+                    ),
+                    failedCount = failedCount,
+                    failureDetails = failureDetails,
+                )
+
+                else -> InventoryUndoOutcome.StaleTarget(
+                    command = command,
+                    isRedo = isRedo,
+                )
+            }
+        }
 
         private fun isNonEmpty(command: InventoryUndoCommand): Boolean = when (command) {
             is InventoryUndoCommand.Rename -> command.previousName != command.newName

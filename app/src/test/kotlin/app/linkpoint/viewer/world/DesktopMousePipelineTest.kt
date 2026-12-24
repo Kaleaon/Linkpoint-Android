@@ -734,6 +734,20 @@ class DesktopMousePipelineTest {
         input.setPointerCaptured(true)
         assertTrue(tracker.isCaptured)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        // Re-opening and then entering Zen mode also restores capture policy cleanly.
+        layoutState = layoutState.copy(panels = layoutState.panels + ("inventory" to openInventory))
+        assertFalse(shouldCaptureNow())
+        tracker.onPolicyUpdated(false)
+        input.setPointerCaptured(false)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        layoutState = layoutState.copy(zen = true)
+        assertTrue(shouldCaptureNow())
+        tracker.onPolicyUpdated(true)
+        input.setPointerCaptured(true)
+        assertTrue(tracker.isCaptured)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
     }
 
     @Test
