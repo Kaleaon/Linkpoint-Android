@@ -8636,6 +8636,7 @@ class GlesWorldRenderer(
             tier = trimTier,
             protectActiveFrame = !fromStoppedHandler && started,
             trimTextures = { tier, protect -> textures?.trimMemory(tier, protectActiveFrame = protect) },
+            clearSplitSpecularCache = { splitSpecularGpuCache.clear() },
             trimAndSweepGeometry = { aggressive ->
                 val activeBuffers = collectActiveMeshBuffers()
                 primCache.trim(aggressive, activeBuffers)
@@ -8844,6 +8845,7 @@ class GlesWorldRenderer(
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()
             textures?.flushCachedTextures()
+            splitSpecularGpuCache.clear()
             envPasses?.resetTerrainPbrCaches()
         }
         if (request.flushMedia) {
@@ -8893,6 +8895,7 @@ class GlesWorldRenderer(
             },
             clearSculptFaceCache = { pickingSupport.clearSculptFaceCache() },
             evictInactiveTextures = { textures?.evictInactiveOnRegionChange() },
+            clearSplitSpecularCache = { splitSpecularGpuCache.clear() },
             releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
             releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
             releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
