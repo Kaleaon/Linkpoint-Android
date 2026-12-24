@@ -307,7 +307,7 @@ fun ThemedButton(
         (variant == ThemedButtonVariant.PRIMARY || variant == ThemedButtonVariant.TONAL) &&
         resolvedColors.containerColor.alpha > 0f
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val isPressed = if (isBevelButton || applyAquaButtonGel) {
+    val isPressed = if (applyRetroBevel || isBevelButton || applyAquaButtonGel) {
         resolvedInteractionSource.collectIsPressedAsState().value
     } else {
         false
@@ -462,17 +462,31 @@ fun ThemedButton(
             SurfaceTreatment.STANDARD -> Modifier
         }
     }
+    val retroBevelContainerColor = if (applyRetroBevel) {
+        if (enabled) resolvedColors.containerColor else resolvedColors.disabledContainerColor
+    } else {
+        Color.Transparent
+    }
     val sizedModifier = modifier
         .then(if (stateSemantics != null) Modifier.semantics(properties = stateSemantics) else Modifier)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             if (applyRetroBevel) {
-                Modifier.bevel3DFrame(
-                    sunken = isPressed,
-                    doubleBevel = look.retroControlBevel.doubleBevel,
-                    strokeWidth = look.retroControlBevel.thickness,
-                )
+                Modifier
+                    .clip(resolvedShape)
+                    .then(
+                        if (retroBevelContainerColor != Color.Transparent) {
+                            Modifier.background(retroBevelContainerColor, resolvedShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .bevel3DFrame(
+                        sunken = isPressed,
+                        doubleBevel = look.retroControlBevel.doubleBevel,
+                        strokeWidth = look.retroControlBevel.thickness,
+                    )
             } else {
                 treatmentModifier
             },
@@ -485,6 +499,11 @@ fun ThemedButton(
     }
 
     val effectiveColors = when {
+        applyRetroBevel -> resolvedColors.copy(
+            containerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        )
+
         frostedOutlinedSurface != null -> resolvedColors.copy(
             contentColor = frostedOutlinedSurface.calibrateForeground(resolvedColors.contentColor),
         )
@@ -509,6 +528,17 @@ fun ThemedButton(
         else -> resolvedColors
     }
 
+    val effectiveFilledBorder = if (applyRetroBevel && border?.brush is SolidColor) {
+        null
+    } else {
+        border ?: resolveThemedFilledButtonBorder(
+            enabled = enabled,
+            isRetroBevel = isRetroBevel,
+            look = look,
+            stateTokens = stateTokens,
+        )
+    }
+
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         when (variant) {
             ThemedButtonVariant.PRIMARY -> Button(
@@ -517,12 +547,7 @@ fun ThemedButton(
                 enabled = enabled,
                 shape = resolvedShape,
                 colors = effectiveColors,
-                border = border ?: resolveThemedFilledButtonBorder(
-                    enabled = enabled,
-                    isRetroBevel = isRetroBevel,
-                    look = look,
-                    stateTokens = stateTokens,
-                ),
+                border = effectiveFilledBorder,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
@@ -534,12 +559,7 @@ fun ThemedButton(
                 enabled = enabled,
                 shape = resolvedShape,
                 colors = effectiveColors,
-                border = border ?: resolveThemedFilledButtonBorder(
-                    enabled = enabled,
-                    isRetroBevel = isRetroBevel,
-                    look = look,
-                    stateTokens = stateTokens,
-                ),
+                border = effectiveFilledBorder,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
@@ -1739,17 +1759,37 @@ fun ThemedChip(
     } else {
         Modifier
     }
+    val applyRetroBevel = retroBevel.enabled || isRetroBevel
+    val retroBevelChipContainerColor = if (applyRetroBevel) {
+        when {
+            !enabled && selected == true -> stateTokens.chipDisabledSelectedContainerColor
+            !enabled -> stateTokens.chipDisabledContainerColor
+            selected == true -> look.chipActiveContainer
+            else -> look.chipInactiveContainer
+        }
+    } else {
+        Color.Transparent
+    }
+    val retroBevelChipSurfaceModifier = Modifier
+        .clip(resolvedShape)
+        .then(
+            if (retroBevelChipContainerColor != Color.Transparent) {
+                Modifier.background(retroBevelChipContainerColor, resolvedShape)
+            } else {
+                Modifier
+            },
+        )
     val sizedModifier = modifier
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             when {
-                retroBevel.enabled -> Modifier.bevel3DFrame(
+                retroBevel.enabled -> retroBevelChipSurfaceModifier.bevel3DFrame(
                     raised = chipBevelRaised,
                     thickness = retroBevel.thickness,
                 )
 
-                isRetroBevel -> Modifier.retroBevelChrome(
+                isRetroBevel -> retroBevelChipSurfaceModifier.retroBevelChrome(
                     look = look,
                     polarity = chipBevelPolarity,
                     doubleBevel = false,
@@ -1862,6 +1902,7 @@ fun ThemedChip(
                     aquaSelectedGelBase = aquaGelStyle?.base,
                     useAeroGloss = useAeroGloss,
                     frostedSurface = frostedChipSurface,
+                    useRetroBevelContainer = applyRetroBevel,
                 ),
                 border = if (isRetroBevel || useFrostedGlass || useAeroGloss) {
                     null
@@ -1897,6 +1938,7 @@ fun ThemedChip(
                     forceOpaqueContainer = forceOpaqueContainer,
                     useAeroGloss = useAeroGloss,
                     frostedSurface = frostedChipSurface,
+                    useRetroBevelContainer = applyRetroBevel,
                 ),
                 border = if (isRetroBevel || useFrostedGlass || useAeroGloss) {
                     null
@@ -1925,6 +1967,7 @@ internal fun resolveThemedFilterChipColors(
     aquaSelectedGelBase: Color? = null,
     useAeroGloss: Boolean = false,
     frostedSurface: FrostedControlSurfaceSpec? = null,
+    useRetroBevelContainer: Boolean = false,
 ): SelectableChipColors {
     val disabledContentColor = if (selected) {
         stateTokens.chipDisabledSelectedContentColor
@@ -1932,12 +1975,12 @@ internal fun resolveThemedFilterChipColors(
         stateTokens.chipDisabledContentColor
     }
     val inactiveContainer = when {
-        useFrostedGlass || useAeroGloss -> Color.Transparent
+        useRetroBevelContainer || useFrostedGlass || useAeroGloss -> Color.Transparent
         forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
         else -> look.chipInactiveContainer
     }
     val activeContainer = when {
-        useFrostedGlass || useAquaSelectedGel || useAeroGloss -> Color.Transparent
+        useRetroBevelContainer || useFrostedGlass || useAquaSelectedGel || useAeroGloss -> Color.Transparent
         forceOpaqueContainer -> look.chipActiveContainer.copy(alpha = 1f)
         else -> look.chipActiveContainer
     }
@@ -1961,12 +2004,12 @@ internal fun resolveThemedFilterChipColors(
         look.chipInactiveContent
     }
     val disabledContainer = when {
-        useFrostedGlass -> Color.Transparent
+        useRetroBevelContainer || useFrostedGlass -> Color.Transparent
         forceOpaqueContainer -> stateTokens.chipDisabledContainerColor.copy(alpha = 1f)
         else -> stateTokens.chipDisabledContainerColor
     }
     val disabledSelectedContainer = when {
-        useFrostedGlass -> Color.Transparent
+        useRetroBevelContainer || useFrostedGlass -> Color.Transparent
         forceOpaqueContainer -> stateTokens.chipDisabledSelectedContainerColor.copy(alpha = 1f)
         else -> stateTokens.chipDisabledSelectedContainerColor
     }
@@ -2016,6 +2059,7 @@ internal fun resolveThemedAssistChipColors(
     forceOpaqueContainer: Boolean = false,
     useAeroGloss: Boolean = false,
     frostedSurface: FrostedControlSurfaceSpec? = null,
+    useRetroBevelContainer: Boolean = false,
 ): ChipColors {
     val inactiveContentColor = if (useFrostedGlass && frostedSurface != null) {
         frostedSurface.calibrateForeground(look.chipInactiveContent)
@@ -2024,14 +2068,14 @@ internal fun resolveThemedAssistChipColors(
     }
     return AssistChipDefaults.assistChipColors(
         containerColor = when {
-            useFrostedGlass || useAeroGloss -> Color.Transparent
+            useRetroBevelContainer || useFrostedGlass || useAeroGloss -> Color.Transparent
             forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
             else -> look.chipInactiveContainer
         },
         labelColor = inactiveContentColor,
         leadingIconContentColor = inactiveContentColor,
         disabledContainerColor = when {
-            useFrostedGlass -> Color.Transparent
+            useRetroBevelContainer || useFrostedGlass -> Color.Transparent
             forceOpaqueContainer -> stateTokens.chipDisabledContainerColor.copy(alpha = 1f)
             else -> stateTokens.chipDisabledContainerColor
         },
@@ -2769,6 +2813,7 @@ internal fun resolveThemedSurfaceStyle(
     elevation: Dp? = null,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
+    allowSurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
 ): ThemedSurfaceStyle {
     val resolvedShape = shape ?: when (role) {
@@ -2821,6 +2866,8 @@ internal fun resolveThemedSurfaceStyle(
         useDefaultBorder = useDefaultBorder,
         border = border,
         allowRuleBorderRouting = allowRuleBorderRouting,
+        containerColor = resolvedContainer,
+        allowSurfaceTreatment = allowSurfaceTreatment,
     )
     val effectiveBorder = if (suppressCallerBorder) {
         null
@@ -3460,12 +3507,16 @@ internal fun resolveThemedBorderSpec(
     shape: Shape? = null,
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
     enforceContrast: Boolean = true,
-): ThemedBorderSpec = ThemedBorderSpec(
-    width = width ?: look.controlBorderWidth,
-    color = color?.let { look.resolveInteractiveBorderColor(it, enforceContrast = enforceContrast) }
-        ?: look.controlBorder,
-    shape = shape ?: resolveThemedBorderShape(look, role),
-)
+    allowOnRetroBevel: Boolean = false,
+): ThemedBorderSpec {
+    val suppressForRetroBevel = !allowOnRetroBevel && look.usesRetroBevelChrome()
+    return ThemedBorderSpec(
+        width = if (suppressForRetroBevel) 0.dp else (width ?: look.controlBorderWidth),
+        color = color?.let { look.resolveInteractiveBorderColor(it, enforceContrast = enforceContrast) }
+            ?: look.controlBorder,
+        shape = shape ?: resolveThemedBorderShape(look, role),
+    )
+}
 
 /**
  * Draws a look-driven border reading [LocalLinkpointLook.current] border width
@@ -3473,6 +3524,10 @@ internal fun resolveThemedBorderSpec(
  * and semantic shape ([ThemedSurfaceRole]) unless explicitly overridden.
  * Translucent active border colors are clamped to at least `3.0:1` unless [enforceContrast] is
  * `false` (for WCAG-exempt disabled states).
+ *
+ * When [ResolvedLook.usesRetroBevelChrome] is true (Win95 Classic / Winamp Classic),
+ * flat solid strokes are suppressed so 3D bevel frames remain unobstructed unless
+ * [allowOnRetroBevel] is explicitly set to `true` for standalone non-beveled frames.
  */
 @Composable
 fun Modifier.themedBorder(
@@ -3481,6 +3536,7 @@ fun Modifier.themedBorder(
     shape: Shape? = null,
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
     enforceContrast: Boolean = true,
+    allowOnRetroBevel: Boolean = false,
 ): Modifier {
     val spec = resolveThemedBorderSpec(
         look = LocalLinkpointLook.current,
@@ -3489,6 +3545,7 @@ fun Modifier.themedBorder(
         shape = shape,
         role = role,
         enforceContrast = enforceContrast,
+        allowOnRetroBevel = allowOnRetroBevel,
     )
     return if (spec.width > 0.dp) {
         this.border(width = spec.width, color = spec.color, shape = spec.shape)
@@ -3503,6 +3560,9 @@ fun Modifier.themedBorder(
  * ([ThemedSurfaceRole]) unless [shape] is explicitly provided.
  * Translucent active border colors are clamped to at least `3.0:1` unless [enforceContrast] is
  * `false` (for WCAG-exempt disabled states).
+ *
+ * When [ResolvedLook.usesRetroBevelChrome] is true, flat solid strokes are suppressed
+ * unless [allowOnRetroBevel] is `true` or [border] uses a non-solid brush.
  */
 @Composable
 fun Modifier.themedBorder(
@@ -3510,8 +3570,12 @@ fun Modifier.themedBorder(
     shape: Shape? = null,
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
     enforceContrast: Boolean = true,
+    allowOnRetroBevel: Boolean = false,
 ): Modifier {
     val look = LocalLinkpointLook.current
+    if (!allowOnRetroBevel && look.usesRetroBevelChrome() && border.brush is SolidColor) {
+        return this
+    }
     val resolvedShape = shape ?: resolveThemedBorderShape(look, role)
     val resolvedBorder = if (enforceContrast) {
         val solidColor = (border.brush as? SolidColor)?.value
@@ -4122,6 +4186,11 @@ fun ThemedFilledTonalIconButton(
         Modifier
     }
     val effectiveColors = when {
+        isRetroBevel -> resolvedColors.copy(
+            containerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        )
+
         frostedButtonSurface != null -> resolvedColors.copy(
             containerColor = Color.Transparent,
             contentColor = frostedButtonSurface.calibrateForeground(resolvedColors.contentColor),
@@ -4147,6 +4216,23 @@ fun ThemedFilledTonalIconButton(
 
         else -> resolvedColors
     }
+    val retroBevelModifier = if (isRetroBevel) {
+        Modifier
+            .clip(shape)
+            .then(
+                if (baseContainer != Color.Transparent) {
+                    Modifier.background(baseContainer, shape)
+                } else {
+                    Modifier
+                },
+            )
+            .retroBevelChrome(
+                look = look,
+                polarity = bevelPolarity,
+            )
+    } else {
+        Modifier
+    }
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
@@ -4154,10 +4240,7 @@ fun ThemedFilledTonalIconButton(
         .then(frostedModifier)
         .then(aquaModifier)
         .then(aeroGlossModifier)
-        .retroBevelChrome(
-            look = look,
-            polarity = bevelPolarity,
-        )
+        .then(retroBevelModifier)
         .then(
             if (isSkeuomorphBevel && baseContainer != Color.Transparent) {
                 Modifier
@@ -4263,6 +4346,7 @@ internal fun resolveThemedDropdownSurfacePolicy(
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation ?: style.shadowElevation,
+        isSharpBevel = LookResolver.isSharpBevel(look),
     )
     return style to policy
 }

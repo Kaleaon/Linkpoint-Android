@@ -2046,14 +2046,8 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .worldChatBarTopPivotAccentBar(topPivotAccentBarHeight, topPivotAccentColor)
 
-            WorldChatBarChromeStyle.BEVEL_3D ->
-                Modifier
-                    .fillMaxWidth()
-                    .bevel3DFrame(
-                        raised = look.retroControlBevel.raisedPolarity,
-                        thickness = if (look.retroControlBevel.enabled) look.retroControlBevel.thickness else 1.5.dp,
-                        doubleBevel = look.retroControlBevel.doubleBevel,
-                    )
+            // ThemedSurface(applySurfaceTreatment = true) renders the canonical retro bevel frame.
+            WorldChatBarChromeStyle.BEVEL_3D -> Modifier.fillMaxWidth()
 
             WorldChatBarChromeStyle.SKEUOMORPH_BEVEL ->
                 Modifier
