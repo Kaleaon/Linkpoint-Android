@@ -724,12 +724,35 @@
     <string name="teleport_milestone_prepare">준비</string>
     <string name="teleport_milestone_resolve">확인</string>
     <string name="teleport_progress_cd">텔레포트 진행률</string>
+    <string name="teleport_readiness_action_cancel">취소</string>
+    <string name="teleport_readiness_action_normal">일반 텔레포트</string>
+    <string name="teleport_readiness_action_safe_arrival">안전 도착 (권장)</string>
+    <string name="teleport_readiness_action_skip_retry">건너뛰고 나중에 다시 시도</string>
+    <string name="teleport_readiness_badge_busy">지역 내 %1$d명 · 혼잡</string>
+    <string name="teleport_readiness_badge_crowded">지역 내 %1$d명 · 과밀</string>
+    <string name="teleport_readiness_kicker_busy">혼잡 지역 안내</string>
+    <string name="teleport_readiness_kicker_crowded">과밀 지역 경고</string>
+    <string name="teleport_readiness_level_busy">혼잡</string>
+    <string name="teleport_readiness_level_crowded">과밀</string>
+    <string name="teleport_readiness_protections_draw_distance">64 m 가시 거리</string>
+    <string name="teleport_readiness_protections_impostors">군중용 임포스터 아바타</string>
+    <string name="teleport_readiness_protections_particles">저장된 설정을 변경하지 않고 파티클 일시 중지</string>
+    <string name="teleport_readiness_protections_title">안전 도착 보호 기능</string>
+    <plurals name="teleport_readiness_warning_busy">
+        <item quantity="other">이 지역에 %1$d명의 주민이 활동 중이어서 이 기기의 초기 로딩이 느려질 수 있습니다.</item>
+    </plurals>
+    <plurals name="teleport_readiness_warning_crowded">
+        <item quantity="other">%1$d명의 주민이 이 기기의 안전 도착 한도를 초과하여 로딩 중 멈춤 현상이 발생할 수 있습니다.</item>
+    </plurals>
     <string name="teleport_recovery_attempt_badge">시도 #%1$d</string>
     <string name="teleport_recovery_dismiss_cd">텔레포트 복구 알림 닫기</string>
     <string name="teleport_recovery_pane_title">텔레포트 복구 알림</string>
     <string name="teleport_recovery_retry_transfer">전송 재시도</string>
     <string name="teleport_recovery_target_label">대상: %1$s</string>
     <string name="teleport_recovery_timed_out_title">텔레포트 시간 초과</string>
+    <string name="teleport_safe_arrival_banner_body">64 m 가시 거리 · 군중 임포스터 · 파티클 일시 중지됨</string>
+    <string name="teleport_safe_arrival_banner_restore">일반 그래픽 복원</string>
+    <string name="teleport_safe_arrival_banner_title">안전 도착 활성</string>
     <string name="teleport_screen_agents_in_region">지역 내 %1$d명</string>
     <string name="teleport_screen_current_region_label">현재 지역: %1$s</string>
     <string name="teleport_screen_filter_all">전체</string>
@@ -2394,6 +2417,9 @@
     <string name="world_hud_complexity_xray_cd">실시간 아바타 복잡도 배지 전환</string>
     <string name="world_hud_complexity_xray_chip">ARC 엑스레이</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
+    <string name="world_hud_detach_all">모두 해제</string>
+    <string name="world_hud_detach_all_confirm_body">착용 중인 모든 HUD를 한 번에 해제합니다. 신체 부착물과 RLVa로 잠긴 HUD는 착용 상태로 유지됩니다.</string>
+    <string name="world_hud_detach_all_confirm_title">모든 HUD를 해제할까요?</string>
     <string name="world_hud_detached_section">분리됨</string>
     <string name="world_hud_drop_confirm_action">HUD 내려놓기</string>
     <string name="world_hud_drop_confirm_body">\"%1$s\" 항목을 바닥에 내려놓을까요? 토지에서 빌드가 허용되는 경우 월드에서 다시 줍거나 부착할 수 있습니다.</string>
