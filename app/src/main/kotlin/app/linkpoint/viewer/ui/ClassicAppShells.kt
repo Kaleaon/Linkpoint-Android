@@ -2054,8 +2054,8 @@ internal fun resolveMacAquaTabGelStyle(
     primary: Color,
     specularHighlight: Color,
     onPrimaryContainer: Color,
-    onPrimary: Color = ColorContrast.anchorInk(isLight = false),
-    scrim: Color = ColorContrast.anchorInk(isLight = true),
+    onPrimary: Color = ColorContrast.WHITE,
+    scrim: Color = ColorContrast.BLACK,
     baseAlpha: Float = 1f,
 ): MacAquaTabGelStyle {
     val containerWithAlpha = if (baseAlpha < 1f) {

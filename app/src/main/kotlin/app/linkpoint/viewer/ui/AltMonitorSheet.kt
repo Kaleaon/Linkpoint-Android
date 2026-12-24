@@ -395,7 +395,7 @@ fun AltMonitorSheetContent(
                 horizontal = density.screenPadding,
                 vertical = density.compactSpacing,
             ),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             if (selectedAlt.items.isEmpty()) {
                 item(key = "alt_monitor_empty_inbox") {
@@ -503,6 +503,17 @@ fun AltMonitorSheetContent(
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    accessibilityLabel = if (replyPeerId != null) {
+                        stringResource(
+                            R.string.alt_monitor_reply_placeholder,
+                            LocaleFormatters.isolateBidi(selectedAlt.profile.residentName),
+                        )
+                    } else {
+                        stringResource(
+                            R.string.alt_monitor_reply_no_thread,
+                            LocaleFormatters.isolateBidi(selectedAlt.profile.residentName),
                         )
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

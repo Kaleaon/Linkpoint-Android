@@ -584,8 +584,8 @@ internal fun SkeuomorphShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val railShape = LookResolver.skeuomorphRailShapeFor(pack)
-    val topBarShape = LookResolver.skeuomorphTopBarShapeFor(pack, compactPolicy.useStartRail)
+    val railShape = LookResolver.railTrailingEdgeShapeFor(pack)
+    val topBarShape = LookResolver.topBarBottomShapeFor(pack, compactPolicy.useStartRail)
 
     Row(
         modifier = Modifier

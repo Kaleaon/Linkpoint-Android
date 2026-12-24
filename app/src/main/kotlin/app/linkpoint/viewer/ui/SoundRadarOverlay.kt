@@ -226,8 +226,8 @@ internal fun resolveSoundRadarContrastColors(
         reducedMotion = reducedMotion,
         highContrast = highContrast,
     )
-    val guideHaloOverBlack = ColorContrast.compositeOver(guideHalo, ColorContrast.anchorInk(isLight = true))
-    val guideHaloOverWhite = ColorContrast.compositeOver(guideHalo, ColorContrast.anchorInk(isLight = false))
+    val guideHaloOverBlack = ColorContrast.compositeOver(guideHalo, ColorContrast.BLACK)
+    val guideHaloOverWhite = ColorContrast.compositeOver(guideHalo, ColorContrast.WHITE)
     fun resolveArtDecoOnHalo(tint: Color): Color = ColorContrast.ensureMinContrastAgainstBoth(
         fg = tint,
         bg1 = guideHaloOverBlack,

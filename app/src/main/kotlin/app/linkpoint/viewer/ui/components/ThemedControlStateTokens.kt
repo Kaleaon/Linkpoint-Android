@@ -968,12 +968,7 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         routeCallerBorderToFrostedRim -> null
 
         nestedInFrostedHost && callerBorder != null -> callerBorder
-
-        nestedInFrostedHost && useDefaultBorder -> LookResolver.borderStroke(
-            color = defaultFrostedRimBorderColor.copy(alpha = 0.42f),
-            width = 1.dp,
-        )
-
+        nestedInFrostedHost && useDefaultBorder -> LookResolver.borderStroke(color = defaultFrostedRimBorderColor.copy(alpha = 0.42f), width = 1.dp)
         nestedInFrostedHost -> null
 
         useShaderBackdrop -> callerBorder

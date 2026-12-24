@@ -561,7 +561,7 @@ internal fun LandmarkCard(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             Text(
                                 text = destination.region,
@@ -582,7 +582,7 @@ internal fun LandmarkCard(
                                     modifier = Modifier
                                         .clip(MaterialTheme.shapes.extraSmall)
                                         .background(cs.surfaceContainerLow)
-                                        .themedBorder(color = cs.outlineVariant, width = 1.dp, shape = MaterialTheme.shapes.extraSmall)
+                                        .themedBorder(width = 1.dp, color = cs.outlineVariant, shape = MaterialTheme.shapes.extraSmall)
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                         .testTag("landmark_card_maturity_badge"),
                                 )
@@ -648,7 +648,7 @@ internal fun LandmarkCard(
                             } else {
                                 null
                             },
-                            border = if (isSaved) look.borderStroke(cs.primary, 1.dp) else null,
+                            border = if (isSaved) look.borderStroke(color = cs.primary, width = 1.dp, enforceContrast = false) else null,
                             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

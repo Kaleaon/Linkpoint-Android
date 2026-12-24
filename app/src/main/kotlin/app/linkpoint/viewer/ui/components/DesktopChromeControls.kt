@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,7 +39,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
@@ -880,19 +877,8 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
  * sharp grid; sharp [CardStyle.QUIET] layouts (Press) use [RoundedCornerShape] (`2.dp`) to match
  * their micro-radius controls; other layouts use [CircleShape].
  */
-internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
-    look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
-
-    LookResolver.isSharpBevel(look) ||
-        (
-            look.cornerProfile == CornerProfile.SHARP &&
-                (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT || look.look.card == CardStyle.RULE)
-            ) -> RectangleShape
-
-    look.cornerProfile == CornerProfile.SHARP && look.look.card == CardStyle.QUIET -> look.badgeShape
-
-    else -> CircleShape
-}
+internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape =
+    LookResolver.desktopTaskbarFocusIndicatorShapeFor(look)
 
 /**
  * Pure, JVM-testable resolver for the Mac OS Aqua desktop taskbar SAY pill button.
@@ -1028,15 +1014,13 @@ internal fun resolveDesktopTaskbarControlBorderColors(
             borderColor = dualBorder,
         )
     }
-    val lightInk = ColorContrast.anchorInk(isLight = false)
-    val darkInk = ColorContrast.anchorInk(isLight = true)
     val borderAnchor = if (
-        ColorContrast.contrastRatio(lightInk, opaqueBackdrop) >=
-        ColorContrast.contrastRatio(darkInk, opaqueBackdrop)
+        ColorContrast.contrastRatio(ColorContrast.WHITE, opaqueBackdrop) >=
+        ColorContrast.contrastRatio(ColorContrast.BLACK, opaqueBackdrop)
     ) {
-        lightInk
+        ColorContrast.WHITE
     } else {
-        darkInk
+        ColorContrast.BLACK
     }
     val adjustedContainer = ColorContrast.ensureMinContrast(
         fg = opaqueContainer,

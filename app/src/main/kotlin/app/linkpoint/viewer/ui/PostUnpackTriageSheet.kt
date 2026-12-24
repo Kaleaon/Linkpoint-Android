@@ -483,7 +483,7 @@ private fun NoCopyBadge(
             color = warningColors.content,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = look.densityTokens.listSpacing, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = 2.dp),
         )
     }
 }

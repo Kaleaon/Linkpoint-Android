@@ -1788,6 +1788,7 @@ private fun FriendListCard(
                         label = messageLabel,
                         icon = Icons.AutoMirrored.Filled.Chat,
                         active = friend.online == true,
+                        stateDescription = presenceLabel,
                         enabled = friend.name != null,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             messageLabel,
