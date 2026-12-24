@@ -504,8 +504,6 @@
     <string name="settings_audio_voice_3d_ambient_title">Объёмные звуки окружения 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Фиксированное стерео без отслеживания положения головы</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Пространственный звук с отслеживанием головы для совместимых наушников</string>
-    <string name="settings_audio_voice_listen_only_summary">Слушать голосовые каналы без передачи с вашего микрофона</string>
-    <string name="settings_audio_voice_listen_only_title">Режим только прослушивания</string>
     <string name="settings_audio_voice_master_note">Управляет звуком мира, музыкой и медиа участка.</string>
     <string name="settings_audio_voice_master_volume_label">Общая громкость</string>
     <string name="settings_audio_voice_open_mixer_button">Открыть аудиомикшер</string>

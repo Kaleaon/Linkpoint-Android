@@ -480,8 +480,6 @@
     <string name="settings_audio_voice_3d_ambient_title">3D環境音</string>
     <string name="settings_audio_voice_head_tracked_summary_off">ヘッドトラッキングなしの固定ステレオ空間オーディオ</string>
     <string name="settings_audio_voice_head_tracked_summary_on">対応ヘッドセットでヘッドトラッキング空間オーディオを有効化</string>
-    <string name="settings_audio_voice_listen_only_summary">マイクを送信せずにボイスチャンネルを聴取します</string>
-    <string name="settings_audio_voice_listen_only_title">聴取専用モード</string>
     <string name="settings_audio_voice_master_note">ワールド音声、音楽、土地メディアの音量を調整します。</string>
     <string name="settings_audio_voice_master_volume_label">マスター音量</string>
     <string name="settings_audio_voice_open_mixer_button">ライブサウンドミキサーを開く</string>
