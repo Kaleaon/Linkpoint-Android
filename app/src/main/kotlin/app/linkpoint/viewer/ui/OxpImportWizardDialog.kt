@@ -639,7 +639,7 @@ private fun OxpImportArchiveSummarySection(
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.small)
                         .background(cs.surfaceContainerLowest)
-                        .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = MaterialTheme.shapes.small)
+                        .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small)
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("oxp_import_counts_grid"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
