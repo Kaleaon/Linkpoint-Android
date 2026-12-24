@@ -642,7 +642,7 @@ class PersistedAppearanceParamsIsolationTest {
     }
 
     @Test
-    fun saveWornShapeAndSaveWornShapeAsUpdatePersistedBaselineWithoutLeakingDirtySkinEdits(): Unit = runBlocking {
+    fun saveAndSyncShapeAndSaveWornShapeAsUpdatePersistedBaselineWithoutLeakingDirtySkinEdits(): Unit = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val bodyPartsId = UUID.randomUUID()
@@ -778,16 +778,16 @@ class PersistedAppearanceParamsIsolationTest {
                     authoritative = false,
                 )
 
-                // 1. saveWornShape must transmit SHAPE height=205 and persisted SKIN=60 (not dirty 220).
+                // 1. saveAndSyncShape(saveAsNew = false) must transmit SHAPE height=205 and persisted SKIN=60 (not dirty 220).
                 val beforeSaveShape = sim.packets.count { it.first == Msg.AgentSetAppearance }
-                val inPlaceRes = session.saveWornShape(combinedPreview)
-                assertTrue("saveWornShape must succeed: $inPlaceRes", inPlaceRes is ShapeSaveResult.Success)
-                val inPlacePkt = sim.awaitState(what = "saveWornShape AgentSetAppearance") { s ->
+                val inPlaceOk = session.saveAndSyncShape(combinedPreview, saveAsNew = false)
+                assertTrue("saveAndSyncShape must succeed", inPlaceOk)
+                val inPlacePkt = sim.awaitState(what = "saveAndSyncShape AgentSetAppearance") { s ->
                     s.packets.filter { it.first == Msg.AgentSetAppearance }.takeIf { it.size > beforeSaveShape }?.last()
                 }
                 val inPlaceSent = decodeAgentSetAppearanceVisualParams(inPlacePkt.second)
                 assertEquals(205, inPlaceSent[shapeIdx].toInt() and 0xFF)
-                assertEquals("saveWornShape must not leak dirty SKIN byte", 60, inPlaceSent[skinIdx].toInt() and 0xFF)
+                assertEquals("saveAndSyncShape must not leak dirty SKIN byte", 60, inPlaceSent[skinIdx].toInt() and 0xFF)
                 val afterSaveShape = session.scene.avatarAppearance(sim.agent)!!
                 assertEquals(205, afterSaveShape.persistedVisualParams[shapeIdx].toInt() and 0xFF)
                 assertEquals(60, afterSaveShape.persistedVisualParams[skinIdx].toInt() and 0xFF)
