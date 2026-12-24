@@ -3643,7 +3643,7 @@ print(
 )
 ' "$REPO_ROOT"
 
-# Verify wear/build.gradle.kts, world/build.gradle.kts, viewer-data/build.gradle.kts, and media-audio/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
+# Verify wear/build.gradle.kts, world/build.gradle.kts, viewer-contracts/build.gradle.kts, viewer-data/build.gradle.kts, and media-audio/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
 python3 -c 'import re, sys
 from pathlib import Path
 
@@ -3673,6 +3673,19 @@ module_specs = (
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.worldTestMaxParallelForks", "-Plinkpoint.worldTestMaxParallelForks support"),
             ("linkpoint.worldTestMaxHeapSize", "-Plinkpoint.worldTestMaxHeapSize support"),
+        ),
+    ),
+    (
+        ":viewer-contracts",
+        "viewer-contracts/build.gradle.kts",
+        "linkpoint.viewerContractsTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.viewerContractsTestMaxParallelForks", "-Plinkpoint.viewerContractsTestMaxParallelForks support"),
+            ("linkpoint.viewerContractsTestMaxHeapSize", "-Plinkpoint.viewerContractsTestMaxHeapSize support"),
         ),
     ),
     (

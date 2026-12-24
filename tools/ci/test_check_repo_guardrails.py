@@ -57,6 +57,7 @@ FIXTURE_FILES = (
     "settings.gradle.kts",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
+    "viewer-contracts/build.gradle.kts",
     "viewer-data/build.gradle.kts",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
@@ -4195,6 +4196,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_extracted_module_unit_test_memory_and_fork_guardrails(self) -> None:
         modules = (
             (
+                ":viewer-contracts",
+                "viewer-contracts/build.gradle.kts",
+                "linkpoint.viewerContractsTestMaxParallelForks",
+                "linkpoint.viewerContractsTestMaxHeapSize",
+            ),
+            (
                 ":viewer-data",
                 "viewer-data/build.gradle.kts",
                 "linkpoint.viewerDataTestMaxParallelForks",
@@ -4248,8 +4255,25 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
+                self.assertIn("metaspace cap (-XX:MaxMetaspaceSize=1024m)", result.stderr)
+                self.assertIn("soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)", result.stderr)
+                self.assertIn("-Plinkpoint.maxTestForks support", result.stderr)
                 self.assertIn(f"-P{fork_prop} support", result.stderr)
                 self.assertIn(f"-P{heap_prop} support", result.stderr)
+
+            with self.subTest(module=module_name, case="skips_when_gradle_is_absent"):
+                fixture = self._create_repo_fixture()
+                (fixture / rel_path).unlink()
+                result = self._run_guardrails(fixture)
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                self.assertIn(
+                    f"{rel_path} not present; skipping {module_name} unit test guardrail.",
+                    result.stdout,
+                )
 
         plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
         with self.subTest(plugin=plugin_rel, case="rejects_hardcoded_2g_heap"):
