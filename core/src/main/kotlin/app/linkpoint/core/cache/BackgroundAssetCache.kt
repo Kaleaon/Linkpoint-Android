@@ -163,6 +163,9 @@ class BackgroundAssetCacheEngine(
                         data = req.data,
                         timestampMs = req.timestampMs,
                         expectedDirGeneration = req.dirGeneration,
+                        canPublish = {
+                            req.generation == cacheGeneration.get() && pendingWrites[pk] === req.data
+                        },
                     )
                     if (committed) {
                         completedWrites.incrementAndGet()
@@ -316,12 +319,11 @@ class BackgroundAssetCacheEngine(
         // Texture sentinels name no fetchable asset of any kind: the
         // same set gates texture, anim, sculpt/mesh, and material
         // prefetch so the paths cannot drift apart.
-        fun isSentinelAssetId(id: UUID): Boolean =
-            id == FaceAppearance.NULL_ID ||
-                id == FaceAppearance.BLANK_ID ||
-                AvatarTextureSlots.isInvisibleTexture(id) ||
-                id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
-                AvatarTextureSlots.isBomSentinel(id)
+        fun isSentinelAssetId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+            id == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+            AvatarTextureSlots.isBomSentinel(id)
 
         fun warmTexture(id: UUID?) {
             if (id == null || isSentinelAssetId(id)) return
