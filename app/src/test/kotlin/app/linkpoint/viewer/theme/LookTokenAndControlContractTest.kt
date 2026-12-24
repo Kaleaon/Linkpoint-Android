@@ -5403,7 +5403,7 @@ class LookTokenAndControlContractTest {
         assertEquals(999.dp, da.taskbar.buttonRadius)
         assertEquals(999.dp, da.taskbar.quickChatBorderRadius)
         assertEquals(pack, LayoutPacks.byKey(pack.key))
-        assertTrue(LayoutPacks.ALL.contains(pack))
+        assertTrue(pack in LayoutPacks.ALL)
 
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, pack)
