@@ -5,7 +5,9 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import androidx.core.net.toUri
+import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -474,25 +476,26 @@ internal class ManagedAndroidRingtonePlayer internal constructor(
     internal companion object {
         internal const val MAX_CANCELED_TOKENS: Int = 32
 
-        private fun createAndroidRingtoneHandle(
+        internal fun createAndroidRingtoneHandle(
             appContext: Context,
             uriString: String?,
             ringtoneType: Int,
             looping: Boolean,
+            ringtoneLookup: (Context, Uri) -> Ringtone? = { context, uri -> RingtoneManager.getRingtone(context, uri) },
         ): RingtoneHandle? {
             if (Prefs.isSilentNotificationTone(uriString)) return null
-            val requestedUri = Prefs.normalizeNotificationToneUri(uriString)?.let { raw ->
-                runCatching { raw.toUri() }.getOrNull()
-            }
             val defaultUri = runCatching {
                 RingtoneManager.getDefaultUri(ringtoneType)
             }.getOrNull() ?: runCatching {
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             }.getOrNull()
+            val requestedUri = Prefs.normalizeNotificationToneUri(uriString)
+                ?.let { raw -> runCatching { raw.toUri() }.getOrNull() }
+                ?.takeIf { uri -> NotificationToneUriValidator.isReadable(appContext, uri) }
             val ringtone = runCatching {
-                requestedUri?.let { RingtoneManager.getRingtone(appContext, it) }
+                requestedUri?.let { ringtoneLookup(appContext, it) }
             }.getOrNull() ?: runCatching {
-                defaultUri?.let { RingtoneManager.getRingtone(appContext, it) }
+                defaultUri?.let { ringtoneLookup(appContext, it) }
             }.getOrNull() ?: return null
 
             val usage = if (ringtoneType == RingtoneManager.TYPE_RINGTONE) {

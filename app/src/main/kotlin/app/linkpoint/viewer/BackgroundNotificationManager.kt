@@ -42,6 +42,7 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.migrateRadarAlertChannelImportance
 import app.linkpoint.viewer.notifications.ChatDirectReply
@@ -1327,14 +1328,13 @@ internal class AndroidBackgroundNotificationPoster(
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 }.getOrNull()
             },
-        ): Uri? {
-            if (Prefs.isSilentNotificationTone(toneUri)) return null
-            val defaultUri = defaultUriProvider() ?: Settings.System.DEFAULT_NOTIFICATION_URI
-            val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return defaultUri
-            val parsed = runCatching { normalized.toUri() }.getOrNull() ?: return defaultUri
-            val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
-            return if (playable) parsed else defaultUri
-        }
+        ): Uri? = NotificationToneUriValidator.resolveSoundUri(
+            context = context,
+            toneUri = toneUri,
+            ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+            defaultUriProvider = defaultUriProvider,
+            fallbackDefaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+        )
 
         /**
          * Compares an existing Android `NotificationChannel`'s [existingSound] against a tri-state

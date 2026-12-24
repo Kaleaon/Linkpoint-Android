@@ -4,10 +4,17 @@ import android.app.Activity
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ProviderInfo
+import android.content.res.AssetFileDescriptor
+import android.database.Cursor
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResult
@@ -60,6 +67,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.shadows.ShadowContentResolver
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
@@ -479,6 +488,30 @@ class NotificationAlertsDndUiRobolectricTest {
         val launchedPickerIntents = CopyOnWriteArrayList<Intent>()
         val pendingRequestCode = AtomicReference<Int?>(null)
         val pickedUri = "content://media/internal/audio/media/42".toUri()
+        val backingToneFile = File(app.cacheDir, "keyword_picker_valid_tone.ogg").apply {
+            writeBytes(byteArrayOf(0x4F, 0x67, 0x67, 0x53))
+        }
+        val mediaProvider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?,
+            ): Cursor? = null
+
+            override fun getType(uri: Uri): String = "audio/ogg"
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+            override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+            override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor {
+                val pfd = ParcelFileDescriptor.open(backingToneFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                return AssetFileDescriptor(pfd, 0L, AssetFileDescriptor.UNKNOWN_LENGTH)
+            }
+        }
+        mediaProvider.attachInfo(app, ProviderInfo().apply { authority = "media" })
+        ShadowContentResolver.registerProviderInternal("media", mediaProvider)
         val testRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
                 requestCode: Int,
@@ -578,6 +611,9 @@ class NotificationAlertsDndUiRobolectricTest {
                     ActivityResult(Activity.RESULT_OK, resultIntent),
                 )
             }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.notificationToneUris.value[BackgroundNotificationChannel.KEYWORD_ALERTS] == pickedUri.toString()
+            }
             runBlocking { host.awaitPendingToneRotations() }
             composeRule.waitForIdle()
             assertEquals(
@@ -587,6 +623,7 @@ class NotificationAlertsDndUiRobolectricTest {
         } finally {
             allowIo.get().countDown()
             val _ = executor.shutdownNow()
+            val _ = backingToneFile.delete()
         }
     }
 
