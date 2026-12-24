@@ -280,6 +280,7 @@ class CapabilityAssetCacheTest {
             assertNull(cache.request(nullId, forceRetry = true))
             assertNull(cache.peek(nullId))
             assertNull(cache.failure(nullId))
+            assertTrue("bulk snapshot must not serve the null UUID", cache.completedEntries().isEmpty())
             assertEquals(0, cache.pending)
             assertTrue(http.gets.isEmpty())
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
