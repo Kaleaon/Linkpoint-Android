@@ -48,7 +48,10 @@ FIXTURE_FILES = (
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
+    "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
+    "core/build.gradle.kts",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -61,14 +64,20 @@ FIXTURE_FILES = (
     "macrobenchmark/src/main/res/xml/network_security_config.xml",
     "media-audio/build.gradle.kts",
     "media-audio/src/main/AndroidManifest.xml",
+    "media-audio/src/test/resources/robolectric.properties",
+    "mockgrid/build.gradle.kts",
     "settings.gradle.kts",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
     "viewer-contracts/build.gradle.kts",
+    "viewer-contracts/src/test/resources/robolectric.properties",
     "viewer-data/build.gradle.kts",
+    "viewer-data/src/test/resources/robolectric.properties",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
+    "wear/src/test/resources/robolectric.properties",
     "world/build.gradle.kts",
+    "world/src/test/resources/robolectric.properties",
 )
 
 STUB_STRINGS_XML = (
@@ -4411,7 +4420,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_wear_gradle_omits_g1gc_or_max_test_forks(self) -> None:
         cases = (
-            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
         )
         for target, replacement, expected_err in cases:
@@ -4467,9 +4476,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_world_gradle_omits_required_gc_metaspace_or_fork_tokens(self) -> None:
         cases = (
-            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
-            ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ('"-XX:SoftRefLRUPolicyMSPerMB=50",', "", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
+            (
+                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
+                "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
+                "1024m",
+            ),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
             ('"linkpoint.worldTestMaxParallelForks"', '"linkpoint.otherProp"', "-Plinkpoint.worldTestMaxParallelForks support"),
             ('"linkpoint.worldTestMaxHeapSize"', '"linkpoint.otherProp"', "-Plinkpoint.worldTestMaxHeapSize support"),
@@ -4566,12 +4578,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{rel_path}:", result.stderr)
-                self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
-                self.assertIn("metaspace cap (-XX:MaxMetaspaceSize=1024m)", result.stderr)
-                self.assertIn("soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)", result.stderr)
-                self.assertIn("-Plinkpoint.maxTestForks support", result.stderr)
-                self.assertIn(f"-P{fork_prop} support", result.stderr)
-                self.assertIn(f"-P{heap_prop} support", result.stderr)
+                self.assertIn("configureTestWorkerIsolation", result.stderr)
 
             with self.subTest(module=module_name, case="skips_when_gradle_is_absent"):
                 fixture = self._create_repo_fixture()
@@ -4621,9 +4628,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
 
         for target, replacement, expected_err in (
-            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
-            ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ('"-XX:SoftRefLRUPolicyMSPerMB=50",', "", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
+            (
+                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
+                "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
+                "1024m",
+            ),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
             (
                 '"linkpoint.${camelModuleName}TestMaxParallelForks"',

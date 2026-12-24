@@ -503,6 +503,7 @@ class LocalizedContextAndStringsTest {
             "ViewerService.kt",
             "SessionServiceSupport.kt",
             "BackgroundNotificationManager.kt",
+            "BackgroundNotificationStrings.kt",
             "voice/VoiceCallNotifications.kt",
             "update/UpdateNotifications.kt",
             "widgets/PresenceGlanceWidget.kt",

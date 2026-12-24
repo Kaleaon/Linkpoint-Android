@@ -1,0 +1,491 @@
+package app.linkpoint.viewer.ui
+
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.VideoRecordingPolicy
+import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
+import app.linkpoint.viewer.world.CustomSnapshotSize
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.GyroCameraController
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.VideoAudioMode
+import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.WorldRenderEngine
+import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
+import app.linkpoint.viewer.xr.OpenXrSessionManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.PI
+import kotlin.math.abs
+
+/**
+ * Behavioral Compose Robolectric layout contract tests for [WorldHudTopEssentialsChips].
+ *
+ * Measures actual rendered height, row count, visible chip count, >= 48dp touch targets, and
+ * phone chrome budget across phone and tablet viewports so any future unconditional chip addition
+ * that wraps the idle bar or breaches the 15% phone chrome budget fails automatically.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class WorldHudTopEssentialsComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var app: LinkpointApp
+    private lateinit var host: ViewerHost
+    private lateinit var renderer: WorldRenderEngine
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        host = ViewerHost(app)
+        renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
+    }
+
+    @After
+    fun tearDown() {
+        host.close()
+    }
+
+    private data class ViewportSpec(
+        val widthDp: Float,
+        val heightDp: Float,
+        val isTablet: Boolean,
+    )
+
+    @Test
+    fun idleTopEssentialsBarStaysSingleRow48dpWithExactRegistryChipsAcrossPhoneAndTabletViewports() {
+        val viewports = listOf(
+            ViewportSpec(360f, 800f, isTablet = false),
+            ViewportSpec(390f, 844f, isTablet = false),
+            ViewportSpec(800f, 360f, isTablet = false),
+            ViewportSpec(844f, 390f, isTablet = false),
+            ViewportSpec(800f, 1280f, isTablet = true),
+            ViewportSpec(1280f, 800f, isTablet = true),
+        )
+        var currentViewport by mutableStateOf(viewports.first())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val worldState = rememberTestWorldScreenState(
+                    app = app,
+                    host = host,
+                    renderer = renderer,
+                )
+                val vp = currentViewport
+                val topSlots = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = vp.widthDp,
+                    viewportHeightDp = vp.heightDp,
+                )
+                val topStartBounds = requireNotNull(topSlots.topStartBounds)
+                val availableWidth = topStartBounds.width.dp
+                val metrics = remember(vp) {
+                    createTestMetrics(
+                        widthDp = vp.widthDp.dp,
+                        heightDp = vp.heightDp.dp,
+                        isTablet = vp.isTablet,
+                        topStartAvailableWidth = availableWidth,
+                    )
+                }
+                Box(modifier = Modifier.width(availableWidth)) {
+                    with(worldState) {
+                        WorldHudTopEssentialsChips(metrics = metrics)
+                    }
+                }
+            }
+        }
+
+        val activeOnlyTags = listOf(
+            "world_command_palette_chip",
+            "world_target_picker_chip",
+            "world_complexity_xray_chip",
+            "world_live_face_chip",
+        )
+
+        for (vp in viewports) {
+            composeRule.runOnIdle { currentViewport = vp }
+            composeRule.waitForIdle()
+            val label = "${vp.widthDp.toInt()}x${vp.heightDp.toInt()}dp (tablet=${vp.isTablet})"
+
+            assertEquals(
+                "isTabletHudViewport mismatch for $label",
+                vp.isTablet,
+                isTabletHudViewport(vp.widthDp.dp, vp.heightDp.dp),
+            )
+
+            val expectedChips = defaultTopEssentialsChips(isTabletViewport = vp.isTablet)
+            val expectedCount = if (vp.isTablet) 4 else 3
+            assertEquals("Expected $expectedCount default chips on $label", expectedCount, expectedChips.size)
+
+            if (!vp.isTablet) {
+                composeRule.onNodeWithTag("world_audio_mute_chip").assertDoesNotExist()
+            }
+            for (hiddenTag in activeOnlyTags) {
+                composeRule.onNodeWithTag(hiddenTag).assertDoesNotExist()
+            }
+
+            val barBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(
+                "Rendered top essentials bar must be exactly one 48dp row on $label (measured=${barBounds.height})",
+                48f,
+                barBounds.height.value,
+                1.0f,
+            )
+
+            val chipBounds = expectedChips.map { chip ->
+                val node = composeRule.onNodeWithTag(chip.testTag)
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                    .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                chip.testTag to node.getUnclippedBoundsInRoot()
+            }
+
+            val rowTops = chipBounds.map { it.second.top.value }
+            val distinctRows = rowTops.fold(mutableListOf<Float>()) { acc, y ->
+                if (acc.none { existing -> abs(existing - y) < 2f }) {
+                    acc.add(y)
+                }
+                acc
+            }
+            assertEquals(
+                "All ${expectedChips.size} idle chips must sit on a single row on $label (tops=$rowTops)",
+                1,
+                distinctRows.size,
+            )
+
+            val availableWidthDp = requireNotNull(
+                WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = vp.widthDp,
+                    viewportHeightDp = vp.heightDp,
+                ).topStartBounds,
+            ).width
+            val measuredContentWidthDp = chipBounds.maxOf { it.second.right.value } -
+                chipBounds.minOf { it.second.left.value }
+            assertTrue(
+                "Rendered top essentials bar width (${measuredContentWidthDp}dp) must fit within available width (${availableWidthDp}dp) on $label",
+                measuredContentWidthDp <= availableWidthDp + 1f,
+            )
+
+            if ((vp.widthDp == 390f && vp.heightDp == 844f) || (vp.widthDp == 844f && vp.heightDp == 390f)) {
+                val measuredCoverage = computeMeasuredPhoneChromeCoverage(
+                    viewportWidthDp = vp.widthDp,
+                    viewportHeightDp = vp.heightDp,
+                    measuredTopStartHeightDp = barBounds.height.value,
+                )
+                assertTrue(
+                    "Phone HUD chrome using rendered bar height on $label must stay <= 15.0%, got ${measuredCoverage * 100f}% " +
+                        "(bar=${measuredContentWidthDp}dp x ${barBounds.height.value}dp)",
+                    measuredCoverage <= 0.15f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun activeOnlySecondaryChipsAppearForQuickDismissalAndHighlightToolsChip() {
+        lateinit var worldState: WorldScreenState
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                worldState = rememberTestWorldScreenState(
+                    app = app,
+                    host = host,
+                    renderer = renderer,
+                )
+                val metrics = remember {
+                    createTestMetrics(
+                        widthDp = 390.dp,
+                        heightDp = 844.dp,
+                        isTablet = false,
+                        topStartAvailableWidth = 318.dp,
+                    )
+                }
+                Box(modifier = Modifier.width(318.dp)) {
+                    with(worldState) {
+                        WorldHudTopEssentialsChips(metrics = metrics)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Idle: Tools chip is off and secondary status chips are hidden.
+        val _ = composeRule.onNodeWithTag("world_tools_menu_chip").assertIsOff()
+        composeRule.onNodeWithTag("world_command_palette_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_target_picker_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_complexity_xray_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_live_face_chip").assertDoesNotExist()
+
+        // 1. Active COMMAND_PALETTE shows chip, highlights Tools, and dismisses on tap.
+        composeRule.runOnIdle { worldState.activeTool = ActiveWorldTool.COMMAND_PALETTE }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_tools_menu_chip").assertIsOn()
+        val _ = composeRule.onNodeWithTag("world_command_palette_chip")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
+        composeRule.onNodeWithTag("world_command_palette_chip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_tools_menu_chip").assertIsOff()
+
+        // 2. Active TARGET_PICKER shows chip, highlights Tools, and dismisses on tap.
+        composeRule.runOnIdle { worldState.activeTool = ActiveWorldTool.TARGET_PICKER }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_tools_menu_chip").assertIsOn()
+        val _ = composeRule.onNodeWithTag("world_target_picker_chip")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
+        composeRule.onNodeWithTag("world_target_picker_chip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_tools_menu_chip").assertIsOff()
+
+        // 3. Active complexityXRayEnabled shows ARC X-Ray chip, highlights Tools, and disables on tap.
+        composeRule.runOnIdle {
+            host.setComplexityXRayEnabled(true)
+            worldState.complexityXRayEnabled = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_tools_menu_chip").assertIsOn()
+        val _ = composeRule.onNodeWithTag("world_complexity_xray_chip")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .performClick()
+        composeRule.waitForIdle()
+        assertFalse("Tapping ARC X-Ray chip must disable complexity X-Ray on host", host.complexityXRayEnabled.value)
+        composeRule.runOnIdle { worldState.complexityXRayEnabled = host.complexityXRayEnabled.value }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_complexity_xray_chip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_tools_menu_chip").assertIsOff()
+
+        // 4. Streaming LiveFace shows LiveFace chip and hides again when stopped.
+        composeRule.runOnIdle {
+            worldState.liveFaceState = LiveFacePuppeteerState(
+                userRequested = true,
+                cameraActive = true,
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue(worldState.liveFaceState.isStreaming)
+        val _ = composeRule.onNodeWithTag("world_live_face_chip")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        composeRule.runOnIdle {
+            worldState.liveFaceState = LiveFacePuppeteerState()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_live_face_chip").assertDoesNotExist()
+    }
+
+    private fun computeMeasuredPhoneChromeCoverage(
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        measuredTopStartHeightDp: Float,
+    ): Float {
+        val top = WorldHudSlotLayout.solveTopSlots(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            topStartContentHeightDp = measuredTopStartHeightDp,
+        )
+        val bottom = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+        )
+        val topStartArea = top.topStartContentWidthDp * measuredTopStartHeightDp
+        val topEndArea = top.topEndBounds.width * top.topEndBounds.height
+        val joystickRadius = bottom.joystickDiameterDp * 0.5f
+        val joystickArea = (PI * joystickRadius * joystickRadius).toFloat()
+        val (toolbarW, toolbarH) = computeMovementToolbarSizeDp(
+            isNarrowToolbar = bottom.compactActionRows,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            isTabletViewport = false,
+        )
+        val toolbarArea = toolbarW * toolbarH
+        val actionClusterArea = bottom.actionClusterBounds.width * bottom.actionClusterBounds.height
+        val chatBarArea = bottom.chatBarBounds?.let { it.width * it.height } ?: 0f
+        val totalArea = topStartArea + topEndArea + joystickArea + toolbarArea + actionClusterArea + chatBarArea
+        return (totalArea / (viewportWidthDp * viewportHeightDp)).coerceIn(0f, 1f)
+    }
+
+    @Composable
+    private fun rememberTestWorldScreenState(
+        app: LinkpointApp,
+        host: ViewerHost,
+        renderer: WorldRenderEngine,
+    ): WorldScreenState {
+        val owner = LocalLifecycleOwner.current
+        val density = LocalDensity.current
+        val focusManager = LocalFocusManager.current
+        val inputModeManager = LocalInputModeManager.current
+        val windowInfo = LocalWindowInfo.current
+        val scope = rememberCoroutineScope()
+        val hostWindowView = remember { View(app) }
+        val backPreviewState = rememberPredictiveBackPreviewState()
+        val status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+        )
+        val state = remember(renderer, host) {
+            WorldScreenState(
+                host = host,
+                renderer = renderer,
+                selection = renderer to status,
+                engineHolder = arrayOf(renderer),
+                composedRendererHolder = arrayOf(renderer),
+                ctx = app,
+                focusManager = focusManager,
+                hostWindowView = hostWindowView,
+                scope = scope,
+                isActiveFlow = MutableStateFlow(true),
+                xrManager = OpenXrSessionManager(context = app, displayRotationProvider = { 0 }),
+                gyroViewfinder = HandheldGyroViewfinderController(context = app, displayRotationProvider = { 0 }),
+                gyroController = GyroCameraController(context = app, displayRotationProvider = { 0 }),
+                decoupledYawState = DecoupledYawAccumulator(0f),
+                dragAndStylusState = WorldDragAndStylusState(),
+                worldBackPreviewState = backPreviewState,
+                selectedSnapshotFormatState = mutableStateOf(SnapshotFormat.JPEG),
+                selectedSnapshotResolutionState = mutableStateOf(SnapshotResolution.NATIVE),
+                compositionGuideModeState = mutableStateOf(CompositionGuideMode.OFF),
+                showAspectFrameMaskState = mutableStateOf(false),
+                customSnapshotSizeState = mutableStateOf(CustomSnapshotSize()),
+                phototoolsCaptureModeState = mutableStateOf(PhototoolsCaptureMode.PHOTO),
+                selectedVideoResolutionState = mutableStateOf(VideoResolution.HD_720P),
+                selectedVideoAudioModeState = mutableStateOf(VideoAudioMode.WORLD_AUDIO),
+                selectedReplayWindowSecondsState = mutableIntStateOf(VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS),
+                dockedDetentState = mutableStateOf(DockedViewportDetent.EXPANDED),
+                lastNonPeekDetentState = mutableStateOf(DockedViewportDetent.EXPANDED),
+                initialIsActive = true,
+                initialLifecycleResumed = true,
+            )
+        }
+        state.owner = owner
+        state.density = density
+        state.inputModeManager = inputModeManager
+        state.windowInfo = windowInfo
+        return state
+    }
+
+    private fun createTestMetrics(
+        widthDp: Dp,
+        heightDp: Dp,
+        isTablet: Boolean,
+        topStartAvailableWidth: Dp,
+    ): WorldHudLayoutMetrics = WorldHudLayoutMetrics(
+        maxWidth = widthDp,
+        maxHeight = heightDp,
+        isCompactPhone = widthDp < HUD_COMPACT_PHONE_MAX_WIDTH,
+        isCompactHeight = heightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT,
+        isTabletViewport = isTablet,
+        isNarrowActionStack = widthDp < HUD_NARROW_ACTION_STACK_MAX_WIDTH,
+        isCompactMinimap = widthDp < HUD_COMPACT_MINIMAP_MAX_WIDTH,
+        isCompactChatBar = widthDp < HUD_COMPACT_CHAT_BAR_MAX_WIDTH,
+        viewportMaxHeight = heightDp,
+        joystickDiameter = 96.dp,
+        dpadButtonSize = 48.dp,
+        movementButtonSize = 48.dp,
+        movementSpacing = 6.dp,
+        topEssentialsChipMinHeight = HUD_MIN_TOUCH_TARGET,
+        topEssentialsSpacing = 6.dp,
+        actionChipMinHeight = HUD_MIN_TOUCH_TARGET,
+        actionSpacing = 6.dp,
+        chatBarMaxWidth = 360.dp,
+        chatBarMinHeight = HUD_MIN_TOUCH_TARGET,
+        minimapScale = 1f,
+        bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT),
+        pick = null,
+        banner = null,
+        extraHudPadH = 0.dp,
+        extraHudPadTop = 0.dp,
+        extraHudPadBottom = 0.dp,
+        dockedViewportHostActive = false,
+        dockedHostLayout = computeDockedToolHostLayout(
+            viewportWidthDp = widthDp,
+            viewportHeightDp = heightDp,
+            hudTopClearance = 56.dp,
+        ),
+        dockedTrailingDrawerActive = false,
+        trailingDrawerClearance = 0.dp,
+        topStartAvailableWidth = topStartAvailableWidth,
+        chatBarVisible = true,
+        hudBottomClearance = 0.dp,
+        bottomCenterClearance = 0.dp,
+        anyBottomSheetExpanded = false,
+        protectedTopEndBounds = HudRect(0f, 0f, 0f, 0f),
+        imeBottomInsetDp = 0.dp,
+        minimapClearance = WorldMinimapAndBannerClearance(
+            minimapTopClearance = 56.dp,
+            bottomReservedForMinimap = 0.dp,
+            minimapBudget = WorldMinimapBudget(
+                widthDp = 160.dp,
+                canvasSizeDp = 144.dp,
+                totalHeightDp = 180.dp,
+                collapsedToPill = false,
+            ),
+            topBannerLayout = TopBannerSlotLayout(
+                maxWidthDp = 320.dp,
+                endPaddingDp = 12.dp,
+            ),
+        ),
+        resolved2dClusterPlacements = emptyMap(),
+    )
+}
