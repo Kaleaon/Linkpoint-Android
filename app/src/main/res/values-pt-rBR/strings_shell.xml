@@ -596,6 +596,8 @@
     <string name="offline_grid_iar_limit_folders">O arquivo excede o limite de pastas (%1$s)</string>
     <string name="offline_grid_iar_limit_items">O arquivo excede o limite de itens (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">O arquivo excede o limite total descompactado (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Capacidade do armazenamento local de recursos atingida (%1$s); recursos existentes preservados</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Limite de recursos locais atingido (%1$s); recursos existentes preservados</string>
     <string name="offline_grid_iar_malformed_path">O arquivo contém um caminho inseguro ou inválido.</string>
     <string name="offline_grid_iar_open_failed">Não foi possível abrir o arquivo .iar selecionado.</string>
     <string name="offline_grid_iar_select_folders">Selecione pastas para importar</string>

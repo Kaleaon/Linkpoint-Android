@@ -37,6 +37,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -367,11 +368,11 @@ internal fun OfflineBuildStudioScreen(
     }
     var fallbackRetainedPbrMaterials by remember { mutableStateOf<Map<UUID, GltfMaterial>>(emptyMap()) }
     var fallbackRetainedNonTextureAssets by remember { mutableStateOf<Map<UUID, PfsBundledAsset>>(emptyMap()) }
-    var fallbackRetainedAssetsVersion by remember { mutableStateOf(0) }
+    var fallbackRetainedAssetsVersion by remember { mutableIntStateOf(0) }
     val controllerRetainedAssetsVersion by if (controller != null) {
         controller.retainedAssetsVersion.collectAsStateWithLifecycle()
     } else {
-        remember { mutableStateOf(0) }
+        remember { mutableIntStateOf(0) }
     }
     val retainedAssetsVersion = controllerRetainedAssetsVersion + fallbackRetainedAssetsVersion
     val currentFallbackPbrMaterials by rememberUpdatedState(fallbackRetainedPbrMaterials)
@@ -413,7 +414,6 @@ internal fun OfflineBuildStudioScreen(
             assetCacheManager = host?.caches,
             effectiveGridKeyProvider = { effectiveGrid },
             deviceTierProvider = { currentDeviceTier },
-            memoryBudgetProfile = memoryBudgetProfile,
         )
     }
 
@@ -467,11 +467,11 @@ internal fun OfflineBuildStudioScreen(
     var isExportingCollada by remember { mutableStateOf(false) }
     var stagedExportPath by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExportFormat by rememberSaveable { mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE) }
-    var stagedExportPrimCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportGeometryCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportTriangleCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportFileCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportWarningCount by rememberSaveable { mutableStateOf(0) }
+    var stagedExportPrimCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportGeometryCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportTriangleCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportFileCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportWarningCount by rememberSaveable { mutableIntStateOf(0) }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
     var pfsWorking by remember { mutableStateOf(false) }
@@ -1713,7 +1713,7 @@ internal fun OfflineBuildStudioScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("offline_build_toolbar_busy_indicator"),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = stringResource(
@@ -2713,7 +2713,7 @@ private fun OfflineColladaExportDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("offline_build_collada_face_inspecting"),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.offline_build_collada_inspecting_faces),

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.calendar
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
@@ -1612,5 +1613,124 @@ class EventCalendarAndReminderTest {
         assertTrue(arIcs.contains("SUMMARY:فعالية Second Life\r\n"))
         assertTrue(arIcs.contains("DESCRIPTION:تذكير\r\n"))
         assertTrue(arIcs.trimEnd('\r', '\n').split("\r\n").all { it.toByteArray(Charsets.UTF_8).size <= 75 })
+    }
+
+    @Test
+    fun buildNotificationReconcilesRestoredToneWhenPendingFlagSetWithoutClearingFlag() {
+        val prefs = Prefs(app)
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val baseId = BackgroundNotificationChannel.EVENT_REMINDERS.channelId
+        for (channel in nm.notificationChannels.orEmpty()) {
+            if (channel.id.startsWith("event_reminders")) {
+                nm.deleteNotificationChannel(channel.id)
+            }
+        }
+        val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ?: "content://settings/system/notification_sound".toUri()
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        nm.createNotificationChannel(
+            NotificationChannel(
+                BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(1),
+                "Event Reminders",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setSound(defaultUri, attrs)
+                setBypassDnd(true)
+            },
+        )
+        prefs.setDndOverrideLostChannelIds(emptySet())
+        prefs.setNotificationChannelRevision(baseId, 1)
+        prefs.setNotificationToneUri(baseId, Prefs.NOTIFICATION_TONE_SILENT)
+        prefs.pendingNotificationChannelRestoreReconcile = true
+
+        val nowMs = System.currentTimeMillis()
+        val reminder = ScheduledEventReminder(
+            id = "event_restore_reconcile_1",
+            title = "Restored Tone Event",
+            regionName = "Calleta",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Calleta/128/128/25",
+            startTimeUtcMs = nowMs + 15L * 60_000L,
+            endTimeUtcMs = nowMs + 75L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs,
+        )
+
+        val notification = EventReminderNotification.buildNotification(app, reminder, nowMs = nowMs)
+
+        assertEquals(BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(2), notification.channelId)
+        assertEquals(2, prefs.notificationChannelRevision(baseId))
+        assertTrue(
+            "Single-channel cold-start reconciliation must leave pendingNotificationChannelRestoreReconcile set for ViewerHost startup",
+            prefs.pendingNotificationChannelRestoreReconcile,
+        )
+        assertNull(nm.getNotificationChannel(BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(1)))
+        val rotatedChannel = nm.getNotificationChannel(BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(2))
+        assertNotNull(rotatedChannel)
+        assertNull(rotatedChannel?.sound)
+        assertTrue(baseId in prefs.dndOverrideLostChannelIds())
+    }
+
+    @Test
+    fun buildNotificationPreservesManualOsSoundWhenPendingRestoreFlagFalse() {
+        val prefs = Prefs(app)
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val baseId = BackgroundNotificationChannel.EVENT_REMINDERS.channelId
+        for (channel in nm.notificationChannels.orEmpty()) {
+            if (channel.id.startsWith("event_reminders")) {
+                nm.deleteNotificationChannel(channel.id)
+            }
+        }
+        val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ?: "content://settings/system/notification_sound".toUri()
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        nm.createNotificationChannel(
+            NotificationChannel(
+                BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(1),
+                "Event Reminders",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setSound(defaultUri, attrs)
+                setBypassDnd(true)
+            },
+        )
+        prefs.setDndOverrideLostChannelIds(emptySet())
+        prefs.setNotificationChannelRevision(baseId, 1)
+        prefs.setNotificationToneUri(baseId, Prefs.NOTIFICATION_TONE_SILENT)
+        prefs.pendingNotificationChannelRestoreReconcile = false
+
+        val nowMs = System.currentTimeMillis()
+        val reminder = ScheduledEventReminder(
+            id = "event_manual_sound_1",
+            title = "Manual OS Sound Event",
+            regionName = "Calleta",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Calleta/128/128/25",
+            startTimeUtcMs = nowMs + 15L * 60_000L,
+            endTimeUtcMs = nowMs + 75L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs,
+        )
+
+        val notification = EventReminderNotification.buildNotification(app, reminder, nowMs = nowMs)
+
+        assertEquals(BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(1), notification.channelId)
+        assertEquals(1, prefs.notificationChannelRevision(baseId))
+        assertNull(nm.getNotificationChannel(BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(2)))
+        val existingChannel = nm.getNotificationChannel(BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(1))
+        assertNotNull(existingChannel)
+        assertEquals(defaultUri, existingChannel?.sound)
+        assertTrue(existingChannel!!.canBypassDnd())
+        assertFalse(baseId in prefs.dndOverrideLostChannelIds())
     }
 }
