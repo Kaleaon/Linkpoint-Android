@@ -7,6 +7,7 @@ import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.hasUnsupportedTransforms
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.nio.ByteBuffer
@@ -51,7 +52,7 @@ internal open class FilamentSplitTransmissionThicknessCacheBase<T>(
     val estimatedGpuBytes: Long get() = currentBytes
 
     fun getOrUpload(key: SplitTransmissionThicknessKey, packed: PackedTransmissionThicknessResult): Entry<T>? {
-        if (key.hasDisallowedTextureId()) return null
+        if (key.hasDisallowedTextureId() || key.hasUnsupportedTransforms()) return null
         lru[key]?.let { return it }
         val uploaded = uploadTexture(packed) ?: return null
         lru[key] = uploaded
@@ -60,7 +61,7 @@ internal open class FilamentSplitTransmissionThicknessCacheBase<T>(
         return uploaded
     }
 
-    fun peek(key: SplitTransmissionThicknessKey): Entry<T>? = lru[key]
+    fun peek(key: SplitTransmissionThicknessKey): Entry<T>? = if (key.hasUnsupportedTransforms()) null else lru[key]
 
     fun clear() {
         val entries = lru.values.toList()

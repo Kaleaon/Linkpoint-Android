@@ -224,6 +224,64 @@ class SplitTransmissionThicknessPackerTest {
     }
 
     @Test
+    fun nonPeriodicDistinctTransformsNeverBakeOrUseWrongRepeatingTile() {
+        val fractional = TextureTransform(scaleU = 0.5f)
+        val rotated = TextureTransform(rotation = 0.3f)
+        val identity = TextureTransform()
+        val trans = solidRgba(width = 4, height = 4, r = 200, g = 10)
+        val thick = solidRgba(width = 4, height = 4, r = 50, g = 120)
+
+        // Mesh UVs are not restricted to [0,1]. A half-scale map repeats every 2 original
+        // UV units, so baking one unit and then repeating it cannot reproduce the source.
+        // At U=1.2, the real map samples U=0.6, not the baked tile's wrapped U=0.1.
+        assertEquals(0.6f, 1.2f * fractional.scaleU, 1e-6f)
+        assertEquals(0.1f, (1.2f - 1f) * fractional.scaleU, 1e-6f)
+        assertFalse(canPackTransmissionThicknessTransforms(fractional, identity))
+        assertFalse(canPackTransmissionThicknessTransforms(rotated, identity))
+        assertTrue(canPackTransmissionThicknessTransforms(fractional, fractional))
+        assertTrue(canPackTransmissionThicknessTransforms(TextureTransform(scaleU = 2f), identity))
+        assertNull(packSplitTransmissionThicknessRg(trans, thick, fractional, identity))
+        assertNull(packSplitTransmissionThicknessRg(trans, thick, rotated, identity))
+        val shared = requireNotNull(packSplitTransmissionThicknessRg(trans, thick, fractional, fractional))
+        assertEquals(fractional, shared.outputTransform)
+        assertFalse(shared.bakedTransforms)
+
+        val fallback = resolveProgressiveTransmissionThickness(
+            transmissionTextureId = transId,
+            transmissionTransform = fractional,
+            thicknessTextureId = thickId,
+            thicknessTransform = identity,
+            transmissionTexture = "T",
+            thicknessTexture = "H",
+            packedTexture = "UNSAFE",
+            packedTransform = identity,
+        )
+        assertEquals("T", fallback.texture)
+        assertEquals(fractional, fallback.transmissionTransform)
+        assertEquals(TransmissionThicknessChannelMask.TRANSMISSION, fallback.channelMask, 0f)
+        assertFalse(fallback.usingPackedRg)
+        assertFalse(fallback.needsPacking)
+
+        val cache = SplitTransmissionThicknessPackCache()
+        try {
+            val fetches = AtomicInteger()
+            val key = SplitTransmissionThicknessKey(transId, fractional, thickId, identity, 16)
+            assertNull(
+                cache.getOrEnqueue(
+                    key = key,
+                    fetchUncompressed = { _, _ ->
+                        val _ = fetches.incrementAndGet()
+                        trans
+                    },
+                ),
+            )
+            assertEquals(0, fetches.get())
+        } finally {
+            cache.close()
+        }
+    }
+
+    @Test
     fun splitTransmissionThicknessPackCacheRejectsDisallowedIdsAndCachesAsyncResults() {
         val cache = SplitTransmissionThicknessPackCache()
         try {
