@@ -796,8 +796,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("https://sim.test/ais/category/") ->
-                        HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
+                        val parsed = body?.let { runCatching { Llsd.parseXml(it) as? Map<*, *> }.getOrNull() }
+                        val count = ((parsed?.get("links") as? List<*>)?.size ?: 1).coerceAtLeast(1)
+                        val linksJson = (1..count).joinToString(",") { """{"item_id":"${UUID.randomUUID()}"}""" }
+                        HttpResponse(200, """{"_embedded":{"links":[$linksJson]}}""".toByteArray(Charsets.UTF_8))
+                    }
+
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") ->
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
 
                     method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         deletedIds += url.substringAfterLast('/')
@@ -4273,9 +4280,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                                 ).toByteArray(Charsets.UTF_8),
                             )
                         } else {
-                            HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+                            val parsed = body?.let { runCatching { Llsd.parseXml(it) as? Map<*, *> }.getOrNull() }
+                            val count = ((parsed?.get("links") as? List<*>)?.size ?: 1).coerceAtLeast(1)
+                            val linksJson = (1..count).joinToString(",") { """{"item_id":"${UUID.randomUUID()}"}""" }
+                            HttpResponse(200, """{"_embedded":{"links":[$linksJson]}}""".toByteArray(Charsets.UTF_8))
                         }
                     }
+
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") ->
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
 
                     method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         deletedIds += url.substringAfterLast('/')
@@ -4464,8 +4477,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("https://sim.test/ais/category/") ->
-                        HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
+                        val parsed = body?.let { runCatching { Llsd.parseXml(it) as? Map<*, *> }.getOrNull() }
+                        val count = ((parsed?.get("links") as? List<*>)?.size ?: 1).coerceAtLeast(1)
+                        val linksJson = (1..count).joinToString(",") { """{"item_id":"${UUID.randomUUID()}"}""" }
+                        HttpResponse(200, """{"_embedded":{"links":[$linksJson]}}""".toByteArray(Charsets.UTF_8))
+                    }
+
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") ->
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
 
                     method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         deletedIds += url.substringAfterLast('/')

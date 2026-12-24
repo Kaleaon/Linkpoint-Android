@@ -22555,9 +22555,11 @@ class ViewerSession(
             null
         }
         val optimisticCofAddIds = LinkedHashSet<UUID>()
-        try {
-            val _ = runGuardedWearableLayerOrderMutation(
+        var cofLoaded = true
+        val cofSyncOk = try {
+            runGuardedWearableLayerOrderMutation(
                 stackableOrderBySlot = committedStackableOrder,
+                guardLayerOrder = committedStackableOrder.isNotEmpty() || touchedWearableSlots.any { it.allowsMultipleLayers },
                 triggerSync = true,
                 mutateLocalState = {
                     if (effectiveWearableItems.isNotEmpty() || removedWearableIds.isNotEmpty()) {
@@ -22605,6 +22607,7 @@ class ViewerSession(
                     totalApplied = effectiveWearableItems.size + appliedAttachmentItems.size + appliedGestureItems.size
                 },
                 cofMutation = {
+                    var removeOk = true
                     if (replace && cofId != null) {
                         if (cofCoordinator.ensureCofLoaded(cofId)) {
                             val freshInv = _inventory.value
@@ -22673,23 +22676,45 @@ class ViewerSession(
                                 }
                             }
                             if (staleLinkIds.isNotEmpty()) {
-                                val _ = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
+                                removeOk = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
                             }
+                        } else {
+                            cofLoaded = false
+                            removeOk = false
                         }
                     }
-                    cofCoordinator.syncAddItems(
-                        itemsToLink = effectiveWearableItems + appliedAttachmentItems + appliedGestureItems,
-                        replacedItemIds = removedWearableIds,
-                        baseOutfitFolder = baseOutfitFolderForCof,
-                        wearableOrderDescriptions = stackableOrderDescriptions,
-                    )
+                    if (!cofLoaded) {
+                        false
+                    } else {
+                        val addOk = cofCoordinator.syncAddItems(
+                            itemsToLink = effectiveWearableItems + appliedAttachmentItems + appliedGestureItems,
+                            replacedItemIds = removedWearableIds,
+                            baseOutfitFolder = baseOutfitFolderForCof,
+                            wearableOrderDescriptions = stackableOrderDescriptions,
+                        )
+                        removeOk && addOk
+                    }
                 },
+                resolveStackableOrderAfterMutation = { committedStackableOrder },
             )
         } finally {
             attachmentStateReconciler.clearPendingOptimisticCofAdds(optimisticCofAddIds)
         }
 
         val folderName = folder?.name ?: "Outfit"
+        if (!cofSyncOk) {
+            val msg = "Failed to sync Current Outfit Folder for \"$folderName\"."
+            system(msg)
+            if (!cofLoaded || cofId == null) {
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Error(
+                        msg,
+                        typedReason = SessionNoticeReason.CofSyncFailed(CofSyncFailureKind.LOAD_BEFORE_UPDATE),
+                    ),
+                )
+            }
+            return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
+        }
         return if (isLibrarySourceFolder) {
             val verb = if (replace) "wore" else "added"
             val detail = "Copied \"$folderName\" to My Inventory and $verb $totalApplied item${if (totalApplied == 1) "" else "s"}."
