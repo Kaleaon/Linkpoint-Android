@@ -15,6 +15,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -884,10 +885,15 @@ class GlesWorldRenderer(
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val performanceHintController = RenderPerformanceHintController.create(context)
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
-    private val frameTelemetry = FramePacingTelemetry()
+    private val frameTelemetry = FramePacingTelemetry(
+        gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+    )
     private val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     private val pssSampler = ThrottledPssSampler(frameTelemetry)
     private val gpuTimerRing = GlesGpuTimerRing()
+    private val gpuTimerSampleConsumer = GpuTimerSampleConsumer { elapsedNanos ->
+        frameTelemetry.recordGpuDurationSample(elapsedNanos)
+    }
     private var frameSyncPhaseNs: Long = 0L
     private var frameAvatarSkinPhaseNs: Long = 0L
     private var frameUiPhaseNs: Long = 0L
@@ -2057,7 +2063,7 @@ class GlesWorldRenderer(
 
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
-        val measuredGpuExecutionNanos = gpuTimerRing.pollCompleted()
+        val measuredGpuExecutionNanos = gpuTimerRing.pollCompleted(gpuTimerSampleConsumer)
         val telemetry = displayPowerMonitor.telemetry.value
         var swapStartNs = 0L
         var workNanos = 0L
@@ -2147,6 +2153,7 @@ class GlesWorldRenderer(
             geometryBytes = gpuMem.geometryBytes,
             shadowBufferBytes = gpuMem.passBufferBytes,
             isSoftwareGlRenderer = softwareRendererCaps.isSoftwareRenderer,
+            gpuTelemetryAlreadyRecorded = true,
         )
         if (frameResult.vsyncDirty) {
             vsyncDirty = true
