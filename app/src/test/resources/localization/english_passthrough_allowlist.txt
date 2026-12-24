@@ -385,6 +385,7 @@ plurals:commerce_upload_materials_count[one]
 string:world_command_palette_category_social
 string:world_target_picker_type_avatar
 string:cmd_palette_slot_apply_avatar_pose_preset_label
+string:world_build_edit_kind_legacy_material
 plurals:social_chat_landmark_avatars[one]
 [values-pt-rBR]
 string:settings_theme_combo_cyberpunk_vaporwave_label
@@ -561,6 +562,7 @@ string:world_command_palette_category_social
 string:world_target_picker_type_avatar
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:cmd_palette_slot_wear_or_detach_inventory_query_label
+string:world_build_edit_kind_legacy_material
 plurals:social_chat_landmark_avatars[one]
 [values-fr]
 string:enum_attachment_point_numbered
@@ -1275,6 +1277,7 @@ string:world_target_picker_type_avatar
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 plurals:social_chat_landmark_avatars[one]
 string:world_build_studio_filter_limit_distance_on_chip
+string:world_build_edit_kind_legacy_material
 [values-it]
 plurals:social_chat_landmark_avatars
 string:settings_theme_combo_cyberpunk_vaporwave_label
