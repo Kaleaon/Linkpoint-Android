@@ -8,7 +8,47 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Decoded skeletal & collision-volume shape morphs produced from Second Life's
+ * Decoded classic system-avatar vertex morph weights for the seven facial shape parameters
+ * in `avatar_lad.xml` that have no skeletal bone or collision-volume deltas.
+ *
+ * Weights are in official `avatar_lad.xml` signed morph space (`0f` = neutral default) and apply
+ * exclusively to the classic [AvatarBodyMesh] so third-party rigged Bento attachments remain
+ * unaffected.
+ */
+data class ClassicVertexMorphWeights(
+    /** Eyelash Length (`id = 518`, `wireIndex = 86`, `avatar_lad.xml` range `-0.3..1.5`). */
+    val eyelashLength: Float = 0f,
+    /** Eye Pop (`id = 664`, `wireIndex = 113`, `avatar_lad.xml` range `-1.3..1.3`). */
+    val eyePop: Float = 0f,
+    /** Ear Angle (`id = 15`, `wireIndex = 12`, `avatar_lad.xml` range `-0.5..1.5`). */
+    val earAngle: Float = 0f,
+    /** Attached Earlobes (`id = 22`, `wireIndex = 19`, `avatar_lad.xml` range `0.0..1.0`). */
+    val attachedEarlobes: Float = 0f,
+    /** Chin Cleft (`id = 5`, `wireIndex = 3`, `avatar_lad.xml` range `-0.1..1.0`). */
+    val chinCleft: Float = 0f,
+    /** Jowls (`id = 12`, `wireIndex = 9`, `avatar_lad.xml` range `-0.5..2.5`). */
+    val jowls: Float = 0f,
+    /** Upper Chin Cleft (`id = 13`, `wireIndex = 10`, `avatar_lad.xml` range `0.0..1.5`). */
+    val upperChinCleft: Float = 0f,
+) {
+    /** True when all seven vertex morph weights are effectively zero (neutral bind pose). */
+    val isNeutral: Boolean
+        get() = abs(eyelashLength) <= EPSILON &&
+            abs(eyePop) <= EPSILON &&
+            abs(earAngle) <= EPSILON &&
+            abs(attachedEarlobes) <= EPSILON &&
+            abs(chinCleft) <= EPSILON &&
+            abs(jowls) <= EPSILON &&
+            abs(upperChinCleft) <= EPSILON
+
+    companion object {
+        const val EPSILON = 1e-6f
+        val NEUTRAL = ClassicVertexMorphWeights()
+    }
+}
+
+/**
+ * Decoded skeletal, collision-volume, and classic vertex shape morphs produced from Second Life's
  * `AvatarAppearance` `VisualParam` byte array (`avatar_lad.xml`).
  *
  * Collision-volume scales (`PELVIS`, `CHEST`, `BELLY`, `BUTT`, `LEFT_PEC`, `RIGHT_PEC`,
@@ -27,6 +67,8 @@ data class AvatarShapeMorph(
     val hasVisualParams: Boolean = false,
     /** Decoded wearable Shape Hover offset in meters from `IDX_HOVER` (`id = 11001`, range `-2.0f..+2.0f`). */
     val shapeHoverZ: Float = 0f,
+    /** Decoded classic system-avatar vertex morph weights for facial sliders without skeletal/volume deltas. */
+    val vertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL,
 ) {
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
@@ -286,6 +328,25 @@ object VisualParams {
     const val IDX_PACKAGE = 209 // id=879
     const val IDX_HOVER = 248 // id=11001
     const val PARAM_ID_HOVER = 11001
+
+    // Classic vertex-morph-only facial parameters (no skeletal or collision-volume deltas in avatar_lad.xml).
+    const val PARAM_ID_CHIN_CLEFT = 5
+    const val PARAM_ID_JOWLS = 12
+    const val PARAM_ID_UPPER_CHIN_CLEFT = 13
+    const val PARAM_ID_EAR_ANGLE = 15
+    const val PARAM_ID_ATTACHED_EARLOBES = 22
+    const val PARAM_ID_EYELASH_LENGTH = 518
+    const val PARAM_ID_EYE_POP = 664
+
+    val VERTEX_MORPH_PARAM_IDS: Set<Int> = setOf(
+        PARAM_ID_CHIN_CLEFT,
+        PARAM_ID_JOWLS,
+        PARAM_ID_UPPER_CHIN_CLEFT,
+        PARAM_ID_EAR_ANGLE,
+        PARAM_ID_ATTACHED_EARLOBES,
+        PARAM_ID_EYELASH_LENGTH,
+        PARAM_ID_EYE_POP,
+    )
 
     private const val RESOURCE_PATH = "avatar/shape_params.json"
     private val JSON = Json { ignoreUnknownKeys = true }
@@ -787,12 +848,60 @@ object VisualParams {
             (1f + heightSigned * 0.25f).coerceIn(0.75f, 1.25f)
         }
 
+        val vertexMorphs = decodeClassicVertexMorphs(visualParams, tbl)
+
         return AvatarShapeMorph(
             jointScales = scales,
             jointOffsets = offsets,
             heightScale = heightScale,
             hasVisualParams = true,
             shapeHoverZ = hoverHeightZ(visualParams),
+            vertexMorphs = vertexMorphs,
+        )
+    }
+
+    private fun decodeClassicVertexMorphs(
+        visualParams: ByteArray,
+        tbl: CompiledShapeTable,
+    ): ClassicVertexMorphWeights {
+        fun morphWeight(paramId: Int): Float {
+            val wp = tbl.wireParamById[paramId] ?: return 0f
+            val idx = wp.wireIndex
+            if (idx !in visualParams.indices) return 0f
+            if (idx in tbl.defaultBytes.indices && visualParams[idx] == tbl.defaultBytes[idx]) {
+                return 0f
+            }
+            val w = wireWeight(visualParams, wp)
+            return if (abs(w) <= ClassicVertexMorphWeights.EPSILON) 0f else w
+        }
+
+        val eyelashLength = morphWeight(PARAM_ID_EYELASH_LENGTH)
+        val eyePop = morphWeight(PARAM_ID_EYE_POP)
+        val earAngle = morphWeight(PARAM_ID_EAR_ANGLE)
+        val attachedEarlobes = morphWeight(PARAM_ID_ATTACHED_EARLOBES)
+        val chinCleft = morphWeight(PARAM_ID_CHIN_CLEFT)
+        val jowls = morphWeight(PARAM_ID_JOWLS)
+        val upperChinCleft = morphWeight(PARAM_ID_UPPER_CHIN_CLEFT)
+
+        if (eyelashLength == 0f &&
+            eyePop == 0f &&
+            earAngle == 0f &&
+            attachedEarlobes == 0f &&
+            chinCleft == 0f &&
+            jowls == 0f &&
+            upperChinCleft == 0f
+        ) {
+            return ClassicVertexMorphWeights.NEUTRAL
+        }
+
+        return ClassicVertexMorphWeights(
+            eyelashLength = eyelashLength,
+            eyePop = eyePop,
+            earAngle = earAngle,
+            attachedEarlobes = attachedEarlobes,
+            chinCleft = chinCleft,
+            jowls = jowls,
+            upperChinCleft = upperChinCleft,
         )
     }
 
@@ -997,7 +1106,7 @@ object VisualParams {
                 wearableParamId = s.id,
                 valueMin = wp?.min ?: 0f,
                 valueMax = wp?.max ?: 1f,
-                hasLocalVisualEffect = s.id in activeParamIds || s.id == PARAM_ID_HOVER,
+                hasLocalVisualEffect = s.id in activeParamIds || s.id == PARAM_ID_HOVER || s.id in VERTEX_MORPH_PARAM_IDS,
             )
         }
 
