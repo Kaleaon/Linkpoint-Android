@@ -944,6 +944,15 @@ class DeviceTierTest {
 
         assertTrue(highEnd.environmentAcousticsEnabled)
         assertEquals(16, highEnd.maxBinauralAudioSources)
+
+        assertEquals(64, constrained.voiceCaptionMaxStoredSegments)
+        assertEquals(32 * 1024, constrained.voiceCaptionRingBufferBytes)
+        assertEquals(200, standard.voiceCaptionMaxStoredSegments)
+        assertEquals(64 * 1024, standard.voiceCaptionRingBufferBytes)
+        assertEquals(200, highEnd.voiceCaptionMaxStoredSegments)
+        assertEquals(64 * 1024, highEnd.voiceCaptionRingBufferBytes)
+        assertTrue(constrained.voiceCaptionMaxStoredSegments < standard.voiceCaptionMaxStoredSegments)
+        assertTrue(constrained.voiceCaptionRingBufferBytes < standard.voiceCaptionRingBufferBytes)
     }
 
     @Test

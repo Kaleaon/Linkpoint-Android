@@ -2818,6 +2818,9 @@
     <string name="world_map_jump_go">이동</string>
     <string name="world_map_jump_grid_x">그리드 X (0–65535)</string>
     <string name="world_map_jump_grid_y">그리드 Y (0–65535)</string>
+    <string name="world_map_jump_to_coordinates">좌표 &lt;%1$d, %2$d, %3$d&gt;(으)로 이동</string>
+    <string name="world_map_jump_to_coordinates_current_region">현재 지역 · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">선택한 지역 · %1$s</string>
     <string name="world_map_landmark_create_failed">랜드마크를 만들 수 없습니다</string>
     <string name="world_map_landmark_created_inventory">인벤토리에 랜드마크가 생성되었습니다</string>
     <string name="world_map_landmark_saved_pinned">랜드마크가 저장되어 즐겨찾기에 고정되었습니다</string>

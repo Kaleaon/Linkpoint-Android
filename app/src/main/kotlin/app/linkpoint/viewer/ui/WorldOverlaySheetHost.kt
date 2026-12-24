@@ -12,15 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -425,14 +422,22 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             // with the opt-in draggable 2-line live captions overlay stacked directly above it.
             val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
             val liveVoiceState by host.session.voice.state.collectAsStateWithLifecycle()
-            val showLiveCaptionsOverlay = liveCaptionState.supported &&
-                liveCaptionState.enabled &&
-                (liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED || liveCaptionState.hasTranscript)
+            val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlay(
+                supported = liveCaptionState.supported,
+                enabled = liveCaptionState.enabled,
+                voiceConnected = liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
+                hasTranscript = liveCaptionState.hasTranscript,
+                zenMode = zenMode,
+                camControlsExpanded = camControlsExpanded,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                activeToolPresentationMode = activeTool.presentationMode,
+            )
             val showChatBarContent = chatBarVisible &&
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
             val showBottomChatColumn = showChatBarContent || showLiveCaptionsOverlay
             if (showBottomChatColumn || (!zenMode && hud2dEditLayoutMode)) {
+                val captionInterItemSpacing = LocalLinkpointLook.current.densityTokens.listSpacing / 2
                 Hud2dClusterSlotBox(
                     clusterId = Hud2dClusterId.CHAT_BAR,
                     editMode = hud2dEditLayoutMode,
@@ -472,12 +477,15 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     if (showBottomChatColumn) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
+                            verticalArrangement = Arrangement.spacedBy(captionInterItemSpacing),
                             modifier = Modifier.widthIn(max = chatBarMaxWidth),
                         ) {
                             if (showLiveCaptionsOverlay) {
                                 DisposableEffect(Unit) {
-                                    onDispose { liveCaptionHeightPxState.intValue = 0 }
+                                    onDispose {
+                                        liveCaptionHeightPxState.intValue = 0
+                                        liveCaptionOffsetPxState.intValue = 0
+                                    }
                                 }
                                 val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
                                 val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
@@ -510,9 +518,30 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                         ids
                                     }
                                 }
+                                val captionHeightDp = if (liveCaptionHeightPxState.intValue > 0) {
+                                    with(density) { liveCaptionHeightPxState.intValue.toDp() }
+                                } else {
+                                    VOICE_CAPTION_FALLBACK_HEIGHT_DP.dp
+                                }
+                                val bottomChatBarHeightDp = if (showChatBarContent) {
+                                    maxOf(with(density) { chatInputBarHeightPxState.intValue.toDp() }, chatBarMinHeight)
+                                } else {
+                                    0.dp
+                                }
+                                val captionVerticalBounds = computeVoiceCaptionVerticalBounds(
+                                    viewportHeightDp = maxHeight,
+                                    topChromeClearanceDp = hudTopClearance,
+                                    topBannerHeightDp = activeTopBannerHeightDp,
+                                    bottomChatBarHeightDp = bottomChatBarHeightDp,
+                                    captionHeightDp = captionHeightDp,
+                                    bottomPaddingDp = 6.dp + extraHudPadBottom,
+                                    interItemSpacingDp = captionInterItemSpacing,
+                                )
                                 VoiceLiveCaptionOverlay(
                                     host = host,
                                     positionedSpeakerIds = positionedSpeakerIds,
+                                    verticalBounds = captionVerticalBounds,
+                                    onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
                                     modifier = Modifier
                                         .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
                                         .alpha(if (hudEditLayoutMode) 0.45f else 1f),
@@ -1159,14 +1188,8 @@ internal fun WorldDockedViewportHostFrame(
         ),
     )
 
-    val safeChromeInsets = safeAreaChromeInsets()
-    val topSafeInsetDp = with(density) { safeChromeInsets.getTop(density).toDp() }
-    val bottomSafeInsetDp = with(density) {
-        safeChromeInsets.union(WindowInsets.ime).getBottom(density).toDp()
-    }
     val clampedDockMaxHeight = if (viewportMaxHeight > 0.dp) {
-        val availableHeight = (viewportMaxHeight - topSafeInsetDp - bottomSafeInsetDp).coerceAtLeast(0.dp)
-        effectiveDockMaxHeight.coerceAtMost(availableHeight)
+        effectiveDockMaxHeight.coerceAtMost(viewportMaxHeight)
     } else {
         effectiveDockMaxHeight
     }
@@ -1776,6 +1799,23 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
         }
     }
 }
+
+internal fun shouldShowLiveCaptionsOverlay(
+    supported: Boolean,
+    enabled: Boolean,
+    voiceConnected: Boolean,
+    hasTranscript: Boolean,
+    zenMode: Boolean,
+    camControlsExpanded: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    activeToolPresentationMode: WorldToolPresentationMode,
+): Boolean = supported &&
+    enabled &&
+    (voiceConnected || hasTranscript) &&
+    !zenMode &&
+    !camControlsExpanded &&
+    !hud2dEditLayoutMode &&
+    activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
 
 internal fun openHudLayoutSettingsFromWornHudSheet(
     setHudMenuOpen: (Boolean) -> Unit,

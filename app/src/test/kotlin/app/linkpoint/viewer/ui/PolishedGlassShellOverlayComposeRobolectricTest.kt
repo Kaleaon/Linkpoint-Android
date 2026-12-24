@@ -75,6 +75,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -1376,6 +1377,194 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun polishedGlassShellWideCompactHeightRendersInlineMoreHeaderAndHandlesTransitions() {
+        val host = testHost()
+        var restoredDestination: NavDestination? = null
+        var returnDest by mutableStateOf<NavDestination?>(NavDestination.WORLD)
+        var isWide by mutableStateOf(true)
+        var isCompactHeight by mutableStateOf(true)
+        var viewportWidth by mutableStateOf(800.dp)
+        var viewportHeight by mutableStateOf(360.dp)
+
+        // Policy contract: only wide compact-height disables shell hosting via mergeHeaderIntoRail.
+        val wideCompactPolicy = resolveShellCompactHeightPolicy(
+            isWide = true,
+            isCompactHeight = true,
+            windowWidthDp = 800.dp,
+            keypadActive = false,
+        )
+        assertTrue(wideCompactPolicy.mergeHeaderIntoRail)
+        assertFalse(
+            shouldHostMoreHeaderInShell(
+                effectiveNavChrome = NavChrome.BOTTOM_DOCK,
+                isDesktopShellActive = false,
+                zenMode = false,
+                compactPolicy = wideCompactPolicy,
+            ),
+        )
+        val liftedPolicies = listOf(
+            resolveShellCompactHeightPolicy(isWide = false, isCompactHeight = false, windowWidthDp = 411.dp),
+            resolveShellCompactHeightPolicy(isWide = true, isCompactHeight = false, windowWidthDp = 1024.dp),
+            resolveShellCompactHeightPolicy(isWide = false, isCompactHeight = true, windowWidthDp = 411.dp),
+        )
+        for (policy in liftedPolicies) {
+            assertFalse(policy.mergeHeaderIntoRail)
+            assertTrue(
+                shouldHostMoreHeaderInShell(
+                    effectiveNavChrome = NavChrome.BOTTOM_DOCK,
+                    isDesktopShellActive = false,
+                    zenMode = false,
+                    compactPolicy = policy,
+                ),
+            )
+        }
+
+        composeRule.setContent {
+            var liftedHeader by remember { mutableStateOf<ShellSubscreenHeader?>(null) }
+            val compactPolicy = resolveShellCompactHeightPolicy(
+                isWide = isWide,
+                isCompactHeight = isCompactHeight,
+                windowWidthDp = viewportWidth,
+                keypadActive = false,
+            )
+            val hostMoreHeaderInShell = shouldHostMoreHeaderInShell(
+                effectiveNavChrome = NavChrome.BOTTOM_DOCK,
+                isDesktopShellActive = false,
+                zenMode = false,
+                compactPolicy = compactPolicy,
+            )
+            val moreHeaderHostCallback: ((ShellSubscreenHeader?) -> Unit)? = remember(hostMoreHeaderInShell) {
+                if (hostMoreHeaderInShell) {
+                    { header -> liftedHeader = header }
+                } else {
+                    null
+                }
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(
+                    LocalMoreSubscreenHeaderHost provides moreHeaderHostCallback,
+                ) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                isWide = isWide,
+                                isCompactHeight = isCompactHeight,
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.MORE,
+                                subscreenHeader = if (hostMoreHeaderInShell) liftedHeader else null,
+                            ),
+                        ) {
+                            Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxWidth().testTag("wide_compact_subview_slot")) {
+                                    SubViewBarHost(
+                                        host = host,
+                                        screenKey = ScreenSubViewRegistry.SCREEN_SETTINGS,
+                                    )
+                                }
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    MoreScreen(
+                                        host = host,
+                                        returnDestination = returnDest,
+                                        onReturnToDestination = { restoredDestination = it },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate directly into Settings with returnDestination = WORLD on wide compact-height (800dp x 360dp).
+        composeRule.runOnUiThread {
+            val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+        }
+        composeRule.waitForIdle()
+
+        // Rail merges the top bar, so MoreScreen renders exactly one inline back button, title, and return chip below SubViewBarHost.
+        val _ = composeRule.onNodeWithTag("shell_polished_rail").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+        val backNode = composeRule.onNodeWithTag("more_back_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val returnChipNode = composeRule.onNodeWithTag("more_return_tab_chip")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val titleNode = composeRule.onNodeWithText("Settings & appearance").assertIsDisplayed()
+        val subViewBounds = composeRule.onNodeWithTag("wide_compact_subview_slot").getUnclippedBoundsInRoot()
+        val backBounds = backNode.getUnclippedBoundsInRoot()
+        val titleBounds = titleNode.getUnclippedBoundsInRoot()
+        val returnChipBounds = returnChipNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Inline more_back_button top (${backBounds.top}) must sit below SubViewBarHost bottom (${subViewBounds.bottom})",
+            backBounds.top >= subViewBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Inline title top (${titleBounds.top}) must sit below SubViewBarHost bottom (${subViewBounds.bottom})",
+            titleBounds.top >= subViewBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Inline more_return_tab_chip top (${returnChipBounds.top}) must sit below SubViewBarHost bottom (${subViewBounds.bottom})",
+            returnChipBounds.top >= subViewBounds.bottom - 1.dp,
+        )
+
+        // Transitioning to portrait lifts the header above SubViewBarHost without duplicating controls.
+        composeRule.runOnUiThread {
+            isWide = false
+            isCompactHeight = false
+            viewportWidth = 411.dp
+            viewportHeight = 700.dp
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+        val portraitBackBounds = composeRule.onNodeWithTag("more_back_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val portraitSubViewBounds = composeRule.onNodeWithTag("wide_compact_subview_slot").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Portrait lifted more_back_button bottom (${portraitBackBounds.bottom}) must sit above SubViewBarHost top (${portraitSubViewBounds.top})",
+            portraitBackBounds.bottom <= portraitSubViewBounds.top + 1.dp,
+        )
+
+        // Transitioning back to wide compact-height restores the inline header with no duplicates.
+        composeRule.runOnUiThread {
+            isWide = true
+            isCompactHeight = true
+            viewportWidth = 800.dp
+            viewportHeight = 360.dp
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("more_return_tab_chip").assertCountEquals(1)
+
+        // Tapping more_return_tab_chip invokes onReturnToDestination and returns to the More hub.
+        val _ = composeRule.onNodeWithTag("more_return_tab_chip").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, restoredDestination)
+        composeRule.onNodeWithTag("more_back_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("more_return_tab_chip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("more_menu_list").assertIsDisplayed()
+
+        // Re-open Settings without returnDestination and verify more_back_button pops MoreRouteStack to More hub.
+        composeRule.runOnUiThread {
+            returnDest = null
+            val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+        composeRule.onNodeWithTag("more_return_tab_chip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("more_back_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("more_back_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("more_menu_list").assertIsDisplayed()
     }
 
     @Test
