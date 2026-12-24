@@ -45,7 +45,6 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val BUCKET_COMPACT_PHONE_320DP = "compactPhone320dp"
     const val BUCKET_FONT_SCALE_200_PHONE_360DP = "fontScale200Phone360dp"
     const val BUCKET_STANDARD_PHONE_412DP_LIGHT = "standardPhone412dpLight"
-
     const val BUCKET_FLIP_PHONE_320DP = "flipPhone320dp"
     const val BUCKET_NAV_CHROME_PACK_PREFIX = "compactPhone360dpShellChromePack"
 
@@ -95,7 +94,6 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
             .map { it.id }
             .filter { it !in representativeIds }
     }
-
     fun invariantConfigNameForBucket(bucket: String): String = when (bucket) {
         BUCKET_LANDSCAPE_PHONE_640DP -> "landscape_phone_640dp"
         BUCKET_FONT_SCALE_150_PHONE_360DP -> "compact_phone_360dp_shell_chrome_font_scale_1.5x"
@@ -151,11 +149,15 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 /**
  * Parameterized phone Roborazzi visual snapshot suite covering unique phone configurations not
  * already owned by [CatalogFormFactorVisualSnapshotTest]:
- * 1. All 23 canonical screens in [CatalogScreenRegistry.ENTRIES] across 412dp portrait and 640dp
- *    landscape, plus the 18 non-overlapping screens at 360dp 1.5x font scale.
- * 2. Representative phone screens across frameless 320dp flip-phone and frameless 360dp 2.0x font
- *    scale.
- * 3. All 21 [NavChrome] layout packs in [LayoutPacks.ALL] on 360dp phone shell chrome (`chat`).
+ * 1. Standard phone portrait (`w412dp-h915dp-port`, 1.0x font scale, all 23 canonical screens)
+ * 2. Compact phone landscape (`w640dp-h360dp-land`, 1.0x font scale, all 23 canonical screens)
+ * 3. Compact phone large font (`w360dp-h800dp`, 1.5x font scale via [LocalDensity]) for the 18
+ *    canonical screens outside [CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS]
+ * 4. Compact 320dp phone with shell chrome (`w320dp-h533dp`, 22 non-login canonical screens)
+ * 5. Frameless 320dp flip-phone (`w320dp-h533dp`, 8 representative phone screens)
+ * 6. Compact phone 2.0x font scale (`w360dp-h800dp`, 2.0x font scale, 18 non-overlapping screens)
+ * 7. Standard phone light theme (`w412dp-h915dp-port`, representative accessibility screens)
+ * 8. All 21 [NavChrome] layout packs in [LayoutPacks.ALL] on 360dp phone shell chrome (`chat`).
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, native graphics

@@ -5212,7 +5212,7 @@ private fun RadarAvatarCard(
                                 text = detail,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             val showComplexityControls = complexityReport != null && a.id != host.session.selfId

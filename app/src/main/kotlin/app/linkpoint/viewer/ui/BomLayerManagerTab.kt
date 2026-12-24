@@ -400,7 +400,7 @@ fun BomLayerManagerTab(
                 ) {
                     Icon(Icons.Filled.Brush, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (refreshing) {
                     val syncingWearablesText = stringResource(R.string.bom_layer_syncing_wearables)

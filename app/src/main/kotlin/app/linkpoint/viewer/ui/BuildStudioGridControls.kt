@@ -151,8 +151,9 @@ internal fun BuildStudioGridFrameBar(
                 }
             }
 
-            val gridControlSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-            val snapToggle: @Composable (Modifier) -> Unit = { toggleModifier ->
+            val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            val stackGridActionControls = currentEffectiveFontScale() >= 1.5f
+            val snapChip: @Composable (Modifier) -> Unit = { chipModifier ->
                 ThemedChip(
                     selected = settings.snapEnabled,
                     enabled = enabled,
@@ -170,11 +171,11 @@ internal fun BuildStudioGridFrameBar(
                     label = {
                         Text(
                             text = snapLabel,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    modifier = toggleModifier
+                    modifier = chipModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_grid_snap_toggle"),
                 )
@@ -201,21 +202,20 @@ internal fun BuildStudioGridFrameBar(
                     )
                 }
             }
-
-            if (currentEffectiveFontScale() >= 1.5f) {
+            if (stackGridActionControls) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(gridControlSpacing),
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
-                    snapToggle(Modifier.fillMaxWidth())
+                    snapChip(Modifier.fillMaxWidth())
                     gridOptionsButton(Modifier.fillMaxWidth())
                 }
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(gridControlSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
-                    snapToggle(Modifier.weight(1f))
+                    snapChip(Modifier.weight(1f))
                     gridOptionsButton(Modifier.weight(1f))
                 }
             }

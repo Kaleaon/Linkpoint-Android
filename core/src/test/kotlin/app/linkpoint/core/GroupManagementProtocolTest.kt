@@ -390,22 +390,34 @@ class GroupManagementProtocolTest {
 
         // UpdateGroupInfo: BoM insignia goes on the wire as the null UUID.
         val update = Messages.updateGroupInfo(
-            agentId, sessionId, groupId, "charter", true,
+            agentId,
+            sessionId,
+            groupId,
+            "charter",
+            true,
             insigniaId = AvatarTextureSlots.BOM_HEAD,
         )
         val ur = WireReader(update.body)
-        ur.uuid(); ur.uuid(); ur.uuid() // agent, session, group
-        ur.str2(); ur.bool()
+        ur.uuid()
+        ur.uuid()
+        ur.uuid() // agent, session, group
+        ur.str2()
+        ur.bool()
         assertEquals(Messages.NULL_UUID, ur.uuid())
 
         // CreateGroupRequest: same masking; blank stays a real insignia.
         val create = Messages.createGroupRequest(
-            agentId, sessionId, "Builders",
+            agentId,
+            sessionId,
+            "Builders",
             insigniaId = FaceAppearance.BLANK_ID,
         )
         val cr = WireReader(create.body)
-        cr.uuid(); cr.uuid() // agent, session
-        cr.str1(); cr.str2(); cr.bool()
+        cr.uuid()
+        cr.uuid() // agent, session
+        cr.str1()
+        cr.str2()
+        cr.bool()
         assertEquals(FaceAppearance.BLANK_ID, cr.uuid())
 
         // GroupProfileReply: inbound BoM insignia parses as null.

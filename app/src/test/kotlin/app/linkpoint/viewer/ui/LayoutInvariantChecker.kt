@@ -546,8 +546,8 @@ object LayoutInvariantChecker {
 
         val rootScope = TraversalScope(
             cellLabel = cellLabel,
-            screenId = entry.id,
-            screenDisplayName = entry.displayName,
+            screenId = screenId,
+            screenDisplayName = screenDisplayName,
             configName = config.name,
             viewportWidthDp = config.viewportWidthDp,
             viewportHeightDp = config.viewportHeightDp,
@@ -930,24 +930,25 @@ object LayoutInvariantChecker {
         scope: TraversalScope,
         violations: MutableList<LayoutInvariantViolation>,
     ) {
-        val candidateGroups = children.mapIndexedNotNull { index, child ->
-            val group = collectSubtreeOverlapCandidates(
+        val branchCandidates = children.mapIndexedNotNull { index, child ->
+            val collected = mutableListOf<NodeMetrics>()
+            collectBranchOverlapCandidates(
                 node = child,
                 siblingIndex = index,
                 scope = scope,
-                maxDepth = 2,
+                out = collected,
             )
-            group.takeIf { it.isNotEmpty() }
+            collected.takeIf { it.isNotEmpty() }
         }
-        if (candidateGroups.size < 2) return
+        if (branchCandidates.size < 2) return
 
-        val reportedPairs = mutableSetOf<String>()
-        for (i in 0 until candidateGroups.size) {
-            val groupA = candidateGroups[i]
-            for (j in i + 1 until candidateGroups.size) {
-                val groupB = candidateGroups[j]
-                for (a in groupA) {
-                    for (b in groupB) {
+        val reportedPairs = hashSetOf<String>()
+        for (i in 0 until branchCandidates.size) {
+            val branchA = branchCandidates[i]
+            for (j in i + 1 until branchCandidates.size) {
+                val branchB = branchCandidates[j]
+                for (a in branchA) {
+                    for (b in branchB) {
                         val overlapWidthDp = minOf(a.visibleRightDp, b.visibleRightDp) -
                             maxOf(a.visibleLeftDp, b.visibleLeftDp)
                         val overlapHeightDp = minOf(a.visibleBottomDp, b.visibleBottomDp) -
@@ -973,33 +974,38 @@ object LayoutInvariantChecker {
         }
     }
 
-    private fun collectSubtreeOverlapCandidates(
+    private fun collectBranchOverlapCandidates(
         node: SemanticsNode,
         siblingIndex: Int,
         scope: TraversalScope,
-        maxDepth: Int,
-    ): List<NodeMetrics> {
+        out: MutableList<NodeMetrics>,
+    ) {
         val m = computeNodeMetrics(
             node = node,
             siblingIndex = siblingIndex,
             pxPerDp = scope.pxPerDp,
             primaryControlTags = scope.primaryControlTags,
         )
-        if (!m.isVisible || m.isOverlayOptOutNode) return emptyList()
-        if (m.isInteractive || m.hasNonBlankText || m.hasEditableText) {
-            return listOf(m)
+        if (!m.isVisible || m.isOverlayOptOutNode) return
+        val cfg = node.config
+        if (cfg.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null ||
+            cfg.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null ||
+            cfg.getOrNull(SemanticsProperties.CollectionInfo) != null
+        ) {
+            return
         }
-        if (maxDepth <= 0 || node.children.isEmpty()) return emptyList()
-        val results = mutableListOf<NodeMetrics>()
-        node.children.forEachIndexed { childIndex, child ->
-            results += collectSubtreeOverlapCandidates(
+        if (m.isInteractive || m.hasNonBlankText || m.hasEditableText) {
+            out += m
+            return
+        }
+        node.children.forEachIndexed { idx, child ->
+            collectBranchOverlapCandidates(
                 node = child,
-                siblingIndex = childIndex,
+                siblingIndex = idx,
                 scope = scope,
-                maxDepth = maxDepth - 1,
+                out = out,
             )
         }
-        return results
     }
 
     /**
@@ -1032,9 +1038,9 @@ object LayoutInvariantChecker {
         val isCriticalControl = isCriticalControlTextNode(metrics, scope)
         for (result in results) {
             val isEllipsis = result.layoutInput.overflow == TextOverflow.Ellipsis
-            if (isEllipsis) {
+            if (isEllipsis && isCriticalControl) {
                 val ellipsized = (0 until result.lineCount).any { line -> result.isLineEllipsized(line) }
-                if (isCriticalControl && ellipsized) {
+                if (ellipsized) {
                     violations += makeViolation(
                         scope = scope,
                         rule = LayoutInvariantRule.TEXT_VISUAL_OVERFLOW,

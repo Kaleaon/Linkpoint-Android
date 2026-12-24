@@ -134,8 +134,10 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             complexityXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
-        val singleRowTopEssentials = (maxWidth < 340.dp && maxHeight < 420.dp) ||
-            (maxWidth < 400.dp && currentEffectiveFontScale() >= 1.75f)
+        val singleRowTopEssentials = maxWidth < 360.dp ||
+            maxHeight < 520.dp ||
+            currentEffectiveFontScale() > 1.3f ||
+            (maxWidth < 420.dp && currentEffectiveFontScale() >= 1.75f)
         val chipsContent: @Composable () -> Unit = {
             if (!isTabletViewport && audioSettings.masterMuted) {
                 AudioMuteHudChip(
@@ -497,7 +499,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             ) {
                 chipsContent()
             }
-        } else if (singleRowTopEssentials || maxWidth < 360.dp || maxHeight < 520.dp || currentEffectiveFontScale() > 1.3f) {
+        } else if (singleRowTopEssentials) {
             LinkpointHorizontalScrollStrip(
                 modifier = Modifier.testTag("world_top_essentials_bar"),
                 horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
