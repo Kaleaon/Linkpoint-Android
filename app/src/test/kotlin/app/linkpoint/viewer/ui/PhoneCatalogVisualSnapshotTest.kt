@@ -186,6 +186,9 @@ class PhoneCatalogVisualSnapshotTest {
             }
             advanceDeterministicFrames()
             if (entry.id == "cache") {
+                kotlinx.coroutines.runBlocking {
+                    app.host.lastCacheOverviewRefreshJob?.join()
+                }
                 app.host.setCacheOverviewForTest(deterministicZeroCacheOverview)
                 advanceDeterministicFrames(frameCount = 2)
             }

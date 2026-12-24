@@ -106,7 +106,7 @@ class UiSemanticTokenGuardrailTest {
         "HelpAndGridStatusScreen.kt" to 1,
         "HudPrecisionLoupeOverlay.kt" to 1,
         "MapScreen.kt" to 1,
-        "PhototoolsDrawer.kt" to 2,
+        "PhototoolsEnvironmentTab.kt" to 2,
         "PresenceAndLogsUi.kt" to 1,
         "Root.kt" to 2,
         "ScriptDebugConsoleSheet.kt" to 3,

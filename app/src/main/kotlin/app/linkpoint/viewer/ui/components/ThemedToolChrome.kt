@@ -2642,12 +2642,12 @@ fun ThemedToolPanel(
             )
         }
         val maxMeasure = if (applyReadingMeasure) resolvedLook.measure else null
-        val bodyInnerContent: @Composable () -> Unit = {
+        val bodyInnerContent: @Composable (Boolean) -> Unit = { enableScroll ->
             Column(
                 modifier = Modifier
                     .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
                     .fillMaxWidth()
-                    .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .then(if (enableScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(bodyPaddingOverride ?: style.bodyPadding),
                 verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
             ) {
@@ -2706,7 +2706,7 @@ fun ThemedToolPanel(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.TopCenter,
                         ) {
-                            bodyInnerContent()
+                            bodyInnerContent(scrollableBody)
                         }
                     }
                 } else if (effectiveShowBody) {
@@ -2716,7 +2716,7 @@ fun ThemedToolPanel(
                             .weight(1f),
                         contentAlignment = Alignment.TopCenter,
                     ) {
-                        bodyInnerContent()
+                        bodyInnerContent(scrollableBody)
                     }
                 }
                 if (effectiveShowBody && footerSlot != null) {
@@ -2728,65 +2728,74 @@ fun ThemedToolPanel(
             // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
             // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
             val hasFooter = effectiveShowBody && footerSlot != null
-            Layout(
-                modifier = containerModifier,
-                content = {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        headerSlot()
-                    }
-                    if (effectiveShowBody) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            bodyInnerContent()
+            val renderAdaptiveLayout: @Composable (Modifier, Boolean) -> Unit = { layoutModifier, enableScroll ->
+                Layout(
+                    modifier = layoutModifier,
+                    content = {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            headerSlot()
                         }
+                        if (effectiveShowBody) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                bodyInnerContent(enableScroll)
+                            }
+                        }
+                        if (hasFooter) {
+                            footerSlot.invoke()
+                        }
+                    },
+                ) { measurables, constraints ->
+                    val headerPlaceable = measurables[0].measure(
+                        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+                    )
+                    val footerPlaceable = if (hasFooter) {
+                        val remainingAfterHeader = if (constraints.hasBoundedHeight) {
+                            (constraints.maxHeight - headerPlaceable.height).coerceAtLeast(0)
+                        } else {
+                            Constraints.Infinity
+                        }
+                        measurables.getOrNull(2)?.measure(
+                            constraints.copy(minHeight = 0, maxHeight = remainingAfterHeader),
+                        )
+                    } else {
+                        null
                     }
-                    if (hasFooter) {
-                        footerSlot.invoke()
-                    }
-                },
-            ) { measurables, constraints ->
-                val headerPlaceable = measurables[0].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
-                )
-                val footerPlaceable = if (hasFooter) {
-                    val remainingAfterHeader = if (constraints.hasBoundedHeight) {
-                        (constraints.maxHeight - headerPlaceable.height).coerceAtLeast(0)
+                    val bodyMaxHeight = if (constraints.hasBoundedHeight) {
+                        (constraints.maxHeight - headerPlaceable.height - (footerPlaceable?.height ?: 0))
+                            .coerceAtLeast(0)
                     } else {
                         Constraints.Infinity
                     }
-                    measurables.getOrNull(2)?.measure(
-                        constraints.copy(minHeight = 0, maxHeight = remainingAfterHeader),
-                    )
-                } else {
-                    null
+                    val bodyPlaceable = if (effectiveShowBody) {
+                        measurables.getOrNull(1)?.measure(
+                            constraints.copy(minHeight = 0, maxHeight = bodyMaxHeight),
+                        )
+                    } else {
+                        null
+                    }
+                    val totalHeight = (headerPlaceable.height + (bodyPlaceable?.height ?: 0) + (footerPlaceable?.height ?: 0))
+                        .coerceIn(constraints.minHeight, constraints.maxHeight)
+                    val totalWidth = maxOf(
+                        headerPlaceable.width,
+                        bodyPlaceable?.width ?: 0,
+                        footerPlaceable?.width ?: 0,
+                    ).coerceIn(constraints.minWidth, constraints.maxWidth)
+                    layout(totalWidth, totalHeight) {
+                        headerPlaceable.placeRelative(0, 0)
+                        bodyPlaceable?.placeRelative(0, headerPlaceable.height)
+                        footerPlaceable?.placeRelative(0, headerPlaceable.height + (bodyPlaceable?.height ?: 0))
+                    }
                 }
-                val bodyMaxHeight = if (constraints.hasBoundedHeight) {
-                    (constraints.maxHeight - headerPlaceable.height - (footerPlaceable?.height ?: 0))
-                        .coerceAtLeast(0)
-                } else {
-                    Constraints.Infinity
+            }
+            if (scrollableBody) {
+                BoxWithConstraints(modifier = containerModifier) {
+                    renderAdaptiveLayout(Modifier.fillMaxWidth(), constraints.hasBoundedHeight)
                 }
-                val bodyPlaceable = if (effectiveShowBody) {
-                    measurables.getOrNull(1)?.measure(
-                        constraints.copy(minHeight = 0, maxHeight = bodyMaxHeight),
-                    )
-                } else {
-                    null
-                }
-                val totalHeight = (headerPlaceable.height + (bodyPlaceable?.height ?: 0) + (footerPlaceable?.height ?: 0))
-                    .coerceIn(constraints.minHeight, constraints.maxHeight)
-                val totalWidth = maxOf(
-                    headerPlaceable.width,
-                    bodyPlaceable?.width ?: 0,
-                    footerPlaceable?.width ?: 0,
-                ).coerceIn(constraints.minWidth, constraints.maxWidth)
-                layout(totalWidth, totalHeight) {
-                    headerPlaceable.placeRelative(0, 0)
-                    bodyPlaceable?.placeRelative(0, headerPlaceable.height)
-                    footerPlaceable?.placeRelative(0, headerPlaceable.height + (bodyPlaceable?.height ?: 0))
-                }
+            } else {
+                renderAdaptiveLayout(containerModifier, false)
             }
         }
     }
