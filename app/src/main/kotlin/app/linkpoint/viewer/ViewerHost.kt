@@ -385,6 +385,7 @@ import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryClipboardItem
+import app.linkpoint.viewer.ui.InventoryNavigationController
 import app.linkpoint.viewer.ui.InventoryNavigationHistoryState
 import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
@@ -5777,8 +5778,12 @@ class ViewerHost(
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
 
-    /** Session-scoped inventory Back/Forward folder navigation history; never persisted. */
-    internal val inventoryNavigationHistory = MutableStateFlow(InventoryNavigationHistoryState())
+    /** Session-scoped inventory folder paths and tab-aware Back/Forward navigation controller; never persisted. */
+    internal val inventoryNavigation = InventoryNavigationController(subViews = subViews)
+
+    /** Session-scoped inventory Back/Forward folder navigation history; backed by [inventoryNavigation]. */
+    internal val inventoryNavigationHistory: MutableStateFlow<InventoryNavigationHistoryState>
+        get() = inventoryNavigation.history
 
     /** Session-scoped bounded inventory Undo/Redo coordinator; never persisted. */
     internal val inventoryUndoCoordinator = InventoryUndoCoordinator()
@@ -10133,7 +10138,7 @@ class ViewerHost(
         subViews.reset()
         buildTransformClipboard.value = BuildTransformClipboard()
         inventoryClipboard.value = emptyList()
-        inventoryNavigationHistory.value = InventoryNavigationHistoryState()
+        inventoryNavigation.reset()
         inventoryUndoCoordinator.clear()
         appearanceDraft.reset(selfId = null, appearance = null)
         appearanceBomPreview.clearAll()

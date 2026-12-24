@@ -10,7 +10,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,11 +53,6 @@ import java.util.Locale
 import java.util.UUID
 
 private val INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT = 460.dp
-
-private val UuidListSaver = listSaver<List<UUID>, String>(
-    save = { list -> list.map(UUID::toString) },
-    restore = { saved -> saved.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() } },
-)
 
 @Composable
 private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
@@ -123,7 +117,7 @@ fun InventoryScreen(
     val reduceMotion by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val pendingReveal by host.pendingInventoryReveal.collectAsStateWithLifecycle()
     val inventoryClipboard by host.inventoryClipboard.collectAsStateWithLifecycle()
-    val navHistory by host.inventoryNavigationHistory.collectAsStateWithLifecycle()
+    val navHistory by host.inventoryNavigation.history.collectAsStateWithLifecycle()
     val undoState by host.inventoryUndoCoordinator.state.collectAsStateWithLifecycle()
     val uiScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -138,8 +132,8 @@ fun InventoryScreen(
     val undoActionLabel = stringResource(R.string.shell_undo_action)
     val undoTargetMissingMsg = stringResource(R.string.inventory_undo_target_missing)
     val redoTargetMissingMsg = stringResource(R.string.inventory_redo_target_missing)
-    var path by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
-    var libraryPath by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
+    val path by host.inventoryNavigation.allPath.collectAsStateWithLifecycle()
+    val libraryPath by host.inventoryNavigation.libraryPath.collectAsStateWithLifecycle()
     var filterQuery by rememberSaveable { mutableStateOf("") }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
@@ -168,56 +162,37 @@ fun InventoryScreen(
                 selectionState = selectionState.clearSelection()
             }
         }
-        fun currentNavigationLocation(): InventoryNavigationLocation = InventoryNavigationLocation(
-            tab = activeTab,
-            path = when (activeTab) {
-                InventoryTab.LIBRARY -> libraryPath
-                InventoryTab.ALL -> path
-                else -> emptyList()
-            },
-        )
-        fun applyNavigationLocation(target: InventoryNavigationLocation) {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, target.subViewKey())
-            when (target.tab) {
-                InventoryTab.LIBRARY -> libraryPath = target.path
-                InventoryTab.ALL -> path = target.path
-                else -> Unit
-            }
+        fun clearSearchAndFilters() {
+            clearActiveSelection()
+            filterQuery = ""
+            selectedAssetTypes = emptySet()
+            baseFilterState = baseFilterState.copy(
+                assetFilter = InventoryAssetFilter.ALL,
+                permissionFilters = emptySet(),
+                includeTrash = false,
+                demosOnly = false,
+                dateFilter = InventoryDateFilter(),
+            )
         }
         fun navigateToLocation(
             target: InventoryNavigationLocation,
             recordHistory: Boolean = true,
         ) {
-            if (recordHistory) {
-                val from = currentNavigationLocation()
-                host.inventoryNavigationHistory.value =
-                    host.inventoryNavigationHistory.value.recordTransition(from = from, to = target)
-            }
-            applyNavigationLocation(target)
+            host.inventoryNavigation.navigateToLocation(target = target, recordHistory = recordHistory)
         }
         fun navigateToPath(newPath: List<UUID>) {
-            navigateToLocation(
-                target = InventoryNavigationLocation(tab = InventoryTab.ALL, path = newPath),
-                recordHistory = true,
-            )
+            host.inventoryNavigation.navigateToAllPath(newPath = newPath, recordHistory = true)
         }
         fun navigateToLibraryPath(newPath: List<UUID>) {
-            navigateToLocation(
-                target = InventoryNavigationLocation(tab = InventoryTab.LIBRARY, path = newPath),
-                recordHistory = true,
-            )
+            host.inventoryNavigation.navigateToLibraryPath(newPath = newPath, recordHistory = true)
         }
         fun stepNavigationBack() {
             if (mutationBusy || inventoryLocked) return
-            val result = host.inventoryNavigationHistory.value.stepBack(
-                current = currentNavigationLocation(),
-                inv = inv,
-            )
-            host.inventoryNavigationHistory.value = result.state
+            val result = host.inventoryNavigation.stepBack(inv = inv)
             val target = result.target
             if (target != null) {
-                clearActiveSelection()
-                applyNavigationLocation(target)
+                clearSearchAndFilters()
+                pipBoySearchExpanded = false
             } else if (result.skippedStaleCount > 0) {
                 uiScope.launch {
                     snack.currentSnackbarData?.dismiss()
@@ -230,15 +205,11 @@ fun InventoryScreen(
         }
         fun stepNavigationForward() {
             if (mutationBusy || inventoryLocked) return
-            val result = host.inventoryNavigationHistory.value.stepForward(
-                current = currentNavigationLocation(),
-                inv = inv,
-            )
-            host.inventoryNavigationHistory.value = result.state
+            val result = host.inventoryNavigation.stepForward(inv = inv)
             val target = result.target
             if (target != null) {
-                clearActiveSelection()
-                applyNavigationLocation(target)
+                clearSearchAndFilters()
+                pipBoySearchExpanded = false
             } else if (result.skippedStaleCount > 0) {
                 uiScope.launch {
                     snack.currentSnackbarData?.dismiss()
@@ -250,7 +221,7 @@ fun InventoryScreen(
             }
         }
         LaunchedEffect(inv) {
-            host.inventoryNavigationHistory.value = host.inventoryNavigationHistory.value.pruneMissing(inv)
+            host.inventoryNavigation.reconcileAndPrune(inv)
             host.inventoryUndoCoordinator.pruneStale(inv)
         }
         LaunchedEffect(activeTab) {
@@ -263,18 +234,6 @@ fun InventoryScreen(
                 InventoryTab.ALL, InventoryTab.LIBRARY -> sortOrder = InventorySortOrder.NAME_ASC
                 else -> Unit
             }
-        }
-        fun clearSearchAndFilters() {
-            clearActiveSelection()
-            filterQuery = ""
-            selectedAssetTypes = emptySet()
-            baseFilterState = baseFilterState.copy(
-                assetFilter = InventoryAssetFilter.ALL,
-                permissionFilters = emptySet(),
-                includeTrash = false,
-                demosOnly = false,
-                dateFilter = InventoryDateFilter(),
-            )
         }
 
         fun applyFindOriginalResolution(resolution: FindOriginalResolution) {
@@ -342,18 +301,24 @@ fun InventoryScreen(
 
                     isLibraryTab && libraryPath.isNotEmpty() -> {
                         clearActiveSelection()
-                        libraryPath = libraryPath.dropLast(1)
+                        host.inventoryNavigation.navigateToLibraryPath(
+                            newPath = libraryPath.dropLast(1),
+                            recordHistory = false,
+                        )
                     }
 
                     filterState.tab != InventoryTab.ALL -> {
                         clearActiveSelection()
-                        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+                        host.inventoryNavigation.selectTab("all", recordHistory = false)
                         sortOrder = InventorySortOrder.NAME_ASC
                     }
 
                     else -> {
                         clearActiveSelection()
-                        path = path.dropLast(1)
+                        host.inventoryNavigation.navigateToAllPath(
+                            newPath = path.dropLast(1),
+                            recordHistory = false,
+                        )
                     }
                 }
             }
@@ -874,8 +839,8 @@ fun InventoryScreen(
             libraryMissing = libraryMissing,
             path = path,
             libraryPath = libraryPath,
-            onPathChange = { path = it },
-            onLibraryPathChange = { libraryPath = it },
+            onPathChange = host.inventoryNavigation::setAllPathWithoutHistory,
+            onLibraryPathChange = host.inventoryNavigation::setLibraryPathWithoutHistory,
             filterQuery = filterQuery,
             activePath = activePath,
             current = current,
@@ -928,6 +893,14 @@ fun InventoryScreen(
                         libraryPath = libraryPath,
                         onPathChange = ::navigateToPath,
                         onLibraryPathChange = ::navigateToLibraryPath,
+                        canGoBack = navHistory.canGoBack,
+                        canGoForward = navHistory.canGoForward,
+                        onNavigateBack = ::stepNavigationBack,
+                        onNavigateForward = ::stepNavigationForward,
+                        canUndo = undoState.canUndo,
+                        canRedo = undoState.canRedo,
+                        onUndo = ::performUndo,
+                        onRedo = ::performRedo,
                         filterQuery = filterQuery,
                         onFilterQueryChange = { filterQuery = it },
                         nowEpochSec = nowEpochSec,
@@ -1424,11 +1397,17 @@ private fun handleInventoryPrimaryItemTap(
             if (targetFolderId != null) {
                 clearSearchAndFilters()
                 if (inv.isLibraryFolder(targetFolderId)) {
-                    host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
-                    onLibraryPathChange(inv.navigationPathTo(targetFolderId))
+                    val targetPath = inv.navigationPathTo(targetFolderId)
+                    host.inventoryNavigation.navigateToLocation(
+                        InventoryNavigationLocation(tab = InventoryTab.LIBRARY, path = targetPath),
+                    )
+                    onLibraryPathChange(targetPath)
                 } else {
-                    host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                    onPathChange(inv.navigationPathTo(targetFolderId))
+                    val targetPath = inv.navigationPathTo(targetFolderId)
+                    host.inventoryNavigation.navigateToLocation(
+                        InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
+                    )
+                    onPathChange(targetPath)
                 }
             } else {
                 uiState.activeSheetTarget = InventoryTarget.Item(item)

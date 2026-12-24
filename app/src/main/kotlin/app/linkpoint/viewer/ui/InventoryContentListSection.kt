@@ -273,8 +273,11 @@ internal fun ColumnScope.InventoryContentListSection(
                                     onLibraryPathChange(libraryPath + f.id)
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
-                                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                                onPathChange(inv.navigationPathTo(f.id))
+                                val targetPath = inv.navigationPathTo(f.id)
+                                host.inventoryNavigation.navigateToLocation(
+                                    InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
+                                )
+                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
@@ -353,8 +356,11 @@ internal fun ColumnScope.InventoryContentListSection(
                                     onLibraryPathChange(libraryPath + f.id)
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
-                                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                                onPathChange(inv.navigationPathTo(f.id))
+                                val targetPath = inv.navigationPathTo(f.id)
+                                host.inventoryNavigation.navigateToLocation(
+                                    InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
+                                )
+                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
