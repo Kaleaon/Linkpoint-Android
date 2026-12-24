@@ -1513,7 +1513,10 @@
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Paso %1$d de %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">No hay suficiente espacio libre en el dispositivo para poner en cola esta construcción de Studio sin conexión.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Poner en cola</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Se alcanzó el límite de almacenamiento de construcciones de Studio en cola. Sincroniza o descarta construcciones en cola para liberar espacio.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">No se pudo preparar esta construcción de Studio para la sincronización sin conexión.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" en cola en la bandeja de salida para sincronizar al reconectar.</string>
     <string name="world_build_rez_studio_plan_quote_button">Calcular tarifas de subida</string>
     <string name="world_build_rez_studio_plan_quote_error">No se pudieron calcular las tarifas de subida: %1$s</string>

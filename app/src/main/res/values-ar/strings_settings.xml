@@ -738,6 +738,7 @@
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
     <string name="settings_cache_shared_linden_ledger_label">سجل معاملات &#x2066;L$&#x2069;</string>
     <string name="settings_cache_shared_notecard_drafts_label">مسودات بطاقات الملاحظات</string>
+    <string name="settings_cache_shared_offline_outbox_builds_label">بناءات الاستوديو المنتظرة</string>
     <string name="settings_cache_shared_offline_outbox_label">قائمة انتظار الصادر دون اتصال</string>
     <string name="settings_cache_shared_offline_studio_project_label">مشروع الاستوديو دون اتصال</string>
     <string name="settings_cache_shared_outfit_lookbook_label">مصغرات كتاب الأزياء</string>
@@ -746,6 +747,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">صور سجل السفر المصغرة</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s مشتركة عبر جميع الشبكات</string>
     <string name="settings_cache_shared_storage_title">تخزين التطبيق المشترك</string>
+    <string name="settings_cache_shared_studio_build_sync_label">بيانات مزامنة بناءات الاستوديو</string>
     <string name="settings_cache_shared_studio_local_textures_label">خامات استوديو البناء المحلية</string>
     <string name="settings_cache_shared_track_journal_label">سجل المقاطع الصوتية</string>
     <string name="settings_cache_shared_translation_models_label">حزم لغات الترجمة دون اتصال (ML Kit)</string>

@@ -779,4 +779,185 @@ class OfflineOutboxStoreTest {
         assertFalse(store.perGridBytesOnDisk().containsKey("agni"))
         assertEquals(expectedOsgrid, store.perGridBytesOnDisk()["osgrid"])
     }
+
+    private fun createManagedStagedPfs(
+        stagedRoot: File,
+        accountScope: String,
+        fileName: String,
+        sizeBytes: Int = 256,
+    ): File {
+        val dir = File(stagedRoot, OfflineOutboxStore.stagedBuildAccountDirName(accountScope))
+        val _ = dir.mkdirs()
+        return File(dir, fileName).apply {
+            writeBytes(ByteArray(sizeBytes) { 0x42 })
+        }
+    }
+
+    @Test
+    fun replacingQueuedStudioBuildDeletesSupersededPfsFileAndPreservesReplacement() {
+        val baseDir = tempFolder.newFolder("outbox_replace_pfs")
+        val outboxDir = File(baseDir, "offline_outbox")
+        val stagedDir = File(baseDir, OfflineOutboxStore.STAGED_BUILDS_DIR_NAME)
+        val store = OfflineOutboxStore(rootDir = outboxDir, keyProvider = { newAesKey() }, stagedBuildsDir = stagedDir)
+        val scope = "agni_${"1".repeat(64)}"
+
+        val pfsV1 = createManagedStagedPfs(stagedDir, scope, "proj_v1.pfs", 512)
+        val pfsV2 = createManagedStagedPfs(stagedDir, scope, "proj_v2.pfs", 768)
+
+        assertTrue(
+            store.enqueueStudioBuildSync(scope, "proj-1", "Tower V1", pfsV1.absolutePath) is OfflineOutboxResult.Ok,
+        )
+        assertTrue(pfsV1.isFile)
+
+        assertTrue(
+            store.enqueueStudioBuildSync(scope, "proj-1", "Tower V2", pfsV2.absolutePath) is OfflineOutboxResult.Ok,
+        )
+        assertFalse("Superseded .pfs file must be deleted on projectId replacement", pfsV1.exists())
+        assertTrue("New .pfs file must remain on disk", pfsV2.isFile)
+        assertEquals(768L, store.stagedBuildsTotalBytesOnDisk())
+    }
+
+    @Test
+    fun deferredUndoDiscardKeepsPfsUntilSnackbarDismissesWithoutRestore() {
+        val baseDir = tempFolder.newFolder("outbox_undo_pfs")
+        val outboxDir = File(baseDir, "offline_outbox")
+        val stagedDir = File(baseDir, OfflineOutboxStore.STAGED_BUILDS_DIR_NAME)
+        val store = OfflineOutboxStore(rootDir = outboxDir, keyProvider = { newAesKey() }, stagedBuildsDir = stagedDir)
+        val scope = "agni_${"2".repeat(64)}"
+
+        val pfsFile = createManagedStagedPfs(stagedDir, scope, "proj_undo.pfs", 400)
+        val item = (
+            store.enqueueStudioBuildSync(scope, "proj-undo", "Bridge", pfsFile.absolutePath) as OfflineOutboxResult.Ok
+            ).value
+
+        // Step 1: Discard with deleteStagedFile = false (Undo window open).
+        assertTrue(store.removeItem(scope, item.id, deleteStagedFile = false))
+        assertTrue("Staged .pfs must remain on disk while Undo is available", pfsFile.isFile)
+
+        // Step 2: User taps Undo -> restoreItem succeeds, and deleteStagedBuildIfUnreferenced is a no-op.
+        assertTrue(store.restoreItem(scope, item) is OfflineOutboxResult.Ok)
+        assertFalse(store.deleteStagedBuildIfUnreferenced(item))
+        assertTrue("Staged .pfs must remain intact after Undo restore", pfsFile.isFile)
+
+        // Step 3: User discards again and Undo dismisses without restore -> file & empty account dir deleted.
+        assertTrue(store.removeItem(scope, item.id, deleteStagedFile = false))
+        assertTrue(store.deleteStagedBuildIfUnreferenced(item))
+        assertFalse(pfsFile.exists())
+        assertFalse(pfsFile.parentFile?.exists() == true)
+    }
+
+    @Test
+    fun canonicalRootValidationRefusesToDeleteFilesOutsideManagedStagedBuildsDir() {
+        val baseDir = tempFolder.newFolder("outbox_canonical_guard")
+        val outboxDir = File(baseDir, "offline_outbox")
+        val stagedDir = File(baseDir, OfflineOutboxStore.STAGED_BUILDS_DIR_NAME)
+        val store = OfflineOutboxStore(rootDir = outboxDir, keyProvider = { newAesKey() }, stagedBuildsDir = stagedDir)
+        val scope = "agni_${"3".repeat(64)}"
+
+        val outsideFile = File(baseDir, "important_user_file.pfs").apply { writeText("do-not-delete") }
+        val traversalPath = File(File(stagedDir, "sub"), "../../important_user_file.pfs").path
+
+        val item = (
+            store.enqueueStudioBuildSync(scope, "proj-tampered", "Tampered", traversalPath) as OfflineOutboxResult.Ok
+            ).value
+        assertTrue(store.removeItem(scope, item.id))
+        assertTrue("File outside offline_outbox_builds must never be deleted", outsideFile.isFile)
+    }
+
+    @Test
+    fun clearAccountAndClearGridRemoveOnlyMatchingStagedBuildsAndPreserveOtherAccounts() {
+        val baseDir = tempFolder.newFolder("outbox_clear_pfs")
+        val outboxDir = File(baseDir, "offline_outbox")
+        val stagedDir = File(baseDir, OfflineOutboxStore.STAGED_BUILDS_DIR_NAME)
+        val store = OfflineOutboxStore(rootDir = outboxDir, keyProvider = { newAesKey() }, stagedBuildsDir = stagedDir)
+        val agniAlice = "agni_${"a".repeat(64)}"
+        val agniBob = "agni_${"b".repeat(64)}"
+        val osgridCara = "osgrid_${"c".repeat(64)}"
+
+        val alicePfs = createManagedStagedPfs(stagedDir, agniAlice, "shared_proj_1.pfs", 300)
+        val bobPfs = createManagedStagedPfs(stagedDir, agniBob, "shared_proj_2.pfs", 400)
+        val caraPfs = createManagedStagedPfs(stagedDir, osgridCara, "shared_proj_3.pfs", 500)
+
+        assertTrue(store.enqueueStudioBuildSync(agniAlice, "shared-proj", "Alice", alicePfs.absolutePath) is OfflineOutboxResult.Ok)
+        assertTrue(store.enqueueStudioBuildSync(agniBob, "shared-proj", "Bob", bobPfs.absolutePath) is OfflineOutboxResult.Ok)
+        assertTrue(store.enqueueStudioBuildSync(osgridCara, "shared-proj", "Cara", caraPfs.absolutePath) is OfflineOutboxResult.Ok)
+
+        val perGrid = store.stagedBuildsPerGridBytesOnDisk()
+        assertEquals(700L, perGrid["agni"])
+        assertEquals(500L, perGrid["osgrid"])
+
+        // Clearing Alice removes only Alice's staged .pfs.
+        assertTrue(store.clearAccount(agniAlice))
+        assertFalse(alicePfs.exists())
+        assertTrue(bobPfs.isFile)
+        assertTrue(caraPfs.isFile)
+
+        // Clearing agni grid removes Bob's staged .pfs and leaves Cara on osgrid intact.
+        assertEquals(1, store.clearGrid("agni"))
+        assertFalse(bobPfs.exists())
+        assertTrue(caraPfs.isFile)
+    }
+
+    @Test
+    fun orphanSweepAndStagedBuildReclamationDeleteOrphansAndStaleBuildsWhilePreservingFresh() {
+        val baseDir = tempFolder.newFolder("outbox_sweep_reclaim")
+        val outboxDir = File(baseDir, "offline_outbox")
+        val stagedDir = File(baseDir, OfflineOutboxStore.STAGED_BUILDS_DIR_NAME)
+        var nowMs = 1_000_000L
+        val key = newAesKey()
+        val store = OfflineOutboxStore(
+            rootDir = outboxDir,
+            clockMs = { nowMs },
+            keyProvider = { key },
+            stagedBuildsDir = stagedDir,
+        )
+        val scope = "agni_${"4".repeat(64)}"
+
+        val stalePfs = createManagedStagedPfs(stagedDir, scope, "stale.pfs", 600)
+        assertTrue(store.enqueueStudioBuildSync(scope, "proj-stale", "Stale", stalePfs.absolutePath) is OfflineOutboxResult.Ok)
+
+        // Advance past STALE_ITEM_AGE_MS and enqueue a fresh build.
+        nowMs += OfflineOutboxStore.STALE_ITEM_AGE_MS + 10_000L
+        val freshPfs = createManagedStagedPfs(stagedDir, scope, "fresh.pfs", 700)
+        assertTrue(store.enqueueStudioBuildSync(scope, "proj-fresh", "Fresh", freshPfs.absolutePath) is OfflineOutboxResult.Ok)
+
+        // Plant an orphaned .pfs and orphaned .tmp file.
+        val orphanPfs = createManagedStagedPfs(stagedDir, scope, "orphan.pfs", 350)
+        val orphanTmp = createManagedStagedPfs(stagedDir, scope, "partial.pfs.tmp", 150)
+
+        // Orphan sweep deletes only orphan .pfs and .tmp, keeping both live builds.
+        val sweep = store.sweepOrphanedStagedBuilds()
+        assertEquals(2, sweep.filesRemoved)
+        assertEquals(500L, sweep.bytesFreed)
+        assertFalse(orphanPfs.exists())
+        assertFalse(orphanTmp.exists())
+        assertTrue(stalePfs.isFile)
+        assertTrue(freshPfs.isFile)
+
+        // Reclaim staged build bytes evicts stale build and preserves fresh build.
+        val reclaimed = store.reclaimStagedBuildBytes(1_000L)
+        assertTrue(reclaimed.bytesFreed >= 600L)
+        assertFalse("Stale queued build .pfs must be evicted under storage pressure", stalePfs.exists())
+        assertTrue("Fresh queued build .pfs must be preserved", freshPfs.isFile)
+    }
+
+    @Test
+    fun orphanSweepIsFailClosedWhenAccountOutboxCannotBeDecrypted() {
+        val baseDir = tempFolder.newFolder("outbox_sweep_fail_closed")
+        val outboxDir = File(baseDir, "offline_outbox")
+        val stagedDir = File(baseDir, OfflineOutboxStore.STAGED_BUILDS_DIR_NAME)
+        val key1 = newAesKey()
+        val key2 = newAesKey()
+        val scope = "agni_${"5".repeat(64)}"
+
+        val writerStore = OfflineOutboxStore(rootDir = outboxDir, keyProvider = { key1 }, stagedBuildsDir = stagedDir)
+        val livePfs = createManagedStagedPfs(stagedDir, scope, "live.pfs", 500)
+        assertTrue(writerStore.enqueueStudioBuildSync(scope, "proj-live", "Live", livePfs.absolutePath) is OfflineOutboxResult.Ok)
+
+        // Reader with wrong key gets EncryptionUnavailable -> must NOT delete livePfs in that account dir.
+        val unreadableStore = OfflineOutboxStore(rootDir = outboxDir, keyProvider = { key2 }, stagedBuildsDir = stagedDir)
+        val sweep = unreadableStore.sweepOrphanedStagedBuilds()
+        assertEquals(0, sweep.filesRemoved)
+        assertTrue("Fail-closed sweep must preserve .pfs when outbox.enc cannot be decrypted", livePfs.isFile)
+    }
 }

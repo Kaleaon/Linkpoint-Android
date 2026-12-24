@@ -665,6 +665,7 @@
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notecard Drafts</string>
+    <string name="settings_cache_shared_offline_outbox_builds_label">Queued Studio Builds</string>
     <string name="settings_cache_shared_offline_outbox_label">Offline Outbox Queue</string>
     <string name="settings_cache_shared_offline_studio_project_label">Offline Studio Project</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit Lookbook Thumbnails</string>
@@ -673,6 +674,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Travel Journal Thumbnails</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s shared across all grids</string>
     <string name="settings_cache_shared_storage_title">Shared App Storage</string>
+    <string name="settings_cache_shared_studio_build_sync_label">Studio Build Sync Manifests</string>
     <string name="settings_cache_shared_studio_local_textures_label">Build Studio Local Textures</string>
     <string name="settings_cache_shared_track_journal_label">Track Journal</string>
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>

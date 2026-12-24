@@ -1377,7 +1377,10 @@
         <item quantity="other">%1$d 个图元</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">设备可用存储空间不足，无法将此工作室建筑加入离线队列。</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">加入同步队列</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">已达到排队工作室建筑的存储上限。请同步或丢弃排队中的建筑以释放空间。</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">无法为此工作室建筑准备离线同步暂存文件。</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">已将“%1$s”加入离线发件箱，重连后同步。</string>
     <string name="world_build_rez_studio_plan_quote_button">估算上传费用</string>
     <string name="world_build_rez_studio_plan_quote_error">无法估算上传费用：%1$s</string>

@@ -1581,7 +1581,10 @@
         <item quantity="other">%1$d примов</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Шаг %1$d из %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Недостаточно свободного места на устройстве, чтобы поставить эту постройку Studio в автономную очередь.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">В очередь синхронизации</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Достигнут лимит хранилища для построек Studio в очереди. Синхронизируйте или удалите постройки из очереди, чтобы освободить место.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Не удалось подготовить эту постройку Studio для автономной синхронизации.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">«%1$s» добавлен в исходящие для синхронизации при переподключении.</string>
     <string name="world_build_rez_studio_plan_quote_button">Оценить стоимость загрузки</string>
     <string name="world_build_rez_studio_plan_quote_error">Не удалось оценить стоимость загрузки: %1$s</string>

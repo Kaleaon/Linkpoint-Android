@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.inventory.NotecardParser
@@ -17,6 +18,7 @@ import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -134,12 +136,14 @@ class OfflineOutboxStore constructor(
     private val peerFileWriter: (File, ByteArray) -> Boolean = ::writeEncryptedAtomically,
     maxCachedPeersPerAccount: Int = MAX_CACHED_PEERS_PER_ACCOUNT,
     maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+    private val stagedBuildsDir: File = File(rootDir.parentFile ?: rootDir, STAGED_BUILDS_DIR_NAME),
 ) {
     constructor(
         rootDir: File,
         alias: String = DEFAULT_KEY_ALIAS,
         maxCachedPeersPerAccount: Int = MAX_CACHED_PEERS_PER_ACCOUNT,
         maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+        stagedBuildsDir: File = File(rootDir.parentFile ?: rootDir, STAGED_BUILDS_DIR_NAME),
     ) : this(
         rootDir = rootDir,
         alias = alias,
@@ -150,6 +154,7 @@ class OfflineOutboxStore constructor(
         peerFileWriter = ::writeEncryptedAtomically,
         maxCachedPeersPerAccount = maxCachedPeersPerAccount,
         maxTotalBytes = maxTotalBytes,
+        stagedBuildsDir = stagedBuildsDir,
     )
 
     // Strict lock ordering: peerIoLock -> lock -> peerLock.
@@ -265,6 +270,7 @@ class OfflineOutboxStore constructor(
 
     /**
      * Reclaims up to [bytesToFree] bytes under storage pressure, prioritizing:
+     * 0. Unreferenced orphaned `.pfs` and `.tmp` files under [stagedBuildsDir],
      * 1. Cached IM peer directories (`peers.enc`, oldest modified first),
      * 2. Expired stale outbox items (`>= STALE_ITEM_AGE_MS`, oldest first),
      * 3. Only if still needed, oldest remaining pending outbox items.
@@ -275,6 +281,78 @@ class OfflineOutboxStore constructor(
             synchronized(lock) {
                 reclaimBytesLocked(bytesToFree = bytesToFree, nowMs = clockMs(), protectedScope = null)
             }
+        }
+    }
+
+    /** Total bytes currently occupied by staged `.pfs` and `.tmp` files under [stagedBuildsDir]. */
+    fun stagedBuildsTotalBytesOnDisk(): Long = synchronized(lock) {
+        val snapshot = stagedBuildsStorageSnapshotLocked()
+        snapshot.sharedBytes + snapshot.perGridBytes.values.sum()
+    }
+
+    /** Per-grid bytes occupied by live staged `.pfs` builds grouped by canonical grid key. */
+    fun stagedBuildsPerGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        stagedBuildsStorageSnapshotLocked().perGridBytes
+    }
+
+    /** Atomic snapshot of shared (unattributed/orphaned) and per-grid staged `.pfs` build bytes. */
+    fun stagedBuildsStorageSnapshot(): ExternalStorageSnapshot = synchronized(lock) {
+        stagedBuildsStorageSnapshotLocked()
+    }
+
+    /**
+     * Sweeps unreferenced `.pfs` archives and `.tmp` files under [stagedBuildsDir], pruning empty
+     * account subdirectories. Fail-closed: if an account's `outbox.enc` cannot be decrypted, `.pfs`
+     * files in that account's hashed staged directory are preserved.
+     */
+    fun sweepOrphanedStagedBuilds(protectedPaths: Set<String> = emptySet()): PurgeResult = synchronized(lock) {
+        sweepOrphanedStagedBuildsLocked(protectedPaths)
+    }
+
+    /**
+     * Reclaims staged `.pfs` build storage under pressure: sweeps unreferenced `.pfs`/`.tmp`
+     * orphans first, then evicts expired stale (`>= STALE_ITEM_AGE_MS`) deferred studio builds.
+     * Active non-stale queued builds are preserved.
+     */
+    fun reclaimStagedBuildBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(peerIoLock) {
+            synchronized(lock) {
+                val orphanResult = sweepOrphanedStagedBuildsLocked(emptySet())
+                var filesRemoved = orphanResult.filesRemoved
+                var bytesFreed = orphanResult.bytesFreed
+                if (bytesFreed < bytesToFree) {
+                    val staleResult = reclaimOutboxItemsLocked(
+                        bytesNeeded = bytesToFree - bytesFreed,
+                        onlyStale = true,
+                        nowMs = clockMs(),
+                        protectedScope = null,
+                        onlyStudioBuilds = true,
+                    )
+                    filesRemoved += staleResult.filesRemoved
+                    bytesFreed += staleResult.bytesFreed
+                }
+                PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+            }
+        }
+    }
+
+    /**
+     * Deletes the managed staged `.pfs` file associated with [item] if and only if it resides
+     * under [stagedBuildsDir] and is no longer referenced by any live outbox entry for its account.
+     * Used to finalize deletion after an Undo snackbar dismisses without restore.
+     */
+    fun deleteStagedBuildIfUnreferenced(item: OfflineOutboxItem): Boolean {
+        val buildPayload = item.payload as? OfflineOutboxPayload.DeferredStudioBuildSync ?: return false
+        val scope = sanitizeScope(item.accountScope)
+        if (scope.isEmpty()) return false
+        return synchronized(lock) {
+            val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
+                is OfflineOutboxLoadResult.Ok -> res.items
+                OfflineOutboxLoadResult.EncryptionUnavailable -> return@synchronized false
+            }
+            val liveReferenced = collectReferencedStagedBuildPaths(loaded)
+            deleteManagedStagedBuildLocked(buildPayload.pfsFilePath, liveReferenced) > 0L
         }
     }
 
@@ -589,7 +667,11 @@ class OfflineOutboxStore constructor(
         }
     }
 
-    fun removeItem(accountScope: String, itemId: String): Boolean {
+    fun removeItem(
+        accountScope: String,
+        itemId: String,
+        deleteStagedFile: Boolean = true,
+    ): Boolean {
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return false
         return synchronized(lock) {
@@ -597,14 +679,21 @@ class OfflineOutboxStore constructor(
                 is OfflineOutboxLoadResult.Ok -> res.items
                 OfflineOutboxLoadResult.EncryptionUnavailable -> return@synchronized false
             }
+            val removedItem = loaded.firstOrNull { it.id == itemId } ?: return@synchronized false
             val remaining = loaded.filterNot { it.id == itemId }
-            if (remaining.size == loaded.size) return@synchronized false
             if (remaining.isEmpty()) {
                 val _ = outboxFileLocked(scope).delete()
                 pruneEmptyAccountDirLocked(scope, accountDirLocked(scope))
             } else {
                 if (!writeOutboxEnvelopeLocked(scope, remaining)) {
                     return@synchronized false
+                }
+            }
+            if (deleteStagedFile) {
+                val buildPayload = removedItem.payload as? OfflineOutboxPayload.DeferredStudioBuildSync
+                if (buildPayload != null) {
+                    val liveReferenced = collectReferencedStagedBuildPaths(remaining)
+                    val _ = deleteManagedStagedBuildLocked(buildPayload.pfsFilePath, liveReferenced)
                 }
             }
             bumpRevision()
@@ -775,8 +864,9 @@ class OfflineOutboxStore constructor(
         allSucceeded
     }
 
-    /** Deletes all encrypted outbox files and cached IM peers for [accountScope]. */
+    /** Deletes all encrypted outbox files, cached IM peers, and staged studio builds for [accountScope]. */
     fun clearAccount(accountScope: String): Boolean {
+        val rawTrimmed = accountScope.trim()
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return false
         return synchronized(peerIoLock) {
@@ -787,9 +877,28 @@ class OfflineOutboxStore constructor(
                     peerScopeGenerations[scope] = (peerScopeGenerations[scope] ?: 0L) + 1L
                     !removed.isNullOrEmpty() || wasDirty
                 }
+                val stagedPathsToDelete = when (val res = readOutboxEnvelopeLocked(scope)) {
+                    is OfflineOutboxLoadResult.Ok -> res.items.mapNotNull {
+                        (it.payload as? OfflineOutboxPayload.DeferredStudioBuildSync)?.pfsFilePath
+                    }
+
+                    OfflineOutboxLoadResult.EncryptionUnavailable -> emptyList()
+                }
                 val dir = accountDirLocked(scope)
-                val deletedFromDisk = if (dir.exists()) dir.deleteRecursively() else false
-                val deleted = deletedFromDisk || hadInMemoryPeers
+                val deletedOutboxDir = if (dir.exists()) dir.deleteRecursively() else false
+                var deletedStaged = false
+                for (path in stagedPathsToDelete) {
+                    if (deleteManagedStagedBuildLocked(path) > 0L) {
+                        deletedStaged = true
+                    }
+                }
+                if (deleteManagedStagedBuildAccountDirLocked(scope)) {
+                    deletedStaged = true
+                }
+                if (rawTrimmed.isNotEmpty() && rawTrimmed != scope && deleteManagedStagedBuildAccountDirLocked(rawTrimmed)) {
+                    deletedStaged = true
+                }
+                val deleted = deletedOutboxDir || deletedStaged || hadInMemoryPeers
                 if (deleted) {
                     bumpRevision()
                 }
@@ -799,8 +908,8 @@ class OfflineOutboxStore constructor(
     }
 
     /**
-     * Deletes all encrypted outbox directories belonging to accounts on [gridScope]
-     * (matching either `<safeGridScope>` or `<safeGridScope>_<accountHash>`).
+     * Deletes all encrypted outbox directories and staged studio builds belonging to accounts on
+     * [gridScope] (matching either `<safeGridScope>` or `<safeGridScope>_<accountHash>`).
      */
     fun clearGrid(gridScope: String): Int {
         if (gridScope.isBlank()) return 0
@@ -826,11 +935,31 @@ class OfflineOutboxStore constructor(
                 if (rootDir.isDirectory) {
                     rootDir.listFiles()?.forEach { child ->
                         if (child.isDirectory && matchesGridScope(child.name, safeGrid, prefix, canonicalGrid)) {
-                            if (child.deleteRecursively()) {
+                            val stagedPaths = when (val res = readOutboxEnvelopeLocked(child.name)) {
+                                is OfflineOutboxLoadResult.Ok -> res.items.mapNotNull {
+                                    (it.payload as? OfflineOutboxPayload.DeferredStudioBuildSync)?.pfsFilePath
+                                }
+
+                                OfflineOutboxLoadResult.EncryptionUnavailable -> emptyList()
+                            }
+                            val deletedOutboxDir = child.deleteRecursively()
+                            var deletedStaged = false
+                            for (path in stagedPaths) {
+                                if (deleteManagedStagedBuildLocked(path) > 0L) {
+                                    deletedStaged = true
+                                }
+                            }
+                            if (deleteManagedStagedBuildAccountDirLocked(child.name)) {
+                                deletedStaged = true
+                            }
+                            if (deletedOutboxDir || deletedStaged) {
                                 val _ = clearedDiskScopes.add(child.name)
                             }
                         }
                     }
+                }
+                for (scope in clearedInMemoryScopes) {
+                    val _ = deleteManagedStagedBuildAccountDirLocked(scope)
                 }
                 val deleted = (clearedDiskScopes + clearedInMemoryScopes).size
                 if (deleted > 0) {
@@ -886,13 +1015,19 @@ class OfflineOutboxStore constructor(
             OfflineOutboxLoadResult.EncryptionUnavailable ->
                 return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
         }
+        val replacedStagedPaths = ArrayList<String>()
         val baseList = loaded.filterNot { item ->
-            (replaceExistingReplaceOutfit && item.payload is OfflineOutboxPayload.DeferredOutfitEquip && item.payload.replace) ||
-                (
-                    replaceExistingProjectId != null &&
-                        item.payload is OfflineOutboxPayload.DeferredStudioBuildSync &&
-                        item.payload.projectId == replaceExistingProjectId
-                    )
+            val shouldReplace =
+                (replaceExistingReplaceOutfit && item.payload is OfflineOutboxPayload.DeferredOutfitEquip && item.payload.replace) ||
+                    (
+                        replaceExistingProjectId != null &&
+                            item.payload is OfflineOutboxPayload.DeferredStudioBuildSync &&
+                            item.payload.projectId == replaceExistingProjectId
+                        )
+            if (shouldReplace && item.payload is OfflineOutboxPayload.DeferredStudioBuildSync) {
+                val _ = replacedStagedPaths.add(item.payload.pfsFilePath)
+            }
+            shouldReplace
         }
         if (baseList.size >= MAX_ITEMS_PER_ACCOUNT) {
             return@synchronized OfflineOutboxResult.Error(
@@ -913,6 +1048,12 @@ class OfflineOutboxStore constructor(
         val updated = baseList + newItem
         if (!writeOutboxEnvelopeLocked(scope, updated)) {
             return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
+        }
+        if (replacedStagedPaths.isNotEmpty()) {
+            val liveReferenced = collectReferencedStagedBuildPaths(updated)
+            for (oldPath in replacedStagedPaths) {
+                val _ = deleteManagedStagedBuildLocked(oldPath, liveReferenced)
+            }
         }
         bumpRevision()
         OfflineOutboxResult.Ok(newItem)
@@ -1084,9 +1225,17 @@ class OfflineOutboxStore constructor(
         nowMs: Long,
         protectedScope: String?,
     ): PurgeResult {
-        if (bytesToFree <= 0L || !rootDir.isDirectory) return PurgeResult()
+        if (bytesToFree <= 0L) return PurgeResult()
         var filesRemoved = 0
         var bytesFreed = 0L
+
+        // Phase 0: Sweep orphaned .pfs and .tmp files under stagedBuildsDir first.
+        val orphanResult = sweepOrphanedStagedBuildsLocked(emptySet())
+        filesRemoved += orphanResult.filesRemoved
+        bytesFreed += orphanResult.bytesFreed
+        if (bytesFreed >= bytesToFree || !rootDir.isDirectory) {
+            return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
 
         // Phase 1: Reclaim cached IM peer directories (peers.enc), oldest modified first.
         val peerFiles = ArrayList<Pair<String, File>>()
@@ -1148,6 +1297,7 @@ class OfflineOutboxStore constructor(
         onlyStale: Boolean,
         nowMs: Long,
         protectedScope: String?,
+        onlyStudioBuilds: Boolean = false,
     ): PurgeResult {
         if (bytesNeeded <= 0L || !rootDir.isDirectory) return PurgeResult()
         val scopeItems = LinkedHashMap<String, MutableList<OfflineOutboxItem>>()
@@ -1165,6 +1315,7 @@ class OfflineOutboxStore constructor(
             val mutable = loaded.toMutableList()
             scopeItems[scope] = mutable
             for (item in loaded) {
+                if (onlyStudioBuilds && item.payload !is OfflineOutboxPayload.DeferredStudioBuildSync) continue
                 if (!onlyStale || item.isStale(nowMs)) {
                     val _ = candidates.add(scope to item)
                 }
@@ -1204,9 +1355,19 @@ class OfflineOutboxStore constructor(
             }
             anyMutated = true
             val afterBytes = if (outboxFile.isFile) outboxFile.length().coerceAtLeast(0L) else 0L
-            val freed = (beforeBytes - afterBytes).coerceAtLeast(0L)
-            if (freed > 0L) {
-                bytesFreed += freed
+            val outboxFreed = (beforeBytes - afterBytes).coerceAtLeast(0L)
+            val stagedFreed = if (item.payload is OfflineOutboxPayload.DeferredStudioBuildSync) {
+                val liveReferenced = collectReferencedStagedBuildPaths(list)
+                deleteManagedStagedBuildLocked(item.payload.pfsFilePath, liveReferenced)
+            } else {
+                0L
+            }
+            if (outboxFreed > 0L) {
+                bytesFreed += outboxFreed
+                filesRemoved++
+            }
+            if (stagedFreed > 0L) {
+                bytesFreed += stagedFreed
                 filesRemoved++
             }
         }
@@ -1214,6 +1375,191 @@ class OfflineOutboxStore constructor(
             bumpRevision()
         }
         return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    private fun canonicalStagedBuildsRoot(): File? = runCatching { stagedBuildsDir.canonicalFile }.getOrNull()
+
+    private fun resolveManagedStagedBuildFile(pfsFilePath: String?): File? {
+        if (pfsFilePath.isNullOrBlank()) return null
+        val canonicalRoot = canonicalStagedBuildsRoot() ?: return null
+        val canonicalCandidate = runCatching { File(pfsFilePath).canonicalFile }.getOrNull() ?: return null
+        if (canonicalCandidate == canonicalRoot) return null
+        if (!canonicalCandidate.toPath().startsWith(canonicalRoot.toPath())) return null
+        if (!canonicalCandidate.isFile) return null
+        return canonicalCandidate
+    }
+
+    private fun collectReferencedStagedBuildPaths(items: List<OfflineOutboxItem>): Set<String> {
+        if (items.isEmpty()) return emptySet()
+        val out = HashSet<String>()
+        for (item in items) {
+            val payload = item.payload as? OfflineOutboxPayload.DeferredStudioBuildSync ?: continue
+            val canonical = runCatching { File(payload.pfsFilePath).canonicalPath }.getOrNull() ?: continue
+            val _ = out.add(canonical)
+        }
+        return out
+    }
+
+    private fun deleteManagedStagedBuildLocked(
+        pfsFilePath: String?,
+        protectedCanonicalPaths: Set<String> = emptySet(),
+    ): Long {
+        val canonicalRoot = canonicalStagedBuildsRoot() ?: return 0L
+        val canonicalTarget = resolveManagedStagedBuildFile(pfsFilePath) ?: return 0L
+        if (canonicalTarget.path in protectedCanonicalPaths) return 0L
+        val size = canonicalTarget.length().coerceAtLeast(0L)
+        if (!runCatching { canonicalTarget.delete() }.getOrDefault(false)) return 0L
+        pruneEmptyStagedDirsLocked(canonicalTarget.parentFile, canonicalRoot)
+        return size
+    }
+
+    private fun deleteManagedStagedBuildAccountDirLocked(accountKey: String): Boolean {
+        val canonicalRoot = canonicalStagedBuildsRoot() ?: return false
+        val dirName = stagedBuildAccountDirName(accountKey)
+        val candidate = File(canonicalRoot, dirName)
+        val canonicalCandidate = runCatching { candidate.canonicalFile }.getOrNull() ?: return false
+        if (canonicalCandidate == canonicalRoot) return false
+        if (!canonicalCandidate.toPath().startsWith(canonicalRoot.toPath())) return false
+        if (!canonicalCandidate.exists()) return false
+        return runCatching { canonicalCandidate.deleteRecursively() }.getOrDefault(false)
+    }
+
+    private fun pruneEmptyStagedDirsLocked(startDir: File?, canonicalRoot: File) {
+        var current = startDir?.let { runCatching { it.canonicalFile }.getOrNull() }
+        while (
+            current != null &&
+            current != canonicalRoot &&
+            current.toPath().startsWith(canonicalRoot.toPath()) &&
+            current.isDirectory
+        ) {
+            val children = current.listFiles()
+            if (children != null && children.isEmpty()) {
+                val parent = current.parentFile
+                val _ = runCatching { current.delete() }
+                current = parent?.let { runCatching { it.canonicalFile }.getOrNull() }
+            } else {
+                break
+            }
+        }
+    }
+
+    private fun sweepOrphanedStagedBuildsLocked(protectedPaths: Set<String>): PurgeResult {
+        if (!stagedBuildsDir.isDirectory) return PurgeResult()
+        val canonicalRoot = canonicalStagedBuildsRoot() ?: return PurgeResult()
+        val liveReferenced = HashSet<String>()
+        val protectedAccountDirs = HashSet<String>()
+        for (rawProtected in protectedPaths) {
+            runCatching { File(rawProtected).canonicalPath }.getOrNull()?.let {
+                val _ = liveReferenced.add(it)
+            }
+        }
+        if (rootDir.isDirectory) {
+            rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+                val scope = dir.name
+                val outboxFile = File(dir, OUTBOX_FILE_NAME)
+                if (!outboxFile.isFile) return@forEach
+                when (val res = readOutboxEnvelopeLocked(scope)) {
+                    is OfflineOutboxLoadResult.Ok -> {
+                        for (item in res.items) {
+                            val payload = item.payload as? OfflineOutboxPayload.DeferredStudioBuildSync ?: continue
+                            runCatching { File(payload.pfsFilePath).canonicalPath }.getOrNull()?.let {
+                                val _ = liveReferenced.add(it)
+                            }
+                        }
+                    }
+
+                    OfflineOutboxLoadResult.EncryptionUnavailable -> {
+                        val _ = protectedAccountDirs.add(stagedBuildAccountDirName(scope))
+                    }
+                }
+            }
+        }
+
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        val dirsToPrune = ArrayList<File>()
+        val stack = ArrayDeque<File>()
+        stack.addLast(canonicalRoot)
+        while (stack.isNotEmpty()) {
+            val dir = stack.removeLast()
+            val children = dir.listFiles() ?: continue
+            for (child in children) {
+                val canonicalChild = runCatching { child.canonicalFile }.getOrNull() ?: continue
+                if (!canonicalChild.toPath().startsWith(canonicalRoot.toPath())) continue
+                if (canonicalChild.isDirectory) {
+                    stack.addLast(canonicalChild)
+                    val _ = dirsToPrune.add(canonicalChild)
+                } else if (canonicalChild.isFile) {
+                    val isTmp = canonicalChild.name.endsWith(".tmp")
+                    val isPfs = canonicalChild.name.endsWith(".pfs")
+                    if (!isTmp && !isPfs) continue
+                    if (canonicalChild.path in liveReferenced) continue
+                    if (isPfs && canonicalChild.parentFile?.name in protectedAccountDirs) continue
+                    val size = canonicalChild.length().coerceAtLeast(0L)
+                    if (runCatching { canonicalChild.delete() }.getOrDefault(false)) {
+                        filesRemoved++
+                        bytesFreed += size
+                    }
+                }
+            }
+        }
+        for (dir in dirsToPrune.sortedByDescending { it.path.length }) {
+            pruneEmptyStagedDirsLocked(dir, canonicalRoot)
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    private fun stagedBuildsStorageSnapshotLocked(): ExternalStorageSnapshot {
+        if (!stagedBuildsDir.isDirectory) return ExternalStorageSnapshot()
+        val canonicalRoot = canonicalStagedBuildsRoot() ?: return ExternalStorageSnapshot()
+        val pathToGridKey = HashMap<String, String>()
+        if (rootDir.isDirectory) {
+            rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+                val scope = dir.name
+                val outboxFile = File(dir, OUTBOX_FILE_NAME)
+                if (!outboxFile.isFile) return@forEach
+                val gridKey = ChatLogStore.parseCanonicalAccountScope(scope)?.first
+                    ?: GridCacheKey.sanitize(scope)
+                val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
+                    is OfflineOutboxLoadResult.Ok -> res.items
+                    OfflineOutboxLoadResult.EncryptionUnavailable -> emptyList()
+                }
+                for (item in loaded) {
+                    val payload = item.payload as? OfflineOutboxPayload.DeferredStudioBuildSync ?: continue
+                    val canonicalPath = runCatching { File(payload.pfsFilePath).canonicalPath }.getOrNull() ?: continue
+                    pathToGridKey[canonicalPath] = gridKey
+                }
+            }
+        }
+
+        var sharedBytes = 0L
+        val perGrid = LinkedHashMap<String, Long>()
+        val stack = ArrayDeque<File>()
+        stack.addLast(canonicalRoot)
+        while (stack.isNotEmpty()) {
+            val dir = stack.removeLast()
+            val children = dir.listFiles() ?: continue
+            for (child in children) {
+                val canonicalChild = runCatching { child.canonicalFile }.getOrNull() ?: continue
+                if (!canonicalChild.toPath().startsWith(canonicalRoot.toPath())) continue
+                if (canonicalChild.isDirectory) {
+                    stack.addLast(canonicalChild)
+                } else if (canonicalChild.isFile) {
+                    val size = canonicalChild.length().coerceAtLeast(0L)
+                    if (size <= 0L) continue
+                    val gridKey = pathToGridKey[canonicalChild.path]
+                    if (gridKey != null) {
+                        perGrid[gridKey] = (perGrid[gridKey] ?: 0L) + size
+                    } else {
+                        sharedBytes += size
+                    }
+                }
+            }
+        }
+        return ExternalStorageSnapshot(
+            sharedBytes = sharedBytes,
+            perGridBytes = perGrid,
+        )
     }
 
     private fun accountDirLocked(scope: String): File = File(rootDir, scope)
@@ -1245,9 +1591,17 @@ class OfflineOutboxStore constructor(
         const val MAX_NOTECARD_TITLE_CHARS = 63
         const val MAX_NOTECARD_DESC_CHARS = 127
         const val DEFAULT_PEER_FLUSH_DELAY_MS = 1_000L
+        const val STAGED_BUILDS_DIR_NAME = "offline_outbox_builds"
 
         private const val OUTBOX_FILE_NAME = "outbox.enc"
         private const val PEERS_FILE_NAME = "peers.enc"
+
+        fun stagedBuildAccountDirName(accountScope: String): String {
+            val accountKey = accountScope.trim().ifEmpty { "default" }
+            return MessageDigest.getInstance("SHA-256")
+                .digest(accountKey.toByteArray(Charsets.UTF_8))
+                .toHexString()
+        }
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_LENGTH_BYTES = 12
         private const val GCM_TAG_BITS = 128

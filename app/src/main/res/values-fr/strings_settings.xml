@@ -681,6 +681,7 @@
     <string name="settings_cache_shared_hop_itineraries_label">Itinéraires de saut</string>
     <string name="settings_cache_shared_linden_ledger_label">Registre des transactions L$</string>
     <string name="settings_cache_shared_notecard_drafts_label">Brouillons de notes</string>
+    <string name="settings_cache_shared_offline_outbox_builds_label">Constructions Studio en file</string>
     <string name="settings_cache_shared_offline_outbox_label">File d\'envoi hors ligne</string>
     <string name="settings_cache_shared_offline_studio_project_label">Projet de studio hors ligne</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniatures du catalogue de tenues</string>
@@ -689,6 +690,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniatures du carnet de voyage</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s partagés sur toutes les grilles</string>
     <string name="settings_cache_shared_storage_title">Stockage partagé de l\'application</string>
+    <string name="settings_cache_shared_studio_build_sync_label">Manifestes de synchronisation Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Textures locales de Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Journal des pistes</string>
     <string name="settings_cache_shared_translation_models_label">Packs de langues de traduction hors ligne (ML Kit)</string>

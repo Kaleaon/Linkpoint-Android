@@ -649,6 +649,12 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX ->
         stringResource(R.string.settings_cache_shared_offline_outbox_label)
 
+    AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX_BUILDS ->
+        stringResource(R.string.settings_cache_shared_offline_outbox_builds_label)
+
+    AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC ->
+        stringResource(R.string.settings_cache_shared_studio_build_sync_label)
+
     AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL ->
         stringResource(R.string.settings_cache_shared_track_journal_label)
 

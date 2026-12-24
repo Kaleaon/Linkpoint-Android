@@ -1671,6 +1671,9 @@ class ViewerHost(
     private var offlineOutboxStoreRef: OfflineOutboxStore? = null
 
     @Volatile
+    private var studioBuildSyncManifestStoreRef: FileStudioBuildSyncManifestStore? = null
+
+    @Volatile
     private var hopItineraryStoreRef: HopItineraryStore? = null
 
     @Volatile
@@ -1914,6 +1917,28 @@ class ViewerHost(
                 perGridBytesProvider = { offlineOutboxStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
                     offlineOutboxStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX_BUILDS,
+                purgePriority = 11,
+                snapshotProvider = {
+                    offlineOutboxStoreRef?.stagedBuildsStorageSnapshot() ?: ExternalStorageSnapshot()
+                },
+                reclaimer = { bytesToFree ->
+                    offlineOutboxStoreRef?.reclaimStagedBuildBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC,
+                purgePriority = 11,
+                snapshotProvider = {
+                    studioBuildSyncManifestStoreRef?.storageSnapshot() ?: ExternalStorageSnapshot()
+                },
+                reclaimer = { bytesToFree ->
+                    studioBuildSyncManifestStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
@@ -3334,6 +3359,7 @@ class ViewerHost(
         rootDir = File(app.filesDir, "offline_outbox"),
         maxCachedPeersPerAccount = prefs.deviceTierDefaults.offlineOutboxMaxCachedPeersPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.offlineOutboxMaxBytes,
+        stagedBuildsDir = File(app.filesDir, OfflineOutboxStore.STAGED_BUILDS_DIR_NAME),
     ).also { offlineOutboxStoreRef = it }
         internal set(value) {
             field = value
@@ -3341,7 +3367,9 @@ class ViewerHost(
         }
     val studioBuildSyncManifestStore = FileStudioBuildSyncManifestStore(
         rootDir = File(app.filesDir, "studio_build_sync"),
-    )
+        maxTotalBytes = prefs.deviceTierDefaults.studioBuildSyncManifestMaxBytes,
+        freeSpaceProvider = ::queryFreeDiskBytesFor,
+    ).also { studioBuildSyncManifestStoreRef = it }
     internal var offlineOutboxGatewayOverride: OfflineOutboxSyncGateway? = null
     val pendingOutboxItems = MutableStateFlow<List<OfflineOutboxItem>>(emptyList())
     val outboxReviewBannerVisible = MutableStateFlow(false)
@@ -5939,6 +5967,7 @@ class ViewerHost(
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
+            val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
         }
         McpRuntime.quickRoutineRunner = quickRoutineRunner
         McpRuntime.routinesProvider = { allRoutinesState.value }
@@ -14384,6 +14413,9 @@ class ViewerHost(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
         )
+        studioBuildSyncManifestStore.updateLimits(
+            maxTotalBytes = nextDefaults.studioBuildSyncManifestMaxBytes,
+        )
         offlineInventorySnapshotStore.updateLimits(
             maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
             maxTotalBytes = nextDefaults.inventorySnapshotMaxTotalBytes,
@@ -14864,6 +14896,7 @@ class ViewerHost(
                                     val _ = trackJournalStore.clearAccount(accountScope)
                                     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
                                     val _ = offlineOutboxStore.clearAccount(accountScope)
+                                    val _ = studioBuildSyncManifestStore.clearAccount(accountScope)
                                     chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                     lindenLedger.clearAccount(accountScope)
                                     landWatchdog.clearAccount(accountScope)
@@ -14908,6 +14941,10 @@ class ViewerHost(
                                     }
                                 }
                                 val _ = offlineOutboxStore.clearGrid(removedCacheKey)
+                                val _ = studioBuildSyncManifestStore.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    val _ = studioBuildSyncManifestStore.clearAccount(accountScope)
+                                }
                                 refreshOutfitLookbookState()
                                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                                 lindenLedger.clearGrid(removedCacheKey)
@@ -15586,6 +15623,7 @@ class ViewerHost(
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
+            val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
         }
         if (aggressive) {
             terrainTilePipeline.clear()
@@ -17408,6 +17446,7 @@ class ViewerHost(
         val _ = trackJournalStore.clearAccount(removedScope)
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
+        val _ = studioBuildSyncManifestStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)

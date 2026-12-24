@@ -1469,7 +1469,10 @@
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Step %1$d of %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Not enough free device storage to queue this studio build offline.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Queue for Sync</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Queued studio build storage limit reached. Sync or discard queued builds to free space.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Could not stage this studio build for offline sync.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">Queued \"%1$s\" in Offline Outbox for sync on reconnect.</string>
     <string name="world_build_rez_studio_plan_quote_button">Quote Upload Fees</string>
     <string name="world_build_rez_studio_plan_quote_error">Could not quote upload fees: %1$s</string>

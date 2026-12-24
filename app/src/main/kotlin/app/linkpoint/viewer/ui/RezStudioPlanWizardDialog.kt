@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.os.StatFs
+import android.os.storage.StorageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -62,6 +65,7 @@ import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -88,10 +92,10 @@ import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipInputStream
 
@@ -464,12 +468,38 @@ internal fun RezStudioPlanWizardDialog(
         val callback = onQueueOfflineBuild
         if (project != null && callback != null && !isRunning) {
             scope.launch {
-                val stagedFile = withContext(Dispatchers.IO) {
-                    stageOfflineOutboxBuild(
-                        filesDir = context.filesDir,
-                        accountScope = accountScope,
-                        project = project,
+                val stagedFile = try {
+                    withContext(Dispatchers.IO) {
+                        stageOfflineOutboxBuild(
+                            filesDir = context.filesDir,
+                            accountScope = accountScope,
+                            project = project,
+                            maxTotalBytes = resolvedTierDefaults.offlineOutboxBuildsMaxBytes,
+                            minFreeSpaceBytes = resolvedTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
+                            freeSpaceProvider = { dir -> allocatableSpaceBytesForStaging(context, dir) },
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: OfflineOutboxBuildStagingException) {
+                    val errMsg = when (e.reason) {
+                        OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
+                            resources.getString(R.string.world_build_rez_studio_plan_queue_insufficient_space)
+
+                        OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED ->
+                            resources.getString(R.string.world_build_rez_studio_plan_queue_quota_exceeded)
+
+                        OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
+                            resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed)
+                    }
+                    onStatus(errMsg, true)
+                    return@launch
+                } catch (_: Exception) {
+                    onStatus(
+                        resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed),
+                        true,
                     )
+                    return@launch
                 }
                 val queued = callback(
                     project,
@@ -487,6 +517,10 @@ internal fun RezStudioPlanWizardDialog(
                 } else {
                     withContext(Dispatchers.IO) {
                         val _ = stagedFile.delete()
+                        val parent = stagedFile.parentFile
+                        if (parent != null && parent.isDirectory && parent.listFiles()?.isEmpty() == true) {
+                            val _ = parent.delete()
+                        }
                     }
                 }
             }
@@ -1218,19 +1252,141 @@ private fun RezStudioPlanOutcomeSection(
 
 private val SAFE_OUTBOX_SEGMENT_REGEX = Regex("[^A-Za-z0-9._-]")
 
+internal enum class OfflineOutboxBuildStagingFailureReason {
+    INSUFFICIENT_FREE_SPACE,
+    QUOTA_EXCEEDED,
+    IO_ERROR,
+}
+
+internal class OfflineOutboxBuildStagingException(
+    val reason: OfflineOutboxBuildStagingFailureReason,
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
+
+internal fun allocatableSpaceBytesForStaging(context: Context, dir: File): Long {
+    var target: File? = dir
+    while (target != null && !target.exists()) target = target.parentFile
+    val resolved = target ?: context.filesDir
+    val androidReported = runCatching {
+        val sm = context.getSystemService(StorageManager::class.java)
+        if (sm != null) {
+            sm.getAllocatableBytes(sm.getUuidForPath(resolved))
+        } else {
+            StatFs(resolved.absolutePath).availableBytes
+        }
+    }.getOrElse {
+        runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
+    }
+    return if (androidReported > 0L) androidReported else resolved.usableSpace.coerceAtLeast(0L)
+}
+
+private fun defaultStagingFreeSpaceBytes(dir: File): Long {
+    var target: File? = dir
+    while (target != null && !target.exists()) target = target.parentFile
+    return target?.usableSpace?.coerceAtLeast(0L) ?: 0L
+}
+
+private fun directoryTotalBytes(root: File): Long {
+    if (!root.isDirectory) return 0L
+    var total = 0L
+    val stack = ArrayDeque<File>()
+    stack.addLast(root)
+    while (stack.isNotEmpty()) {
+        val dir = stack.removeLast()
+        dir.listFiles()?.forEach { child ->
+            if (child.isDirectory) {
+                stack.addLast(child)
+            } else if (child.isFile) {
+                total += child.length().coerceAtLeast(0L)
+            }
+        }
+    }
+    return total
+}
+
+private class BoundedStagingOutputStream(
+    private val delegate: OutputStream,
+    private val existingBytes: Long,
+    private val maxTotalBytes: Long,
+    private val availableFreeBytes: Long,
+    private val minFreeSpaceBytes: Long,
+) : OutputStream() {
+    var writtenBytes: Long = 0L
+        private set
+
+    override fun write(b: Int) {
+        checkBudget(1L)
+        delegate.write(b)
+        writtenBytes += 1L
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        if (len <= 0) return
+        checkBudget(len.toLong())
+        delegate.write(b, off, len)
+        writtenBytes += len.toLong()
+    }
+
+    override fun flush() {
+        delegate.flush()
+    }
+
+    override fun close() {
+        delegate.close()
+    }
+
+    private fun checkBudget(nextChunkBytes: Long) {
+        val projectedWritten = writtenBytes + nextChunkBytes
+        if (maxTotalBytes > 0L && existingBytes + projectedWritten > maxTotalBytes) {
+            throw OfflineOutboxBuildStagingException(
+                reason = OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED,
+                message = "Staged offline studio builds exceed tier quota ($maxTotalBytes bytes)",
+            )
+        }
+        if (minFreeSpaceBytes > 0L && availableFreeBytes - projectedWritten < minFreeSpaceBytes) {
+            throw OfflineOutboxBuildStagingException(
+                reason = OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE,
+                message = "Insufficient free disk space to stage offline studio build " +
+                    "(available=$availableFreeBytes, minFree=$minFreeSpaceBytes)",
+            )
+        }
+    }
+}
+
 internal fun stageOfflineOutboxBuild(
     filesDir: File,
     accountScope: String,
     project: PrimforgeProject,
     enqueueId: String = UUID.randomUUID().toString(),
+    maxTotalBytes: Long = DeviceTierDefaults.STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+    minFreeSpaceBytes: Long = DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+    freeSpaceProvider: (File) -> Long = ::defaultStagingFreeSpaceBytes,
 ): File {
-    val accountKey = accountScope.trim().ifEmpty { "default" }
-    val accountDirName = MessageDigest.getInstance("SHA-256")
-        .digest(accountKey.toByteArray(Charsets.UTF_8))
-        .toHexString()
-    val accountDir = File(File(filesDir, "offline_outbox_builds"), accountDirName)
+    val buildsRoot = File(filesDir, OfflineOutboxStore.STAGED_BUILDS_DIR_NAME)
+    val existingBytes = directoryTotalBytes(buildsRoot)
+    val availableBytes = freeSpaceProvider(buildsRoot).coerceAtLeast(0L)
+    if (minFreeSpaceBytes > 0L && availableBytes < minFreeSpaceBytes) {
+        throw OfflineOutboxBuildStagingException(
+            reason = OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE,
+            message = "Insufficient free disk space to stage offline studio build " +
+                "(available=$availableBytes, required>=$minFreeSpaceBytes)",
+        )
+    }
+    if (maxTotalBytes > 0L && existingBytes >= maxTotalBytes) {
+        throw OfflineOutboxBuildStagingException(
+            reason = OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED,
+            message = "Staged offline studio builds already reached tier quota " +
+                "(used=$existingBytes, limit=$maxTotalBytes)",
+        )
+    }
+    val accountDirName = OfflineOutboxStore.stagedBuildAccountDirName(accountScope)
+    val accountDir = File(buildsRoot, accountDirName)
     if (!accountDir.exists() && !accountDir.mkdirs() && !accountDir.isDirectory) {
-        throw IllegalStateException("Unable to create offline outbox directory '${accountDir.absolutePath}'")
+        throw OfflineOutboxBuildStagingException(
+            reason = OfflineOutboxBuildStagingFailureReason.IO_ERROR,
+            message = "Unable to create offline outbox directory '${accountDir.absolutePath}'",
+        )
     }
     val safeProjectId = project.manifest.projectId
         .trim()
@@ -1245,10 +1401,17 @@ internal fun stageOfflineOutboxBuild(
     val target = File(accountDir, "${safeProjectId}_$safeEnqueueId.pfs")
     val temp = File(accountDir, "${target.name}.tmp")
     try {
-        FileOutputStream(temp).use { out ->
-            val _ = PrimforgeProjectCodec.write(project, out)
-            out.flush()
-            out.fd.sync()
+        FileOutputStream(temp).use { fos ->
+            val bounded = BoundedStagingOutputStream(
+                delegate = fos,
+                existingBytes = existingBytes,
+                maxTotalBytes = maxTotalBytes,
+                availableFreeBytes = availableBytes,
+                minFreeSpaceBytes = minFreeSpaceBytes,
+            )
+            val _ = PrimforgeProjectCodec.write(project, bounded)
+            bounded.flush()
+            fos.fd.sync()
         }
         try {
             val _ = Files.move(
@@ -1266,6 +1429,10 @@ internal fun stageOfflineOutboxBuild(
         }
     } catch (e: Exception) {
         val _ = runCatching { temp.delete() }
+        val _ = runCatching { target.delete() }
+        if (accountDir.isDirectory && accountDir.listFiles()?.isEmpty() == true) {
+            val _ = runCatching { accountDir.delete() }
+        }
         throw e
     }
     return target

@@ -1,5 +1,9 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.ExternalStorageSnapshot
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.sim.LocalScenePrim
 import kotlinx.serialization.Serializable
@@ -7,6 +11,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -91,8 +96,143 @@ interface StudioBuildSyncManifestStore {
  */
 class FileStudioBuildSyncManifestStore(
     private val rootDir: File,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+    private val minFreeSpaceBytes: Long = DEFAULT_MIN_FREE_SPACE_BYTES,
+    private val freeSpaceProvider: (File) -> Long = ::defaultFreeSpaceBytes,
 ) : StudioBuildSyncManifestStore {
     private val lock = Any()
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
+    fun updateLimits(maxTotalBytes: Long) {
+        val clamped = maxTotalBytes.coerceAtLeast(0L)
+        synchronized(lock) {
+            effectiveMaxTotalBytes = clamped
+            if (clamped > 0L) {
+                val overflow = totalBytesOnDiskLocked() - clamped
+                if (overflow > 0L) {
+                    val _ = reclaimBytesLocked(bytesToFree = overflow, protectedTarget = null)
+                }
+            }
+        }
+    }
+
+    /** Total bytes currently occupied by manifest `.json` and `.tmp` files under [rootDir]. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        totalBytesOnDiskLocked()
+    }
+
+    /** Per-grid bytes currently occupied by persisted sync manifests grouped by canonical grid key. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        storageSnapshotLocked().perGridBytes
+    }
+
+    /** Atomic snapshot of shared (unattributed/temp) and per-grid bytes under [rootDir]. */
+    fun storageSnapshot(): ExternalStorageSnapshot = synchronized(lock) {
+        storageSnapshotLocked()
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes under storage pressure, sweeping orphaned `.tmp` files
+     * first and then evicting the oldest `.json` manifests.
+     */
+    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            reclaimBytesLocked(bytesToFree = bytesToFree, protectedTarget = null)
+        }
+    }
+
+    /** Deletes all persisted sync manifests (and temp files) belonging to [accountScope]. */
+    fun clearAccount(accountScope: String): Boolean {
+        val trimmedAccount = accountScope.trim()
+        if (trimmedAccount.isEmpty()) return false
+        return synchronized(lock) {
+            var deletedAny = false
+            val hashedDir = File(rootDir, hashKey(trimmedAccount))
+            if (hashedDir.isDirectory) {
+                hashedDir.listFiles()?.forEach { file ->
+                    if (!file.isFile) return@forEach
+                    val shouldDelete = when {
+                        file.name.endsWith(".tmp") -> true
+
+                        file.name.endsWith(".json") -> {
+                            val decoded = decodeManifestOrNull(file)
+                            decoded == null || decoded.accountScope.trim() == trimmedAccount
+                        }
+
+                        else -> false
+                    }
+                    if (shouldDelete && runCatching { file.delete() }.getOrDefault(false)) {
+                        deletedAny = true
+                    }
+                }
+                pruneEmptyDirectory(hashedDir)
+            }
+            val legacyAccount = sanitizeKey(trimmedAccount)
+            if (legacyAccount.isNotEmpty()) {
+                val legacyDir = File(rootDir, legacyAccount)
+                if (legacyDir != hashedDir && legacyDir.isDirectory) {
+                    legacyDir.listFiles()?.forEach { file ->
+                        if (file.isFile && file.name.endsWith(".json")) {
+                            val decoded = decodeManifestOrNull(file)
+                            if (decoded != null && decoded.accountScope.trim() == trimmedAccount) {
+                                if (runCatching { file.delete() }.getOrDefault(false)) {
+                                    deletedAny = true
+                                }
+                            }
+                        }
+                    }
+                    pruneEmptyDirectory(legacyDir)
+                }
+            }
+            deletedAny
+        }
+    }
+
+    /**
+     * Deletes all persisted sync manifests belonging to accounts on [gridScope].
+     * Returns the number of manifest files removed.
+     */
+    fun clearGrid(gridScope: String): Int {
+        if (gridScope.isBlank()) return 0
+        val safeGrid = sanitizeKey(gridScope)
+        val canonicalGrid = GridCacheKey.sanitize(gridScope)
+        val prefix = "${safeGrid}_"
+        return synchronized(lock) {
+            if (!rootDir.isDirectory) return@synchronized 0
+            var removedCount = 0
+            rootDir.listFiles()?.forEach { dir ->
+                if (!dir.isDirectory) return@forEach
+                val dirMatchesGrid = matchesGridScope(dir.name, safeGrid, prefix, canonicalGrid)
+                dir.listFiles()?.forEach { file ->
+                    if (!file.isFile) return@forEach
+                    val matches = when {
+                        file.name.endsWith(".json") -> {
+                            val decoded = decodeManifestOrNull(file)
+                            if (decoded != null) {
+                                matchesGridScope(decoded.accountScope.trim(), safeGrid, prefix, canonicalGrid)
+                            } else {
+                                dirMatchesGrid
+                            }
+                        }
+
+                        file.name.endsWith(".tmp") -> dirMatchesGrid
+
+                        else -> false
+                    }
+                    if (matches && runCatching { file.delete() }.getOrDefault(false)) {
+                        removedCount++
+                    }
+                }
+                pruneEmptyDirectory(dir)
+            }
+            removedCount
+        }
+    }
 
     override fun load(accountScope: String, projectId: String, regionId: String): StudioBuildSyncManifest? {
         val trimmedAccount = accountScope.trim()
@@ -121,20 +261,58 @@ class FileStudioBuildSyncManifestStore(
         require(trimmedAccount.isNotEmpty()) { "accountScope must not be blank" }
         require(trimmedProject.isNotEmpty()) { "projectId must not be blank" }
         require(trimmedRegion.isNotEmpty()) { "regionId must not be blank" }
+        val payload = manifestJson.encodeToString(manifest).toByteArray(Charsets.UTF_8)
+        val payloadBytes = payload.size.toLong()
         synchronized(lock) {
+            val budget = effectiveMaxTotalBytes
+            if (budget > 0L && payloadBytes > budget) {
+                throw IOException(
+                    "Studio build sync manifest ($payloadBytes bytes) exceeds tier storage quota ($budget bytes)",
+                )
+            }
             val target = manifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion)
+            val existingTargetBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+            val additionalBytes = (payloadBytes - existingTargetBytes).coerceAtLeast(0L)
+            if (minFreeSpaceBytes > 0L) {
+                val availableBytes = freeSpaceProvider(rootDir).coerceAtLeast(0L)
+                if (availableBytes < minFreeSpaceBytes + additionalBytes) {
+                    throw IOException(
+                        "Insufficient free disk space to save studio build sync manifest " +
+                            "(available=$availableBytes, required=${minFreeSpaceBytes + additionalBytes})",
+                    )
+                }
+            }
+            if (budget > 0L) {
+                val projectedTotal = (totalBytesOnDiskLocked() - existingTargetBytes).coerceAtLeast(0L) + payloadBytes
+                if (projectedTotal > budget) {
+                    val _ = reclaimBytesLocked(bytesToFree = projectedTotal - budget, protectedTarget = target)
+                }
+                val afterReclaimProjected =
+                    (totalBytesOnDiskLocked() - existingTargetBytes).coerceAtLeast(0L) + payloadBytes
+                if (afterReclaimProjected > budget) {
+                    throw IOException(
+                        "Studio build sync manifest storage quota exceeded " +
+                            "(projected=$afterReclaimProjected, limit=$budget)",
+                    )
+                }
+            }
             val parent = target.parentFile
             if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.isDirectory) {
                 throw IllegalStateException("Unable to create sync manifest directory '${parent.absolutePath}'")
             }
             val temp = File(parent, "${target.name}.tmp")
-            val payload = manifestJson.encodeToString(manifest).toByteArray(Charsets.UTF_8)
-            FileOutputStream(temp).use { fos ->
-                fos.write(payload)
-                fos.flush()
-                fos.fd.sync()
+            try {
+                FileOutputStream(temp).use { fos ->
+                    fos.write(payload)
+                    fos.flush()
+                    fos.fd.sync()
+                }
+                moveReplacing(temp, target)
+            } catch (e: Exception) {
+                val _ = runCatching { temp.delete() }
+                pruneEmptyDirectory(parent)
+                throw e
             }
-            moveReplacing(temp, target)
         }
     }
 
@@ -198,19 +376,23 @@ class FileStudioBuildSyncManifestStore(
         }
     }
 
+    private fun decodeManifestOrNull(file: File): StudioBuildSyncManifest? {
+        if (!file.isFile) return null
+        return runCatching {
+            manifestJson.decodeFromString(
+                StudioBuildSyncManifest.serializer(),
+                file.readText(Charsets.UTF_8),
+            )
+        }.getOrNull()
+    }
+
     private fun decodeMatchingManifest(
         file: File,
         expectedAccount: String,
         expectedProject: String,
         expectedRegion: String,
     ): StudioBuildSyncManifest? {
-        if (!file.isFile) return null
-        val decoded = runCatching {
-            manifestJson.decodeFromString(
-                StudioBuildSyncManifest.serializer(),
-                file.readText(Charsets.UTF_8),
-            )
-        }.getOrNull() ?: return null
+        val decoded = decodeManifestOrNull(file) ?: return null
         if (
             decoded.accountScope.trim() != expectedAccount ||
             decoded.projectId.trim() != expectedProject ||
@@ -221,8 +403,117 @@ class FileStudioBuildSyncManifestStore(
         return decoded
     }
 
+    private fun totalBytesOnDiskLocked(): Long {
+        if (!rootDir.isDirectory) return 0L
+        var total = 0L
+        rootDir.listFiles()?.forEach { child ->
+            if (child.isFile) {
+                total += child.length().coerceAtLeast(0L)
+            } else if (child.isDirectory) {
+                child.listFiles()?.forEach { file ->
+                    if (file.isFile) {
+                        total += file.length().coerceAtLeast(0L)
+                    }
+                }
+            }
+        }
+        return total
+    }
+
+    private fun storageSnapshotLocked(): ExternalStorageSnapshot {
+        if (!rootDir.isDirectory) return ExternalStorageSnapshot()
+        var sharedBytes = 0L
+        val perGrid = LinkedHashMap<String, Long>()
+        rootDir.listFiles()?.forEach { child ->
+            if (child.isFile) {
+                sharedBytes += child.length().coerceAtLeast(0L)
+            } else if (child.isDirectory) {
+                child.listFiles()?.forEach { file ->
+                    if (!file.isFile) return@forEach
+                    val size = file.length().coerceAtLeast(0L)
+                    if (size <= 0L) return@forEach
+                    if (file.name.endsWith(".json")) {
+                        val decoded = decodeManifestOrNull(file)
+                        if (decoded != null && decoded.accountScope.isNotBlank()) {
+                            val gridKey = gridKeyForAccountScope(decoded.accountScope)
+                            perGrid[gridKey] = (perGrid[gridKey] ?: 0L) + size
+                            return@forEach
+                        }
+                    }
+                    sharedBytes += size
+                }
+            }
+        }
+        return ExternalStorageSnapshot(
+            sharedBytes = sharedBytes,
+            perGridBytes = perGrid,
+        )
+    }
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        protectedTarget: File?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L || !rootDir.isDirectory) return PurgeResult()
+        val protectedCanonical = protectedTarget?.let { runCatching { it.canonicalFile }.getOrNull() }
+        val tempFiles = ArrayList<File>()
+        val manifestFiles = ArrayList<File>()
+        rootDir.listFiles()?.forEach { child ->
+            if (child.isFile) {
+                if (child.name.endsWith(".tmp")) {
+                    val _ = tempFiles.add(child)
+                }
+            } else if (child.isDirectory) {
+                child.listFiles()?.forEach { file ->
+                    if (!file.isFile) return@forEach
+                    if (protectedCanonical != null) {
+                        val fileCanonical = runCatching { file.canonicalFile }.getOrNull()
+                        if (fileCanonical == protectedCanonical) return@forEach
+                    }
+                    if (file.name.endsWith(".tmp")) {
+                        val _ = tempFiles.add(file)
+                    } else if (file.name.endsWith(".json")) {
+                        val _ = manifestFiles.add(file)
+                    }
+                }
+            }
+        }
+
+        var filesRemoved = 0
+        var bytesFreed = 0L
+
+        // Phase 1: Sweep orphaned .tmp files first, oldest modified first.
+        tempFiles.sortWith(compareBy<File> { it.lastModified() }.thenBy { it.absolutePath })
+        for (file in tempFiles) {
+            if (bytesFreed >= bytesToFree) break
+            val size = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                pruneEmptyDirectory(file.parentFile)
+                filesRemoved++
+                bytesFreed += size
+            }
+        }
+
+        if (bytesFreed >= bytesToFree) {
+            return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
+
+        // Phase 2: Evict oldest .json manifests by lastModified (then path).
+        manifestFiles.sortWith(compareBy<File> { it.lastModified() }.thenBy { it.absolutePath })
+        for (file in manifestFiles) {
+            if (bytesFreed >= bytesToFree) break
+            val size = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                pruneEmptyDirectory(file.parentFile)
+                filesRemoved++
+                bytesFreed += size
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
     private fun pruneEmptyDirectory(dir: File?) {
-        if (dir != null && dir.isDirectory && dir.listFiles()?.isEmpty() == true) {
+        if (dir != null && dir != rootDir && dir.isDirectory && dir.listFiles()?.isEmpty() == true) {
             val _ = dir.delete()
         }
     }
@@ -258,12 +549,50 @@ class FileStudioBuildSyncManifestStore(
     }
 
     companion object {
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = DeviceTierDefaults.STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES
+        const val DEFAULT_MIN_FREE_SPACE_BYTES: Long = 2L * 1024L * 1024L
+
         private val SAFE_KEY_REGEX = Regex("[^A-Za-z0-9._-]")
+        private val CANONICAL_HASH_REGEX = Regex("^[0-9a-f]{64}$")
 
         private val manifestJson = Json {
             ignoreUnknownKeys = true
             encodeDefaults = true
             explicitNulls = false
+        }
+
+        private fun defaultFreeSpaceBytes(dir: File): Long {
+            var target: File? = dir
+            while (target != null && !target.exists()) target = target.parentFile
+            return target?.usableSpace?.coerceAtLeast(0L) ?: 0L
+        }
+
+        private fun parseCanonicalAccountScope(accountScope: String): Pair<String, String>? {
+            val trimmed = accountScope.trim().lowercase(Locale.ROOT)
+            val sepIdx = trimmed.lastIndexOf('_')
+            if (sepIdx <= 0 || sepIdx >= trimmed.length - 1) return null
+            val hashPart = trimmed.substring(sepIdx + 1)
+            if (!CANONICAL_HASH_REGEX.matches(hashPart)) return null
+            val gridPart = trimmed.substring(0, sepIdx)
+            return GridCacheKey.sanitize(gridPart) to hashPart
+        }
+
+        private fun gridKeyForAccountScope(accountScope: String): String = parseCanonicalAccountScope(accountScope)?.first ?: GridCacheKey.sanitize(accountScope)
+
+        private fun matchesGridScope(
+            scope: String,
+            safeGrid: String,
+            prefix: String,
+            canonicalGrid: String,
+        ): Boolean {
+            val trimmed = scope.trim()
+            if (trimmed.isEmpty()) return false
+            val parsedCanonical = parseCanonicalAccountScope(trimmed)
+            return if (parsedCanonical != null) {
+                parsedCanonical.first == canonicalGrid
+            } else {
+                trimmed == safeGrid || trimmed.startsWith(prefix) || GridCacheKey.sanitize(trimmed) == canonicalGrid
+            }
         }
 
         fun hashKey(raw: String): String {
@@ -298,6 +627,32 @@ class InMemoryStudioBuildSyncManifestStore : StudioBuildSyncManifestStore {
     override fun listForAccount(accountScope: String): List<StudioBuildSyncManifest> = synchronized(lock) {
         val trimmed = accountScope.trim()
         entries.values.filter { it.accountScope.trim() == trimmed }
+    }
+
+    fun clearAccount(accountScope: String): Boolean = synchronized(lock) {
+        val trimmed = accountScope.trim()
+        entries.keys.removeAll { it.first == trimmed }
+    }
+
+    fun clearGrid(gridScope: String): Int = synchronized(lock) {
+        if (gridScope.isBlank()) return@synchronized 0
+        val canonicalGrid = GridCacheKey.sanitize(gridScope)
+        val safeGrid = FileStudioBuildSyncManifestStore.sanitizeKey(gridScope)
+        val prefix = "${safeGrid}_"
+        var removed = 0
+        val iter = entries.entries.iterator()
+        while (iter.hasNext()) {
+            val scope = iter.next().key.first
+            val matches = scope == safeGrid ||
+                scope.startsWith(prefix) ||
+                GridCacheKey.sanitize(scope.substringBeforeLast('_')) == canonicalGrid ||
+                GridCacheKey.sanitize(scope) == canonicalGrid
+            if (matches) {
+                iter.remove()
+                removed++
+            }
+        }
+        removed
     }
 }
 

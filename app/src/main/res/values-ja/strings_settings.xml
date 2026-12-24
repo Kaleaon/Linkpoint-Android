@@ -643,6 +643,7 @@
     <string name="settings_cache_shared_hop_itineraries_label">ホップ旅程</string>
     <string name="settings_cache_shared_linden_ledger_label">L$取引台帳</string>
     <string name="settings_cache_shared_notecard_drafts_label">ノートカードの下書き</string>
+    <string name="settings_cache_shared_offline_outbox_builds_label">待機中のスタジオビルド</string>
     <string name="settings_cache_shared_offline_outbox_label">オフライン送信キュー</string>
     <string name="settings_cache_shared_offline_studio_project_label">オフラインスタジオプロジェクト</string>
     <string name="settings_cache_shared_outfit_lookbook_label">アウトフィットルックブックサムネイル</string>
@@ -651,6 +652,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
     <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
+    <string name="settings_cache_shared_studio_build_sync_label">スタジオビルド同期マニフェスト</string>
     <string name="settings_cache_shared_studio_local_textures_label">ビルドスタジオローカルテクスチャ</string>
     <string name="settings_cache_shared_track_journal_label">トラックジャーナル</string>
     <string name="settings_cache_shared_translation_models_label">オフライン翻訳言語パック (ML Kit)</string>

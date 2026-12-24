@@ -158,6 +158,9 @@ data class DeviceTierDefaults(
     val notecardDraftMaxBytes: Long = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
     val offlineOutboxMaxCachedPeersPerAccount: Int = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
     val offlineOutboxMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+    val offlineOutboxBuildsMaxBytes: Long = STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+    val offlineOutboxBuildsMinFreeDiskBytes: Long = DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+    val studioBuildSyncManifestMaxBytes: Long = STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
     val inventorySnapshotMaxBytesPerAccount: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
     val inventorySnapshotMaxTotalBytes: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
     val inventorySnapshotMaxItemsPerAccount: Int = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -307,6 +310,14 @@ data class DeviceTierDefaults(
         const val DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT: Int = 200
         const val CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES: Long = 2L * 1024L * 1024L
         const val DEFAULT_OFFLINE_OUTBOX_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES: Long = 64L * 1024L * 1024L
+        const val HIGH_END_OFFLINE_OUTBOX_BUILDS_MAX_BYTES: Long = 128L * 1024L * 1024L
+        const val CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES: Long = 32L * 1024L * 1024L
+        const val DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES: Long = 1L * 1024L * 1024L
+        const val STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val HIGH_END_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES: Long = 8L * 1024L * 1024L
         const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 2L * 1024L * 1024L
         const val DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 8L * 1024L * 1024L
         const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES: Long = 8L * 1024L * 1024L
@@ -593,6 +604,9 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = CONSTRAINED_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES,
+            offlineOutboxBuildsMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMinFreeDiskBytes = CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            studioBuildSyncManifestMaxBytes = CONSTRAINED_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -719,6 +733,9 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+            offlineOutboxBuildsMaxBytes = STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMinFreeDiskBytes = DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            studioBuildSyncManifestMaxBytes = STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -845,6 +862,9 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+            offlineOutboxBuildsMaxBytes = HIGH_END_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMinFreeDiskBytes = DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            studioBuildSyncManifestMaxBytes = HIGH_END_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
