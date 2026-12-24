@@ -2462,6 +2462,8 @@ object LookResolver {
      */
     private fun isPressEditorialLayout(layout: LayoutPack): Boolean = layout.look.head == HeadStyle.EDITORIAL && layout.look.card == CardStyle.QUIET
 
+    private fun isSwissGridLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.SWISS_GRID || (layout.look.head == HeadStyle.STACK && layout.look.card == CardStyle.RULE)
+
     fun resolveFloaterChrome(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -2472,12 +2474,25 @@ object LookResolver {
         val wc = desktopAdaptation.windowChrome
         val sweep = desktopAdaptation.sweep
         val isEditorialPress = isPressEditorialLayout(layout)
-        val rawHeaderStyle = if (isEditorialPress) DesktopHeaderStyle.EDITORIAL else wc.headerStyle
-        val cornerStyle = if (isEditorialPress) DesktopCornerStyle.QUIET else wc.cornerStyle
+        val isSwissGrid = isSwissGridLayout(layout)
+        val rawHeaderStyle = when {
+            isEditorialPress -> DesktopHeaderStyle.EDITORIAL
+            isSwissGrid -> DesktopHeaderStyle.RULE
+            else -> wc.headerStyle
+        }
+        val cornerStyle = when {
+            isEditorialPress -> DesktopCornerStyle.QUIET
+            isSwissGrid -> DesktopCornerStyle.SHARP
+            else -> wc.cornerStyle
+        }
+        val effectivePanelRadius = if (isSwissGrid) 0.dp else wc.panelRadius
+        val effectiveControlRadius = if (isSwissGrid) 0.dp else wc.controlRadius
+        val effectiveTitleCapRadius = if (isSwissGrid) 0.dp else sweep.titleCapRadius
         val surfaceTreatment = surfaceTreatmentFor(layout)
         val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
         val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
         val isSweepDesk = !isEditorialPress &&
+            !isSwissGrid &&
             (
                 layout.look.head == HeadStyle.SWEEP ||
                     (!isGlossTreatment && !isAquaPorcelainTreatment && rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW)
@@ -2494,6 +2509,7 @@ object LookResolver {
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
         val isMacAquaChrome = !isEditorialPress &&
+            !isSwissGrid &&
             !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
@@ -2503,6 +2519,7 @@ object LookResolver {
         val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
         val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
         val isGeometricStepped = !isEditorialPress &&
+            !isSwissGrid &&
             (isArtDecoRuleLayout || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
             !isBevelFrame &&
             !isTitlebarChrome &&
@@ -2511,6 +2528,7 @@ object LookResolver {
             !isMacAquaChrome
         val headerStyle = if (isGeometricStepped) DesktopHeaderStyle.GEOMETRIC_STEPPED else rawHeaderStyle
         val isGlassChrome = !isEditorialPress &&
+            !isSwissGrid &&
             !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
@@ -2519,7 +2537,7 @@ object LookResolver {
             (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
 
         val shape: Shape = when {
-            isBevelFrame || isSharpFlatWireframe -> RectangleShape
+            isBevelFrame || isSharpFlatWireframe || isSwissGrid -> RectangleShape
 
             isMacAquaChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
@@ -2782,9 +2800,10 @@ object LookResolver {
             alternate = colorScheme.onSurface,
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
-        val capRadius = sweep.titleCapRadius.coerceAtMost(24.dp)
-        val showElbowBar = !isEditorialPress && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
+        val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
+        val showElbowBar = !isEditorialPress && !isSwissGrid && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
         val elbowBadgeVisible = !isEditorialPress &&
+            !isSwissGrid &&
             (
                 (isSweepDesk && (layout.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
                     (sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER)
@@ -2806,7 +2825,7 @@ object LookResolver {
             },
             letterSpacingEm = 0.10f,
             elbowWidth = sweep.elbowWidth,
-            titleCapRadius = sweep.titleCapRadius,
+            titleCapRadius = effectiveTitleCapRadius,
             accentBand = sweep.accentBand,
         )
 
@@ -2818,10 +2837,10 @@ object LookResolver {
         }
         val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
         val actionButtonShape = when {
-            isTitlebarChrome || isBevelFrame || isSharpFlatWireframe || isGeometricStepped -> RectangleShape
+            isTitlebarChrome || isBevelFrame || isSharpFlatWireframe || isGeometricStepped || isSwissGrid -> RectangleShape
             isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
-            wc.controlRadius <= 0.dp -> RectangleShape
-            else -> RoundedCornerShape(wc.controlRadius)
+            effectiveControlRadius <= 0.dp -> RectangleShape
+            else -> RoundedCornerShape(effectiveControlRadius)
         }
         val actionButtonBackground = if (isTitlebarChrome) windowSurface else Color.Transparent
         val actionButtonForeground = if (isTitlebarChrome) {
@@ -2860,8 +2879,8 @@ object LookResolver {
             shadowPolicy = shadowPolicy,
             headerStyle = headerStyle,
             cornerStyle = cornerStyle,
-            panelRadius = wc.panelRadius,
-            controlRadius = wc.controlRadius,
+            panelRadius = effectivePanelRadius,
+            controlRadius = effectiveControlRadius,
             shape = shape,
             border = border,
             borderWidth = borderWidth,
@@ -2878,7 +2897,7 @@ object LookResolver {
             useMonospaceTitle = useMonospaceTitle,
             showElbowBar = showElbowBar,
             elbowWidth = sweep.elbowWidth,
-            titleCapRadius = sweep.titleCapRadius,
+            titleCapRadius = effectiveTitleCapRadius,
             accentBand = sweep.accentBand,
             elbowBadge = elbowBadge,
             actionButtonStyle = actionButtonStyle,
@@ -2900,7 +2919,11 @@ object LookResolver {
         paletteEffects: PaletteEffects? = null,
         paletteDesktopAdaptation: DesktopAdaptation? = null,
     ): ResolvedLook {
-        val resolvedDesktopAdaptation = if (layout.desktopAdaptation != DesktopAdaptation.DEFAULT || isPressEditorialLayout(layout)) {
+        val resolvedDesktopAdaptation = if (
+            layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
+            isPressEditorialLayout(layout) ||
+            isSwissGridLayout(layout)
+        ) {
             layout.desktopAdaptation
         } else {
             paletteDesktopAdaptation ?: layout.desktopAdaptation
