@@ -287,6 +287,13 @@ class SharedRenderResourcePool(
         ),
     )
 
+    /** Shared bounded LRU background cache for CPU-packed linear RG transmission/thickness textures. */
+    val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache = SplitTransmissionThicknessPackCache(
+        initialMaxConcurrentWorkers = SharedTextureStreamer.workerCountForDeviceTier(
+            if (isLowRamDevice) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
+        ),
+    )
+
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
 
     internal fun advanceTextureEpoch(): Long = synchronized(textureLock) {
@@ -407,6 +414,11 @@ class SharedRenderResourcePool(
             newMaxBytes = profile.splitSpecularPackCacheBytes,
         )
         splitSpecularPackCache.updateWorkerConcurrency(profile.deviceTier)
+        splitTransmissionThicknessPackCache.resize(
+            newMaxEntries = profile.splitSpecularPackCacheEntries,
+            newMaxBytes = profile.splitSpecularPackCacheBytes,
+        )
+        splitTransmissionThicknessPackCache.updateWorkerConcurrency(profile.deviceTier)
         textureStreamer.updateWorkerConcurrency(profile.deviceTier)
         textureStreamer.updateMaxReadyForGpuBytes(SharedTextureStreamer.capForTexturePoolBytes(nextTexCap))
         synchronized(geometryLock) {
@@ -859,6 +871,7 @@ class SharedRenderResourcePool(
         textureStagingPool.clear()
         geometryScratchPool.clear()
         splitSpecularPackCache.trimMemory(aggressive)
+        splitTransmissionThicknessPackCache.trimMemory(aggressive)
         if (aggressive) {
             synchronized(textureLock) {
                 val _ = textureEpoch.incrementAndGet()
@@ -889,6 +902,7 @@ class SharedRenderResourcePool(
             _texturePoolBytes = 0L
         }
         splitSpecularPackCache.clear()
+        splitTransmissionThicknessPackCache.clear()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()
@@ -901,6 +915,7 @@ class SharedRenderResourcePool(
     /** Shut down background streaming worker threads cleanly. */
     fun shutdown() {
         splitSpecularPackCache.close()
+        splitTransmissionThicknessPackCache.close()
         textureStreamer.shutdown()
         clear()
     }
