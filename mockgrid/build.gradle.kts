@@ -1,5 +1,9 @@
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_FORK_EVERY
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.time.Duration
@@ -46,6 +50,12 @@ tasks.register<JavaExec>("runOar") {
 val mockgridTestDefaultMaxForksCap = 2
 val configuredMockgridTestMaxParallelForks =
     resolveConfiguredMaxTestForks(providers, "linkpoint.mockgridTestMaxParallelForks")
+val configuredMockgridTestForkEvery =
+    resolveConfiguredTestForkEvery(
+        providers = providers,
+        moduleProp = "linkpoint.mockgridTestForkEvery",
+        defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
+    )
 val mockgridTestMaxHeapSize =
     providers
         .gradleProperty("linkpoint.mockgridTestMaxHeapSize")
@@ -55,10 +65,10 @@ val mockgridTestMaxHeapSize =
         ?: "768m"
 
 tasks.withType<Test>().configureEach {
-    jvmArgs(
-        "-XX:MaxMetaspaceSize=512m",
-        "-XX:+UseG1GC",
-        "-XX:SoftRefLRUPolicyMSPerMB=50",
+    configureTestWorkerIsolation(
+        test = this,
+        forkEvery = configuredMockgridTestForkEvery,
+        maxMetaspaceSize = DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE,
     )
 }
 
