@@ -2793,6 +2793,20 @@ internal fun HeaderActionIcons(
         } else {
             PresenceStatus.ONLINE
         }
+    val isConnected =
+        if (host != null) {
+            host.session.state
+                .collectAsStateWithLifecycle()
+                .value == ConnectionState.CONNECTED
+        } else {
+            false
+        }
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val reportDisconnected: (String) -> Unit = { msg ->
+        val _ = coroutineScope.launch {
+            val _ = resolvedSnack?.showSnackbar(msg)
+        }
+    }
     val presenceDotColor =
         when (presenceStatus) {
             PresenceStatus.ONLINE -> cs.primary
@@ -3157,7 +3171,16 @@ internal fun HeaderActionIcons(
                             OverflowMenuAction(
                                 label = stringResource(R.string.shell_topbar_teleport_back),
                                 icon = LinkpointIcons.Nav.Back,
-                                onClick = { host.session.teleportBack() },
+                                enabled = isConnected,
+                                onClick = {
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = reportDisconnected,
+                                    ) {
+                                        val _ = host.session.teleportBack()
+                                    }
+                                },
                                 testTag = "topbar_overflow_tp_back",
                             ),
                         )
@@ -3167,7 +3190,16 @@ internal fun HeaderActionIcons(
                             OverflowMenuAction(
                                 label = stringResource(R.string.shell_topbar_teleport_forward),
                                 icon = Icons.AutoMirrored.Filled.ArrowForward,
-                                onClick = { host.session.teleportForward() },
+                                enabled = isConnected,
+                                onClick = {
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = reportDisconnected,
+                                    ) {
+                                        val _ = host.session.teleportForward()
+                                    }
+                                },
                                 testTag = "topbar_overflow_tp_forward",
                             ),
                         )
@@ -3390,9 +3422,15 @@ internal fun HeaderActionIcons(
                             ThemedButton(
                                 onClick = {
                                     showAccountHub = false
-                                    host.session.teleportBack()
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = reportDisconnected,
+                                    ) {
+                                        val _ = host.session.teleportBack()
+                                    }
                                 },
-                                enabled = teleportHistory.canGoBack,
+                                enabled = isConnected && teleportHistory.canGoBack,
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -3410,9 +3448,15 @@ internal fun HeaderActionIcons(
                             ThemedButton(
                                 onClick = {
                                     showAccountHub = false
-                                    host.session.teleportForward()
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = reportDisconnected,
+                                    ) {
+                                        val _ = host.session.teleportForward()
+                                    }
                                 },
-                                enabled = teleportHistory.canGoForward,
+                                enabled = isConnected && teleportHistory.canGoForward,
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -3435,7 +3479,7 @@ internal fun HeaderActionIcons(
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
                         containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
-                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.5f), width = LocalLinkpointLayout.current.borderWidth),
+                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, width = LocalLinkpointLayout.current.borderWidth),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -4056,7 +4100,7 @@ private fun PolishedGlassShell(
         PaddingValues(bottom = bottomOverlayInsetDp)
     }
     val dockFallbackBorder = chromeBorder ?: LocalLinkpointLook.current.borderStroke(
-        cs.outlineVariant.copy(alpha = 0.7f),
+        cs.outlineVariant,
         width = chromeRuleWidth,
     )
     val dockBorder = resolveChromeSurfaceBorder(
@@ -4187,13 +4231,16 @@ private fun PolishedGlassShell(
                     containerColor = cs.surfaceContainer,
                 ) {
                     val subscreenHeader = state.subscreenHeader
-                    if (compactPolicy.collapseHeaderToSingleLine) {
+                    val useFlexibleHeaderRow =
+                        compactPolicy.collapseHeaderToSingleLine || currentEffectiveFontScale() >= 1.75f
+                    if (useFlexibleHeaderRow) {
                         ShellHeaderRow(
                             state = state,
                             titleText = subscreenHeader?.title ?: state.title,
                             subtitleText = if (subscreenHeader != null) "" else state.subtitle,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = cs.onSurface,
+                            collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
                             leadingContent = if (subscreenHeader != null) {
                                 {
                                     ThemedIconButton(

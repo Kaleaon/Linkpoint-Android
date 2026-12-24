@@ -1177,7 +1177,6 @@ fun ChatLogHistorySheet(
                             .fillMaxWidth()
                             .weight(1f),
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         items(
                             items = filtered,
@@ -1640,7 +1639,7 @@ private fun SavedAccountRow(
             color = when {
                 isActive -> cs.primary
                 isMonitored -> cs.secondary
-                else -> cs.outlineVariant.copy(alpha = 0.5f)
+                else -> cs.outlineVariant
             },
             width = borderWidth,
         ),

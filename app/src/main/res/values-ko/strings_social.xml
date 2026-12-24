@@ -292,6 +292,8 @@
         <item quantity="other">착용 중인 항목 또는 착용 중인 항목이 포함된 폴더 %1$d개는 건너뜁니다.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">데모를 휴지통으로 이동할까요?</string>
+    <string name="inventory_filter_always_sort_folders_by_name">폴더를 항상 이름순으로 정렬</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">최신순 정렬 시에도 폴더를 가나다순으로 유지</string>
     <string name="inventory_filter_date_days">일</string>
     <string name="inventory_filter_date_hours">시간</string>
     <string name="inventory_filter_date_newer_than">이후 항목</string>
@@ -299,12 +301,15 @@
     <string name="inventory_filter_more_types_helper">추가 유형을 선택하면 카테고리 필터가 초기화됩니다.</string>
     <string name="inventory_filter_section_category">카테고리 (단일 선택)</string>
     <string name="inventory_filter_section_date">날짜</string>
+    <string name="inventory_filter_section_folder_sorting">폴더 정렬</string>
     <string name="inventory_filter_section_more_types">추가 유형 (다중 선택)</string>
     <string name="inventory_filter_section_permissions">권한 (다중 선택)</string>
     <string name="inventory_filter_section_scope">범위</string>
     <string name="inventory_filter_since_logoff">로그오프 이후</string>
     <string name="inventory_filter_since_logoff_fallback_summary">이전 로그오프 기록이 없어 현재 로그인 시간을 사용합니다.</string>
     <string name="inventory_filter_since_logoff_summary">이전 세션 종료 이후</string>
+    <string name="inventory_filter_system_folders_to_top">시스템 폴더를 맨 위로</string>
+    <string name="inventory_filter_system_folders_to_top_summary">기본 Second Life 폴더를 사용자 지정 폴더 위에 유지</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="other">필터, %1$d개 활성화됨</item>
     </plurals>
@@ -463,6 +468,13 @@
     <string name="outfits_worn_attachment_touched">%1$s을(를) 터치했습니다.</string>
     <string name="outfits_worn_layer">%1$s · 레이어 %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · 필수 신체 부위</string>
+    <string name="parcel_action_eject_and_ban">추방 및 차단</string>
+    <string name="parcel_action_eject_only">추방만 하기</string>
+    <string name="parcel_action_unfreeze">고정 해제</string>
+    <string name="parcel_eject_confirm_message">이 주민을 구획에서 내보내거나, 추방하고 구획 차단 목록에 추가합니다.</string>
+    <string name="parcel_eject_confirm_title">%1$s님을 추방할까요?</string>
+    <string name="parcel_freeze_confirm_message">이 주민을 구획에서 제자리에 고정하거나, 고정을 해제해 이동을 복원합니다.</string>
+    <string name="parcel_freeze_confirm_title">%1$s님을 고정할까요?</string>
     <string name="radar_action_derender">렌더링 숨김</string>
     <string name="radar_action_estate_ban">에스테이트 차단</string>
     <string name="radar_action_freeze">동결</string>
@@ -660,6 +672,9 @@
     <string name="social_chat_history_recalling">보낸 메시지 불러오는 중</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s는 …</string>
+    <plurals name="social_chat_landmark_avatars">
+        <item quantity="other">아바타 %1$d명</item>
+    </plurals>
     <string name="social_chat_landmark_save">저장</string>
     <string name="social_chat_landmark_saved">팟캐스트</string>
     <string name="social_chat_landmark_view_map">지도보기</string>
