@@ -173,7 +173,11 @@ internal fun BoxScope.WorldMovementPadOverlay(
                     modifier = Modifier
                         .size(movementButtonSize)
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .themedBorder(color = cs.hudOverlayBorderColor(look), width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
+                        .themedBorder(
+                            color = cs.hudOverlayBorderColor(look),
+                            width = layout.borderWidth.coerceAtLeast(1.dp),
+                            shape = look.buttonShape,
+                        )
                         .testTag("world_movement_reveal_button"),
                 ) {
                     Icon(
@@ -204,7 +208,11 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         modifier = Modifier
                             .size(movementButtonSize)
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                            .themedBorder(color = cs.hudOverlayBorderColor(look), width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
+                            .themedBorder(
+                                color = cs.hudOverlayBorderColor(look),
+                                width = layout.borderWidth.coerceAtLeast(1.dp),
+                                shape = look.buttonShape,
+                            )
                             .testTag("world_movement_style_toggle"),
                     ) {
                         Icon(
