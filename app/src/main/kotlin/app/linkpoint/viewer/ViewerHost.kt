@@ -1757,6 +1757,54 @@ class ViewerHost(
         eagerScan = false,
         externalStorageContributors = listOf(
             ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP,
+                purgePriority = -6,
+                bytesUsedProvider = {
+                    ViewportVideoRecorder.orphanClipBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    ViewportVideoRecorder.reclaimOrphanClipBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES,
+                purgePriority = -5,
+                bytesUsedProvider = {
+                    InboundShareStager.stagedBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    val activeUpload = pendingInboundUpload.value
+                    val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+                    val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+                    InboundShareStager.reclaimStaleBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                        keepFilePath = activeStagedPath,
+                        keepDirPath = activeBatchDir,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL,
+                purgePriority = -4,
+                bytesUsedProvider = {
+                    BulkUploadSpooler.spooledBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    BulkUploadSpooler.reclaimStaleBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                        keepDirPath = activeBulkUploadSpoolDirPath,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_UPDATE_APKS,
                 purgePriority = -3,
                 bytesUsedProvider = {
@@ -9476,6 +9524,19 @@ class ViewerHost(
                             bypassGraceWindow = true,
                         )
                         val _ = uiSounds.reclaimCachedWavs(Long.MAX_VALUE)
+                        val activeUpload = pendingInboundUpload.value
+                        val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+                        val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+                        val _ = InboundShareStager.cleanupStaleFiles(
+                            cacheDir = app.cacheDir,
+                            keepFilePath = activeStagedPath,
+                            keepDirPath = activeBatchDir,
+                        )
+                        val _ = BulkUploadSpooler.cleanupStaleDirs(
+                            cacheDir = app.cacheDir,
+                            keepDirPath = activeBulkUploadSpoolDirPath,
+                        )
+                        val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
                         recentTeleportLocations.value = emptyList()
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
@@ -15757,6 +15818,7 @@ class ViewerHost(
                 cacheDir = app.cacheDir,
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
+            val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         }
         if (aggressive) {
@@ -18796,15 +18858,3 @@ internal fun resolveMeshCapability(caps: Map<String, String>): String? = app.lin
  * instead of invoking session requests that require an active connection.
  */
 internal fun isViewerUriRouterConnected(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED
-
-/**
- * Resolves the texture/sculpt fetch capability URL from [caps], preferring `GetTexture` and
- * falling back to `ViewerAsset` (matching `ViewerSession.kt` and SL Viewer `lltexturefetch.cpp`).
- */
-internal fun resolveTextureCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveTextureCapability(caps)
-
-/**
- * Resolves the mesh fetch capability URL from [caps], preferring `GetMesh2`, then `GetMesh`, and
- * falling back to `ViewerAsset` (matching SL Viewer `llmeshrepository.cpp`).
- */
-internal fun resolveMeshCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveMeshCapability(caps)

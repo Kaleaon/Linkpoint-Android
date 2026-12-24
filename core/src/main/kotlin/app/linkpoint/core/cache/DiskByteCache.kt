@@ -2416,6 +2416,9 @@ class AssetCacheManager(
         const val CONTRIBUTOR_UPDATE_APKS: String = "update_apks"
         const val CONTRIBUTOR_SHARED_EXPORTS: String = "shared_exports"
         const val CONTRIBUTOR_UI_SOUNDS: String = "ui_sounds"
+        const val CONTRIBUTOR_INBOUND_SHARES: String = "inbound_shares"
+        const val CONTRIBUTOR_BULK_UPLOAD_SPOOL: String = "bulk_upload_spool"
+        const val CONTRIBUTOR_VIDEO_CLIP_TEMP: String = "video_clip_temp"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,
