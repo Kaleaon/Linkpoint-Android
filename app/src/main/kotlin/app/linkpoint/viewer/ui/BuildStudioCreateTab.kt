@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -132,7 +130,7 @@ internal fun BuildStudioCreateTab(
         if (canLink) {
             ThemedHudChip(
                 label = stringResource(R.string.world_build_studio_link),
-                icon = Icons.Filled.Link,
+                icon = LinkpointIcons.Action.LinkSlurl,
                 active = true,
                 enabled = isConnected,
                 onClick = {
@@ -155,7 +153,7 @@ internal fun BuildStudioCreateTab(
         if (effectiveSelectedIds.size > 1) {
             ThemedHudChip(
                 label = stringResource(R.string.world_build_studio_clear_selection),
-                icon = Icons.Filled.Refresh,
+                icon = LinkpointIcons.Action.Refresh,
                 onClick = {
                     onClearMultiSelect()
                     onStatus(resources.getString(R.string.world_build_studio_status_cleared_multi_select), false)

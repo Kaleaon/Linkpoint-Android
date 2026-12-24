@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -72,10 +73,13 @@ class InventoryOfferDeliveryAwaitTest {
         }
     }
 
-    private class OfferDeliveryTestSim : AutoCloseable {
+    private class OfferDeliveryTestSim(
+        private val dropFirstCompleteAgentMovement: Boolean = false,
+    ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         val agentId: UUID = UUID.randomUUID()
         val sessionId: UUID = UUID.randomUUID()
+        val completeAgentMovementCount = AtomicInteger(0)
         private val outSeq = AtomicInteger(0)
 
         @Volatile
@@ -120,6 +124,10 @@ class InventoryOfferDeliveryAwaitTest {
                 }
                 when (pkt.messageId) {
                     Msg.CompleteAgentMovement -> {
+                        val attempt = completeAgentMovementCount.incrementAndGet()
+                        if (dropFirstCompleteAgentMovement && attempt == 1) {
+                            continue
+                        }
                         val w = WireWriter()
                         w.uuid(agentId)
                         w.uuid(sessionId)
@@ -280,7 +288,6 @@ class InventoryOfferDeliveryAwaitTest {
                         scope = s,
                         remote = InetSocketAddress(InetAddress.getByName(h), p),
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-                        maintenanceDispatcher = dispatcher,
                         socketFactory = {
                             ObservingDatagramSocket {
                                 if (subscriptionCountAtSend < 0) {
@@ -365,7 +372,6 @@ class InventoryOfferDeliveryAwaitTest {
                         scope = s,
                         remote = InetSocketAddress(InetAddress.getByName(h), p),
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-                        maintenanceDispatcher = dispatcher,
                     )
                 },
             )
@@ -432,7 +438,6 @@ class InventoryOfferDeliveryAwaitTest {
                         scope = s,
                         remote = InetSocketAddress(InetAddress.getByName(h), p),
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-                        maintenanceDispatcher = dispatcher,
                     )
                 },
             )
@@ -498,7 +503,6 @@ class InventoryOfferDeliveryAwaitTest {
                         scope = s,
                         remote = InetSocketAddress(InetAddress.getByName(h), p),
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-                        maintenanceDispatcher = dispatcher,
                     )
                 },
             )
@@ -579,7 +583,6 @@ class InventoryOfferDeliveryAwaitTest {
                         scope = s,
                         remote = InetSocketAddress(InetAddress.getByName(h), p),
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-                        maintenanceDispatcher = dispatcher,
                         socketFactory = {
                             ObservingDatagramSocket {
                                 if (subscriptionCountAtSend < 0) {
@@ -663,7 +666,6 @@ class InventoryOfferDeliveryAwaitTest {
                         scope = s,
                         remote = InetSocketAddress(InetAddress.getByName(h), p),
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-                        maintenanceDispatcher = dispatcher,
                     )
                 },
             )
@@ -727,7 +729,6 @@ class InventoryOfferDeliveryAwaitTest {
                         scope = s,
                         remote = InetSocketAddress(InetAddress.getByName(h), p),
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-                        maintenanceDispatcher = dispatcher,
                     )
                 },
             )
@@ -785,6 +786,50 @@ class InventoryOfferDeliveryAwaitTest {
                 deliveryScheduler.runCurrent()
                 assertTrue("No fallback folder fetches may run after disconnect", fetchedFolders.isEmpty())
                 assertFalse(notecardsFolder in session.inventory.value.loaded)
+            } finally {
+                withContext(Dispatchers.Default) {
+                    session.logout()
+                }
+                sessionScope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun handshakeRetriesCompleteAgentMovementWhenSessionScopeUsesPausedTestScheduler() = runTest {
+        OfferDeliveryTestSim(dropFirstCompleteAgentMovement = true).use { sim ->
+            val fetchedFolders = CopyOnWriteArrayList<UUID>()
+            val http = buildFetchInventoryHttp(fetchedFolders = fetchedFolders)
+            val pausedScheduler = TestCoroutineScheduler()
+            val pausedDispatcher = UnconfinedTestDispatcher(pausedScheduler)
+            val sessionScope = CoroutineScope(SupervisorJob() + pausedDispatcher)
+            val session = createTestViewerSession(
+                http = http,
+                scope = sessionScope,
+                handshakeTimeoutMs = 5_000L,
+                movementRetryIntervalMs = 100L,
+                circuitFactory = { s, h, p ->
+                    Circuit(
+                        scope = s,
+                        remote = InetSocketAddress(InetAddress.getByName(h), p),
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                },
+            )
+            try {
+                withContext(Dispatchers.Default) {
+                    session.connect(login(sim))
+                }
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                assertTrue(
+                    "Expected movementRetryJob to resend CompleteAgentMovement on caller dispatcher, got ${sim.completeAgentMovementCount.get()}",
+                    sim.completeAgentMovementCount.get() >= 2,
+                )
+                assertEquals(
+                    "Paused sessionScope TestCoroutineScheduler must not have needed manual advancement",
+                    0L,
+                    pausedScheduler.currentTime,
+                )
             } finally {
                 withContext(Dispatchers.Default) {
                     session.logout()

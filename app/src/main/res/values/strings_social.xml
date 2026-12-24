@@ -671,6 +671,10 @@
     <string name="social_chat_history_recalling">Recalling sent message</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s is typing…</string>
+    <plurals name="social_chat_landmark_avatars">
+        <item quantity="one">%1$d avatar</item>
+        <item quantity="other">%1$d avatars</item>
+    </plurals>
     <string name="social_chat_landmark_save">Save</string>
     <string name="social_chat_landmark_saved">Saved</string>
     <string name="social_chat_landmark_view_map">View on Map</string>
