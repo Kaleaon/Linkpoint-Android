@@ -1338,7 +1338,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h1024dp")
+    @Config(qualifiers = "w840dp-h1200dp-port")
     fun rotating360x800PortraitTo800x360LandscapeLoadsLandscapeProfileWithoutPortraitCollisionFallback() {
         val portraitCustomized = HudOverlayLayoutSettings.DEFAULT
             .withClusterPosition(Hud2dClusterId.MINIMAP, Hud2dClusterPosition(0f, 0.3333f), Hud2dLayoutOrientation.PORTRAIT)

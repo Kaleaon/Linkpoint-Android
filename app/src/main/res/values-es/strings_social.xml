@@ -291,6 +291,8 @@
         <item quantity="other">Se omitirán %1$d elementos puestos o carpetas que contienen elementos puestos.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">¿Mover demos a la papelera?</string>
+    <string name="inventory_filter_always_sort_folders_by_name">Ordenar carpetas siempre por nombre</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">Mantener las carpetas en orden alfabético incluso al ordenar por más recientes</string>
     <string name="inventory_filter_date_days">Días</string>
     <string name="inventory_filter_date_hours">Horas</string>
     <string name="inventory_filter_date_newer_than">Más reciente que</string>
@@ -298,12 +300,15 @@
     <string name="inventory_filter_more_types_helper">Seleccionar un tipo adicional borra el filtro de categoría.</string>
     <string name="inventory_filter_section_category">Categoría (selección única)</string>
     <string name="inventory_filter_section_date">Fecha</string>
+    <string name="inventory_filter_section_folder_sorting">Orden de carpetas</string>
     <string name="inventory_filter_section_more_types">Más tipos (selección múltiple)</string>
     <string name="inventory_filter_section_permissions">Permisos (selección múltiple)</string>
     <string name="inventory_filter_section_scope">Alcance</string>
     <string name="inventory_filter_since_logoff">Desde la desconexión</string>
     <string name="inventory_filter_since_logoff_fallback_summary">Aún no hay desconexión previa; se usa la hora de inicio de sesión actual.</string>
     <string name="inventory_filter_since_logoff_summary">Desde que terminó la sesión anterior</string>
+    <string name="inventory_filter_system_folders_to_top">Carpetas del sistema arriba</string>
+    <string name="inventory_filter_system_folders_to_top_summary">Mantener las carpetas predeterminadas de Second Life encima de las personalizadas</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filtros, %1$d activo</item>
         <item quantity="many">Filtros, %1$d activos</item>
@@ -478,6 +483,13 @@
     <string name="outfits_worn_attachment_touched">Se tocó %1$s.</string>
     <string name="outfits_worn_layer">%1$s · Capa %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Parte del cuerpo requerida</string>
+    <string name="parcel_action_eject_and_ban">Expulsar y prohibir</string>
+    <string name="parcel_action_eject_only">Solo expulsar</string>
+    <string name="parcel_action_unfreeze">Descongelar</string>
+    <string name="parcel_eject_confirm_message">Retira a este residente de tu parcela, o expúlsalo y añádelo a la lista de prohibidos de la parcela.</string>
+    <string name="parcel_eject_confirm_title">¿Expulsar a %1$s?</string>
+    <string name="parcel_freeze_confirm_message">Congela a este residente en su sitio dentro de tu parcela, o descongélalo para devolverle el movimiento.</string>
+    <string name="parcel_freeze_confirm_title">¿Congelar a %1$s?</string>
     <string name="radar_action_derender">Ocultar</string>
     <string name="radar_action_estate_ban">Bloquear de la finca</string>
     <string name="radar_action_freeze">Congelar</string>
