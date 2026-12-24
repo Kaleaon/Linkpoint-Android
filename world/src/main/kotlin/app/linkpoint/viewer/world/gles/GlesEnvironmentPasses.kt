@@ -938,11 +938,10 @@ class GlesEnvironmentPasses(
     }
 
     private fun resolveEs3TerrainSlice(id: UUID, expectedSliceBytes: Int): ByteArray? {
-        val pooled = textures.peekUncompressedPoolTexture(id)
-        val pooledLevel0 = pooled?.levels?.firstOrNull()
-        if (pooled != null && pooledLevel0 != null) {
+        val pooled = textures.peekPooledRgba8Level0(id)
+        if (pooled != null) {
             val resampled = resampleRgba8Slice(
-                srcRgba = pooledLevel0,
+                srcRgba = pooled.rgba,
                 srcWidth = pooled.width,
                 srcHeight = pooled.height,
                 dstDim = terrainPbrArrayDimension,
