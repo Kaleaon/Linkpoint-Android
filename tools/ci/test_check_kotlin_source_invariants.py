@@ -73,7 +73,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             [],
         )
         self.assertEqual(
-            find_raw_compose_dialog_violations(raw_source, "components/AccessibleModalOverlayHost.kt"),
+            find_raw_compose_dialog_violations(raw_source, "components/AccessibleControls.kt"),
             [],
         )
 
