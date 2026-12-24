@@ -30,6 +30,7 @@ val hasLocalTestSuites =
         layout.projectDirectory.dir("src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("viewer-host/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
 val isImportBuild =

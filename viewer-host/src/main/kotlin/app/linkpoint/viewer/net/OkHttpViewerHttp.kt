@@ -164,6 +164,8 @@ class OkHttpViewerHttp @JvmOverloads constructor(
             return cached.second
         }
         val expectedDigest = EndpointPolicy.decodeTlsFingerprintBytes(normalized) ?: return null
+
+        @SuppressLint("CustomX509TrustManager")
         val pinnedTrustManager = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?): Unit = throw CertificateException("Client certificates are not supported")
 
