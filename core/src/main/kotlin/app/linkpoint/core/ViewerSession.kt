@@ -17501,6 +17501,8 @@ class ViewerSession(
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
         if (circuit == null) return false
+        val targetObj = scene.findByFullId(targetId)
+        if (targetObj != null && !scene.canSitOn(targetObj)) return false
         val sitReach = queryRlvaSitReach(targetId)
         if (sitReach.blockedBySitRestriction) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaSittingRestricted))

@@ -320,6 +320,7 @@ internal fun resolveRadialPieSlices(
     isMuted: Boolean,
     touchBlockedByRlva: Boolean,
     sitBlockedByRlva: Boolean,
+    isAttachment: Boolean = false,
     touchLabel: String = "TOUCH",
     payLabel: String = "PAY",
     profileLabel: String = "PROFILE",
@@ -347,9 +348,9 @@ internal fun resolveRadialPieSlices(
     val muteState = if (muteEnabled) null else unavailableState
     val takeEnabled = !isAvatar && canPerformWorldInventoryActions
     val takeState = if (takeEnabled) null else unavailableState
-    val sitEnabled = !isAvatar && hasTargetId && !sitBlockedByRlva
+    val sitEnabled = !isAvatar && !isAttachment && hasTargetId && !sitBlockedByRlva
     val sitState = when {
-        isAvatar || !hasTargetId -> unavailableState
+        isAvatar || isAttachment || !hasTargetId -> unavailableState
         sitBlockedByRlva -> sitRlvaBlockedState
         else -> null
     }
@@ -442,6 +443,12 @@ fun WorldRadialPieMenu(
     val rawOwnerId = props?.ownerId ?: obj.ownerId
     val resolvedOwnerId = rawOwnerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
     val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val liveObj = if (!hit.isAvatar && targetId != null) {
+        session.scene.findByFullId(targetId) ?: obj
+    } else {
+        obj
+    }
+    val isAttachment = !hit.isAvatar && (session.scene.isAttached(obj) || session.scene.isAttached(liveObj))
     val worldActionRoot = if (!hit.isAvatar && attachRoot == null) {
         session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
     } else {
@@ -491,6 +498,7 @@ fun WorldRadialPieMenu(
         isMuted = isMuted,
         touchBlockedByRlva = touchBlockedByRlva,
         sitBlockedByRlva = sitBlockedByRlva,
+        isAttachment = isAttachment,
         touchLabel = stringResource(R.string.world_radial_pie_slice_touch),
         payLabel = stringResource(R.string.world_radial_pie_slice_pay),
         profileLabel = stringResource(R.string.world_radial_pie_slice_profile),
@@ -603,7 +611,7 @@ fun WorldRadialPieMenu(
                 }
 
                 RadialPieAction.SIT -> {
-                    if (!hit.isAvatar && targetId != null && !sitBlockedByRlva) {
+                    if (!hit.isAvatar && !isAttachment && targetId != null && !sitBlockedByRlva) {
                         val _ = runConnectedSessionAction(session) {
                             val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
                             val _ = session.sitOn(targetId, sitOffset)

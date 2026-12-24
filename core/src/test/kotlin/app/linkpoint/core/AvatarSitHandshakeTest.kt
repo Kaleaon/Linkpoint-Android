@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -2790,6 +2791,83 @@ class AvatarSitHandshakeTest {
                 session.logout()
             } finally {
                 val _ = executor.shutdownNow()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun sitOnRejectsAvatarAndWornAttachmentsWithoutSendingPacketOrRlvaNotice() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Guard", "pw", deviceId = "sit-guard"),
+                )
+                val session = createTestViewerSession(
+                    http = http,
+                    scope = scope,
+                    silenceTimeoutMs = 3_600_000L,
+                    pingIntervalMs = 3_600_000L,
+                    pingTimeoutMs = 3_600_000L,
+                )
+                session.connect(login)
+                val ownAvatar = session.scene.awaitObject(40L)
+                val ownAvatarId = requireNotNull(ownAvatar.fullId)
+
+                val attachRootId = UUID(0x7001, 1L)
+                val attachChildId = UUID(0x7001, 2L)
+                val orphanAttachId = UUID(0x7001, 3L)
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 7001L,
+                        fullId = attachRootId,
+                        parentId = ownAvatar.localId,
+                        attachmentPoint = 2,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 7002L,
+                        fullId = attachChildId,
+                        parentId = 7001L,
+                        attachmentPoint = 0,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 7003L,
+                        fullId = orphanAttachId,
+                        parentId = 999_999L,
+                        attachmentPoint = 6,
+                    ),
+                )
+
+                // Enable RLVa @sit=n as well to verify we reject invalid targets before emitting RLVa notices.
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(UUID.randomUUID(), "TestRelay", "@sit=n")
+                val emittedNotices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
+                val collectJob = scope.launch {
+                    session.notices.collect { emittedNotices.add(it) }
+                }
+                try {
+                    assertFalse("sitOn must reject avatar UUID", session.sitOn(ownAvatarId))
+                    assertFalse("sitOn must reject worn attachment root UUID", session.sitOn(attachRootId))
+                    assertFalse("sitOn must reject worn attachment child UUID", session.sitOn(attachChildId))
+                    assertFalse("sitOn must reject avatar-missing worn attachment UUID", session.sitOn(orphanAttachId))
+                    assertEquals("No AgentRequestSit packets should be sent", 0, grid.sitRequestsReceived.size)
+                    assertTrue(
+                        "Rejecting avatars or attachments must not emit misleading RLVa notices",
+                        emittedNotices.isEmpty(),
+                    )
+                } finally {
+                    collectJob.cancel()
+                }
+
+                session.logout()
+            } finally {
                 scope.cancel()
             }
         }
