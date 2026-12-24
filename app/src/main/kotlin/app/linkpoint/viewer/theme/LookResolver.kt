@@ -2693,6 +2693,8 @@ object LookResolver {
 
     private fun isSwissGridLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.SWISS_GRID || (layout.look.head == HeadStyle.STACK && layout.look.card == CardStyle.RULE)
 
+    private fun isBrutalistLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.BRUTALIST
+
     fun resolveFloaterChrome(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -2709,25 +2711,28 @@ object LookResolver {
         val sweep = desktopAdaptation.sweep
         val isEditorialPress = isPressEditorialLayout(layout)
         val isSwissGrid = isSwissGridLayout(layout)
+        val isBrutalist = isBrutalistLayout(layout)
         val rawHeaderStyle = when {
             isEditorialPress -> DesktopHeaderStyle.EDITORIAL
             isSwissGrid -> DesktopHeaderStyle.RULE
+            isBrutalist -> DesktopHeaderStyle.FLAT
             else -> wc.headerStyle
         }
         val cornerStyle = when {
             isEditorialPress -> DesktopCornerStyle.QUIET
-            isSwissGrid -> DesktopCornerStyle.SHARP
+            isSwissGrid || isBrutalist -> DesktopCornerStyle.SHARP
             else -> wc.cornerStyle
         }
-        val effectivePanelRadius = if (isSwissGrid) 0.dp else wc.panelRadius
-        val effectiveControlRadius = if (isSwissGrid) 0.dp else wc.controlRadius
-        val effectiveTitleCapRadius = if (isSwissGrid) 0.dp else sweep.titleCapRadius
+        val effectivePanelRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.panelRadius
+        val effectiveControlRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.controlRadius
+        val effectiveTitleCapRadius = if (isSwissGrid || isBrutalist) 0.dp else sweep.titleCapRadius
         val surfaceTreatment = surfaceTreatmentFor(layout)
         val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
         val isFrostedTreatment = surfaceTreatment == SurfaceTreatment.FROSTED
         val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
         val isSweepDesk = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             (
                 layout.look.head == HeadStyle.SWEEP ||
                     (!isGlossTreatment && !isAquaPorcelainTreatment && rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW)
@@ -2745,6 +2750,7 @@ object LookResolver {
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
         val isMacAquaChrome = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
@@ -2761,6 +2767,7 @@ object LookResolver {
         val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
         val isGeometricStepped = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             (isArtDecoRuleLayout || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
             !isBevelFrame &&
             !isTitlebarChrome &&
@@ -2770,6 +2777,7 @@ object LookResolver {
         val headerStyle = if (isGeometricStepped) DesktopHeaderStyle.GEOMETRIC_STEPPED else rawHeaderStyle
         val isGlassChrome = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
@@ -2778,7 +2786,7 @@ object LookResolver {
             (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment || isFrostedTreatment)
 
         val shape: Shape = when {
-            isBevelFrame || isSharpFlatWireframe || isSwissGrid -> RectangleShape
+            isBevelFrame || isSharpFlatWireframe || isSwissGrid || isBrutalist -> RectangleShape
 
             isMacAquaChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
@@ -2882,7 +2890,7 @@ object LookResolver {
                 }
             }
 
-            isFlatWireframe -> DesktopShadowSpec.NONE
+            isFlatWireframe || isBrutalist -> DesktopShadowSpec.NONE
 
             !wc.shadow.enabled -> DesktopShadowSpec.NONE
 
@@ -2895,7 +2903,7 @@ object LookResolver {
                 color = wc.shadow.color.copy(alpha = (wc.shadow.color.alpha * 0.65f).coerceIn(0f, 1f)),
             )
         }
-        val elevation: Dp = if (isBevelFrame || isFlatWireframe) {
+        val elevation: Dp = if (isBevelFrame || isFlatWireframe || isBrutalist) {
             0.dp
         } else {
             resolveDesktopShadowElevation(
@@ -3088,9 +3096,10 @@ object LookResolver {
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
         val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
-        val showElbowBar = !isEditorialPress && !isSwissGrid && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
+        val showElbowBar = !isEditorialPress && !isSwissGrid && !isBrutalist && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
         val elbowBadgeVisible = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             (
                 (isSweepDesk && (layout.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
                     (sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER)
@@ -3124,7 +3133,7 @@ object LookResolver {
         }
         val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
         val actionButtonShape = when {
-            isTitlebarChrome || isBevelFrame || isSharpFlatWireframe || isGeometricStepped || isSwissGrid -> RectangleShape
+            isTitlebarChrome || isBevelFrame || isSharpFlatWireframe || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
             isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
             effectiveControlRadius <= 0.dp -> RectangleShape
             else -> RoundedCornerShape(effectiveControlRadius)
@@ -3210,7 +3219,8 @@ object LookResolver {
         val resolvedDesktopAdaptation = if (
             layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
             isPressEditorialLayout(layout) ||
-            isSwissGridLayout(layout)
+            isSwissGridLayout(layout) ||
+            isBrutalistLayout(layout)
         ) {
             layout.desktopAdaptation
         } else {
