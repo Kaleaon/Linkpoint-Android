@@ -283,6 +283,41 @@ class ProfileEstateAndMeshUploadTest {
     }
 
     @Test
+    fun avatarPropertiesBomSentinelImagesMaskedLikeNull() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val avatarId = UUID.randomUUID()
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        val bomHead = UUID.fromString("5a9f4a74-30f2-821c-b88d-70499d3e7183")
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+
+        fun reply(image: UUID, flImage: UUID): Incoming.AvatarProperties {
+            val body = WireWriter()
+                .uuid(agentId).uuid(avatarId).uuid(image).uuid(flImage)
+                .uuid(Messages.NULL_UUID).str2("").str1("").str1("").str1("")
+                .bin1(byteArrayOf()).u32(0L).toByteArray()
+            return Messages.parse(Msg.AvatarPropertiesReply, body) as Incoming.AvatarProperties
+        }
+        // BoM sentinels name no profile/FL texture: masked like null inbound.
+        val masked = reply(bomUpper, bomHead)
+        assertEquals(Messages.NULL_UUID, masked.imageId)
+        assertEquals(Messages.NULL_UUID, masked.flImageId)
+        // Blank/invisible stay real.
+        val kept = reply(invisible, invisible)
+        assertEquals(invisible, kept.imageId)
+        assertEquals(invisible, kept.flImageId)
+
+        val update = Messages.avatarPropertiesUpdate(
+            agentId = agentId, sessionId = sessionId,
+            imageId = bomUpper, flImageId = invisible, aboutText = "",
+        )
+        val ur = WireReader(update.body)
+        assertEquals(agentId, ur.uuid()); assertEquals(sessionId, ur.uuid())
+        assertEquals(Messages.NULL_UUID, ur.uuid())
+        assertEquals(invisible, ur.uuid())
+    }
+
+    @Test
     fun pickAndClassifiedUpdateMessagesEncodeFullDesktopParityFields() {
         val agentId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()
