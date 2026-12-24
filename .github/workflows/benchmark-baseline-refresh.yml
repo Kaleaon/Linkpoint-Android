@@ -178,6 +178,7 @@ jobs:
             --check-suites-root . \
             --summary-file "${SUMMARY_PASS1}" \
             --no-fail-on-regression \
+            --allow-missing-metrics \
             > "${STDOUT_PASS1}"
 
           if [ -s "${RERUN_FILE}" ]; then
@@ -321,6 +322,7 @@ jobs:
                 --check-suites-root . \
                 --summary-file "${FINAL_SUMMARY}" \
                 --no-fail-on-regression \
+                --allow-missing-metrics \
                 > "${FINAL_STDOUT}"
             done
 
@@ -440,7 +442,8 @@ jobs:
             --min-samples "${OPENSIM_SAMPLES}" \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
-            --no-fail-on-regression
+            --no-fail-on-regression \
+            --allow-missing-metrics
           python3 tools/ci/report_benchmarks.py \
             --validate-baseline build/reports/opensim_workload_baseline_candidate.json \
             --require-commit \
