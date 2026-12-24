@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -1662,6 +1663,7 @@ object CatalogScreenRegistry {
                             ),
                         ) {
                             val overlayInsets = LocalShellOverlayInsets.current
+                            val layoutDirection = LocalLayoutDirection.current
                             val isWorld = selectedDestination == NavDestination.WORLD
                             if (isWorld) {
                                 screenBody()
@@ -1669,7 +1671,10 @@ object CatalogScreenRegistry {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(overlayInsets),
+                                        .padding(
+                                            start = overlayInsets.calculateStartPadding(layoutDirection),
+                                            top = overlayInsets.calculateTopPadding(),
+                                        ),
                                 ) {
                                     screenBody()
                                 }
