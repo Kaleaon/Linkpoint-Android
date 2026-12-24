@@ -854,7 +854,7 @@ data class MapItemInfo(
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
 
-    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no snapshot/insignia texture: mask like the null UUID. Blank/invisible stay real. */
+    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no snapshot/insignia/profile texture: mask like the null UUID. Blank/invisible stay real. */
     private fun textureIdOrNull(id: UUID): UUID =
         if (AvatarTextureSlots.isBomSentinel(id)) NULL_UUID else id
 
@@ -3796,8 +3796,8 @@ object Messages {
     ): Outgoing = Outgoing(
         Msg.AvatarPropertiesUpdate,
         agentData(agentId, sessionId)
-            .uuid(imageId)
-            .uuid(flImageId)
+            .uuid(textureIdOrNull(imageId))
+            .uuid(textureIdOrNull(flImageId))
             .str2(aboutText.take(4096))
             .str1(flAboutText.take(254))
             .bool(allowPublish)
@@ -5159,8 +5159,8 @@ object Messages {
             Msg.AvatarPropertiesReply -> {
                 r.uuid()
                 val avatar = r.uuid()
-                val image = r.uuid()
-                val flImage = r.uuid()
+                val image = textureIdOrNull(r.uuid())
+                val flImage = textureIdOrNull(r.uuid())
                 val partner = r.uuid()
                 val about = r.str2()
                 val flAbout = r.str1()
