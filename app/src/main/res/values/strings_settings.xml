@@ -2169,6 +2169,8 @@
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Parcel Admin</string>
     <string name="settings_parcel_admin_unban">Unban</string>
+    <string name="settings_parcel_admin_undo_terrain">Undo Last Terrain Edit</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">Requested undo for last terrain edit.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Uses a private parcel voice channel instead of estate voice</string>
     <string name="settings_parcel_admin_voice_restrict_title">Restrict voice to this parcel</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Waiting for parcel data from the region…</string>

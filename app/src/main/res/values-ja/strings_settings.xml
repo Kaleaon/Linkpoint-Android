@@ -2109,6 +2109,8 @@
     <string name="settings_parcel_admin_subtitle">リージョン: %1$s · %2$d m² · プリム %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">区画管理</string>
     <string name="settings_parcel_admin_unban">追放解除</string>
+    <string name="settings_parcel_admin_undo_terrain">最後の地形編集を元に戻す</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">最後の地形編集の取り消しをリクエストしました。</string>
     <string name="settings_parcel_admin_voice_restrict_summary">エステートボイスではなくパーセル専用のプライベートボイスチャンネルを使用します</string>
     <string name="settings_parcel_admin_voice_restrict_title">ボイスをこのパーセルに制限</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">地域からの小包データを待って…</string>

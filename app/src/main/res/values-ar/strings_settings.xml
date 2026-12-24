@@ -2384,6 +2384,8 @@
     <string name="settings_parcel_admin_subtitle">المنطقة: %1$s · %2$d م² · الأشكال %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">إدارة القطعة</string>
     <string name="settings_parcel_admin_unban">إلغاء الحظر</string>
+    <string name="settings_parcel_admin_undo_terrain">التراجع عن آخر تعديل للتضاريس</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">تم طلب التراجع عن آخر تعديل للتضاريس.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">يستخدم قناة صوتية خاصة بالقطعة بدلاً من صوت المقاطعة</string>
     <string name="settings_parcel_admin_voice_restrict_title">قصر الصوت التفاعلي على هذه القطعة</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">في انتظار بيانات الطرد من المنطقة…</string>

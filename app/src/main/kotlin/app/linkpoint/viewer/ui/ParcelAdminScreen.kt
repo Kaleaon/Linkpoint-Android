@@ -2545,6 +2545,39 @@ private fun ParcelAdminScreenState.TerraformTabContent(
         ) {
             Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformActionLabel))
         }
+        ThemedButton(
+            onClick = {
+                retryAction = null
+                actionFeedback = runCatching {
+                    host.session.undoTerraform()
+                }.fold(
+                    onSuccess = {
+                        AsyncActionFeedback.Success(
+                            ctx.getString(R.string.settings_parcel_admin_undo_terrain_requested),
+                        )
+                    },
+                    onFailure = {
+                        AsyncActionFeedback.Error(
+                            ctx.getString(R.string.shell_reconnecting_action_unavailable),
+                        )
+                    },
+                )
+            },
+            variant = ThemedButtonVariant.OUTLINED,
+            enabled = canManage && isConnected,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_terraform_undo"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Undo,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.settings_parcel_admin_undo_terrain))
+        }
     }
 }
 

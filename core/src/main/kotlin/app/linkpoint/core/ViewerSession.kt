@@ -12381,6 +12381,13 @@ class ViewerSession(
         system("Terraformed land (${action.label})")
     }
 
+    /** Request the simulator to undo the agent's last terrain brush stroke (`UndoLand`, Low 77). */
+    fun undoTerraform() {
+        requireConnected()
+        circuit!!.send(Messages.undoLand(agentId, sessionId))
+        system("Requested undo for last terrain edit")
+    }
+
     // ---- Inventory Folder & Item Management ----------------------------------------------------
 
     private val udpInventoryPacketSender = object : UdpInventoryPacketSender {
