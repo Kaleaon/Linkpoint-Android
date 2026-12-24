@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -314,6 +313,7 @@ internal fun ShapeXmlImportPreviewSheet(
         title = stringResource(R.string.settings_outfits_appearance_xml_import_preview_title),
         closeTestTag = "shape_import_preview_close",
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_xml_import_close_cd),
+        scrollableBody = false,
         modifier = Modifier.testTag("shape_import_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
@@ -353,7 +353,7 @@ internal fun ShapeXmlImportPreviewSheet(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Filled.Description,
+                                        imageVector = LinkpointIcons.Inventory.Notecard,
                                         contentDescription = null,
                                         tint = cs.primary,
                                         modifier = Modifier.size(22.dp),

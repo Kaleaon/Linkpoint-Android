@@ -677,7 +677,8 @@ jobs:
               --validate-baseline build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json \
               --require-commit \
               --require-run-provenance \
-              --require-max-spread
+              --require-max-spread \
+              --require-renderer-trace-baselines
           fi
 
       - name: Upload physical macrobenchmark reports and candidate baseline

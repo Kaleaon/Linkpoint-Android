@@ -4,11 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -834,8 +834,7 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
  */
 @Composable
 internal fun rememberWindowPosture(): WindowPostureState {
-    val context = LocalContext.current
-    val activity = remember(context) { context.findActivity() }
+    val activity = LocalActivity.current
     val postureFlow =
         remember(activity) {
             if (activity != null) {

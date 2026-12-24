@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -496,7 +495,7 @@ private fun SavedOutfitContentItemRow(
 
                 if (onFindOriginalItem != null) {
                     ThemedEntityIconButton(
-                        icon = Icons.Filled.MyLocation,
+                        icon = LinkpointIcons.World.TargetCrosshair,
                         actionLabel = findOriginalLabel,
                         entityName = actionState.resolvedName,
                         iconSize = 18.dp,
