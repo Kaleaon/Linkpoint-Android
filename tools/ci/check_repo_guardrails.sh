@@ -119,6 +119,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_xml_localization_guardrails.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
+    "tools/ci/check_test_fork_and_robolectric_guardrails.py"
     "tools/ci/promote_device_baselines.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
@@ -697,6 +698,7 @@ PY
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_compose_stability_conf.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
+./tools/ci/check_test_fork_and_robolectric_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
 ./tools/ci/check_xml_localization_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/report_benchmarks.py \
@@ -4215,9 +4217,8 @@ module_specs = (
         "wear/build.gradle.kts",
         "linkpoint.wearTestMaxHeapSize",
         (
-            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-            ("-XX:MaxMetaspaceSize=512m", "metaspace cap (-XX:MaxMetaspaceSize=512m)"),
-            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.wearTestMaxParallelForks", "-Plinkpoint.wearTestMaxParallelForks support"),
             ("linkpoint.wearTestMaxHeapSize", "-Plinkpoint.wearTestMaxHeapSize support"),
@@ -4228,9 +4229,8 @@ module_specs = (
         "world/build.gradle.kts",
         "linkpoint.worldTestMaxHeapSize",
         (
-            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.worldTestMaxParallelForks", "-Plinkpoint.worldTestMaxParallelForks support"),
             ("linkpoint.worldTestMaxHeapSize", "-Plinkpoint.worldTestMaxHeapSize support"),
@@ -4241,9 +4241,8 @@ module_specs = (
         "viewer-contracts/build.gradle.kts",
         "linkpoint.viewerContractsTestMaxHeapSize",
         (
-            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.viewerContractsTestMaxParallelForks", "-Plinkpoint.viewerContractsTestMaxParallelForks support"),
             ("linkpoint.viewerContractsTestMaxHeapSize", "-Plinkpoint.viewerContractsTestMaxHeapSize support"),
@@ -4254,9 +4253,8 @@ module_specs = (
         "viewer-data/build.gradle.kts",
         "linkpoint.viewerDataTestMaxHeapSize",
         (
-            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.viewerDataTestMaxParallelForks", "-Plinkpoint.viewerDataTestMaxParallelForks support"),
             ("linkpoint.viewerDataTestMaxHeapSize", "-Plinkpoint.viewerDataTestMaxHeapSize support"),
@@ -4267,9 +4265,8 @@ module_specs = (
         "media-audio/build.gradle.kts",
         "linkpoint.mediaAudioTestMaxHeapSize",
         (
-            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.mediaAudioTestMaxParallelForks", "-Plinkpoint.mediaAudioTestMaxParallelForks support"),
             ("linkpoint.mediaAudioTestMaxHeapSize", "-Plinkpoint.mediaAudioTestMaxHeapSize support"),
@@ -4393,9 +4390,8 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
 convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
 convention_plugin_checked = False
 convention_plugin_required_tokens = (
-    ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-    ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-    ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+    ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+    ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
     ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
     ("linkpoint.${camelModuleName}TestMaxParallelForks", "per-module TestMaxParallelForks support"),
     ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
@@ -4461,13 +4457,15 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                             f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
                         )
                 for token, label in convention_plugin_required_tokens:
-                    if f"\"{token}\"" not in plugin_stripped:
+                    needle = token if token.startswith("configureTestWorkerIsolation") or token.startswith("DEFAULT_") else f"\"{token}\""
+                    if needle not in plugin_stripped:
                         errors.append(
                             f"check_repo_guardrails error: {convention_plugin_rel}: missing required {label}."
                         )
     else:
         for token, label in required_tokens:
-            if f"\"{token}\"" not in stripped:
+            needle = token if token.startswith("configureTestWorkerIsolation") or token.startswith("DEFAULT_") else f"\"{token}\""
+            if needle not in stripped:
                 errors.append(
                     f"check_repo_guardrails error: {rel_path}: missing required {label}."
                 )
