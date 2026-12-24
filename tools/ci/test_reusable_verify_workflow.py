@@ -291,7 +291,7 @@ def _composite_config_cache_identity(step: dict) -> tuple[str, str, list[str]]:
     """Return (scope, canonical_key, prefix_fallbacks) for a setup-gradle-config-cache step."""
     with_cfg = step.get("with", {}) if isinstance(step.get("with"), dict) else {}
     scope = str(with_cfg.get("scope") or "").strip()
-    key_version = str(with_cfg.get("key-version") or "v2").strip() or "v2"
+    key_version = str(with_cfg.get("key-version") or "v3").strip() or "v3"
     include_import = str(with_cfg.get("include-import-build-scripts") or "false").strip()
     key_suffix = str(with_cfg.get("key-suffix") or "").strip()
     base = f"setup-gradle-config-cache:{key_version}:{scope}:import={include_import}"
@@ -875,12 +875,24 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(actual_fallbacks, expected_fallbacks)
 
+        expected_config_paths = [
+            ".gradle/configuration-cache",
+            "~/.gradle/caches/*/dependencies-accessors",
+        ]
+
+        def _cache_paths(step: dict) -> list[str]:
+            return [
+                line.strip()
+                for line in str(step.get("with", {}).get("path") or "").splitlines()
+                if line.strip()
+            ]
+
         inline_config_restores = [
             s
             for s in steps
             if isinstance(s, dict)
             and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
-            and s.get("with", {}).get("path") == ".gradle/configuration-cache"
+            and ".gradle/configuration-cache" in _cache_paths(s)
         ]
         self.assertEqual(
             len(inline_config_restores),
@@ -898,15 +910,31 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             for idx, s in enumerate(steps)
             if isinstance(s, dict)
             and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
-            and s.get("with", {}).get("path") == ".gradle/configuration-cache"
+            and ".gradle/configuration-cache" in _cache_paths(s)
         ]
         self.assertEqual(len(config_restores), 1, f"{job_label}: expected 1 config-cache restore step")
         self.assertEqual(len(config_saves), 1, f"{job_label}: expected 1 config-cache save step")
 
         config_restore_idx, config_restore = config_restores[0]
         config_save_idx, config_save = config_saves[0]
+        restore_with = config_restore.get("with", {})
         self.assertEqual(config_restore.get("id"), "restore-config-cache")
-        self.assertEqual(config_restore.get("with", {}).get("scope"), config_scope)
+        self.assertEqual(restore_with.get("scope"), config_scope)
+        self.assertEqual(restore_with.get("key-version"), "v3")
+        self.assertEqual(
+            restore_with.get("key-suffix"),
+            "${{ github.sha }}-${{ github.run_attempt }}",
+        )
+        self.assertEqual(
+            _cache_paths(config_restore),
+            expected_config_paths,
+            f"{job_label}: config-cache restore must co-package dependencies-accessors",
+        )
+        self.assertEqual(
+            _cache_paths(config_save),
+            expected_config_paths,
+            f"{job_label}: config-cache save must co-package dependencies-accessors",
+        )
         self.assertEqual(config_save["with"]["key"], EXPECTED_CONFIG_CACHE_SAVE_KEY)
 
         config_save_if = str(config_save.get("if") or "")
@@ -927,28 +955,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
         self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
-        self.assertIn("steps.check-config-cache.outputs.has_entries == 'true'", config_save_if)
 
         check_config_steps = [
             (idx, s)
             for idx, s in enumerate(steps)
             if isinstance(s, dict) and s.get("id") == "check-config-cache"
         ]
-        self.assertEqual(len(check_config_steps), 1, f"{job_label}: expected 1 check-config-cache step")
-        check_config_idx, check_config_step = check_config_steps[0]
-        self.assertLess(check_config_idx, config_save_idx)
-        check_config_if = str(check_config_step.get("if") or "")
-        self.assertIn("always()", check_config_if)
-        self.assertIn("!cancelled()", check_config_if)
-        self.assertNotIn("success()", check_config_if)
-        self.assertIn("steps.restore-config-cache.outcome == 'success'", check_config_if)
-        self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", check_config_if)
-        check_config_run = str(check_config_step.get("run") or "")
-        self.assertIn(".gradle/configuration-cache", check_config_run)
-        self.assertIn("! -name '*.lock'", check_config_run)
-        self.assertIn("! -name 'gc.properties'", check_config_run)
-        self.assertIn("has_entries=true", check_config_run)
-        self.assertIn("has_entries=false", check_config_run)
+        self.assertEqual(
+            len(check_config_steps),
+            0,
+            f"{job_label}: v3 self-repairing config cache should not define legacy check-config-cache step",
+        )
 
         gradle_indices = [
             idx
@@ -960,19 +977,25 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             expected_gradle_steps,
             f"{job_label}: expected {expected_gradle_steps} ./gradlew step(s)",
         )
+        primary_gradle_run = str(steps[gradle_indices[0]].get("run") or "")
+        self.assertIn("snapshot_config_cache()", primary_gradle_run)
+        self.assertIn("save_config_cache=true", primary_gradle_run)
+        self.assertIn("save_config_cache=false", primary_gradle_run)
         if required_gradle_step_id is not None:
             self.assertEqual(
                 steps[gradle_indices[0]].get("id"),
                 required_gradle_step_id,
                 f"{job_label}: primary ./gradlew step must have id {required_gradle_step_id!r}",
             )
-            self.assertIn(f"steps.{required_gradle_step_id}.outcome != 'skipped'", check_config_if)
             self.assertIn(f"steps.{required_gradle_step_id}.outcome != 'skipped'", config_save_if)
+            self.assertIn(
+                f"steps.{required_gradle_step_id}.outputs.save_config_cache == 'true'",
+                config_save_if,
+            )
             self.assertNotIn(f"steps.{required_gradle_step_id}.outcome == 'success'", config_save_if)
         for gradle_idx in gradle_indices:
             self.assertLess(build_restore_idx, gradle_idx)
             self.assertLess(config_restore_idx, gradle_idx)
-            self.assertGreater(check_config_idx, gradle_idx)
             self.assertGreater(config_save_idx, gradle_idx)
 
     def _assert_refresh_ccache_wiring(
@@ -1826,8 +1849,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         inputs = action.get("inputs", {})
         self.assertTrue(inputs["scope"]["required"])
-        self.assertEqual(inputs["key-version"]["default"], "v2")
-        self.assertEqual(inputs["path"]["default"], ".gradle/configuration-cache")
+        self.assertEqual(inputs["key-version"]["default"], "v3")
+        self.assertEqual(
+            [
+                line.strip()
+                for line in str(inputs["path"]["default"] or "").splitlines()
+                if line.strip()
+            ],
+            [".gradle/configuration-cache", "~/.gradle/caches/*/dependencies-accessors"],
+        )
         self.assertEqual(inputs["include-import-build-scripts"]["default"], "false")
         self.assertEqual(inputs["key-suffix"]["default"], "")
 
@@ -2096,6 +2126,18 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn(":app:assembleRelease", sync_gradle_run)
         self.assertIn("-Plinkpoint.debugAbis=x86_64", sync_gradle_run)
         self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", sync_gradle_run)
+        expected_sync_config_paths = [
+            "${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache",
+            "~/.gradle/caches/*/dependencies-accessors",
+        ]
+
+        def _sync_cache_paths(step: dict) -> list[str]:
+            return [
+                line.strip()
+                for line in str(step.get("with", {}).get("path") or "").splitlines()
+                if line.strip()
+            ]
+
         sync_config_restores = [
             s
             for s in sync_steps
@@ -2107,16 +2149,26 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             for idx, s in enumerate(sync_steps)
             if isinstance(s, dict)
             and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
-            and str(s.get("with", {}).get("path") or "").endswith(".gradle/configuration-cache")
+            and expected_sync_config_paths[0] in _sync_cache_paths(s)
         ]
         self.assertEqual(len(sync_config_restores), 1)
         self.assertEqual(len(sync_config_saves), 1)
         sync_config_save_idx, sync_config_save = sync_config_saves[0]
+        self.assertGreater(sync_config_save_idx, sync_gradle_idx)
         self.assertEqual(sync_config_restores[0].get("id"), "restore-config-cache")
         self.assertEqual(sync_config_restores[0]["with"]["scope"], "import-build-sync")
+        self.assertEqual(sync_config_restores[0]["with"]["key-version"], "v3")
         self.assertEqual(
-            sync_config_restores[0]["with"]["path"],
-            "${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache",
+            sync_config_restores[0]["with"]["key-suffix"],
+            "${{ github.sha }}-${{ github.run_attempt }}",
+        )
+        self.assertEqual(
+            _sync_cache_paths(sync_config_restores[0]),
+            expected_sync_config_paths,
+        )
+        self.assertEqual(
+            _sync_cache_paths(sync_config_save),
+            expected_sync_config_paths,
         )
         self.assertEqual(
             str(sync_config_restores[0]["with"]["include-import-build-scripts"]),
@@ -2129,24 +2181,23 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             for idx, s in enumerate(sync_steps)
             if isinstance(s, dict) and s.get("id") == "check-config-cache"
         ]
-        self.assertEqual(len(sync_check_config), 1)
-        sync_check_config_idx, sync_check_config_step = sync_check_config[0]
-        self.assertGreater(sync_check_config_idx, sync_gradle_idx)
-        self.assertLess(sync_check_config_idx, sync_config_save_idx)
-        sync_check_config_if = str(sync_check_config_step.get("if") or "")
+        self.assertEqual(len(sync_check_config), 0)
+        self.assertIn("sync-verify-staging/import-build/.gradle/configuration-cache", sync_gradle_run)
+        self.assertIn("snapshot_config_cache()", sync_gradle_run)
+        self.assertIn("save_config_cache=true", sync_gradle_run)
+        self.assertIn("save_config_cache=false", sync_gradle_run)
+
         sync_config_save_if = str(sync_config_save.get("if") or "")
-        for cond in (sync_check_config_if, sync_config_save_if):
-            self.assertIn("always()", cond)
-            self.assertIn("!cancelled()", cond)
-            self.assertNotIn("success()", cond)
-            self.assertIn("steps.verify-import-build-compile.outcome != 'skipped'", cond)
-            self.assertIn("steps.restore-config-cache.outcome == 'success'", cond)
-            self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", cond)
-        self.assertIn("steps.check-config-cache.outputs.has_entries == 'true'", sync_config_save_if)
-        sync_check_config_run = str(sync_check_config_step.get("run") or "")
-        self.assertIn("sync-verify-staging/import-build/.gradle/configuration-cache", sync_check_config_run)
-        self.assertIn("has_entries=true", sync_check_config_run)
-        self.assertIn("has_entries=false", sync_check_config_run)
+        self.assertIn("always()", sync_config_save_if)
+        self.assertIn("!cancelled()", sync_config_save_if)
+        self.assertNotIn("success()", sync_config_save_if)
+        self.assertIn("steps.verify-import-build-compile.outcome != 'skipped'", sync_config_save_if)
+        self.assertIn("steps.restore-config-cache.outcome == 'success'", sync_config_save_if)
+        self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", sync_config_save_if)
+        self.assertIn(
+            "steps.verify-import-build-compile.outputs.save_config_cache == 'true'",
+            sync_config_save_if,
+        )
 
         sync_ccache_saves = [
             (idx, s)
@@ -2512,13 +2563,20 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
 
         save_paths = {
-            s.get("with", {}).get("path")
+            tuple(
+                line.strip()
+                for line in str(s.get("with", {}).get("path") or "").splitlines()
+                if line.strip()
+            )
             for s in steps
             if isinstance(s, dict) and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
         }
         self.assertEqual(
             save_paths,
-            {".gradle/configuration-cache", "~/.cache/ccache"},
+            {
+                (".gradle/configuration-cache", "~/.gradle/caches/*/dependencies-accessors"),
+                ("~/.cache/ccache",),
+            },
         )
         self._assert_read_only_refresh_gradle_caches(
             "refresh-macrobenchmark-baseline",
@@ -2573,20 +2631,36 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             s for s in steps
             if isinstance(s, dict) and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
         ]
-        save_paths = {s.get("with", {}).get("path") for s in save_steps}
-        self.assertEqual(
-            save_paths,
-            {".gradle/configuration-cache", "~/.cache/ccache"},
-        )
-        save_keys_by_path = {
-            s.get("with", {}).get("path"): str(s.get("with", {}).get("key") or "")
+        save_paths = {
+            tuple(
+                line.strip()
+                for line in str(s.get("with", {}).get("path") or "").splitlines()
+                if line.strip()
+            )
             for s in save_steps
         }
         self.assertEqual(
-            save_keys_by_path[".gradle/configuration-cache"],
+            save_paths,
+            {
+                (".gradle/configuration-cache", "~/.gradle/caches/*/dependencies-accessors"),
+                ("~/.cache/ccache",),
+            },
+        )
+        save_keys_by_path = {
+            tuple(
+                line.strip()
+                for line in str(s.get("with", {}).get("path") or "").splitlines()
+                if line.strip()
+            ): str(s.get("with", {}).get("key") or "")
+            for s in save_steps
+        }
+        self.assertEqual(
+            save_keys_by_path[
+                (".gradle/configuration-cache", "~/.gradle/caches/*/dependencies-accessors")
+            ],
             EXPECTED_CONFIG_CACHE_SAVE_KEY,
         )
-        self.assertIn("app-macrobenchmark", save_keys_by_path["~/.cache/ccache"])
+        self.assertIn("app-macrobenchmark", save_keys_by_path[("~/.cache/ccache",)])
         self._assert_read_only_refresh_gradle_caches(
             "generate-baseline-profile",
             steps,
