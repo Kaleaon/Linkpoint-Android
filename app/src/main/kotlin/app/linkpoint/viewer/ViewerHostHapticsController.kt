@@ -2,7 +2,6 @@ package app.linkpoint.viewer
 
 import android.app.Application
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.viewer.audio.ParcelAudioBeatProcessor
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
@@ -19,7 +18,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Cohesive delegate owning world-event and beat-reactive haptic state, [WorldHapticEngine],
- * [ParcelAudioBeatProcessor], and power/thermal cancellation observers for [ViewerHost].
+ * and power/thermal cancellation observers for [ViewerHost].
  */
 internal class ViewerHostHapticsController(
     private val app: Application,
@@ -41,12 +40,13 @@ internal class ViewerHostHapticsController(
     @Volatile
     private var worldHapticsRef: WorldHapticEngine? = null
 
-    val parcelAudioBeatProcessor = ParcelAudioBeatProcessor(
-        isAnalysisEnabled = { worldHapticsRef?.isMusicBeatDispatchAllowed() == true },
-        onBeatDetected = { strength ->
-            val _ = worldHapticsRef?.dispatch(WorldHapticEvent.MusicBeatPulse(strength = strength))
-        },
-    )
+    /** Lock-free demand check queried by the shared [app.linkpoint.viewer.audio.ParcelBeatHub]. */
+    fun isMusicBeatDispatchAllowed(): Boolean = worldHapticsRef?.isMusicBeatDispatchAllowed() == true
+
+    /** Dispatches a bass onset from the shared parcel beat hub as a haptic pulse. */
+    fun dispatchMusicBeatPulse(strength: Float) {
+        val _ = worldHapticsRef?.dispatch(WorldHapticEvent.MusicBeatPulse(strength = strength))
+    }
 
     val worldHaptics: WorldHapticEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WorldHapticEngine(
