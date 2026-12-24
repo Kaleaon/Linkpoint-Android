@@ -1190,6 +1190,7 @@ class PlanetRenderer(
                     materials.destroy()
                     this.materials = null
                 }
+                true
             },
             abandonResourcesCpuOnly = {
                 abandonPlanetResourcesCpuOnly()
