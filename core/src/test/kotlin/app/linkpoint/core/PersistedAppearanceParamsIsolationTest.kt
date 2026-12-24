@@ -31,6 +31,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -641,7 +642,7 @@ class PersistedAppearanceParamsIsolationTest {
     }
 
     @Test
-    fun saveWornShapeAndSaveWornShapeAsUpdatePersistedBaselineWithoutLeakingDirtySkinEdits(): Unit = runBlocking {
+    fun saveAndSyncShapeAndSaveWornShapeAsUpdatePersistedBaselineWithoutLeakingDirtySkinEdits(): Unit = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val bodyPartsId = UUID.randomUUID()
@@ -777,16 +778,16 @@ class PersistedAppearanceParamsIsolationTest {
                     authoritative = false,
                 )
 
-                // 1. saveWornShape must transmit SHAPE height=205 and persisted SKIN=60 (not dirty 220).
+                // 1. saveAndSyncShape(saveAsNew = false) must transmit SHAPE height=205 and persisted SKIN=60 (not dirty 220).
                 val beforeSaveShape = sim.packets.count { it.first == Msg.AgentSetAppearance }
-                val inPlaceRes = session.saveWornShape(combinedPreview)
-                assertTrue("saveWornShape must succeed: $inPlaceRes", inPlaceRes is ShapeSaveResult.Success)
-                val inPlacePkt = sim.awaitState(what = "saveWornShape AgentSetAppearance") { s ->
+                val inPlaceOk = session.saveAndSyncShape(combinedPreview, saveAsNew = false)
+                assertTrue("saveAndSyncShape must succeed", inPlaceOk)
+                val inPlacePkt = sim.awaitState(what = "saveAndSyncShape AgentSetAppearance") { s ->
                     s.packets.filter { it.first == Msg.AgentSetAppearance }.takeIf { it.size > beforeSaveShape }?.last()
                 }
                 val inPlaceSent = decodeAgentSetAppearanceVisualParams(inPlacePkt.second)
                 assertEquals(205, inPlaceSent[shapeIdx].toInt() and 0xFF)
-                assertEquals("saveWornShape must not leak dirty SKIN byte", 60, inPlaceSent[skinIdx].toInt() and 0xFF)
+                assertEquals("saveAndSyncShape must not leak dirty SKIN byte", 60, inPlaceSent[skinIdx].toInt() and 0xFF)
                 val afterSaveShape = session.scene.avatarAppearance(sim.agent)!!
                 assertEquals(205, afterSaveShape.persistedVisualParams[shapeIdx].toInt() and 0xFF)
                 assertEquals(60, afterSaveShape.persistedVisualParams[skinIdx].toInt() and 0xFF)
@@ -1767,6 +1768,228 @@ class PersistedAppearanceParamsIsolationTest {
                 responders.forEach { it.cancelAndJoin() }
                 session.logout()
                 scope.cancel()
+            }
+        }
+    }
+
+    private fun sendSelfAvatarAppearance(
+        sim: FakeSim,
+        avatarId: UUID,
+        visualParams: ByteArray,
+        appearanceVersion: Int,
+        cofVersion: Int = appearanceVersion,
+    ) {
+        val w = WireWriter()
+            .uuid(avatarId)
+            .bool(false)
+            .bin2(ByteArray(0))
+            .u8(visualParams.size)
+        for (b in visualParams) {
+            val _ = w.u8(b.toInt() and 0xFF)
+        }
+        val _ = w
+            .u8(1)
+            .u8(appearanceVersion and 0xFF)
+            .s32(cofVersion)
+            .u32(0L)
+            .u8(1)
+            .vec3(0f, 0f, 0f)
+        sim.inject(Outgoing(Msg.AvatarAppearance, w.toByteArray(), true))
+    }
+
+    @Test
+    fun enterSimulatorResetsSlotScopedDirtyStateAndAppliesDestinationAvatarAppearance(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val bodyPartsId = UUID.randomUUID()
+        val secureId = UUID.randomUUID()
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed", "https://dest.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { originSim ->
+            FakeSim(regionName = "DestRegion").use { destSim ->
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                val session = createTestViewerSession(fakeHttp, scope)
+                try {
+                    session.connect(buildNonSsaLogin(originSim, rootId, cofId, bodyPartsId, secureId))
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    val shapeIdx = VisualParams.IDX_HEIGHT
+                    val originPersisted = VisualParams.defaultParams().also { it[shapeIdx] = 100.toByte() }
+                    val originPreview = originPersisted.copyOf().also { it[shapeIdx] = 225.toByte() }
+                    val _ = session.scene.applyAvatarAppearance(
+                        avatarId = originSim.agent,
+                        textureEntryBytes = ByteArray(0),
+                        visualParams = originPersisted,
+                        appearanceVersion = 1,
+                        cofVersion = 1,
+                        hoverHeight = Vec3.ZERO,
+                        authoritative = true,
+                    )
+                    val _ = session.scene.applyAvatarAppearance(
+                        avatarId = originSim.agent,
+                        textureEntryBytes = ByteArray(0),
+                        visualParams = originPreview,
+                        appearanceVersion = 1,
+                        cofVersion = 1,
+                        hoverHeight = Vec3.ZERO,
+                        authoritative = false,
+                    )
+                    session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE))
+                    assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
+                    assertTrue(session.isAppearanceEditingDirty.value)
+                    val resetRevisionBefore = session.appearanceDraftResetRevision.value
+
+                    session.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = destSim.socket.localPort,
+                        seedCapability = "https://dest.test/seed",
+                    )
+
+                    assertTrue(
+                        "enterSimulator must increment appearanceDraftResetRevision",
+                        session.appearanceDraftResetRevision.value > resetRevisionBefore,
+                    )
+                    assertTrue("Slot-scoped dirty slots must be cleared on region handoff", session.dirtyAppearanceSlots.value.isEmpty())
+                    assertTrue("Slot-scoped dirty layers must be cleared on region handoff", session.dirtyAppearanceLayers.value.isEmpty())
+                    assertFalse("isAppearanceEditingDirty must be false after region handoff", session.isAppearanceEditingDirty.value)
+                    assertEquals(null, session.scene.avatarAppearance(originSim.agent))
+
+                    val destParams = VisualParams.defaultParams().also { it[shapeIdx] = 142.toByte() }
+                    sendSelfAvatarAppearance(destSim, originSim.agent, destParams, appearanceVersion = 2, cofVersion = 2)
+                    val _ = session.scene.appearanceRevision.awaitState(
+                        timeoutMs = 4_000L,
+                        what = "destination AvatarAppearance",
+                    ) {
+                        val state = session.scene.avatarAppearance(originSim.agent)
+                        state != null && state.visualParams.isNotEmpty()
+                    }
+                    val destAppearance = session.scene.avatarAppearance(originSim.agent)!!
+                    assertEquals(142, destAppearance.visualParams[shapeIdx].toInt() and 0xFF)
+                    assertEquals(142, destAppearance.persistedVisualParams[shapeIdx].toInt() and 0xFF)
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun enterSimulatorResetsLegacyDirtyStateAndLegacyModeWithoutLocalPreviewAppliesIncoming(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val bodyPartsId = UUID.randomUUID()
+        val secureId = UUID.randomUUID()
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed", "https://dest.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { originSim ->
+            FakeSim(regionName = "DestRegion").use { destSim ->
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                val session = createTestViewerSession(fakeHttp, scope)
+                try {
+                    session.connect(buildNonSsaLogin(originSim, rootId, cofId, bodyPartsId, secureId))
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    val shapeIdx = VisualParams.IDX_HEIGHT
+                    val originParams = VisualParams.defaultParams().also { it[shapeIdx] = 115.toByte() }
+                    val _ = session.scene.applyAvatarAppearance(
+                        avatarId = originSim.agent,
+                        textureEntryBytes = ByteArray(0),
+                        visualParams = originParams,
+                        appearanceVersion = 1,
+                        cofVersion = 1,
+                        hoverHeight = Vec3.ZERO,
+                        authoritative = true,
+                    )
+                    session.setAppearanceEditingDirty(true)
+                    assertTrue(session.isAppearanceEditingDirty.value)
+                    val resetRevisionBefore = session.appearanceDraftResetRevision.value
+
+                    session.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = destSim.socket.localPort,
+                        seedCapability = "https://dest.test/seed",
+                    )
+
+                    assertTrue(
+                        "enterSimulator must increment appearanceDraftResetRevision in legacy dirty mode",
+                        session.appearanceDraftResetRevision.value > resetRevisionBefore,
+                    )
+                    assertFalse("Legacy isAppearanceEditingDirty must be cleared on region handoff", session.isAppearanceEditingDirty.value)
+                    assertEquals(null, session.scene.avatarAppearance(originSim.agent))
+
+                    // Even if legacy dirty mode is re-enabled before any AvatarAppearance arrives after scene.clear(),
+                    // incoming visualParams must be applied instead of storing ByteArray(0).
+                    session.setAppearanceEditingDirty(true)
+                    assertTrue(session.isAppearanceEditingDirty.value)
+
+                    val destParams = VisualParams.defaultParams().also { it[shapeIdx] = 168.toByte() }
+                    sendSelfAvatarAppearance(destSim, originSim.agent, destParams, appearanceVersion = 2, cofVersion = 2)
+                    val _ = session.scene.appearanceRevision.awaitState(
+                        timeoutMs = 4_000L,
+                        what = "destination AvatarAppearance under legacy dirty mode without prior preview",
+                    ) {
+                        session.scene.avatarAppearance(originSim.agent)?.cofVersion == 2
+                    }
+                    val afterFirstPacket = session.scene.avatarAppearance(originSim.agent)!!
+                    assertTrue("visualParams must not be empty when no prior local preview existed", afterFirstPacket.visualParams.isNotEmpty())
+                    assertEquals(168, afterFirstPacket.visualParams[shapeIdx].toInt() and 0xFF)
+                    assertEquals(168, afterFirstPacket.persistedVisualParams[shapeIdx].toInt() and 0xFF)
+
+                    // Once a local preview exists in SceneStore, legacy dirty mode must still preserve it on subsequent packets.
+                    val localPreview = destParams.copyOf().also { it[shapeIdx] = 230.toByte() }
+                    val _ = session.scene.applyAvatarAppearance(
+                        avatarId = originSim.agent,
+                        textureEntryBytes = ByteArray(0),
+                        visualParams = localPreview,
+                        appearanceVersion = 2,
+                        cofVersion = 2,
+                        hoverHeight = Vec3.ZERO,
+                        authoritative = false,
+                    )
+                    val laterServerParams = VisualParams.defaultParams().also { it[shapeIdx] = 180.toByte() }
+                    sendSelfAvatarAppearance(destSim, originSim.agent, laterServerParams, appearanceVersion = 3, cofVersion = 3)
+                    val _ = session.scene.appearanceRevision.awaitState(
+                        timeoutMs = 4_000L,
+                        what = "subsequent AvatarAppearance preserving local preview under legacy dirty mode",
+                    ) {
+                        session.scene.avatarAppearance(originSim.agent)?.cofVersion == 3
+                    }
+                    val afterSecondPacket = session.scene.avatarAppearance(originSim.agent)!!
+                    assertEquals(230, afterSecondPacket.visualParams[shapeIdx].toInt() and 0xFF)
+                    assertEquals(180, afterSecondPacket.persistedVisualParams[shapeIdx].toInt() and 0xFF)
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
             }
         }
     }

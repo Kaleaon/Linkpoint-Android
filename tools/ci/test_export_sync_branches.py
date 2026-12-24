@@ -416,6 +416,19 @@ class ExportSyncBranchesTest(unittest.TestCase):
             msg="tests-only export must retain app/src/main/design-tokens/ files",
         )
         self.assertTrue(
+            any(rel.startswith("viewer-data/src/benchmarkTest/") for rel in result.tests_only_files),
+            msg="tests-only export must retain viewer-data/src/benchmarkTest/ files",
+        )
+        self.assertTrue(
+            any(rel.startswith("media-audio/src/benchmarkTest/") for rel in result.tests_only_files),
+            msg="tests-only export must retain media-audio/src/benchmarkTest/ files",
+        )
+        self.assertIn(
+            "tools/ci/macrobenchmark_baseline_physical.json",
+            result.tests_only_files,
+            msg="tests-only export must retain tools/ci/macrobenchmark_baseline_physical.json",
+        )
+        self.assertTrue(
             any(rel.startswith("tools/opensim/") for rel in result.tests_only_files),
             msg="tests-only export must retain tools/opensim/ harness files",
         )
@@ -433,10 +446,16 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("app/src/main/design-tokens/", manifest["included_prefixes"])
         self.assertIn("macrobenchmark/", manifest["included_prefixes"])
         self.assertIn("world/src/testFixtures/", manifest["included_prefixes"])
+        self.assertIn("viewer-data/src/benchmarkTest/", manifest["included_prefixes"])
+        self.assertIn("media-audio/src/benchmarkTest/", manifest["included_prefixes"])
         self.assertIn("wear/src/test/", manifest["included_prefixes"])
         self.assertIn("wear/src/androidTest/", manifest["included_prefixes"])
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
         self.assertIn("tools/j2k/", manifest["included_prefixes"])
+        self.assertIn(
+            "tools/ci/macrobenchmark_baseline_physical.json",
+            manifest["included_exact_files"],
+        )
 
     def test_directory_bucket_reports_wear_source_sets(self) -> None:
         self.assertEqual(
@@ -1965,6 +1984,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+        self.assertIn("tools/ci/raw_material_icons_allowlist/", manifest["included_prefixes"])
         self.assertIn("tools/ci/test_", manifest["included_prefixes"])
         self.assertEqual(
             manifest["included_exact_files"],
@@ -1972,20 +1992,32 @@ class ExportSyncBranchesTest(unittest.TestCase):
         )
         self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 11)
 
-        # Verify against the real repository: all tracked tools/ci/test_*.py suites and all 11
-        # exact baseline/allowlist files export into tests-only, while non-test CI scripts do not.
+        # Verify against the real repository: all tracked tools/ci/test_*.py suites, all 11
+        # exact baseline/allowlist files, and all raw_material_icons_allowlist shards export
+        # into tests-only, while non-test CI scripts do not.
         repo_out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-ci-tests"
         repo_result = export_sync_branches.export_sync_trees(
             source_dir=REPO_ROOT,
             output_dir=repo_out,
         )
+        tracked_source_files = export_sync_branches.list_source_files(REPO_ROOT)
         tracked_ci_tests = sorted(
             rel
-            for rel in export_sync_branches.list_source_files(REPO_ROOT)
+            for rel in tracked_source_files
             if rel.startswith("tools/ci/test_") and rel.endswith(".py")
         )
         self.assertGreaterEqual(len(tracked_ci_tests), 29)
         for rel in tracked_ci_tests:
+            self.assertIn(rel, repo_result.tests_only_files)
+            self.assertNotIn(rel, repo_result.import_build_files)
+
+        tracked_icon_shards = sorted(
+            rel
+            for rel in tracked_source_files
+            if rel.startswith("tools/ci/raw_material_icons_allowlist/")
+        )
+        self.assertGreater(len(tracked_icon_shards), 0)
+        for rel in tracked_icon_shards:
             self.assertIn(rel, repo_result.tests_only_files)
             self.assertNotIn(rel, repo_result.import_build_files)
 
@@ -2001,6 +2033,65 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "tools/ci/filament_matc.sha256",
         ):
             self.assertNotIn(non_test_ci, repo_result.tests_only_files)
+
+    def test_actual_repository_exports_all_benchmark_tests_and_ci_baselines(self) -> None:
+        tracked_files = export_sync_branches.list_source_files(REPO_ROOT)
+        benchmark_test_files = [
+            rel for rel in tracked_files if "/src/benchmarkTest/" in rel
+        ]
+        ci_baseline_json_files = [
+            rel
+            for rel in tracked_files
+            if rel.startswith("tools/ci/")
+            and "/" not in rel[len("tools/ci/") :]
+            and rel.endswith(".json")
+            and "baseline" in rel[len("tools/ci/") :]
+        ]
+        self.assertGreater(
+            len(benchmark_test_files),
+            0,
+            msg="repository should track at least one */src/benchmarkTest/ file",
+        )
+        self.assertGreater(
+            len(ci_baseline_json_files),
+            0,
+            msg="repository should track at least one tools/ci/*baseline*.json file",
+        )
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-benchmark-guardrail"
+        result = export_sync_branches.export_sync_trees(
+            source_dir=REPO_ROOT,
+            output_dir=out_dir,
+        )
+        tests_only_set = set(result.tests_only_files)
+        import_build_set = set(result.import_build_files)
+
+        missing_from_tests_only = [
+            rel
+            for rel in (*benchmark_test_files, *ci_baseline_json_files)
+            if rel not in tests_only_set
+        ]
+        leaked_to_import_build = [
+            rel
+            for rel in (*benchmark_test_files, *ci_baseline_json_files)
+            if rel in import_build_set
+        ]
+        self.assertEqual(
+            missing_from_tests_only,
+            [],
+            msg=(
+                "all tracked */src/benchmarkTest/ and tools/ci/*baseline*.json files "
+                f"must export into tests-only; missing: {missing_from_tests_only}"
+            ),
+        )
+        self.assertEqual(
+            leaked_to_import_build,
+            [],
+            msg=(
+                "tracked */src/benchmarkTest/ and tools/ci/*baseline*.json files "
+                f"must not leak into import-build; leaked: {leaked_to_import_build}"
+            ),
+        )
 
     def test_external_mirror_enforces_monotonic_source_commit_ordering(self) -> None:
         remote, work, sha1 = self._create_synthetic_repo()

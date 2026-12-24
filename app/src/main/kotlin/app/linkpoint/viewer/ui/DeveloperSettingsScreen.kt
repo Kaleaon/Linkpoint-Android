@@ -14,11 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -463,7 +459,7 @@ internal fun DeveloperSettingsScreen(
                             .testTag("dev_settings_export_session_log_button"),
                         variant = ThemedButtonVariant.TONAL,
                     ) {
-                        Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Inventory.Notecard, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.settings_developer_settings_export_session_telemetry_log_to))
                     }
@@ -481,7 +477,7 @@ internal fun DeveloperSettingsScreen(
                             .testTag("dev_settings_export_all_reports_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.settings_developer_settings_export_all_bug_reports_to, reports.size))
                     }
@@ -511,7 +507,7 @@ internal fun DeveloperSettingsScreen(
                             .testTag("dev_open_offline_grid_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Dns, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.System.Database, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.dev_open_offline_grid))
                     }
@@ -566,7 +562,7 @@ internal fun DeveloperSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Speed,
+                            imageVector = LinkpointIcons.System.PerformanceFps,
                             contentDescription = null,
                             tint = perfAccent,
                             modifier = Modifier.size(20.dp),

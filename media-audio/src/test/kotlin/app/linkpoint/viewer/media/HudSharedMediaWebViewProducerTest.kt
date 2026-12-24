@@ -2,6 +2,10 @@ package app.linkpoint.viewer.media
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.audio.MediaDomainDecision
+import app.linkpoint.core.audio.MediaDomainFilterStore
+import app.linkpoint.core.audio.MediaFilterRules
+import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
@@ -105,6 +109,8 @@ class HudSharedMediaWebViewProducerTest {
         heightPx: Int = 256,
         play: Boolean = true,
         clearFocusAfterSeed: Boolean = true,
+        whitelistEnable: Boolean = false,
+        whitelist: List<String> = emptyList(),
     ): UUID {
         val entry = MediaEntry(
             homeUrl = url,
@@ -113,6 +119,8 @@ class HudSharedMediaWebViewProducerTest {
             autoLoop = true,
             widthPx = widthPx,
             heightPx = heightPx,
+            whitelistEnable = whitelistEnable,
+            whitelist = whitelist,
         )
         val obj = SimObject(
             localId = localId,
@@ -130,6 +138,8 @@ class HudSharedMediaWebViewProducerTest {
         }
         if (play) {
             session.playObjectMedia(fullId, 0)
+        } else {
+            session.stopObjectMedia(fullId, 0)
         }
         return fullId
     }
@@ -592,6 +602,227 @@ class HudSharedMediaWebViewProducerTest {
             assertEquals(0, producer.pollAndProduce())
             assertEquals(0, producer.activePoolSize)
             assertEquals(hudB.toString().isNotEmpty(), true)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun focusingNonAutoplayHudFaceRendersOnNextCaptureTickWithoutSecondTap() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val hudId = UUID.randomUUID()
+            val entry = MediaEntry(
+                homeUrl = "https://example.com/hud-manual-panel",
+                currentUrl = "",
+                autoPlay = false,
+                firstClickInteract = false,
+                widthPx = 128,
+                heightPx = 128,
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 601L,
+                    fullId = hudId,
+                    attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                    position = Vec3.ZERO,
+                    mediaEntries = listOf(entry),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+
+            val createdSurfaces = mutableListOf<FakeSurface>()
+            var nowMs = 5_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+            )
+
+            // Before focus, non-autoplay HUD face must not allocate an offscreen WebView.
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, createdSurfaces.size)
+
+            // First tap focuses the face -> transitions to LOADING with homeUrl and renders on next capture tick.
+            session.focusObjectMedia(hudId, 0)
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, createdSurfaces.size)
+            assertEquals("https://example.com/hud-manual-panel", createdSurfaces.single().loadedUrl)
+            assertEquals(setOf(HudSharedMediaFaceKey(hudId, 0)), producer.activeFaceKeys)
+
+            val drained = session.drainMediaFrames()
+            assertEquals(1, drained.size)
+            assertEquals(hudId, drained.single().objectId)
+            assertEquals(0, drained.single().faceIndex)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun enforcesPrimWhitelistOnInitialLoadAndEvictsWhenWhitelistRevokesUrl() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val blockedByWhitelistId = seedMediaPrim(
+                session = session,
+                localId = 600L,
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://untrusted.example/page",
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("https://trusted.example/"),
+            )
+            val allowedByWhitelistId = seedMediaPrim(
+                session = session,
+                localId = 601L,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                url = "https://trusted.example/hud",
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("https://trusted.example/"),
+            )
+
+            val createdSurfaces = mutableListOf<FakeSurface>()
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+            )
+
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, createdSurfaces.size)
+            assertEquals("https://trusted.example/hud", createdSurfaces.single().loadedUrl)
+            assertEquals(setOf(HudSharedMediaFaceKey(allowedByWhitelistId, 0)), producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(blockedByWhitelistId, 0) in producer.activeFaceKeys)
+            val _ = session.drainMediaFrames()
+
+            // Narrow the prim whitelist so the currently loaded URL is no longer permitted -> slot evicted.
+            val existingObj = session.scene.findByFullId(allowedByWhitelistId)!!
+            val updatedEntry = existingObj.mediaEntries.first()!!.copy(
+                whitelist = listOf("https://other.example/"),
+            )
+            session.scene.putForTest(existingObj.copy(mediaEntries = listOf(updatedEntry)))
+
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertTrue(createdSurfaces.single().isDestroyed)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun enforcesDomainFilterPromptDeduplicationConsentResumptionAndPolicyEviction() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val blockedId = seedMediaPrim(
+                session = session,
+                localId = 610L,
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://blocked.example/ad",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val unknownId = seedMediaPrim(
+                session = session,
+                localId = 611L,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                url = "https://unknown.example/hud",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val nonWhitelistedUnknownId = seedMediaPrim(
+                session = session,
+                localId = 612L,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                url = "https://unlisted.example/hud",
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("https://unknown.example/"),
+            )
+
+            val filterStore = MediaDomainFilterStore(
+                initialRules = MediaFilterRules(blockedDomains = listOf("blocked.example")),
+            )
+            var filterEnabled = true
+            val createdSurfaces = mutableListOf<FakeSurface>()
+            var nowMs = 2_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+                domainFilterCheck = { url -> filterStore.evaluateUrl(url, filterEnabled = filterEnabled) },
+                onDomainPromptRequired = { url ->
+                    val _ = filterStore.requestPrompt(url, MediaFilterSource.SHARED_MEDIA)
+                },
+            )
+
+            // Poll twice while filter is enabled: zero surfaces created, one deduplicated prompt queued.
+            assertEquals(0, producer.pollAndProduce())
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertTrue(createdSurfaces.isEmpty())
+            assertEquals(0, producer.activePoolSize)
+            val prompts = filterStore.state.value.pendingPrompts
+            assertEquals(1, prompts.size)
+            assertEquals("unknown.example", prompts.single().domain)
+            assertEquals(MediaFilterSource.SHARED_MEDIA, prompts.single().source)
+
+            // Resident grants consent -> unknown HUD loads automatically on next poll tick.
+            val _ = filterStore.resolvePrompt("unknown.example", MediaDomainDecision.ALLOW_ONCE)
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, createdSurfaces.size)
+            assertEquals("https://unknown.example/hud", createdSurfaces.single().loadedUrl)
+            assertEquals(setOf(HudSharedMediaFaceKey(unknownId, 0)), producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(blockedId, 0) in producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(nonWhitelistedUnknownId, 0) in producer.activeFaceKeys)
+            val _ = session.drainMediaFrames()
+
+            // Resident denies the domain -> active slot is evicted and destroyed on next poll tick.
+            val _ = filterStore.resolvePrompt("unknown.example", MediaDomainDecision.DENY_ONCE)
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertTrue(createdSurfaces.single().isDestroyed)
+
+            // Disabling the media filter allows non-whitelisted-free domains, while whitelist still blocks unlisted.example.
+            filterEnabled = false
+            filterStore.clearSessionDecisions()
+            nowMs += 200L
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(
+                setOf(HudSharedMediaFaceKey(blockedId, 0), HudSharedMediaFaceKey(unknownId, 0)),
+                producer.activeFaceKeys,
+            )
+            assertFalse(HudSharedMediaFaceKey(nonWhitelistedUnknownId, 0) in producer.activeFaceKeys)
+            val _ = session.drainMediaFrames()
+
+            // Re-enabling the media filter during an active session evicts both unapproved/blocked slots immediately.
+            filterEnabled = true
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertTrue(createdSurfaces.all { it.isDestroyed })
+            assertEquals(listOf("unknown.example"), filterStore.state.value.pendingPrompts.map { it.domain })
         } finally {
             scope.cancel()
         }
