@@ -597,7 +597,10 @@ class GlesEnvironmentPasses(
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTex)
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, if (particleTex?.isTopDown == true) 1f else 0f)
                 if (activeParticleUseSceneDepthLoc >= 0) {
-                    GLES20.glUniform1f(activeParticleUseSceneDepthLoc, if (activeParticleUseSceneDepth) 1f else 0f)
+                    GLES20.glUniform1f(
+                        activeParticleUseSceneDepthLoc,
+                        resolveParticleSoftFadeMode(activeParticleUseSceneDepth, blendMode),
+                    )
                 }
                 if (activeParticleFogModeLoc >= 0) {
                     GLES20.glUniform1f(activeParticleFogModeLoc, resolveParticleFogMode(blendMode))
@@ -617,7 +620,7 @@ class GlesEnvironmentPasses(
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, 0f)
                 if (activeParticleUseSceneDepthLoc >= 0) {
-                    GLES20.glUniform1f(activeParticleUseSceneDepthLoc, 0f)
+                    GLES20.glUniform1f(activeParticleUseSceneDepthLoc, PARTICLE_SOFT_FADE_DISABLED)
                 }
                 if (activeParticleFogModeLoc >= 0) {
                     GLES20.glUniform1f(activeParticleFogModeLoc, PARTICLE_FOG_MODE_DISABLED)
@@ -3296,6 +3299,9 @@ class GlesEnvironmentPasses(
         internal const val PARTICLE_FOG_MODE_DISABLED: Float = 0f
         internal const val PARTICLE_FOG_MODE_ALPHA: Float = 1f
         internal const val PARTICLE_FOG_MODE_ADDITIVE: Float = 2f
+        internal const val PARTICLE_SOFT_FADE_DISABLED: Float = 0f
+        internal const val PARTICLE_SOFT_FADE_ALPHA: Float = 1f
+        internal const val PARTICLE_SOFT_FADE_RGB_AND_ALPHA: Float = 2f
         internal const val STANDARD_PARTICLE_BLEND_SRC: Int = GLES20.GL_SRC_ALPHA
         const val STANDARD_PARTICLE_BLEND_DST: Int = GLES20.GL_ONE_MINUS_SRC_ALPHA
 
@@ -3335,6 +3341,17 @@ class GlesEnvironmentPasses(
             PARTICLE_FOG_MODE_ADDITIVE
         } else {
             PARTICLE_FOG_MODE_ALPHA
+        }
+
+        /**
+         * Classifies a particle batch's soft depth fade mode from [useSceneDepth] and its packed
+         * LSL [blendMode]: `GL_ONE` source batches ignore source alpha during blending, so both
+         * `outCol.rgb` and `outCol.a` are attenuated; all other source factors fade alpha only.
+         */
+        internal fun resolveParticleSoftFadeMode(useSceneDepth: Boolean, blendMode: Int): Float = when {
+            !useSceneDepth -> PARTICLE_SOFT_FADE_DISABLED
+            resolveParticleBlendSrcFactor(blendMode) == GLES20.GL_ONE -> PARTICLE_SOFT_FADE_RGB_AND_ALPHA
+            else -> PARTICLE_SOFT_FADE_ALPHA
         }
     }
 }

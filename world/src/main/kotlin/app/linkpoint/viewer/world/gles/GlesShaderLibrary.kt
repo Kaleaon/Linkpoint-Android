@@ -2388,7 +2388,11 @@ object GlesShaderCatalog {
                         highp float sceneViewZ = linearizeSceneDepth(sceneDepth);
                         highp float fragViewZ = linearizeSceneDepth(gl_FragCoord.z);
                         float fadeDist = max(uSoftFadeDistance, 0.05);
-                        outCol.a *= smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));
+                        float softFade = smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));
+                        outCol.a *= softFade;
+                        if (uUseSceneDepth > 1.5) {
+                            outCol.rgb *= softFade;
+                        }
                     }
                     """,
                     "                    ",
