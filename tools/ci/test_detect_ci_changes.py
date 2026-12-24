@@ -2742,7 +2742,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_live_workflow_consolidated_single_job_and_draft_guard(self) -> None:
         wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, closed]", wf_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", wf_text)
         self.assertIn(
             "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
             wf_text,
@@ -3058,7 +3058,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_ci_and_pr_audit_workflow_contracts(self) -> None:
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", ci_text)
         self.assertIn(
             "group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
             ci_text,
@@ -3073,7 +3073,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr'))",
             ci_text,
         )
         self.assertIn("assemble_apks: ${{ github.event_name != 'pull_request' }}", ci_text)
