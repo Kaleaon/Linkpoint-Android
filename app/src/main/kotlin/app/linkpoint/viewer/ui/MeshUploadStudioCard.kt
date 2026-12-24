@@ -457,6 +457,7 @@ private fun MeshLodTierRow(
                                 color = cs.onSurface,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .width(64.dp)
                                     .testTag("mesh_lod_tris_$tierTag"),
@@ -493,6 +494,7 @@ private fun MeshLodTierRow(
                         color = cs.onSurface,
                         textAlign = TextAlign.End,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .width(72.dp)
                             .testTag("mesh_lod_tris_$tierTag"),

@@ -1595,7 +1595,6 @@ class OfflineBuildStudioRenderer(
 
     @Volatile
     private var deviceTier: DeviceTier = deviceTier
-    private var lastResolvedBudget: MemoryBudgetProfile = memoryBudgetProfile
 
     @Volatile
     private var started = false
@@ -1734,7 +1733,6 @@ class OfflineBuildStudioRenderer(
         assetCacheManager = assetCacheManager,
         effectiveGridKeyProvider = ::effectiveGridKey,
         deviceTierProvider = { this.deviceTier },
-        memoryBudgetProfile = memoryBudgetProfile,
     )
     private var textureLoadJob: Job? = null
     private var assetResolutionJob: Job? = null
@@ -1954,9 +1952,6 @@ class OfflineBuildStudioRenderer(
         if (nextTier == deviceTier) return
         val previousTier = deviceTier
         deviceTier = nextTier
-        val updatedBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
-        lastResolvedBudget = updatedBudget
-        assetResolver.updateBudget(nextTier, updatedBudget)
         val previousCoreLitGeneration = materials?.coreLitMaterialGeneration
         materials?.updateDeviceTier(nextTier)
         val coreLitSwapped = materials?.let { mats ->
@@ -2050,7 +2045,7 @@ class OfflineBuildStudioRenderer(
             },
             clearSessionCaches = {
                 session.clearCaches()
-                assetResolver.onTrimMemory(tier)
+                assetResolver.clearAll()
             },
             releaseScratchBuffers = {
                 Geometry.releaseScratchBuffers()
