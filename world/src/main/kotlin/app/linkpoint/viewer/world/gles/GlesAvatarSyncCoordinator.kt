@@ -107,6 +107,7 @@ internal object GlesAvatarSyncCoordinator {
         windDir: Vec3 = FlexibleParams.DEFAULT_WIND_DIR,
         cpuSkinScratch: MeshSkinner.CpuSkinScratch? = null,
         posedBoundsScratch: FloatArray? = null,
+        updateRiggedVertices: ((GlesMeshBuffer, MeshFace, Int) -> Unit)? = null,
     ): Boolean {
         var drawCacheInvalidated = false
         val maxSkinD2 = maxSkinDistance * maxSkinDistance
@@ -175,13 +176,38 @@ internal object GlesAvatarSyncCoordinator {
                 ) {
                     continue
                 }
-                if (d.appliedPoseRevision != st.poseRevision) {
+                val morphChanged = d.appliedVertexMorphRevision != st.vertexMorphRevision
+                val poseChanged = d.appliedPoseRevision != st.poseRevision
+                if (poseChanged || morphChanged) {
                     if (d.isGpuSkinned) {
-                        if (updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, null)) {
+                        if (morphChanged && d.ownsFaces && updateRiggedVertices != null) {
+                            val bindFaces = AvatarBodyMesh.bindFacesFor(st.shapeMorph.vertexMorphs)
+                            val skinJointCount = AvatarBodyMesh.SKIN.jointNames.size
+                            for (i in d.faces.indices) {
+                                val buf = d.faces[i]
+                                if (!buf.isRigged) continue
+                                val rawFace = bindFaces.firstOrNull { it.faceIndex == buf.faceIndex }
+                                    ?: bindFaces.getOrNull(i)
+                                    ?: continue
+                                val faceJoints = d.faceActiveJoints?.getOrNull(i)
+                                if (faceJoints != null) {
+                                    val limit = faceJoints.size.coerceAtLeast(1)
+                                    val compactedFace = MeshSkinner.compactFaceJoints(rawFace, skinJointCount, limit)?.face
+                                        ?: continue
+                                    updateRiggedVertices(buf, compactedFace, (limit - 1).coerceAtLeast(0))
+                                } else {
+                                    val maxIdx = (d.boneCount - 1).coerceAtLeast(0)
+                                    updateRiggedVertices(buf, rawFace, maxIdx)
+                                }
+                            }
+                            d.appliedVertexMorphRevision = st.vertexMorphRevision
+                            d.appliedVertexMorphs = st.shapeMorph.vertexMorphs
+                        }
+                        if (poseChanged && updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, null)) {
                             drawCacheInvalidated = true
                         }
                     } else if (cpuSkinScratch != null && updateStaticVerticesRaw != null) {
-                        val compacted = AvatarBodyMesh.COMPACTED_MESH
+                        val compacted = st.cachedBodyCompactedMesh
                         val flatPal = avatarTracker.flattenCompactedBonePalette(
                             AvatarBodyMesh.SKIN,
                             st.pose,
@@ -222,13 +248,17 @@ internal object GlesAvatarSyncCoordinator {
                                 }
                             }
                         }
+                        d.appliedVertexMorphRevision = st.vertexMorphRevision
+                        d.appliedVertexMorphs = st.shapeMorph.vertexMorphs
                     } else {
-                        val skinned = AvatarBodyMesh.skinFor(st.pose)
+                        val skinned = AvatarBodyMesh.skinFor(st.pose, st.shapeMorph.vertexMorphs)
                         for (i in d.faces.indices) {
                             if (i < skinned.size) {
                                 updateStaticVertices(d.faces[i], skinned[i])
                             }
                         }
+                        d.appliedVertexMorphRevision = st.vertexMorphRevision
+                        d.appliedVertexMorphs = st.shapeMorph.vertexMorphs
                     }
                     d.appliedPoseRevision = st.poseRevision
                     onDynamicShadowMotion?.invoke()
