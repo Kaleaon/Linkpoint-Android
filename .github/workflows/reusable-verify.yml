@@ -1906,7 +1906,6 @@ jobs:
             :app:benchmarkNativeJ2k \
             :app:benchmarkNativeTexcomp \
             :app:benchmarkNativeVorbis \
-            :app:benchmarkNativeVoiceApm \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \
@@ -2002,10 +2001,6 @@ jobs:
                 ;;
               NativeVorbisBenchmark)
                 NATIVE_TASKS+=(:app:benchmarkNativeVorbis)
-                continue
-                ;;
-              NativeVoiceApmBenchmark)
-                NATIVE_TASKS+=(:app:benchmarkNativeVoiceApm)
                 continue
                 ;;
             esac

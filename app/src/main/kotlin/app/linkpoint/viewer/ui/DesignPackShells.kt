@@ -84,6 +84,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
@@ -632,6 +633,7 @@ private fun PipBoyWorldTelemetryToggleButton(
             .audioToggleable(
                 value = expanded,
                 role = Role.Button,
+                hapticEffect = { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF },
                 onValueChange = { onToggle() },
             )
             .testTag("shell_pipboy_telemetry_toggle"),
