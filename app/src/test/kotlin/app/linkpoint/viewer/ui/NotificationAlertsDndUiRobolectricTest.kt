@@ -19,10 +19,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.ActivityOptionsCompat
@@ -33,6 +39,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
@@ -848,6 +855,191 @@ class NotificationAlertsDndUiRobolectricTest {
                 UiSoundEffect.IM_RECEIVED to true,
             ),
             recorded,
+        )
+    }
+
+    @Test
+    fun channelAndVipActionButtonsExposeUniqueScopedContentDescriptionsAndSinglePreviewSpeech() {
+        val host = createHost("notif_a11y_action_buttons_test")
+        host.backgroundNotifications.ensureChannelsRegistered()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    NotificationAlertsAndTonesPanel(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sampledChannels = listOf(
+            BackgroundNotificationChannel.PRIVATE_IM.channelId to app.getString(R.string.sound_notif_channel_private_im_title),
+            BackgroundNotificationChannel.GROUP_CHAT.channelId to app.getString(R.string.sound_notif_channel_group_chat_title),
+            BackgroundNotificationChannel.VIP_FRIEND_IM.channelId to app.getString(R.string.notif_channel_vip_friend_im_name),
+            Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID to app.getString(R.string.sound_notif_channel_voice_incoming_call_title),
+            Prefs.APP_UPDATES_TONE_CHANNEL_ID to app.getString(R.string.sound_notif_channel_app_updates_title),
+        )
+        val chooseToneLabel = app.getString(R.string.sound_notif_choose_tone)
+        val previewLabel = app.getString(R.string.sound_notif_preview)
+        val osSettingsLabel = app.getString(R.string.sound_notif_os_settings)
+        val seenChooseTone = mutableSetOf<String>()
+        val seenPreview = mutableSetOf<String>()
+        val seenOsSettings = mutableSetOf<String>()
+
+        for ((channelId, channelTitle) in sampledChannels) {
+            val chooseToneNode = composeRule.onNodeWithTag("sound_notif_${channelId}_choose_tone")
+            val previewNode = composeRule.onNodeWithTag("sound_notif_${channelId}_preview")
+            val osSettingsNode = composeRule.onNodeWithTag("sound_notif_${channelId}_os_settings")
+
+            val _ = chooseToneNode.performScrollTo()
+            val _ = chooseToneNode.assertContentDescriptionEquals("$chooseToneLabel, $channelTitle")
+            val _ = previewNode.performScrollTo()
+            val _ = previewNode.assertContentDescriptionEquals("$previewLabel, $channelTitle")
+            val _ = osSettingsNode.performScrollTo()
+            val _ = osSettingsNode.assertContentDescriptionEquals("$osSettingsLabel, $channelTitle")
+
+            val chooseSemantics = chooseToneNode.fetchSemanticsNode().config
+            val previewSemantics = previewNode.fetchSemanticsNode().config
+            val osSemantics = osSettingsNode.fetchSemanticsNode().config
+
+            val _ = seenChooseTone.add(chooseSemantics.getOrNull(SemanticsProperties.ContentDescription)?.single().orEmpty())
+            val _ = seenPreview.add(previewSemantics.getOrNull(SemanticsProperties.ContentDescription)?.single().orEmpty())
+            val _ = seenOsSettings.add(osSemantics.getOrNull(SemanticsProperties.ContentDescription)?.single().orEmpty())
+
+            // Preview must clear inner Text semantics so TalkBack does not speak "Preview" twice.
+            val previewText = previewSemantics.getOrNull(SemanticsProperties.Text).orEmpty()
+            assertTrue(
+                "Expected no duplicate Text semantics on Preview for $channelTitle, got $previewText",
+                previewText.isEmpty(),
+            )
+        }
+
+        assertEquals(sampledChannels.size, seenChooseTone.size)
+        assertEquals(sampledChannels.size, seenPreview.size)
+        assertEquals(sampledChannels.size, seenOsSettings.size)
+
+        val allowDndLabel = app.getString(R.string.sound_notif_vip_dnd_open_settings)
+        val vipDndButtons = listOf(
+            "sound_notif_vip_dnd_settings_button" to
+                "$allowDndLabel, ${app.getString(R.string.notif_channel_vip_friend_im_name)}",
+            "sound_notif_${Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_dnd_settings_button" to
+                "$allowDndLabel, ${app.getString(R.string.voice_vip_incoming_channel)}",
+            "sound_notif_${Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID}_dnd_settings_button" to
+                "$allowDndLabel, ${app.getString(R.string.voice_vip_missed_channel)}",
+        )
+        val seenVipButtons = mutableSetOf<String>()
+        for ((tag, expectedCd) in vipDndButtons) {
+            val buttonNode = composeRule.onNodeWithTag(tag)
+            val _ = buttonNode.performScrollTo()
+            val _ = buttonNode.assertContentDescriptionEquals(expectedCd)
+            val _ = seenVipButtons.add(
+                buttonNode.fetchSemanticsNode().config
+                    .getOrNull(SemanticsProperties.ContentDescription)
+                    ?.single()
+                    .orEmpty(),
+            )
+        }
+        assertEquals(vipDndButtons.size, seenVipButtons.size)
+    }
+
+    @Test
+    fun dndStatusSurfacesExposeHeadingAndLiveRegionSemanticsInSoundSettings() {
+        val host = createHost("notif_a11y_dnd_live_regions_test")
+        host.backgroundNotifications.ensureChannelsRegistered()
+        host.prefs.setDndOverrideLostChannelIds(
+            setOf(BackgroundNotificationChannel.VIP_FRIEND_IM.channelId),
+        )
+        host.refreshDndOverrideLostChannels()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    NotificationAlertsAndTonesPanel(host = host)
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("sound_notif_vip_dnd_status")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // 1. DND re-enable notice: Assertive live region + heading title.
+        val reenableNotice = composeRule.onNodeWithTag("sound_notif_dnd_reenable_notice")
+        assertEquals(
+            LiveRegionMode.Assertive,
+            reenableNotice.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        val reenableTitle = composeRule.onNodeWithText(app.getString(R.string.sound_notif_dnd_reenable_title))
+        assertNotNull(
+            "Expected Heading semantics on sound_notif_dnd_reenable_title",
+            reenableTitle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Heading),
+        )
+
+        // 2. VipDndOverrideStatusSection: Polite live regions on status text + heading on channel labels.
+        for (statusTag in listOf(
+            "sound_notif_vip_dnd_status",
+            "sound_notif_${Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_dnd_status",
+            "sound_notif_${Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID}_dnd_status",
+        )) {
+            val statusNode = composeRule.onNodeWithTag(statusTag)
+            val _ = statusNode.performScrollTo()
+            assertEquals(
+                LiveRegionMode.Polite,
+                statusNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
+            )
+        }
+        for (channelLabel in listOf(
+            app.getString(R.string.voice_vip_incoming_channel),
+            app.getString(R.string.voice_vip_missed_channel),
+        )) {
+            val labelNode = composeRule.onNodeWithText(channelLabel)
+            val _ = labelNode.performScrollTo()
+            assertNotNull(
+                "Expected Heading semantics on $channelLabel",
+                labelNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Heading),
+            )
+        }
+
+        // 3. Duplicate VipDndOverrideStatusBanner is not rendered in Sound settings (tested separately for FriendDetailSheet).
+        composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_required").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_active").assertDoesNotExist()
+    }
+
+    @Test
+    fun vipDndOverrideStatusBannerExposesPoliteLiveRegionAndHeadingForBothStates() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column {
+                    VipDndOverrideStatusBanner(
+                        canBypassDnd = false,
+                        onOpenChannelSettings = {},
+                        testTagPrefix = "friend_vip_dnd",
+                    )
+                    VipDndOverrideStatusBanner(
+                        canBypassDnd = true,
+                        onOpenChannelSettings = {},
+                        testTagPrefix = "friend_vip_dnd",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val requiredBanner = composeRule.onNodeWithTag("friend_vip_dnd_required")
+        assertEquals(
+            LiveRegionMode.Polite,
+            requiredBanner.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        val requiredTitle = composeRule.onNodeWithText(app.getString(R.string.notif_vip_dnd_override_required_title))
+        assertNotNull(
+            "Expected Heading semantics on required banner title",
+            requiredTitle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Heading),
+        )
+
+        val activeBanner = composeRule.onNodeWithTag("friend_vip_dnd_active")
+        assertEquals(
+            LiveRegionMode.Polite,
+            activeBanner.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
         )
     }
 }

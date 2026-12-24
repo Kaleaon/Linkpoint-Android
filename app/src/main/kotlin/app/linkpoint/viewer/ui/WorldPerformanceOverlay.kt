@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
@@ -157,7 +158,10 @@ internal fun WorldPerformanceMonitorOverlay(
     val nativePssText = if (stats.nativePssMb >= 0) "${stats.nativePssMb}" else "—"
     val gfxPssText = if (stats.graphicsPssMb >= 0) "${stats.graphicsPssMb}" else "—"
     val totalPssText = if (stats.totalPssMb >= 0) "${stats.totalPssMb}" else "—"
-    val gpuTimeText = stats.gpuDurationMeanMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    val gpuTimeText = formatGpuTimeText(
+        gpuDurationMeanMs = stats.gpuDurationMeanMs,
+        gpuDurationSource = stats.gpuDurationSource,
+    )
     val simFpsText = stats.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
     val timeDilationText = stats.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
     val pingText = stats.pingRttMs?.let { "${it}ms" } ?: "—"
@@ -856,6 +860,19 @@ private fun PerfOverlayNetworkSection(
             modifier = Modifier.testTag("world_perf_overlay_network_sim_times_row"),
         )
     }
+}
+
+internal fun formatGpuTimeText(
+    gpuDurationMeanMs: Float?,
+    gpuDurationSource: String?,
+): String {
+    val formattedMs = gpuDurationMeanMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: return "—"
+    val qualifier = when (gpuDurationSource) {
+        FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME -> " (wall)"
+        FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED -> " (GL)"
+        else -> ""
+    }
+    return "$formattedMs$qualifier"
 }
 
 private fun formatDecodeSummary(fetcher: AssetFetcherTelemetry?): String {

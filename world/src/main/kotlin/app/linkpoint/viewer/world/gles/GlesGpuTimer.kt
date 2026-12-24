@@ -16,6 +16,14 @@ internal object GlesGpuTimerPolicy {
 }
 
 /**
+ * Primitive callback for receiving completed `GL_TIME_ELAPSED_EXT` samples from
+ * [GlesGpuTimerRing.pollCompleted] without boxing [Long] values on the render thread.
+ */
+internal fun interface GpuTimerSampleConsumer {
+    fun onSample(elapsedNanos: Long)
+}
+
+/**
  * Low-level backend abstraction for `GL_EXT_disjoint_timer_query` operations so [GlesGpuTimerRing]
  * can be verified exhaustively in pure-JVM unit tests without an EGL context.
  */
@@ -102,6 +110,7 @@ internal class GlesGpuTimerRing(
     private val slotCount: Int = maxSlots.coerceIn(1, MAX_SLOTS)
     private val pendingQueryIds = IntArray(slotCount)
     private val freeQueryIds = IntArray(slotCount)
+    private val drainedSamples = LongArray(slotCount)
     private var head: Int = 0
     private var pendingCount: Int = 0
     private var freeCount: Int = 0
@@ -145,16 +154,20 @@ internal class GlesGpuTimerRing(
      * Polls completed in-flight timer queries without blocking.
      *
      * Checks `GL_GPU_DISJOINT_EXT` both before and after reading query results; if raised at
-     * either point, discards all pending samples, clears cached/fresh durations, and returns
-     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS]. Otherwise returns the most
-     * recent newly completed GPU execution duration in nanoseconds at most once (and records it
-     * into [lastFreshGpuNanos] for [consumeFreshTelemetryGpuDurationNanos]), or
-     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when unsupported, before any
-     * query completes, or when no new query completed since the last poll. Also maintains the
+     * either point, discards all pending samples without invoking [onSample], clears cached/fresh
+     * durations, and returns [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS].
+     * Otherwise drains every ready positive sample in FIFO order into [onSample] (when provided)
+     * and returns the most recent newly completed GPU execution duration in nanoseconds at most
+     * once (and records it into [lastFreshGpuNanos] for [consumeFreshTelemetryGpuDurationNanos]),
+     * or [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when unsupported, before
+     * any query completes, or when no new query completed since the last poll. Also maintains the
      * bounded-age cached duration in [lastMeasuredGpuNanos] (exposed via [latestGpuExecutionNanos])
      * for ADPF and frame pacing. Performs zero heap allocations.
      */
-    fun pollCompleted(nowNanos: Long = 0L): Long {
+    fun pollCompleted(
+        nowNanos: Long = 0L,
+        onSample: GpuTimerSampleConsumer? = null,
+    ): Long {
         lastFreshGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         if (!enabled) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         if (pendingCount <= 0) {
@@ -168,6 +181,7 @@ internal class GlesGpuTimerRing(
         }
 
         var newestDurationNs = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        var drainedCount = 0
         while (pendingCount > 0) {
             val queryId = pendingQueryIds[head]
             val elapsedNs = backend.pollQueryResultNanos(queryId)
@@ -180,6 +194,9 @@ internal class GlesGpuTimerRing(
             recycleOrDeleteQuery(queryId)
             if (elapsedNs > 0L) {
                 newestDurationNs = elapsedNs
+                if (drainedCount < drainedSamples.size) {
+                    drainedSamples[drainedCount++] = elapsedNs
+                }
             }
         }
         if (backend.checkAndClearDisjoint()) {
@@ -187,6 +204,11 @@ internal class GlesGpuTimerRing(
             return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
         if (newestDurationNs > 0L) {
+            if (onSample != null) {
+                for (i in 0 until drainedCount) {
+                    onSample.onSample(drainedSamples[i])
+                }
+            }
             lastMeasuredGpuNanos = newestDurationNs
             lastFreshGpuNanos = newestDurationNs
             framesSinceLastCompletion = 0

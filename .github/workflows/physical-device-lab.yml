@@ -54,6 +54,36 @@ on:
         required: false
         default: '20m'
         type: string
+      refresh_baselines:
+        description: 'Calibration mode: emit validated measured candidates; benchmark regression comparison is advisory only in this explicit mode'
+        required: false
+        default: false
+        type: boolean
+      soft_threshold_pct:
+        description: 'Soft regression warning threshold (%) to record in candidate physical baseline defaults'
+        required: false
+        default: '15'
+        type: string
+      hard_threshold_pct:
+        description: 'Hard regression failure threshold (%) to record in candidate physical baseline defaults'
+        required: false
+        default: '35'
+        type: string
+      p95_soft_threshold_pct:
+        description: 'Soft p95 regression warning threshold (%) to record in candidate physical macrobenchmark baseline defaults'
+        required: false
+        default: '25'
+        type: string
+      p95_hard_threshold_pct:
+        description: 'Hard p95 regression failure threshold (%) to record in candidate physical macrobenchmark baseline defaults'
+        required: false
+        default: '60'
+        type: string
+      min_samples:
+        description: 'Minimum required sampleCount per physical macrobenchmark metric'
+        required: false
+        default: '5'
+        type: string
 
 # Read-only repository permissions: unprivileged build/report jobs hold only contents: read,
 # while checkout-free FTL dispatch jobs request id-token: write inside the physical-device-lab
@@ -288,8 +318,11 @@ jobs:
     outputs:
       ftl_outcome: ${{ steps.ftl-instrumentation.outcome }}
       has_results: ${{ steps.upload-raw-results.outputs.artifact-id != '' }}
+      device_model: ${{ steps.validate-inputs.outputs.device_model }}
+      device_os_version: ${{ steps.validate-inputs.outputs.device_os_version }}
     steps:
       - name: Validate Firebase Test Lab inputs
+        id: validate-inputs
         env:
           DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
           DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
@@ -308,12 +341,52 @@ jobs:
             echo "::error::Invalid device_timeout '${DEVICE_TIMEOUT}'. Must match ^([1-9]|[1-3][0-9]|4[0-5])m$ (1m through 45m)."
             exit 1
           fi
+          echo "device_model=${DEVICE_MODEL}" >> "${GITHUB_OUTPUT}"
+          echo "device_os_version=${DEVICE_OS_VERSION}" >> "${GITHUB_OUTPUT}"
 
       - name: Download ARM64 instrumentation APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: physical-lab-instrumentation-apks-${{ github.run_id }}
           path: ftl-apks/instrumentation
+
+      - name: Preflight Firebase Test Lab environment and OIDC diagnostics
+        id: ftl-preflight
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          check_cfg() {
+            local label="$1"
+            local val="$2"
+            if [ -n "${val}" ]; then
+              echo "- ${label}: configured"
+            else
+              echo "- ${label}: MISSING"
+              MISSING+=("${label}")
+            fi
+          }
+          {
+            echo "### Physical Device Lab Preflight Diagnostics (Instrumentation)"
+            echo "- Environment: \`physical-device-lab\`"
+            echo "- Target device: \`model=${DEVICE_MODEL}, version=${DEVICE_OS_VERSION}, timeout=${DEVICE_TIMEOUT}\`"
+            check_cfg "secrets.GCP_WORKLOAD_IDENTITY_PROVIDER" "${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+            check_cfg "secrets.GCP_SERVICE_ACCOUNT" "${GCP_SERVICE_ACCOUNT}"
+            check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
+            check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
+            check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
+            exit 1
+          fi
 
       - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
         id: gcp-auth
@@ -440,8 +513,26 @@ jobs:
       - name: Publish instrumentation JUnit, PSS soak, and thermal stability reports
         env:
           STEP_OUTCOME: ${{ needs.ftl-instrumentation.outputs.ftl_outcome }}
+          REFRESH_BASELINES: ${{ inputs.refresh_baselines || false }}
+          SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '15' }}
+          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '35' }}
+          DEVICE_MODEL: ${{ needs.ftl-instrumentation.outputs.device_model }}
+          DEVICE_OS_VERSION: ${{ needs.ftl-instrumentation.outputs.device_os_version }}
         run: |
           set -euo pipefail
+          TIMESTAMP_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          DEVICE_PROFILE="${DEVICE_MODEL}-api${DEVICE_OS_VERSION}"
+          GPU_MODE="hardware_vulkan_gles"
+          PSS_SOAK_ARGS=()
+          THERMAL_ARGS=()
+          if [ "${REFRESH_BASELINES}" = "true" ]; then
+            if [ -z "${DEVICE_MODEL}" ] || [ -z "${DEVICE_OS_VERSION}" ]; then
+              echo "::error::Missing validated physical device identity for candidate provenance."
+              exit 1
+            fi
+            PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json)
+            THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json)
+          fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Instrumentation (PSS Soak & Thermal)" \
             --results-dir build/reports/physical-lab/instrumentation \
@@ -449,18 +540,57 @@ jobs:
           python3 tools/ci/report_pss_soak.py \
             --title "Physical Device Lab — Multi-Teleport PSS Soak (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
-            --step-outcome "${STEP_OUTCOME}"
+            --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
+            --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+            --provenance-commit-sha "${GITHUB_SHA}" \
+            --provenance-timestamp-utc "${TIMESTAMP_UTC}" \
+            --provenance-device-profile "${DEVICE_PROFILE}" \
+            --provenance-gpu-mode "${GPU_MODE}" \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
+            --step-outcome "${STEP_OUTCOME}" \
+            "${PSS_SOAK_ARGS[@]}"
+          if [ -f build/reports/physical-lab/pss_soak_baseline_physical_candidate.json ]; then
+            python3 tools/ci/report_pss_soak.py \
+              --validate-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json \
+              --require-run-provenance \
+              --check-refresh-workflow .github/workflows/physical-device-lab.yml
+          elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+            echo "::error::Expected candidate PSS soak baseline artifact in refresh_baselines=true mode."
+            exit 1
+          fi
           python3 tools/ci/verify_thermal_stability_report.py \
             --title "Physical Device Lab — Thermal Stability (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
-            --step-outcome "${STEP_OUTCOME}"
+            --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
+            --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+            --provenance-commit-sha "${GITHUB_SHA}" \
+            --provenance-timestamp-utc "${TIMESTAMP_UTC}" \
+            --provenance-device-profile "${DEVICE_PROFILE}" \
+            --provenance-gpu-mode "${GPU_MODE}" \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
+            --step-outcome "${STEP_OUTCOME}" \
+            "${THERMAL_ARGS[@]}"
+          if [ -f build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json ]; then
+            python3 tools/ci/verify_thermal_stability_report.py \
+              --validate-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json \
+              --require-run-provenance \
+              --check-refresh-workflow .github/workflows/physical-device-lab.yml
+          elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+            echo "::error::Expected candidate thermal stability baseline artifact in refresh_baselines=true mode."
+            exit 1
+          fi
 
-      - name: Upload physical instrumentation reports
+      - name: Upload physical instrumentation reports and candidate baselines
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: physical-lab-instrumentation-reports-${{ github.run_attempt }}
-          path: build/reports/physical-lab/instrumentation/**
+          path: |
+            build/reports/physical-lab/pss_soak_baseline_physical_candidate.json
+            build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json
+            build/reports/physical-lab/instrumentation/**
           if-no-files-found: ignore
 
   ftl-macrobenchmark:
@@ -487,6 +617,7 @@ jobs:
           DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
           BACKEND_FILTER: ${{ inputs.backend || 'all' }}
           WORKLOAD_FILTER: ${{ inputs.workload || 'all' }}
+          MIN_SAMPLES: ${{ inputs.refresh_baselines && inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
           if [[ ! "${DEVICE_MODEL}" =~ ^[a-zA-Z0-9._-]{1,64}$ ]]; then
@@ -515,12 +646,54 @@ jobs:
               exit 1
               ;;
           esac
+          if [[ ! "${MIN_SAMPLES}" =~ ^[1-9][0-9]?$ ]]; then
+            echo "::error::Invalid min_samples '${MIN_SAMPLES}'. Must be an integer from 1 to 99."
+            exit 1
+          fi
 
       - name: Download ARM64 benchmark APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: physical-lab-benchmark-apks-${{ github.run_id }}
           path: ftl-apks/benchmark
+
+      - name: Preflight Firebase Test Lab environment and OIDC diagnostics
+        id: ftl-preflight
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          check_cfg() {
+            local label="$1"
+            local val="$2"
+            if [ -n "${val}" ]; then
+              echo "- ${label}: configured"
+            else
+              echo "- ${label}: MISSING"
+              MISSING+=("${label}")
+            fi
+          }
+          {
+            echo "### Physical Device Lab Preflight Diagnostics (Macrobenchmark)"
+            echo "- Environment: \`physical-device-lab\`"
+            echo "- Target device: \`model=${DEVICE_MODEL}, version=${DEVICE_OS_VERSION}, timeout=${DEVICE_TIMEOUT}\`"
+            check_cfg "secrets.GCP_WORKLOAD_IDENTITY_PROVIDER" "${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+            check_cfg "secrets.GCP_SERVICE_ACCOUNT" "${GCP_SERVICE_ACCOUNT}"
+            check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
+            check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
+            check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
+            exit 1
+          fi
 
       - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
         id: gcp-auth
@@ -564,6 +737,7 @@ jobs:
           DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
           BACKEND_FILTER: ${{ inputs.backend || 'all' }}
           WORKLOAD_FILTER: ${{ inputs.workload || 'all' }}
+          MIN_SAMPLES: ${{ inputs.refresh_baselines && inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
           APP_APK="$(find ftl-apks/benchmark/app -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
@@ -572,7 +746,7 @@ jobs:
             echo "::error::Expected ARM64 benchmark app APK and macrobenchmark APK before Firebase Test Lab submission."
             exit 1
           fi
-          ENV_VARS="linkpoint.requireHardwareVulkan=true,linkpoint.benchmark.suiteTier=full,linkpoint.benchmark.iterations=5,additionalTestOutputDir=/sdcard/Download/benchmark-output"
+          ENV_VARS="linkpoint.requireHardwareVulkan=true,linkpoint.benchmark.suiteTier=full,linkpoint.benchmark.iterations=${MIN_SAMPLES},additionalTestOutputDir=/sdcard/Download/benchmark-output"
           if [ "${BACKEND_FILTER}" != "all" ]; then
             ENV_VARS="${ENV_VARS},linkpoint.benchmark.backend=${BACKEND_FILTER}"
           fi
@@ -656,8 +830,23 @@ jobs:
       - name: Publish macrobenchmark JUnit summary and compare against physical baseline
         env:
           STEP_OUTCOME: ${{ needs.ftl-macrobenchmark.outputs.ftl_outcome }}
+          REFRESH_BASELINES: ${{ inputs.refresh_baselines || false }}
+          PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '0'
+          SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '15' }}
+          HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '35' }}
+          P95_SOFT_THRESHOLD_PCT: ${{ inputs.p95_soft_threshold_pct || '25' }}
+          P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '60' }}
+          MIN_SAMPLES: ${{ inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
+          BENCHMARK_ARGS=()
+          CANDIDATE_ALIGNMENT_ARGS=()
+          if [ "${REFRESH_BASELINES}" = "true" ]; then
+            CANDIDATE_ALIGNMENT_ARGS+=(--check-refresh-workflow .github/workflows/physical-device-lab.yml)
+            BENCHMARK_ARGS+=(--no-fail-on-regression --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" --hard-threshold-pct "${HARD_THRESHOLD_PCT}" --p95-soft-threshold-pct "${P95_SOFT_THRESHOLD_PCT}" --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" --min-samples "${MIN_SAMPLES}" --max-p95-to-median-ratio 3.0)
+          elif [ "${PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW}" = "1" ] || python3 -c 'import json, sys; d = json.load(open("tools/ci/macrobenchmark_baseline_physical.json", encoding="utf-8")); b = d.get("benchmarks") or {}; c = d.get("commit") or {}; sys.exit(0 if (c.get("benchmarksSha256") or any(".rendererFrameDurationMs." in k for k in b)) else 1)'; then
+            BENCHMARK_ARGS+=(--fail-on-new)
+          fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Macrobenchmarks (JUnit)" \
             --results-dir build/reports/physical-lab/macrobenchmark \
@@ -671,13 +860,19 @@ jobs:
             --write-baseline build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
-            --step-outcome "${STEP_OUTCOME}"
+            --step-outcome "${STEP_OUTCOME}" \
+            "${BENCHMARK_ARGS[@]}"
           if [ -f build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json ]; then
             python3 tools/ci/report_benchmarks.py \
               --validate-baseline build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json \
               --require-commit \
               --require-run-provenance \
-              --require-max-spread
+              --require-max-spread \
+              --require-renderer-trace-baselines \
+              "${CANDIDATE_ALIGNMENT_ARGS[@]}"
+          elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+            echo "::error::Expected candidate macrobenchmark baseline artifact in refresh_baselines=true mode."
+            exit 1
           fi
 
       - name: Upload physical macrobenchmark reports and candidate baseline
@@ -730,6 +925,44 @@ jobs:
         with:
           name: physical-lab-benchmark-apks-${{ github.run_id }}
           path: ftl-apks/benchmark
+
+      - name: Preflight Firebase Test Lab environment and OIDC diagnostics
+        id: ftl-preflight
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          check_cfg() {
+            local label="$1"
+            local val="$2"
+            if [ -n "${val}" ]; then
+              echo "- ${label}: configured"
+            else
+              echo "- ${label}: MISSING"
+              MISSING+=("${label}")
+            fi
+          }
+          {
+            echo "### Physical Device Lab Preflight Diagnostics (Baseline Profile)"
+            echo "- Environment: \`physical-device-lab\`"
+            echo "- Target device: \`model=${DEVICE_MODEL}, version=${DEVICE_OS_VERSION}, timeout=${DEVICE_TIMEOUT}\`"
+            check_cfg "secrets.GCP_WORKLOAD_IDENTITY_PROVIDER" "${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+            check_cfg "secrets.GCP_SERVICE_ACCOUNT" "${GCP_SERVICE_ACCOUNT}"
+            check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
+            check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
+            check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
+            exit 1
+          fi
 
       - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
         id: gcp-auth

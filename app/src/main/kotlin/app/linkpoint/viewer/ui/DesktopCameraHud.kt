@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
 internal const val DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD: Float = 0.22f
 internal const val DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD: Float = 0.14f
@@ -151,13 +153,14 @@ internal fun resolveDesktopCameraHudShadowElevation(tokens: DesktopAdaptationCam
 
 /**
  * Resolves the outer [BorderStroke] for [DesktopCameraHud]. Omits the flat border under
- * [ShadowPolicy.BEVEL] so the 2dp [bevel3DFrame] remains unobstructed.
+ * [ShadowPolicy.BEVEL] so the 2dp [bevel3DFrame] remains unobstructed, and under borderless
+ * [CardStyle.TONAL] layouts (`M3_EXPRESSIVE`) whose [LayoutPack.borderWidth] is `<= 0.dp`.
  */
 internal fun resolveDesktopCameraHudBorder(
     tokens: DesktopCameraHudTokens,
     layout: LayoutPack,
     outlineColor: Color,
-): BorderStroke? = if (tokens.shadow == ShadowPolicy.BEVEL) {
+): BorderStroke? = if (tokens.shadow == ShadowPolicy.BEVEL || (layout.look.card == CardStyle.TONAL && layout.borderWidth <= 0.dp)) {
     null
 } else {
     LookResolver.borderStroke(color = outlineColor, width = layout.borderWidth.coerceAtLeast(1.dp))
@@ -310,6 +313,7 @@ internal fun DesktopCameraHud(
                             performHaptic(HapticEffect.CHIP_TAP)
                             onClose()
                         },
+                        sound = UiInteractionSound.DRAWER_CLOSE,
                         modifier = Modifier
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                             .testTag("desktop_camera_hud_close"),
@@ -485,14 +489,21 @@ internal fun DesktopCameraHudTaskbarToggle(
     }
     val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
     val label = stringResource(R.string.desktop_taskbar_cam_hud)
+    val performUiAudio = rememberUiAudioPerformer()
 
     ThemedHudChip(
         label = label,
-        onClick = onToggle,
+        onClick = {
+            performUiAudio(
+                if (visible) UiInteractionSound.DRAWER_CLOSE else UiInteractionSound.DRAWER_OPEN,
+            )
+            onToggle()
+        },
         icon = LinkpointIcons.Media.Video,
         selected = visible,
         contentDescription = toggleCd,
         shape = buttonShape,
+        playInteractionSound = false,
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
             .then(

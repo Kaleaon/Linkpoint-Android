@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -82,18 +83,21 @@ internal fun TryOnSandboxBannerHost(
     modifier: Modifier = Modifier,
     maxWidth: Dp = 560.dp,
 ) {
+    val recompositionObserver = LocalOutfitsRecompositionObserver.current
+    recompositionObserver?.onTryOnSandboxBannerHostComposed()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val session = tryOnSession ?: return
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val selfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     var diffSheetExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(wornWearables, wornAttachmentIds, structuralRevision, selfComplexity) {
+    LaunchedEffect(wornWearables, wornAttachmentIds, selfAttachmentRevision, selfComplexity) {
+        recompositionObserver?.onTryOnDiffRefreshed()
         host.refreshTryOnDiff()
     }
 
@@ -239,9 +243,11 @@ internal fun TryOnFloatingBar(
                     )
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    fillMaxWidth = false,
                 ) {
                     ThemedButton(
                         onClick = onRevert,

@@ -4,17 +4,19 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
-import threading
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import parallel_unittest  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -46,7 +48,10 @@ FIXTURE_FILES = (
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
+    "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
+    "core/build.gradle.kts",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -59,14 +64,20 @@ FIXTURE_FILES = (
     "macrobenchmark/src/main/res/xml/network_security_config.xml",
     "media-audio/build.gradle.kts",
     "media-audio/src/main/AndroidManifest.xml",
+    "media-audio/src/test/resources/robolectric.properties",
+    "mockgrid/build.gradle.kts",
     "settings.gradle.kts",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
     "viewer-contracts/build.gradle.kts",
+    "viewer-contracts/src/test/resources/robolectric.properties",
     "viewer-data/build.gradle.kts",
+    "viewer-data/src/test/resources/robolectric.properties",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
+    "wear/src/test/resources/robolectric.properties",
     "world/build.gradle.kts",
+    "world/src/test/resources/robolectric.properties",
 )
 
 STUB_STRINGS_XML = (
@@ -149,11 +160,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            raw_icons_allowlist_path = root / "tools/ci/raw_material_icons_allowlist.txt"
-            raw_icons_allowlist_path.write_text(
-                "# Stub raw Material icons allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
+            raw_icons_allowlist_dir = root / "tools/ci/raw_material_icons_allowlist"
+            if raw_icons_allowlist_dir.exists():
+                shutil.rmtree(raw_icons_allowlist_dir)
+            raw_icons_allowlist_dir.mkdir(parents=True, exist_ok=True)
 
             compose_stability_path = root / "compose_stability.conf"
             compose_stability_path.write_text(
@@ -1455,6 +1465,27 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_msg, result.stderr)
 
+    def test_fails_when_ci_cancels_main_push_runs_or_publish_drops_verified_target_sha(self) -> None:
+        fixture_ci = self._create_repo_fixture(writable_dirs=(".github",))
+        ci_path = fixture_ci / ".github/workflows/ci.yml"
+        ci_content = ci_path.read_text(encoding="utf-8")
+        target_ci = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+        self.assertIn(target_ci, ci_content)
+        ci_path.write_text(ci_content.replace(target_ci, "cancel-in-progress: true", 1), encoding="utf-8")
+        res_ci = self._run_guardrails(fixture_ci)
+        self.assertNotEqual(res_ci.returncode, 0)
+        self.assertIn("ci.yml: concurrency.cancel-in-progress", res_ci.stderr)
+
+        fixture_pub = self._create_repo_fixture(writable_dirs=(".github",))
+        pub_path = fixture_pub / ".github/workflows/publish.yml"
+        pub_content = pub_path.read_text(encoding="utf-8")
+        target_ref = "          ref: ${{ needs.verify.outputs.target_sha }}\n"
+        self.assertIn(target_ref, pub_content)
+        pub_path.write_text(pub_content.replace(target_ref, "          ref: main\n", 1), encoding="utf-8")
+        res_pub = self._run_guardrails(fixture_pub)
+        self.assertNotEqual(res_pub.returncode, 0)
+        self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
@@ -2420,6 +2451,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("check_kotlin_source_invariants error:", result.stderr)
         self.assertIn("SyntheticBadModal.kt", result.stderr)
+
+    def test_sharded_raw_material_icons_allowlist_enforces_budget_and_stale_shard_deletion(
+        self,
+    ) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin", "tools/ci"))
+        shard = fixture / "tools/ci/raw_material_icons_allowlist/syntheticlegacyicons.txt"
+        shard.write_text(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticLegacyIcons.kt 1\n",
+            encoding="utf-8",
+        )
+        ui_file = fixture / "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticLegacyIcons.kt"
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon = Icons.Filled.Folder\n",
+            encoding="utf-8",
+        )
+
+        ok_result = self._run_guardrails(fixture)
+        self.assertEqual(ok_result.returncode, 0, msg=ok_result.stderr)
+
+        # Exceeding budget fails.
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon1 = Icons.Filled.Folder\n"
+            "val icon2 = Icons.Filled.Star\n",
+            encoding="utf-8",
+        )
+        over_result = self._run_guardrails(fixture)
+        self.assertNotEqual(over_result.returncode, 0)
+        self.assertIn("exceeds allowlist budget (1)", over_result.stderr)
+
+        # Migrating to 0 raw icons without deleting the shard fails with delete guidance.
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon = LinkpointIcons.Nav.ChevronRight\n",
+            encoding="utf-8",
+        )
+        stale_result = self._run_guardrails(fixture)
+        self.assertNotEqual(stale_result.returncode, 0)
+        self.assertIn(
+            "delete tools/ci/raw_material_icons_allowlist/syntheticlegacyicons.txt",
+            stale_result.stderr,
+        )
 
     def test_fails_when_unused_kotlin_import_is_present(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
@@ -4346,7 +4420,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_wear_gradle_omits_g1gc_or_max_test_forks(self) -> None:
         cases = (
-            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
         )
         for target, replacement, expected_err in cases:
@@ -4402,9 +4476,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_world_gradle_omits_required_gc_metaspace_or_fork_tokens(self) -> None:
         cases = (
-            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
-            ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ('"-XX:SoftRefLRUPolicyMSPerMB=50",', "", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
+            (
+                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
+                "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
+                "1024m",
+            ),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
             ('"linkpoint.worldTestMaxParallelForks"', '"linkpoint.otherProp"', "-Plinkpoint.worldTestMaxParallelForks support"),
             ('"linkpoint.worldTestMaxHeapSize"', '"linkpoint.otherProp"', "-Plinkpoint.worldTestMaxHeapSize support"),
@@ -4501,12 +4578,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{rel_path}:", result.stderr)
-                self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
-                self.assertIn("metaspace cap (-XX:MaxMetaspaceSize=1024m)", result.stderr)
-                self.assertIn("soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)", result.stderr)
-                self.assertIn("-Plinkpoint.maxTestForks support", result.stderr)
-                self.assertIn(f"-P{fork_prop} support", result.stderr)
-                self.assertIn(f"-P{heap_prop} support", result.stderr)
+                self.assertIn("configureTestWorkerIsolation", result.stderr)
 
             with self.subTest(module=module_name, case="skips_when_gradle_is_absent"):
                 fixture = self._create_repo_fixture()
@@ -4556,9 +4628,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
 
         for target, replacement, expected_err in (
-            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
-            ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ('"-XX:SoftRefLRUPolicyMSPerMB=50",', "", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
+            (
+                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
+                "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
+                "1024m",
+            ),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
             (
                 '"linkpoint.${camelModuleName}TestMaxParallelForks"',
@@ -5903,96 +5978,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("unprivileged job must not reference secrets.*", result.stderr)
 
 
-class _SynchronizedTestResult:
-    """Thread-safe proxy around a unittest.TestResult."""
-
-    _LOCKED_METHODS = frozenset(
-        {
-            "startTest",
-            "stopTest",
-            "addSuccess",
-            "addError",
-            "addFailure",
-            "addSkip",
-            "addExpectedFailure",
-            "addUnexpectedSuccess",
-            "addSubTest",
-        }
-    )
-
-    def __init__(self, result: unittest.TestResult, lock: threading.RLock) -> None:
-        self._result = result
-        self._lock = lock
-
-    def __getattr__(self, name: str):
-        attr = getattr(self._result, name)
-        if name in self._LOCKED_METHODS and callable(attr):
-            def _wrapped(*args, **kwargs):
-                with self._lock:
-                    return attr(*args, **kwargs)
-            return _wrapped
-        return attr
-
-
-def _resolve_parallel_test_workers(case_count: int) -> int:
-    default_workers = min(os.cpu_count() or 4, 8)
-    raw = os.environ.get("LINKPOINT_HELPER_TEST_INNER_WORKERS", "").strip()
-    if raw:
-        try:
-            parsed = int(raw)
-        except ValueError:
-            parsed = default_workers
-        else:
-            if parsed < 1:
-                parsed = 1
-    else:
-        parsed = default_workers
-    return max(1, min(parsed, case_count))
-
-
-class _ParallelTestSuite(unittest.TestSuite):
-    """Run independent CheckRepoGuardrailsTest cases concurrently."""
-
-    def run(self, result: unittest.TestResult, debug: bool = False) -> unittest.TestResult:
-        cases = list(self)
-        if debug or len(cases) <= 1:
-            return super().run(result, debug=debug)
-
-        test_cls = type(cases[0])
-        if not all(type(case) is test_cls for case in cases):
-            return super().run(result, debug=debug)
-
-        try:
-            test_cls.setUpClass()
-        except Exception as exc:
-            self._addClassOrModuleLevelException(result, exc, f"setUpClass ({test_cls.__qualname__})")
-            return result
-
-        lock = threading.RLock()
-        sync_result = _SynchronizedTestResult(result, lock)
-        max_workers = _resolve_parallel_test_workers(len(cases))
-        try:
-            if max_workers <= 1:
-                for case in cases:
-                    case.run(sync_result)
-            else:
-                with ThreadPoolExecutor(max_workers=max_workers) as executor:
-                    futures = [executor.submit(case.run, sync_result) for case in cases]
-                    for future in futures:
-                        future.result()
-        finally:
-            test_cls.tearDownClass()
-        return result
-
-
 def load_tests(
     loader: unittest.TestLoader,
     tests: unittest.TestSuite,
     pattern: str | None,
 ) -> unittest.TestSuite:
     del tests, pattern
-    suite = loader.loadTestsFromTestCase(CheckRepoGuardrailsTest)
-    return _ParallelTestSuite(suite)
+    return parallel_unittest.load_parallel_tests(loader, CheckRepoGuardrailsTest)
 
 
 if __name__ == "__main__":

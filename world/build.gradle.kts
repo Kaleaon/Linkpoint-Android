@@ -1,8 +1,12 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
@@ -15,9 +19,9 @@ plugins {
     id("linkpoint.robolectric-test-limiter")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
-    // Intentionally omits alias(libs.plugins.kotlin.compose) so 3D rendering code
-    // compiles without Compose IR overhead.
-    alias(libs.plugins.kotlin.serialization)
+    // Intentionally omits alias(libs.plugins.kotlin.compose) and
+    // alias(libs.plugins.kotlin.serialization) so 3D rendering code compiles without
+    // Compose or serialization IR overhead.
 }
 
 val hasLocalTestSuites =
@@ -99,6 +103,13 @@ android {
                 ?.takeIf { it.isNotEmpty() }
             ?: "1536m"
 
+    val configuredWorldTestForkEvery =
+        resolveConfiguredTestForkEvery(
+            providers = providers,
+            moduleProp = "linkpoint.worldTestForkEvery",
+            defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
+        )
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
@@ -106,13 +117,12 @@ android {
             test.enabled = hasWorldTestSources
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = worldTestMaxHeapSize
-            test.forkEvery = 300
             test.timeout.set(Duration.ofMinutes(worldUnitTestTimeoutMinutes))
             configureAdaptiveMaxParallelForks(test, configuredWorldTestMaxParallelForks, worldTestDefaultMaxForksCap)
-            test.jvmArgs(
-                "-XX:MaxMetaspaceSize=1024m",
-                "-XX:+UseG1GC",
-                "-XX:SoftRefLRUPolicyMSPerMB=50",
+            configureTestWorkerIsolation(
+                test = test,
+                forkEvery = configuredWorldTestForkEvery,
+                maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
             )
             prepareSharedRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
@@ -155,7 +165,6 @@ dependencies {
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.json)
     api(libs.filament.android)
     api(libs.filamat.android)
     implementation(libs.arcore)

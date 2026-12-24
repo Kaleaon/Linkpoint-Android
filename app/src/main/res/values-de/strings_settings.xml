@@ -689,10 +689,12 @@
     <string name="settings_cache_shared_appsearch_index_label">Älterer Suchindex</string>
     <string name="settings_cache_shared_bug_reports_label">Diagnose-Fehlerberichte</string>
     <string name="settings_cache_shared_build_studio_projects_label">Build-Studio-Projekte</string>
+    <string name="settings_cache_shared_bulk_upload_spool_label">Zwischenspeicher für Massen-Uploads</string>
     <string name="settings_cache_shared_chat_logs_label">Ältere Chat-Protokolle</string>
     <string name="settings_cache_shared_exports_label">Freigegebene Exporte</string>
     <string name="settings_cache_shared_filamat_cache_label">Kompilierte Shader-Materialien</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop-Routen</string>
+    <string name="settings_cache_shared_inbound_shares_label">Eingehende geteilte Bilder</string>
     <string name="settings_cache_shared_linden_ledger_label">L$-Transaktionsbuch</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notizkarten-Entwürfe</string>
     <string name="settings_cache_shared_offline_outbox_label">Offline-Postausgangswarteschlange</string>
@@ -710,6 +712,7 @@
     <string name="settings_cache_shared_ui_sounds_label">UI-Sound-Cache</string>
     <string name="settings_cache_shared_unknown_contributor_label">Sonstiger App-Speicher</string>
     <string name="settings_cache_shared_update_apks_label">App-Update-Pakete</string>
+    <string name="settings_cache_shared_video_clip_temp_label">Temporäre Videoclips</string>
     <string name="settings_cache_shared_webview_overhead_label">Gemeinsamer WebView-Overhead</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -2198,6 +2201,8 @@
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Parzellenverwaltung</string>
     <string name="settings_parcel_admin_unban">Entbannen</string>
+    <string name="settings_parcel_admin_undo_terrain">Letzte Geländebearbeitung rückgängig machen</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">Rückgängigmachen der letzten Geländebearbeitung angefordert.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Verwendet einen privaten Parzellen-Sprachkanal statt des Estate-Sprachchats</string>
     <string name="settings_parcel_admin_voice_restrict_title">Sprachchat auf diese Parzelle beschränken</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Warten auf Paketdaten aus der Region…</string>

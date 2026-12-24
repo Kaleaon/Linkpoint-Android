@@ -195,6 +195,7 @@
     <string name="core_notice_ancestor_contains_worn_item">La carpeta %1$s contiene el elemento puesto %2$s y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">La carpeta %1$s contiene el elemento puesto %2$s y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">La carpeta %1$s contiene el elemento puesto %2$s y no se puede vaciar. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede compartir. Quítatelo o sepáralo primero.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Se omitió %1$d enlace roto en el atuendo.</item>
         <item quantity="many">Se omitieron %1$d enlaces rotos en el atuendo.</item>
@@ -421,6 +422,8 @@
     <string name="core_notice_wearables_syncing">Las prendas aún se están sincronizando con el servidor. Inténtalo de nuevo en un momento.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s está puesto actualmente y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Los elementos puestos no se pueden eliminar. Quítatelos o desconéctalos primero.</string>
+    <string name="core_notice_worn_item_cannot_share">%1$s está puesto actualmente y no se puede compartir sin permiso de copia. Quítatelo o sepáralo primero.</string>
+    <string name="core_notice_worn_item_cannot_share_generic">No se pueden compartir objetos puestos sin permiso de copia. Quítate o separa el objeto puesto primero.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s está puesto actualmente y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Los elementos puestos no se pueden mover a la Papelera. Quítatelos o desconéctalos primero.</string>
     <string name="core_recovery_attempts_progress">Intento %1$d de %2$d</string>
@@ -1015,10 +1018,13 @@
     <string name="inventory_action_copy_to_folder_subtitle">Elegir una carpeta de destino ahora</string>
     <string name="inventory_action_copy_to_my_inventory">Copiar a Mi inventario…</string>
     <string name="inventory_action_copy_to_my_inventory_subtitle">Elegir una carpeta en Mi inventario ahora</string>
+    <string name="inventory_action_copy_to_pane">Copiar a %1$s</string>
     <string name="inventory_action_find_all_links">Buscar todos los enlaces</string>
     <string name="inventory_action_find_all_links_subtitle">Listar cada atuendo y carpeta que enlaza a este elemento</string>
     <string name="inventory_action_find_original">Buscar original</string>
     <string name="inventory_action_find_original_subtitle">Ir al elemento o carpeta original en el inventario</string>
+    <string name="inventory_action_link_to_pane">Enlazar en %1$s</string>
+    <string name="inventory_action_move_to_pane">Mover a %1$s</string>
     <string name="inventory_action_paste">Pegar</string>
     <string name="inventory_action_paste_as_link">Pegar como enlace</string>
     <string name="inventory_action_properties">Propiedades</string>
@@ -1190,6 +1196,8 @@
         <item quantity="other">%1$d elementos pegados en %2$s.</item>
     </plurals>
     <string name="inventory_clipboard_readonly_folder">Esta carpeta no admite pegado</string>
+    <string name="inventory_dual_pane_disable_cd">Cerrar inventario de doble panel</string>
+    <string name="inventory_dual_pane_enable_cd">Abrir inventario de doble panel</string>
     <string name="inventory_empty_filtered">No hay elementos que coincidan con la búsqueda actual o los filtros.</string>
     <string name="inventory_empty_inbox">Todavía no se han recibido artículos.</string>
     <string name="inventory_empty_library">Esta red no proporcionó una biblioteca.</string>
@@ -1278,6 +1286,8 @@
     <string name="inventory_marketplace_unlist_confirm_body">¿Retirar \"%1$s\" (ID #%2$d) de Second Life Marketplace? No aparecerá a la venta hasta que vuelva a activarse.</string>
     <string name="inventory_marketplace_unlist_confirm_title">¿Retirar de Marketplace?</string>
     <string name="inventory_marketplace_unlisted_notice">Se retiró \"%1$s\" de Marketplace.</string>
+    <string name="inventory_menu_close_all_windows">Cerrar todas las ventanas de inventario</string>
+    <string name="inventory_menu_new_window">Nueva ventana de inventario</string>
     <string name="inventory_multi_select_clear">Despejado</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="one">%1$d seleccionado</item>
@@ -1290,6 +1300,7 @@
     <string name="inventory_nav_back_cd">Atrás</string>
     <string name="inventory_nav_forward_cd">Adelante</string>
     <string name="inventory_nav_target_missing">La carpeta anterior ya no está disponible.</string>
+    <string name="inventory_new_window_short">Nueva ventana</string>
     <string name="inventory_open_folder_action">Abrir carpeta</string>
     <string name="inventory_open_item_action">Abrir elemento</string>
     <string name="inventory_picker_root_my_inventory">Mi inventario</string>
@@ -1345,8 +1356,24 @@
     <string name="inventory_quick_recents_collapse_cd">Contraer elementos recientes</string>
     <string name="inventory_quick_recents_expand_cd">Expandir elementos recientes</string>
     <string name="inventory_redo_applied">Se rehizo %1$s</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="one">Se rehizo %1$s en %2$d elemento (%3$d con error).</item>
+        <item quantity="many">Se rehizo %1$s en %2$d elementos (%3$d con error).</item>
+        <item quantity="other">Se rehizo %1$s en %2$d elementos (%3$d con error).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="one">Se rehizo %1$s en %2$d elemento (%3$d con error, %4$d ausentes).</item>
+        <item quantity="many">Se rehizo %1$s en %2$d elementos (%3$d con error, %4$d ausentes).</item>
+        <item quantity="other">Se rehizo %1$s en %2$d elementos (%3$d con error, %4$d ausentes).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="one">Se rehizo %1$s en %2$d elemento (%3$d ausentes).</item>
+        <item quantity="many">Se rehizo %1$s en %2$d elementos (%3$d ausentes).</item>
+        <item quantity="other">Se rehizo %1$s en %2$d elementos (%3$d ausentes).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">No se puede rehacer: el elemento o la carpeta ya no existe.</string>
     <string name="inventory_search_placeholder">Buscar todo el inventario…</string>
+    <string name="inventory_secondary_pane_label">Otro panel</string>
     <string name="inventory_section_library">Biblioteca</string>
     <string name="inventory_section_marketplace">Anuncios de Marketplace</string>
     <string name="inventory_section_received_items">Artículos recibidos</string>
@@ -1367,6 +1394,7 @@
     <string name="inventory_share_blocked_current_outfit_item">Los elementos de Atuendo actual no se pueden compartir directamente.</string>
     <string name="inventory_share_blocked_folder_contains_links">Las carpetas que contienen enlaces de inventario no se pueden compartir directamente.</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">Las carpetas que contienen elementos no transferibles no se pueden compartir.</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">No se pueden compartir carpetas que contienen objetos puestos sin permiso de copia. Quítate o separa los objetos puestos primero.</string>
     <string name="inventory_share_blocked_folder_generic">Esta carpeta no se puede compartir.</string>
     <string name="inventory_share_blocked_item_generic">Este elemento no se puede compartir.</string>
     <string name="inventory_share_blocked_library_folder">Las carpetas de la Biblioteca no se pueden compartir directamente.</string>
@@ -1378,6 +1406,7 @@
     <string name="inventory_share_blocked_trash_folder">Saca esta carpeta de la Papelera antes de compartirla.</string>
     <string name="inventory_share_blocked_trash_item">Saca este elemento de la Papelera antes de compartirlo.</string>
     <string name="inventory_share_blocked_user_protected_folder">Las carpetas protegidas no se pueden compartir. Desprotege primero la carpeta.</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">Este objeto sin copia está puesto actualmente. Quítatelo o sepáralo antes de compartir.</string>
     <string name="inventory_share_clear_search_cd">Borrar búsqueda</string>
     <string name="inventory_share_dialog_title">Compartir \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Buscar en el directorio por nombre o UUID…</string>
@@ -1424,15 +1453,32 @@
     <string name="inventory_tab_recent">Recientes</string>
     <string name="inventory_tab_worn">Puesto</string>
     <string name="inventory_takeoff_failed">No se pudo quitar %1$s. Inténtalo de nuevo.</string>
+    <string name="inventory_target_folder_banner">Carpeta de destino: %1$s</string>
     <string name="inventory_undo_action_move">el movimiento</string>
     <string name="inventory_undo_action_rename">el cambio de nombre</string>
     <string name="inventory_undo_action_trash">el envío a la Papelera</string>
     <string name="inventory_undo_applied">Se deshizo %1$s</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="one">Se deshizo %1$s en %2$d elemento (%3$d con error).</item>
+        <item quantity="many">Se deshizo %1$s en %2$d elementos (%3$d con error).</item>
+        <item quantity="other">Se deshizo %1$s en %2$d elementos (%3$d con error).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="one">Se deshizo %1$s en %2$d elemento (%3$d con error, %4$d ausentes).</item>
+        <item quantity="many">Se deshizo %1$s en %2$d elementos (%3$d con error, %4$d ausentes).</item>
+        <item quantity="other">Se deshizo %1$s en %2$d elementos (%3$d con error, %4$d ausentes).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="one">Se deshizo %1$s en %2$d elemento (%3$d ausentes).</item>
+        <item quantity="many">Se deshizo %1$s en %2$d elementos (%3$d ausentes).</item>
+        <item quantity="other">Se deshizo %1$s en %2$d elementos (%3$d ausentes).</item>
+    </plurals>
     <string name="inventory_undo_moved">Se movió %1$s</string>
     <string name="inventory_undo_renamed">Renombrado a %1$s</string>
     <string name="inventory_undo_target_missing">No se puede deshacer: el elemento o la carpeta ya no existe.</string>
     <string name="inventory_undo_trashed">Se movió %1$s a la Papelera</string>
     <string name="inventory_unprotect_folder">Desproteger carpeta</string>
+    <string name="inventory_window_numbered_title">Inventario #%1$d</string>
     <string name="link_manager_action_clean_up">Limpiar</string>
     <string name="link_manager_affected_folders">Atuendos y carpetas afectados (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Enlace cíclico</string>
@@ -1974,6 +2020,45 @@
     <string name="pip_action_unmute">Voz desacelerada</string>
     <string name="pip_announcement_entered">Modo imagen en imagen activado</string>
     <string name="pip_announcement_exited">Modo imagen en imagen desactivado</string>
+    <string name="pocket_mode_distance_m">%1$d m</string>
+    <string name="pocket_mode_hold_to_talk">Mantén para hablar</string>
+    <string name="pocket_mode_menu_disable">Reanudar mundo 3D</string>
+    <string name="pocket_mode_menu_enable">Modo bolsillo (3D desactivado)</string>
+    <string name="pocket_mode_mic_muted">Micrófono silenciado</string>
+    <string name="pocket_mode_mute_mic">Silenciar mic.</string>
+    <string name="pocket_mode_nearby_empty">No hay residentes cerca en %1$s</string>
+    <plurals name="pocket_mode_nearby_subtitle">
+        <item quantity="one">%1$d cerca en %2$s</item>
+        <item quantity="many">%1$d cerca en %2$s</item>
+        <item quantity="other">%1$d cerca en %2$s</item>
+    </plurals>
+    <string name="pocket_mode_nearby_title">Residentes cercanos</string>
+    <string name="pocket_mode_parcel_audio_idle">Sin transmisión activa</string>
+    <string name="pocket_mode_parcel_audio_mute_cd">Silenciar audio de la parcela</string>
+    <string name="pocket_mode_parcel_audio_pause_cd">Pausar audio de la parcela</string>
+    <string name="pocket_mode_parcel_audio_play_cd">Reproducir audio de la parcela</string>
+    <string name="pocket_mode_parcel_audio_playing">Transmisión activa</string>
+    <string name="pocket_mode_parcel_audio_title">Audio de la parcela</string>
+    <string name="pocket_mode_parcel_audio_unmute_cd">Activar sonido de la parcela</string>
+    <string name="pocket_mode_ptt_transmitting">Transmitiendo…</string>
+    <string name="pocket_mode_quick_prefs_summary">Desmonta el mundo 3D y pausa las descargas de escena manteniendo activos chat, voz y audio</string>
+    <string name="pocket_mode_quick_prefs_title">Modo bolsillo (3D desactivado)</string>
+    <string name="pocket_mode_resume_3d_world">Reanudar mundo 3D</string>
+    <string name="pocket_mode_resume_action">Reanudar renderizado 3D</string>
+    <string name="pocket_mode_spatial_voice_title">Voz espacial</string>
+    <string name="pocket_mode_status_summary">Renderizado 3D y descargas de escena en pausa. El chat, la voz y el audio siguen activos.</string>
+    <string name="pocket_mode_topbar_pill_cd">Modo bolsillo (3D desactivado) activo</string>
+    <string name="pocket_mode_topbar_pill_label">Sin 3D</string>
+    <string name="pocket_mode_topbar_state_active">Renderizado 3D en pausa</string>
+    <string name="pocket_mode_view_radar">Ver radar</string>
+    <string name="pocket_mode_voice_ready">Voz lista</string>
+    <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
+    <string name="pocket_mode_voice_route_earpiece">Auricular</string>
+    <string name="pocket_mode_voice_route_headset">Auriculares</string>
+    <string name="pocket_mode_voice_route_hearing_aid">Audífono</string>
+    <string name="pocket_mode_voice_route_speaker">Altavoz</string>
+    <string name="pocket_mode_voice_standby">Voz en espera</string>
+    <string name="pocket_mode_zero_mb_badge">0 MB 3D</string>
     <string name="presence_status_away">Ausente</string>
     <string name="presence_status_busy">Ocupado</string>
     <string name="presence_status_offline">Desconectado</string>
@@ -2000,6 +2085,9 @@
     <string name="qs_tile_away_label">Ausente en Linkpoint</string>
     <string name="qs_tile_busy_label">Linkpoint Ocupado</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_pocket_mode_label">Bolsillo 3D Off</string>
+    <string name="qs_tile_pocket_mode_off">3D activo</string>
+    <string name="qs_tile_pocket_mode_on">3D desactivado</string>
     <string name="qs_tile_privacy_shield_label">Escudo de privacidad</string>
     <string name="qs_tile_privacy_shield_off">Desactivado</string>
     <string name="qs_tile_privacy_shield_on">Protegido</string>
@@ -2402,10 +2490,12 @@
     <string name="try_on_diff_wearable_reordered">%1$s movido de capa %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s reemplazó a %2$s</string>
     <string name="try_on_diff_wearables_section_title">Prendas y capas alfa</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">No se pudo actualizar la carpeta Atuendo actual al revertir los cambios de prueba.</string>
     <string name="try_on_notice_revert_not_connected">No estás conectado a Second Life. Conéctate primero para revertir los cambios de prueba.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa bloqueó la reversión para: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
+    <string name="try_on_notice_unresolved_revert">No se pudieron restaurar los elementos originales faltantes: %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d ranura cambiada</item>
         <item quantity="many">%1$d ranuras cambiadas</item>
