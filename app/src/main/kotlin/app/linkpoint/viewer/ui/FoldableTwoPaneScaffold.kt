@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,10 +44,12 @@ internal data class SplitPaneHeightsDp(
 
 /**
  * Computes structural primary and secondary pane heights in dp for a `TABLETOP` split from the
- * top-level [windowHeightDp], [posture] hinge geometry, and fallback weights.
+ * top-level [windowHeightDp], [posture] hinge geometry, optional static [bottomChromeHeightDp],
+ * and fallback weights.
  *
- * Uses top-level window height and hinge bounds rather than live `BoxWithConstraints.maxHeight`
- * so soft-keyboard (IME) inset changes never alter structural pane classification.
+ * Uses top-level window height, hinge bounds, and static navigation chrome rather than live
+ * `BoxWithConstraints.maxHeight` or transient IME insets so soft-keyboard changes never alter
+ * structural pane classification.
  */
 internal fun resolveTabletopPaneHeightsDp(
     windowHeightDp: Float,
@@ -56,6 +59,7 @@ internal fun resolveTabletopPaneHeightsDp(
     primaryWeight: Float = 0.5f,
     secondaryWeight: Float = 0.5f,
     swapPanesInTabletop: Boolean = false,
+    bottomChromeHeightDp: Float = 0f,
 ): SplitPaneHeightsDp {
     val safeWindowHeightDp = if (windowHeightDp.isFinite()) windowHeightDp.coerceAtLeast(0f) else 0f
     val safeOriginYDp = if (containerOriginInWindowYDp.isFinite()) {
@@ -63,7 +67,13 @@ internal fun resolveTabletopPaneHeightsDp(
     } else {
         0f
     }
-    val structuralContainerHeightDp = (safeWindowHeightDp - safeOriginYDp).coerceAtLeast(0f)
+    val maxBottomChromeDp = (safeWindowHeightDp - safeOriginYDp).coerceAtLeast(0f)
+    val safeBottomChromeDp = if (bottomChromeHeightDp.isFinite()) {
+        bottomChromeHeightDp.coerceIn(0f, maxBottomChromeDp)
+    } else {
+        0f
+    }
+    val structuralContainerHeightDp = (safeWindowHeightDp - safeOriginYDp - safeBottomChromeDp).coerceAtLeast(0f)
     val safeDensity = if (density.isFinite() && density > 0f) density else 1f
     val geometry = posture.hingeBoundsPx?.let { bounds ->
         computeHingeSplitGeometry(
@@ -138,6 +148,7 @@ internal fun FoldableTwoPaneScaffold(
     showDividerBeforeTrailingRailWhenSinglePane: Boolean = true,
     stackVerticallyWhenCompact: Boolean = false,
     compactVerticalSpacing: Dp = 0.dp,
+    bottomChromeHeightDp: Dp = 0.dp,
     primaryContent: @Composable (Modifier) -> Unit,
     secondaryContent: @Composable (Modifier) -> Unit,
 ) {
@@ -218,6 +229,7 @@ internal fun FoldableTwoPaneScaffold(
                     primaryWeight = tabletopFallbackPrimaryWeight,
                     secondaryWeight = tabletopFallbackSecondaryWeight,
                     swapPanesInTabletop = swapPanesInTabletop,
+                    bottomChromeHeightDp = bottomChromeHeightDp.value,
                 )
             } else {
                 null
@@ -309,6 +321,7 @@ internal fun FoldableTwoPaneScaffold(
         }
 
         SplitCockpitMode.BOOK -> {
+            val layoutDirection = LocalLayoutDirection.current
             val hingeBounds = posture.hingeBoundsPx
             val minGapDp = resolveMinHingeGapDp(posture)
             val geometry = hingeBounds?.let { bounds ->
@@ -323,9 +336,10 @@ internal fun FoldableTwoPaneScaffold(
                     )
                 }
             }
-            val leadingSizeDp = geometry?.let { with(density) { it.leadingSizePx.toDp() } }
+            val directionalGeometry = geometry?.resolveForLayoutDirection(layoutDirection)
+            val leadingSizeDp = directionalGeometry?.let { with(density) { it.startSizePx.toDp() } }
             val hingeGapDp = with(density) {
-                geometry?.hingeGapPx?.toDp() ?: minGapDp.dp
+                directionalGeometry?.hingeGapPx?.toDp() ?: minGapDp.dp
             }
             Row(modifier = modifier.fillMaxSize()) {
                 val leadingModifier = if (leadingSizeDp != null) {
