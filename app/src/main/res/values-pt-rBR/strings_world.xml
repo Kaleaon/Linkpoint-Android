@@ -549,6 +549,8 @@
     <string name="outfits_avatar_health_open_button">Abrir</string>
     <string name="outfits_remove_folder_failed_fallback">Não foi possível remover %1$s</string>
     <string name="outfits_remove_folder_success_fallback">%1$s removido</string>
+    <string name="phototools_action_stage_avatars">Posicionar avatares</string>
+    <string name="phototools_action_stage_avatars_count">Posicionar avatares (%1$d)</string>
     <string name="phototools_camera_rail_default_name">Trilho %1$d (%2$ds)</string>
     <string name="phototools_clear_reference_a">Limpar A</string>
     <string name="phototools_clear_reference_a_cd">Limpar referência A fixada</string>
@@ -3899,6 +3901,8 @@
     <string name="world_pose_stand_stance_neutral_stand">Em pé</string>
     <string name="world_pose_stand_stance_t_pose">Pose em T</string>
     <string name="world_pose_stand_title">Suporte de poses</string>
+    <string name="world_poser_align_face_target">Olhar alvo</string>
+    <string name="world_poser_align_match_height">Igualar altura</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">%1$d osso posado localmente</item>
         <item quantity="many">%1$d ossos posados localmente</item>
@@ -3958,8 +3962,11 @@
         <item quantity="many">%1$d articulações aplicadas da captura de pose (toque em Desfazer para reverter).</item>
         <item quantity="other">%1$d articulações aplicadas da captura de pose (toque em Desfazer para reverter).</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">Remover \"%1$s\" das predefinições de cena em grupo salvas?</string>
+    <string name="world_poser_confirm_delete_group_preset_title">Excluir predefinição de grupo?</string>
     <string name="world_poser_confirm_delete_preset_message">Remove permanentemente a pose personalizada salva pré-definida \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Apagar a Predefinição de Pose?</string>
+    <string name="world_poser_delete_group_preset_cd">Excluir predefinição de grupo %1$s</string>
     <string name="world_poser_delete_preset_cd">Excluir predefinição %1$s</string>
     <string name="world_poser_enable_local_title">Ativar posador local</string>
     <string name="world_poser_export_anim_action">Exportar .anim</string>
@@ -3971,6 +3978,7 @@
         <item quantity="many">Arquivo .anim v1.0 validado exportado (%1$d articulações).</item>
         <item quantity="other">Arquivo .anim v1.0 validado exportado (%1$d articulações).</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">Aplica papéis localmente a você e aos avatares próximos</string>
     <string name="world_poser_invalid_pose">Pose inválida</string>
     <string name="world_poser_joint_pitch">%1$s Inclinação</string>
     <string name="world_poser_joint_roll">%1$s Rotação</string>
@@ -3984,6 +3992,11 @@
         <item quantity="other">%1$d ossos ativos · Prévia local</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">Ajustes de articulações e predefinições ao vivo</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="one">%1$d avatar posicionado</item>
+        <item quantity="many">%1$d avatares posicionados</item>
+        <item quantity="other">%1$d avatares posicionados</item>
+    </plurals>
     <string name="world_poser_panel_title">Estúdio de poses de avatar</string>
     <string name="world_poser_publish_anim_action">Publicar animação</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -4032,13 +4045,30 @@
     <string name="world_poser_publish_success">\"%1$s\" enviado para o inventário de Animações.</string>
     <string name="world_poser_publish_success_playing">\"%1$s\" enviado para Animações e reprodução iniciada no mundo.</string>
     <string name="world_poser_publish_uploading">Enviando .anim para Animações…</string>
+    <string name="world_poser_reset_all_avatars">Redefinir tudo</string>
+    <string name="world_poser_reset_all_avatars_undo">Todas as poses e deslocamentos de avatares foram limpos</string>
     <string name="world_poser_reset_all_undo">Reset todos os ossos avatar posados</string>
     <string name="world_poser_reset_joint_chip">Redefinir articulação</string>
+    <string name="world_poser_reset_target">Redefinir alvo</string>
     <string name="world_poser_save">Salvar</string>
+    <string name="world_poser_save_group_preset_name">Nome da predefinição de grupo</string>
     <string name="world_poser_save_pose_name">Salvar o Nome da Pose</string>
     <string name="world_poser_section_body_group_joint">Grupo corporal e articulação</string>
+    <string name="world_poser_section_group_presets">Predefinições de cena em grupo</string>
     <string name="world_poser_section_publish_capture">Publicar, exportar e capturar</string>
     <string name="world_poser_section_quick_presets">Predefinições rápidas de pose</string>
+    <string name="world_poser_section_spatial_alignment">Alinhamento espacial (Local)</string>
+    <string name="world_poser_section_target_avatar">Avatar alvo</string>
+    <string name="world_poser_spatial_dec_cd">Diminuir %1$s</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">Aumentar %1$s</string>
+    <string name="world_poser_spatial_offset_x">Deslocamento X</string>
+    <string name="world_poser_spatial_offset_y">Deslocamento Y</string>
+    <string name="world_poser_spatial_offset_yaw">Rotação</string>
+    <string name="world_poser_spatial_offset_z">Altura Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s (Simplificado)</string>
+    <string name="world_poser_target_jellydoll_notice">Este avatar está simplificado (JellyDoll). O alinhamento espacial local continua funcionando; aumente a complexidade ou renderize sempre para ver as poses das articulações.</string>
+    <string name="world_poser_target_self">Eu (Próprio)</string>
     <string name="world_poser_timeline_add_keyframe">Adicionar quadro-chave</string>
     <string name="world_poser_timeline_delete_keyframe">Excluir</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplicar</string>

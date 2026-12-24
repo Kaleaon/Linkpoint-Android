@@ -547,6 +547,8 @@
     <string name="outfits_avatar_health_open_button">Open</string>
     <string name="outfits_remove_folder_failed_fallback">Could not remove %1$s</string>
     <string name="outfits_remove_folder_success_fallback">Removed %1$s</string>
+    <string name="phototools_action_stage_avatars">Stage Avatars</string>
+    <string name="phototools_action_stage_avatars_count">Stage Avatars (%1$d)</string>
     <string name="phototools_camera_rail_default_name">Rail %1$d (%2$ds)</string>
     <string name="phototools_clear_reference_a">Clear A</string>
     <string name="phototools_clear_reference_a_cd">Clear pinned reference A look</string>
@@ -3786,6 +3788,8 @@
     <string name="world_pose_stand_stance_neutral_stand">Stand</string>
     <string name="world_pose_stand_stance_t_pose">T-Pose</string>
     <string name="world_pose_stand_title">Pose Stand</string>
+    <string name="world_poser_align_face_target">Face Target</string>
+    <string name="world_poser_align_match_height">Match Height</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">%1$d bone posed locally</item>
         <item quantity="other">%1$d bones posed locally</item>
@@ -3839,8 +3843,11 @@
         <item quantity="one">Applied %1$d joint from pose capture (tap Undo to revert).</item>
         <item quantity="other">Applied %1$d joints from pose capture (tap Undo to revert).</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">Remove \"%1$s\" from saved group scene presets?</string>
+    <string name="world_poser_confirm_delete_group_preset_title">Delete group preset?</string>
     <string name="world_poser_confirm_delete_preset_message">Permanently removes the saved custom pose preset \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Delete Pose Preset?</string>
+    <string name="world_poser_delete_group_preset_cd">Delete group preset %1$s</string>
     <string name="world_poser_delete_preset_cd">Delete preset %1$s</string>
     <string name="world_poser_enable_local_title">Enable Local Poser</string>
     <string name="world_poser_export_anim_action">Export .anim</string>
@@ -3851,6 +3858,7 @@
         <item quantity="one">Exported validated .anim v1.0 (%1$d joint).</item>
         <item quantity="other">Exported validated .anim v1.0 (%1$d joints).</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">Applies roles locally to you and nearby avatars</string>
     <string name="world_poser_invalid_pose">Invalid pose</string>
     <string name="world_poser_joint_pitch">%1$s Pitch</string>
     <string name="world_poser_joint_roll">%1$s Roll</string>
@@ -3863,6 +3871,10 @@
         <item quantity="other">%1$d bones active · Local preview</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">Live joint overrides &amp; presets</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="one">%1$d avatar staged</item>
+        <item quantity="other">%1$d avatars staged</item>
+    </plurals>
     <string name="world_poser_panel_title">Avatar Poser Studio</string>
     <string name="world_poser_publish_anim_action">Publish Animation</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -3911,13 +3923,30 @@
     <string name="world_poser_publish_success">Uploaded \"%1$s\" to Animations inventory.</string>
     <string name="world_poser_publish_success_playing">Uploaded \"%1$s\" to Animations and started in-world playback.</string>
     <string name="world_poser_publish_uploading">Uploading .anim to Animations…</string>
+    <string name="world_poser_reset_all_avatars">Reset All</string>
+    <string name="world_poser_reset_all_avatars_undo">All staged avatar poses and offsets cleared</string>
     <string name="world_poser_reset_all_undo">Reset all posed avatar bones</string>
     <string name="world_poser_reset_joint_chip">Reset Joint</string>
+    <string name="world_poser_reset_target">Reset Target</string>
     <string name="world_poser_save">Save</string>
+    <string name="world_poser_save_group_preset_name">Group preset name</string>
     <string name="world_poser_save_pose_name">Save Pose Name</string>
     <string name="world_poser_section_body_group_joint">Body Group &amp; Joint</string>
+    <string name="world_poser_section_group_presets">Group Scene Presets</string>
     <string name="world_poser_section_publish_capture">Publish, Export &amp; Capture</string>
     <string name="world_poser_section_quick_presets">Quick Pose Presets</string>
+    <string name="world_poser_section_spatial_alignment">Spatial Alignment (Local)</string>
+    <string name="world_poser_section_target_avatar">Target Avatar</string>
+    <string name="world_poser_spatial_dec_cd">Decrease %1$s</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">Increase %1$s</string>
+    <string name="world_poser_spatial_offset_x">Offset X</string>
+    <string name="world_poser_spatial_offset_y">Offset Y</string>
+    <string name="world_poser_spatial_offset_yaw">Turn Yaw</string>
+    <string name="world_poser_spatial_offset_z">Height Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s (Simplified)</string>
+    <string name="world_poser_target_jellydoll_notice">This avatar is currently simplified (JellyDoll). Local spatial alignment still applies; raise complexity or always render them to see joint poses.</string>
+    <string name="world_poser_target_self">Me (Self)</string>
     <string name="world_poser_timeline_add_keyframe">Add Keyframe</string>
     <string name="world_poser_timeline_delete_keyframe">Delete</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplicate</string>

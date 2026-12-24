@@ -550,6 +550,8 @@
     <string name="outfits_avatar_health_open_button">Открыть</string>
     <string name="outfits_remove_folder_failed_fallback">Не удалось снять %1$s</string>
     <string name="outfits_remove_folder_success_fallback">Снято: %1$s</string>
+    <string name="phototools_action_stage_avatars">Расставить аватаров</string>
+    <string name="phototools_action_stage_avatars_count">Расставить аватаров (%1$d)</string>
     <string name="phototools_camera_rail_default_name">Рельс %1$d (%2$d с)</string>
     <string name="phototools_clear_reference_a">Сбросить A</string>
     <string name="phototools_clear_reference_a_cd">Сбросить закреплённый эталон A</string>
@@ -4031,6 +4033,8 @@
     <string name="world_pose_stand_stance_neutral_stand">Стоять</string>
     <string name="world_pose_stand_stance_t_pose">Т-поза</string>
     <string name="world_pose_stand_title">Стойка поз</string>
+    <string name="world_poser_align_face_target">Повернуть к цели</string>
+    <string name="world_poser_align_match_height">Выровнять высоту</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">Локально настроена кость: %1$d</item>
         <item quantity="few">Локально настроено кости: %1$d</item>
@@ -4096,8 +4100,11 @@
         <item quantity="many">Применено %1$d суставов из захвата позы (нажмите Отменить для возврата).</item>
         <item quantity="other">Применено %1$d суставов из захвата позы (нажмите Отменить для возврата).</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">Удалить «%1$s» из сохранённых групповых сцен?</string>
+    <string name="world_poser_confirm_delete_group_preset_title">Удалить групповой пресет?</string>
     <string name="world_poser_confirm_delete_preset_message">Безвозвратно удаляет сохранённый пресет позы «%1$s».</string>
     <string name="world_poser_confirm_delete_preset_title">Удалить пресет позы?</string>
+    <string name="world_poser_delete_group_preset_cd">Удалить групповой пресет %1$s</string>
     <string name="world_poser_delete_preset_cd">Удалить заготовку %1$s</string>
     <string name="world_poser_enable_local_title">Включить локальный позер</string>
     <string name="world_poser_export_anim_action">Экспорт .anim</string>
@@ -4110,6 +4117,7 @@
         <item quantity="many">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
         <item quantity="other">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">Локально применяет роли к вам и ближайшим аватарам</string>
     <string name="world_poser_invalid_pose">Недопустимая поза</string>
     <string name="world_poser_joint_pitch">%1$s Тангаж</string>
     <string name="world_poser_joint_roll">%1$s Крен</string>
@@ -4124,6 +4132,12 @@
         <item quantity="other">Активно костей: %1$d · Локальный предпросмотр</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">Настройка суставов и пресеты в реальном времени</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="one">Расставлен %1$d аватар</item>
+        <item quantity="few">Расставлены %1$d аватара</item>
+        <item quantity="many">Расставлено %1$d аватаров</item>
+        <item quantity="other">Расставлено %1$d аватаров</item>
+    </plurals>
     <string name="world_poser_panel_title">Студия поз аватара</string>
     <string name="world_poser_publish_anim_action">Опубликовать анимацию</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -4173,13 +4187,30 @@
     <string name="world_poser_publish_success">\"%1$s\" загружено в инвентарь Анимации.</string>
     <string name="world_poser_publish_success_playing">\"%1$s\" загружено в Анимации, воспроизведение в мире запущено.</string>
     <string name="world_poser_publish_uploading">Загрузка .anim в Анимации…</string>
+    <string name="world_poser_reset_all_avatars">Сбросить всех</string>
+    <string name="world_poser_reset_all_avatars_undo">Все позы и смещения расставленных аватаров сброшены</string>
     <string name="world_poser_reset_all_undo">Все кости позы аватара сброшены</string>
     <string name="world_poser_reset_joint_chip">Сбросить сустав</string>
+    <string name="world_poser_reset_target">Сбросить цель</string>
     <string name="world_poser_save">Сохранить</string>
+    <string name="world_poser_save_group_preset_name">Название группового пресета</string>
     <string name="world_poser_save_pose_name">Название позы</string>
     <string name="world_poser_section_body_group_joint">Группа тела и сустав</string>
+    <string name="world_poser_section_group_presets">Пресеты групповых сцен</string>
     <string name="world_poser_section_publish_capture">Публикация, экспорт и захват</string>
     <string name="world_poser_section_quick_presets">Быстрые заготовки поз</string>
+    <string name="world_poser_section_spatial_alignment">Пространственное выравнивание (локально)</string>
+    <string name="world_poser_section_target_avatar">Целевой аватар</string>
+    <string name="world_poser_spatial_dec_cd">Уменьшить %1$s</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">Увеличить %1$s</string>
+    <string name="world_poser_spatial_offset_x">Смещение X</string>
+    <string name="world_poser_spatial_offset_y">Смещение Y</string>
+    <string name="world_poser_spatial_offset_yaw">Поворот</string>
+    <string name="world_poser_spatial_offset_z">Высота Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s (Упрощён)</string>
+    <string name="world_poser_target_jellydoll_notice">Этот аватар сейчас упрощён (JellyDoll). Локальное смещение работает, но для просмотра поз суставов увеличьте лимит сложности или включите постоянную отрисовку.</string>
+    <string name="world_poser_target_self">Я (свой)</string>
     <string name="world_poser_timeline_add_keyframe">Добавить ключевой кадр</string>
     <string name="world_poser_timeline_delete_keyframe">Удалить</string>
     <string name="world_poser_timeline_duplicate_keyframe">Дублировать</string>
