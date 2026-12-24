@@ -432,6 +432,13 @@
     <string name="outfits_worn_attachment_touched">%1$s을(를) 터치했습니다.</string>
     <string name="outfits_worn_layer">%1$s · 레이어 %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · 필수 신체 부위</string>
+    <string name="parcel_action_eject_and_ban">추방 및 차단</string>
+    <string name="parcel_action_eject_only">추방만 하기</string>
+    <string name="parcel_action_unfreeze">고정 해제</string>
+    <string name="parcel_eject_confirm_message">이 주민을 구획에서 내보내거나, 추방하고 구획 차단 목록에 추가합니다.</string>
+    <string name="parcel_eject_confirm_title">%1$s님을 추방할까요?</string>
+    <string name="parcel_freeze_confirm_message">이 주민을 구획에서 제자리에 고정하거나, 고정을 해제해 이동을 복원합니다.</string>
+    <string name="parcel_freeze_confirm_title">%1$s님을 고정할까요?</string>
     <string name="radar_action_derender">렌더링 숨김</string>
     <string name="radar_action_estate_ban">에스테이트 차단</string>
     <string name="radar_action_freeze">동결</string>

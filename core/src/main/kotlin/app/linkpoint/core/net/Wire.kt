@@ -255,6 +255,12 @@ object Msg {
     val RequestPayPrice = low(161)
     val PayPriceReply = low(162)
     val KickUser = low(163)
+
+    /** EjectUser: Low 167, NotTrusted, Unencoded (message_template.msg). Eject or eject-and-ban a resident from a parcel. */
+    val EjectUser = low(167)
+
+    /** FreezeUser: Low 168, NotTrusted, Unencoded (message_template.msg). Freeze or unfreeze a resident on a parcel. */
+    val FreezeUser = low(168)
     val AvatarPropertiesRequest = low(169)
     val AvatarPropertiesReply = low(171)
 

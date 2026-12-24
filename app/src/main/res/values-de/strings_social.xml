@@ -455,6 +455,13 @@
     <string name="outfits_worn_attachment_touched">%1$s berührt.</string>
     <string name="outfits_worn_layer">%1$s · Ebene %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Erforderliches Körperteil</string>
+    <string name="parcel_action_eject_and_ban">Ausweisen und bannen</string>
+    <string name="parcel_action_eject_only">Nur ausweisen</string>
+    <string name="parcel_action_unfreeze">Auftauen</string>
+    <string name="parcel_eject_confirm_message">Entferne diesen Bewohner von deiner Parzelle oder weise ihn aus und setze ihn auf die Parzellen-Bannliste.</string>
+    <string name="parcel_eject_confirm_title">%1$s ausweisen?</string>
+    <string name="parcel_freeze_confirm_message">Friere diesen Bewohner auf deiner Parzelle ein oder taue ihn wieder auf, damit er sich bewegen kann.</string>
+    <string name="parcel_freeze_confirm_title">%1$s einfrieren?</string>
     <string name="radar_action_derender">Ausblenden</string>
     <string name="radar_action_estate_ban">Estate-Sperre</string>
     <string name="radar_action_freeze">Einfrieren</string>

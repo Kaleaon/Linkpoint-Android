@@ -478,6 +478,13 @@
     <string name="outfits_worn_attachment_touched">Tocou em %1$s.</string>
     <string name="outfits_worn_layer">%1$s · Camada %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Parte do corpo obrigatória</string>
+    <string name="parcel_action_eject_and_ban">Expulsar e banir</string>
+    <string name="parcel_action_eject_only">Apenas expulsar</string>
+    <string name="parcel_action_unfreeze">Descongelar</string>
+    <string name="parcel_eject_confirm_message">Remova este residente da sua parcela, ou expulse e adicione-o à lista de banidos da parcela.</string>
+    <string name="parcel_eject_confirm_title">Expulsar %1$s?</string>
+    <string name="parcel_freeze_confirm_message">Congele este residente no lugar em sua parcela, ou descongele-o para restaurar o movimento.</string>
+    <string name="parcel_freeze_confirm_title">Congelar %1$s?</string>
     <string name="radar_action_derender">Ocultar</string>
     <string name="radar_action_estate_ban">Banir da propriedade</string>
     <string name="radar_action_freeze">Congelar</string>

@@ -1040,6 +1040,10 @@
     <string name="world_action_status_friend_request_sent">تم إرسال طلب الصداقة</string>
     <string name="world_action_status_move_to_trash_sent">تم إرسال طلب النقل إلى سلة المهملات</string>
     <string name="world_action_status_no_textures_to_refresh">لا توجد خامات لتحديثها</string>
+    <string name="world_action_status_resident_ejected">تم طرد %1$s من القطعة</string>
+    <string name="world_action_status_resident_ejected_banned">تم طرد %1$s وحظره من القطعة</string>
+    <string name="world_action_status_resident_frozen">تم تجميد %1$s في القطعة</string>
+    <string name="world_action_status_resident_unfrozen">تم إلغاء تجميد %1$s في القطعة</string>
     <string name="world_action_status_return_sent">تم إرسال طلب الإعادة</string>
     <string name="world_action_status_take_copy_sent">تم إرسال طلب أخذ نسخة</string>
     <string name="world_action_status_take_sent">تم إرسال طلب الأخذ</string>

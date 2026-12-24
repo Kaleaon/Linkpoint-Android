@@ -1004,6 +1004,10 @@
     <string name="world_action_status_friend_request_sent">Запрос в друзья отправлен</string>
     <string name="world_action_status_move_to_trash_sent">Запрос на перемещение в корзину отправлен</string>
     <string name="world_action_status_no_textures_to_refresh">Нет текстур для обновления</string>
+    <string name="world_action_status_resident_ejected">%1$s выгнан с участка</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s выгнан и забанен на участке</string>
+    <string name="world_action_status_resident_frozen">%1$s заморожен на участке</string>
+    <string name="world_action_status_resident_unfrozen">%1$s разморожен на участке</string>
     <string name="world_action_status_return_sent">Запрос на возврат отправлен</string>
     <string name="world_action_status_take_copy_sent">Запрос на взятие копии отправлен</string>
     <string name="world_action_status_take_sent">Запрос на взятие отправлен</string>
