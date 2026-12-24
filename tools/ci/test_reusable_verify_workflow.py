@@ -1266,7 +1266,19 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(upload_steps[0]["with"]["name"], "app-lint-debug-reports-${{ github.run_attempt }}")
         self.assertIn("app/build/reports/lint-results-*.*", upload_steps[0]["with"]["path"])
 
-        for job_id in ("app-checks", "app-unit-tests", "lib-lint-debug", "app-lint-debug", "app-lint-release"):
+        lib_sdk_steps = [
+            s
+            for s in lib_lint_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-android-sdk"
+        ]
+        self.assertEqual(len(lib_sdk_steps), 1, "lib-lint-debug: expected 1 setup-android-sdk step")
+        self.assertIs(
+            lib_sdk_steps[0].get("with", {}).get("include-ndk"),
+            False,
+            "lib-lint-debug: library lint must pass include-ndk: false to setup-android-sdk",
+        )
+
+        for job_id in ("app-checks", "app-unit-tests", "app-lint-debug", "app-lint-release"):
             with self.subTest(include_ndk_job=job_id):
                 sdk_steps = [
                     s for s in self._jobs[job_id]["steps"]
