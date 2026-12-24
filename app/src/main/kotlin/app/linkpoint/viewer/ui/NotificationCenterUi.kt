@@ -1591,6 +1591,13 @@ internal fun resolveNotificationCardSurfaceStyle(
 
         else -> colorScheme.surfaceContainerHigh
     }
+    if (look.look.card == CardStyle.TONAL) {
+        return NotificationCardSurfaceStyle(
+            containerColor = cardBg,
+            border = null,
+            accentBarColor = null,
+        )
+    }
     if (look.look.card == CardStyle.FLAT) {
         val rawAccentColor = when {
             isCautionCard && isActive -> colorScheme.error

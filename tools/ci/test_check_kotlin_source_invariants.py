@@ -43,6 +43,7 @@ from check_kotlin_source_invariants import (
     load_collect_as_state_allowlist,
     load_icon_registry_material_names,
     load_raw_material_icons_allowlist,
+    raw_material_icons_allowlist_shard_name,
 )
 
 
@@ -72,7 +73,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             [],
         )
         self.assertEqual(
-            find_raw_compose_dialog_violations(raw_source, "components/AccessibleControls.kt"),
+            find_raw_compose_dialog_violations(raw_source, "components/AccessibleModalOverlayHost.kt"),
             [],
         )
 
@@ -732,30 +733,80 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
         stale = find_stale_raw_material_icons_allowlist_entries({}, {rel_path: 1})
         self.assertEqual(len(stale), 1)
         self.assertIn("stale raw Icons.* allowlist entry", stale[0])
+        self.assertIn("delete tools/ci/raw_material_icons_allowlist/legacyscreen.txt", stale[0])
+
+    def test_raw_material_icons_allowlist_shard_name_is_deterministic_lowercase_ascii(self) -> None:
+        self.assertEqual(
+            raw_material_icons_allowlist_shard_name(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+            ),
+            "legacyscreen.txt",
+        )
+        self.assertEqual(
+            raw_material_icons_allowlist_shard_name(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt"
+            ),
+            "components__accessiblecontrols.txt",
+        )
 
     def test_load_raw_material_icons_allowlist_rejects_zero_or_invalid_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            allowlist_file = Path(tmp) / "raw_material_icons_allowlist.txt"
-            allowlist_file.write_text(
+            allowlist_dir = Path(tmp) / "raw_material_icons_allowlist"
+            allowlist_dir.mkdir()
+            (allowlist_dir / "a.txt").write_text(
                 "# Comment\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt 2\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Zero.kt 0\n"
-                "bad-line\n"
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt 2\n",
+                encoding="utf-8",
+            )
+            (allowlist_dir / "zero.txt").write_text(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Zero.kt 0\n",
+                encoding="utf-8",
+            )
+            (allowlist_dir / "bad.txt").write_text(
+                "bad-line\n",
+                encoding="utf-8",
+            )
+            (allowlist_dir / "dup.txt").write_text(
                 "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt 1\n",
                 encoding="utf-8",
             )
-            parsed, errors = load_raw_material_icons_allowlist(allowlist_file)
-            self.assertEqual(parsed, {"app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt": 2})
-            self.assertEqual(len(errors), 3)
+            (allowlist_dir / "empty.txt").write_text(
+                "# only comments\n\n",
+                encoding="utf-8",
+            )
+            (allowlist_dir / "multi.txt").write_text(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Multi.kt 1\n"
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Other.kt 1\n",
+                encoding="utf-8",
+            )
+            parsed, errors = load_raw_material_icons_allowlist(allowlist_dir)
+            self.assertEqual(
+                parsed,
+                {
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt": 2,
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/Multi.kt": 1,
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/Other.kt": 1,
+                },
+            )
+            joined = "\n".join(errors)
+            self.assertIn("must be > 0", joined)
+            self.assertIn("malformed allowlist entry", joined)
+            self.assertIn("duplicate allowlist entry", joined)
+            self.assertIn("empty allowlist shard file", joined)
+            self.assertIn("must contain exactly 1 entry", joined)
+            self.assertIn("does not match expected", joined)
 
     def test_check_repo_enforces_raw_material_icons_allowlist_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             ui_dir = root / UI_KOTLIN_REL_PATH
             ui_dir.mkdir(parents=True)
-            (root / "tools/ci").mkdir(parents=True)
-            allowlist_file = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-            allowlist_file.write_text(
+            allowlist_dir = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            allowlist_dir.mkdir(parents=True)
+            legacy_shard = allowlist_dir / raw_material_icons_allowlist_shard_name(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+            )
+            legacy_shard.write_text(
                 "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt 1\n",
                 encoding="utf-8",
             )
@@ -779,6 +830,19 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn("NewScreen.kt:1:", violations[0])
             self.assertIn("LinkpointIcons", violations[0])
+
+            # Removing raw Icons.* from an allowlisted file flags the stale shard for deletion
+            (ui_dir / "NewScreen.kt").write_text(
+                "val a = LinkpointIcons.Nav.ChevronRight\n",
+                encoding="utf-8",
+            )
+            (ui_dir / "LegacyScreen.kt").write_text(
+                "val a = LinkpointIcons.Nav.ChevronRight\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("delete tools/ci/raw_material_icons_allowlist/legacyscreen.txt", violations[0])
 
     def test_raw_material_icons_rejects_registry_mapped_icons_even_when_allowlisted(self) -> None:
         rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
@@ -824,9 +888,11 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 "]}\n",
                 encoding="utf-8",
             )
-            allowlist_file = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-            allowlist_file.write_text(
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt 2\n",
+            allowlist_dir = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            allowlist_dir.mkdir(parents=True)
+            rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+            (allowlist_dir / raw_material_icons_allowlist_shard_name(rel_path)).write_text(
+                f"{rel_path} 2\n",
                 encoding="utf-8",
             )
             (ui_dir / "LegacyScreen.kt").write_text(

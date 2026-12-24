@@ -61,17 +61,30 @@ class OpenSimLiveTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            val result = recorder.measure("login", recorder.budgets.loginMs) {
-                val loginResult = loginPatiently(http, url!!)
-                s.connect(loginResult)
-                loginResult
-            }
-            assertEquals(ConnectionState.CONNECTED, s.state.value)
-            val region = recorder.measure("region_handshake", recorder.budgets.regionHandshakeMs) {
-                s.region.awaitStateValue(timeoutMs = 30_000L, what = "region handshake") {
-                    it?.takeIf { info -> !info.name.isNullOrEmpty() }
+            val loginStartNs = System.nanoTime()
+            val result = loginPatiently(http, url!!)
+            val connectStartNs = System.nanoTime()
+            val regionHandshakeArrival = scope.async(start = CoroutineStart.UNDISPATCHED) {
+                val info = s.region.awaitStateValue(timeoutMs = 30_000L, what = "region handshake") {
+                    it?.takeIf { regionInfo -> !regionInfo.name.isNullOrEmpty() }
                 }
+                info to System.nanoTime()
             }
+            val capabilitiesArrival = scope.async(start = CoroutineStart.UNDISPATCHED) {
+                val caps = s.capabilities.awaitStateValue(timeoutMs = 30_000L, what = "capabilities") {
+                    it.takeIf { map -> map.isNotEmpty() }
+                }
+                caps to System.nanoTime()
+            }
+            s.connect(result)
+            recorder.recordOperationNanos("login", System.nanoTime() - loginStartNs, recorder.budgets.loginMs)
+            assertEquals(ConnectionState.CONNECTED, s.state.value)
+            val (region, regionDoneNs) = regionHandshakeArrival.await()
+            recorder.recordOperationNanos(
+                "region_handshake",
+                (regionDoneNs - connectStartNs).coerceAtLeast(1L),
+                recorder.budgets.regionHandshakeMs,
+            )
             println("LIVE region=${region.name} grid=${region.gridX},${region.gridY} water=${region.waterHeight} terrainInfo=${region.terrain != null}")
             val _ = recorder.measure("terrain_completion", recorder.budgets.terrainCompletionMs) {
                 s.terrainVersion.awaitStateValue(timeoutMs = 30_000L, what = "terrain") {
@@ -79,11 +92,12 @@ class OpenSimLiveTest {
                 }
             }
             println("LIVE terrain complete; height at 128,128 = ${s.heightmap.at(128f, 128f)}")
-            val _ = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
-                s.capabilities.awaitStateValue(timeoutMs = 30_000L, what = "capabilities") {
-                    it.takeIf { map -> map.isNotEmpty() }
-                }
-            }
+            val (_, capsDoneNs) = capabilitiesArrival.await()
+            recorder.recordOperationNanos(
+                "capabilities",
+                (capsDoneNs - connectStartNs).coerceAtLeast(1L),
+                recorder.budgets.capabilitiesMs,
+            )
             println("LIVE caps=${s.capabilities.value.keys.sorted()}")
             delay(5000)
             println("LIVE objects=${s.scene.size} avatars=${s.scene.snapshot().count { it.isAvatar }} inventoryRoot=${result.inventoryRootId}")
