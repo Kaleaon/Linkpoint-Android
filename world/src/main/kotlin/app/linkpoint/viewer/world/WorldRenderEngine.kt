@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.LiveFacialOverride
+import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -148,6 +149,11 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = CinematicLookComparisonState.DEFAULT
         set(_) {}
     var avatarPoseState: AvatarPoseState
+
+    /** Local-only multi-avatar bone pose and spatial alignment overrides keyed by avatar UUID. */
+    var multiAvatarPoseState: MultiAvatarPoseState
+        get() = MultiAvatarPoseState.EMPTY
+        set(_) {}
 
     /** Ephemeral live camera facial overrides for the local avatar (isolated from [avatarPoseState]). */
     var selfLiveFaceOverrides: LiveFacialOverride

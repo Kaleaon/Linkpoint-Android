@@ -163,6 +163,7 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
@@ -182,12 +183,14 @@ import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardState
+import app.linkpoint.core.scene.GroupPosePreset
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.MocapProcessResult
+import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PoseRetargetOptions
@@ -195,6 +198,7 @@ import app.linkpoint.core.scene.PoseRetargetResult
 import app.linkpoint.core.scene.PoseTimelineKeyframe
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
@@ -4069,6 +4073,8 @@ class ViewerHost(
                 altMonitorSheetOpen.value &&
                 selectedCompanionAccountScope.value == scopeKey
         },
+        maxCompanionSessionsProvider = { DeviceTierDefaults.forTier(deviceTier).maxCompanionSessions },
+        deviceTierProvider = { deviceTier },
     )
 
     /** Observable list of active or connecting headless companion alts. */
@@ -5073,8 +5079,10 @@ class ViewerHost(
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
+    val multiAvatarPoseState = MutableStateFlow(MultiAvatarPoseState.EMPTY)
     val avatarPoseTimelineState = MutableStateFlow(AvatarPoseTimelineState.EMPTY)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
+    val customGroupPosePresets = MutableStateFlow(AvatarPoser.parseGroupPresets(prefs.savedGroupPosePresetsJson))
 
     /** Floating 3D Mini-Map HUD & active waypoint state. */
     val miniMapState = MutableStateFlow(
@@ -5489,10 +5497,17 @@ class ViewerHost(
             releaseResources()
         }
         val _ = scope.launch {
+            var previousRegionHandle: Long? = null
             session.region
                 .map { it?.handle }
                 .distinctUntilChanged()
-                .collect { inventorySoundPreview.stop() }
+                .collect { handle ->
+                    inventorySoundPreview.stop()
+                    if (handle != null && previousRegionHandle != null && handle != previousRegionHandle) {
+                        avatarPoserController.clearLiveAlignmentScope()
+                    }
+                    if (handle != null) previousRegionHandle = handle
+                }
         }
         val _ = scope.launch {
             session.state.collect { state ->
@@ -9972,6 +9987,7 @@ class ViewerHost(
         inventoryClipboard.value = emptyList()
         inventoryNavigation.reset()
         inventoryUndoCoordinator.clear()
+        avatarPoserController.clearLiveAlignmentScope()
         inventoryPaneCoordinator.clear()
         layoutPackController.closeAllInventoryFloaters()
         appearanceDraft.reset(selfId = null, appearance = null)
@@ -13772,6 +13788,55 @@ class ViewerHost(
 
     fun setAvatarPoseBonePosition(boneName: String, offset: BonePositionOffset) = avatarPoserController.setAvatarPoseBonePosition(boneName, offset)
 
+    fun selectPoserTargetAvatar(avatarId: UUID?) = avatarPoserController.selectTargetAvatar(avatarId)
+
+    fun setAvatarSpatialOffset(
+        offset: AvatarSpatialOffset,
+        avatarId: UUID? = null,
+    ) = avatarPoserController.setAvatarSpatialOffset(offset, avatarId)
+
+    fun nudgeAvatarSpatialOffset(
+        deltaX: Float = 0f,
+        deltaY: Float = 0f,
+        deltaZ: Float = 0f,
+        deltaYawDeg: Float = 0f,
+        avatarId: UUID? = null,
+    ) = avatarPoserController.nudgeAvatarSpatialOffset(deltaX, deltaY, deltaZ, deltaYawDeg, avatarId)
+
+    fun facePoserTargetAvatar(
+        sourcePos: Vec3,
+        sourceBaseRot: Quat,
+        targetPos: Vec3,
+        avatarId: UUID? = null,
+    ) = avatarPoserController.faceTargetAvatar(sourcePos, sourceBaseRot, targetPos, avatarId)
+
+    fun matchPoserTargetHeight(
+        sourcePos: Vec3,
+        targetPos: Vec3,
+        avatarId: UUID? = null,
+    ) = avatarPoserController.matchTargetHeight(sourcePos, targetPos, avatarId)
+
+    fun resetPoserTargetAvatar(avatarId: UUID? = null) = avatarPoserController.resetTargetAvatar(avatarId)
+
+    fun resetAllPoserAvatars() = avatarPoserController.resetAllAvatars()
+
+    fun restoreMultiAvatarPoseState(
+        multiState: MultiAvatarPoseState,
+        selfPose: AvatarPoseState,
+    ) = avatarPoserController.restoreMultiAvatarPoseState(multiState, selfPose)
+
+    fun saveCurrentGroupPosePreset(
+        name: String,
+        participantOrder: List<UUID>? = null,
+    ): GroupPosePreset? = avatarPoserController.saveCurrentGroupPosePreset(name, participantOrder)
+
+    fun applyGroupPosePreset(
+        preset: GroupPosePreset,
+        slotAssignments: List<UUID>,
+    ) = avatarPoserController.applyGroupPosePreset(preset, slotAssignments)
+
+    fun deleteCustomGroupPosePreset(id: String) = avatarPoserController.deleteCustomGroupPosePreset(id)
+
     fun commitAvatarPoseEdit() = avatarPoserController.commitAvatarPoseEdit()
 
     fun resetAvatarPoseBone(boneName: String) = avatarPoserController.resetAvatarPoseBone(boneName)
@@ -16022,6 +16087,7 @@ class ViewerHost(
         chatIntelligenceController.trimMemory(tier)
         voiceLiveCaptions.trimMemory(tier)
         bugReporter.trimMemory(tier)
+        companionSessionManager.trimMemory(tier)
         uiSounds.trimMemory(aggressive = aggressive)
         val _ = scope.launch(Dispatchers.IO) {
             val activeUpload = pendingInboundUpload.value

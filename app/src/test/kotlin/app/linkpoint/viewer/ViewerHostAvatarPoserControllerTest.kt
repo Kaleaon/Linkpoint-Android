@@ -3,16 +3,21 @@ package app.linkpoint.viewer
 import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
+import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceHeadEulerDeg
 import app.linkpoint.core.scene.FaceRetargetOptions
+import app.linkpoint.core.scene.GroupPosePreset
 import app.linkpoint.core.scene.MocapProcessOptions
 import app.linkpoint.core.scene.MocapRawSample
+import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -361,5 +366,196 @@ class ViewerHostAvatarPoserControllerTest {
         assertTrue(controller.undoAvatarPose())
         assertEquals(poseBefore, state.value)
         assertTrue(controller.timelineState.value.keyframes.isEmpty())
+    }
+
+    @Test
+    fun multiAvatarTargetingSupportsPerAvatarBoneAndSpatialOffsetsWithUndoRedo() {
+        val selfId = UUID.randomUUID()
+        val partnerId = UUID.randomUUID()
+        val selfState = MutableStateFlow(AvatarPoseState.INACTIVE)
+        val multiState = MutableStateFlow(MultiAvatarPoseState.EMPTY)
+        val presets = MutableStateFlow<List<PosePreset>>(emptyList())
+        val groupPresets = MutableStateFlow<List<GroupPosePreset>>(emptyList())
+        val controller = ViewerHostAvatarPoserController(
+            poseState = selfState,
+            customPosePresets = presets,
+            saveCustomPresetsJson = {},
+            multiPoseState = multiState,
+            customGroupPosePresets = groupPresets,
+            saveCustomGroupPresetsJson = {},
+            selfAvatarIdProvider = { selfId },
+        )
+
+        // Pose self first
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 10f, yawDeg = 5f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        assertEquals(10f, selfState.value.rotations["mHead"]?.pitchDeg ?: 0f, 1e-3f)
+
+        // Switch to partner and pose + nudge spatial offset (clamped to ±5.0m)
+        controller.selectTargetAvatar(partnerId)
+        controller.setAvatarPoseBone("mChest", BoneRotationDeg(pitchDeg = 0f, yawDeg = 25f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        controller.setAvatarSpatialOffset(AvatarSpatialOffset(deltaX = 9.0f, deltaY = -7.0f, deltaZ = 0.5f, yawDeg = 45f))
+        controller.commitAvatarPoseEdit()
+
+        assertEquals(AvatarSpatialOffset.MAX_TRANSLATION_METERS, multiState.value.spatialOffsetFor(partnerId).deltaX, 1e-3f)
+        assertEquals(-AvatarSpatialOffset.MAX_TRANSLATION_METERS, multiState.value.spatialOffsetFor(partnerId).deltaY, 1e-3f)
+        assertEquals(25f, multiState.value.poseFor(partnerId).rotations["mChest"]?.yawDeg ?: 0f, 1e-3f)
+        assertEquals(2, multiState.value.stagedAvatarCount)
+        // Self pose remains untouched
+        assertEquals(10f, selfState.value.rotations["mHead"]?.pitchDeg ?: 0f, 1e-3f)
+
+        // Undo reverts partner spatial offset
+        assertTrue(controller.undoAvatarPose())
+        assertTrue(multiState.value.spatialOffsetFor(partnerId).isZero)
+        assertEquals(25f, multiState.value.poseFor(partnerId).rotations["mChest"]?.yawDeg ?: 0f, 1e-3f)
+
+        // Redo restores partner spatial offset
+        assertTrue(controller.redoAvatarPose())
+        assertEquals(AvatarSpatialOffset.MAX_TRANSLATION_METERS, multiState.value.spatialOffsetFor(partnerId).deltaX, 1e-3f)
+
+        // Reset target clears partner only; Reset All clears everyone
+        controller.resetTargetAvatar()
+        assertFalse(multiState.value.poses.containsKey(partnerId))
+        assertTrue(multiState.value.spatialOffsetFor(partnerId).isZero)
+        assertEquals(10f, selfState.value.rotations["mHead"]?.pitchDeg ?: 0f, 1e-3f)
+
+        controller.resetAllAvatars()
+        assertEquals(0, multiState.value.stagedAvatarCount)
+        assertFalse(selfState.value.enabled)
+    }
+
+    @Test
+    fun selfTimelineScrubUpdatesMirroredPoseWithoutChangingSpatialOffset() {
+        val selfId = UUID.randomUUID()
+        val selfState = MutableStateFlow(AvatarPoseState.INACTIVE)
+        val multiState = MutableStateFlow(MultiAvatarPoseState.EMPTY)
+        val controller = ViewerHostAvatarPoserController(
+            poseState = selfState,
+            customPosePresets = MutableStateFlow(emptyList()),
+            saveCustomPresetsJson = {},
+            multiPoseState = multiState,
+            selfAvatarIdProvider = { selfId },
+        )
+        controller.setAvatarSpatialOffset(AvatarSpatialOffset(deltaX = 1f))
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 10f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val first = controller.addTimelineKeyframe(0f)
+        val _ = controller.addTimelineKeyframe(2f)
+        controller.resetAvatarPoseBone("mHead")
+        controller.setAvatarPoseBone("mChest", BoneRotationDeg(pitchDeg = 20f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        controller.selectTimelineKeyframe(first.id)
+        assertEquals(selfState.value, multiState.value.poseFor(selfId))
+        assertTrue(multiState.value.poseFor(selfId).rotations.containsKey("mHead"))
+        controller.scrubTimeline(2f)
+        assertEquals(selfState.value, multiState.value.poseFor(selfId))
+        assertFalse(multiState.value.poseFor(selfId).rotations.containsKey("mHead"))
+        assertEquals(1f, multiState.value.spatialOffsetFor(selfId).deltaX, 0f)
+    }
+
+    @Test
+    fun liveAlignmentScopeResetClearsRemoteStateAndHistoryButKeepsSelfDraft() {
+        val selfId = UUID.randomUUID()
+        val partnerId = UUID.randomUUID()
+        val selfState = MutableStateFlow(AvatarPoseState.INACTIVE)
+        val multiState = MutableStateFlow(MultiAvatarPoseState.EMPTY)
+        val controller = ViewerHostAvatarPoserController(
+            poseState = selfState,
+            customPosePresets = MutableStateFlow(emptyList()),
+            saveCustomPresetsJson = {},
+            multiPoseState = multiState,
+            selfAvatarIdProvider = { selfId },
+        )
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 10f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val _ = controller.addTimelineKeyframe(0f)
+        val selfDraft = selfState.value
+        val timelineDraft = controller.timelineState.value
+        controller.selectTargetAvatar(partnerId)
+        controller.setAvatarPoseBone("mChest", BoneRotationDeg(pitchDeg = 10f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        controller.setAvatarSpatialOffset(AvatarSpatialOffset(deltaX = 1f))
+        controller.commitAvatarPoseEdit()
+        controller.clearLiveAlignmentScope()
+        assertEquals(MultiAvatarPoseState.EMPTY, multiState.value)
+        assertEquals(selfDraft, selfState.value)
+        assertEquals(timelineDraft, controller.timelineState.value)
+        assertFalse(controller.undoAvatarPose())
+        assertFalse(controller.redoAvatarPose())
+        assertEquals(1, multiState.value.stagedAvatarCountIncludingSelf(selfId, selfDraft))
+        controller.selectTargetAvatar(partnerId)
+        controller.setAvatarSpatialOffset(AvatarSpatialOffset(deltaX = 1f))
+        assertEquals(2, multiState.value.stagedAvatarCountIncludingSelf(selfId, selfDraft))
+    }
+
+    @Test
+    fun quickAlignFaceTargetAndMatchHeightComputeLocalOffsets() {
+        val selfId = UUID.randomUUID()
+        val partnerId = UUID.randomUUID()
+        val selfState = MutableStateFlow(AvatarPoseState.INACTIVE)
+        val multiState = MutableStateFlow(MultiAvatarPoseState.EMPTY)
+        val controller = ViewerHostAvatarPoserController(
+            poseState = selfState,
+            customPosePresets = MutableStateFlow(emptyList()),
+            saveCustomPresetsJson = {},
+            multiPoseState = multiState,
+            selfAvatarIdProvider = { selfId },
+        )
+
+        controller.selectTargetAvatar(partnerId)
+        controller.faceTargetAvatar(
+            sourcePos = Vec3(10f, 10f, 25f),
+            sourceBaseRot = Quat.IDENTITY,
+            targetPos = Vec3(10f, 12f, 25f),
+        )
+        assertEquals(90f, multiState.value.spatialOffsetFor(partnerId).yawDeg, 1e-2f)
+
+        controller.matchTargetHeight(
+            sourcePos = Vec3(10f, 10f, 24.4f),
+            targetPos = Vec3(10f, 12f, 25.0f),
+        )
+        assertEquals(0.6f, multiState.value.spatialOffsetFor(partnerId).deltaZ, 1e-3f)
+    }
+
+    @Test
+    fun groupScenePresetsSerializeParseAndApplyToSlotAssignments() {
+        val selfId = UUID.randomUUID()
+        val partnerId = UUID.randomUUID()
+        val selfState = MutableStateFlow(AvatarPoseState.INACTIVE)
+        val multiState = MutableStateFlow(MultiAvatarPoseState.EMPTY)
+        val groupPresets = MutableStateFlow<List<GroupPosePreset>>(emptyList())
+        var savedGroupJson = ""
+        val controller = ViewerHostAvatarPoserController(
+            poseState = selfState,
+            customPosePresets = MutableStateFlow(emptyList()),
+            saveCustomPresetsJson = {},
+            multiPoseState = multiState,
+            customGroupPosePresets = groupPresets,
+            saveCustomGroupPresetsJson = { savedGroupJson = it },
+            selfAvatarIdProvider = { selfId },
+        )
+
+        // Apply built-in Couple Portrait to [selfId, partnerId]
+        val couplePreset = AvatarPoser.BUILT_IN_GROUP_PRESETS.first { it.id == "couple_portrait" }
+        controller.applyGroupPosePreset(couplePreset, listOf(selfId, partnerId))
+        assertEquals(2, multiState.value.stagedAvatarCount)
+        assertTrue(selfState.value.enabled)
+        assertTrue(multiState.value.poseFor(partnerId).enabled)
+        assertTrue(multiState.value.spatialOffsetFor(selfId).isZero)
+        assertFalse(multiState.value.spatialOffsetFor(partnerId).isZero)
+
+        // Save as custom group preset and verify JSON round-trip
+        val saved = controller.saveCurrentGroupPosePreset("Sunset Duo", listOf(selfId, partnerId))
+        assertTrue(saved != null)
+        assertEquals(1, groupPresets.value.size)
+        val parsed = AvatarPoser.parseGroupPresets(savedGroupJson)
+        assertEquals(1, parsed.size)
+        assertEquals("Sunset Duo", parsed.first().name)
+        assertEquals(2, parsed.first().slots.size)
+
+        // Delete custom group preset
+        controller.deleteCustomGroupPosePreset(saved!!.id)
+        assertTrue(groupPresets.value.isEmpty())
     }
 }

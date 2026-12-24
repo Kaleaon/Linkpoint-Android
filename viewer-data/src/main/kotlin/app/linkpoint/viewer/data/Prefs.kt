@@ -4229,6 +4229,10 @@ class Prefs(
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
 
+    var savedGroupPosePresetsJson: String
+        get() = sp.getString("avatar_group_pose_presets_json", "[]") ?: "[]"
+        set(v) = sp.edit { putString("avatar_group_pose_presets_json", v) }
+
     var poseStandAutoStand: Boolean
         get() = sp.getBoolean(KEY_POSE_STAND_AUTO_STAND, false)
         set(v) = sp.edit { putBoolean(KEY_POSE_STAND_AUTO_STAND, v) }
