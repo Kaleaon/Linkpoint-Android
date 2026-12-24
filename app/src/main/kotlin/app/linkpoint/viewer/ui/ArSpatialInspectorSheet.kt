@@ -734,11 +734,12 @@ private fun ArInspectorMetricCallouts(
         modifier = modifier.padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         val useCompactRow = isCompactHeight || maxHeight < 120.dp
         if (useCompactRow) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MetricCalloutPill(

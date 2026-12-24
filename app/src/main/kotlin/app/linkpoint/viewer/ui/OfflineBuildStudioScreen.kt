@@ -1584,7 +1584,9 @@ internal fun OfflineBuildStudioScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("offline_build_toolbar_busy_indicator"),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(
+                                LocalLinkpointLook.current.densityTokens.microSpacing,
+                            ),
                         ) {
                             Text(
                                 text = stringResource(
@@ -2584,7 +2586,9 @@ private fun OfflineColladaExportDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("offline_build_collada_face_inspecting"),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(
+                        LocalLinkpointLook.current.densityTokens.microSpacing,
+                    ),
                 ) {
                     Text(
                         text = stringResource(R.string.offline_build_collada_inspecting_faces),
