@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,6 +108,7 @@ internal fun ColladaToGltfPipelineCard(
     onMeshUploadOptionsChanged: (MeshUploadOptions) -> Unit = {},
     onPickCustomLodFile: (MeshLodTier) -> Unit = {},
     onPickCustomPhysicsFile: () -> Unit = {},
+    onPreviewInAr: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -314,6 +316,27 @@ internal fun ColladaToGltfPipelineCard(
                         stringResource(R.string.commerce_upload_stat_grid_llmesh_payload),
                         AssetUploadLogic.formatByteSize(mesh.llMeshBytes.size),
                     )
+                }
+
+                if (mesh.llMeshBytes.isNotEmpty() && onPreviewInAr != null) {
+                    val previewArCd = stringResource(R.string.ar_inspector_launch_mesh_upload_cd)
+                    ThemedButton(
+                        onClick = onPreviewInAr,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics { contentDescription = previewArCd }
+                            .testTag("collada_preview_ar_btn"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Media.Camera,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.ar_inspector_launch_mesh_upload))
+                    }
                 }
 
                 // Pre-flight 3D asset diagnostics summary (reversed normals / inverted UVs)

@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -431,8 +432,9 @@ internal fun InventoryDetailInspector(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("detail_inventory_rename_input"),
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        ThemedFlowActionRow(
+                            horizontalSpacing = densityTokens.listSpacing,
+                            verticalSpacing = densityTokens.listSpacing,
                         ) {
                             ThemedButton(
                                 onClick = {
@@ -797,7 +799,11 @@ internal fun OutfitsDetailInspector(
                         scope.launch {
                             try {
                                 val status = ctx.executeOutfitWearAction(folder.name, replace = true) {
-                                    host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                    val res = host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                    if (res.isSuccess) {
+                                        host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                    }
+                                    res
                                 }
                                 actionCoordinator.showOutcome(status.text, isError = status.isError)
                             } finally {
@@ -820,7 +826,11 @@ internal fun OutfitsDetailInspector(
                         scope.launch {
                             try {
                                 val status = ctx.executeOutfitWearAction(folder.name, replace = false) {
-                                    host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                    val res = host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                    if (res.isSuccess) {
+                                        host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                    }
+                                    res
                                 }
                                 actionCoordinator.showOutcome(status.text, isError = status.isError)
                             } finally {

@@ -2321,7 +2321,7 @@ class GlesPostBloomPass(
             plan.sceneWidth != allocatedWidth ||
             plan.sceneHeight != allocatedHeight ||
             plan.preferHdrColorTarget != allocatedHdrRequested ||
-            (plan.allocateDepthTexture && !depthTexAllocated) ||
+            (plan.allocateDepthTexture != depthTexAllocated) ||
             (plan.allocateMaterialMask != materialMaskAllocated)
 
         const val DEFAULT_SSR_STRENGTH: Float = 0.36f

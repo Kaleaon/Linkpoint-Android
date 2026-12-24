@@ -108,6 +108,26 @@ class MeshFetcherTest {
         return MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }) to scope
     }
 
+    @Test fun nullUuidMeshFailsClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val gets = intArrayOf(0)
+        val (f, scope) = fetcher(gets = gets)
+        try {
+            val nullId = UUID(0L, 0L)
+            assertNull(f.request(nullId))
+            assertNull(f.request(nullId, forceRetry = true))
+            assertNull(f.peek(nullId))
+            assertNull(f.peekCached(nullId))
+            assertNull(f.peekNonBlocking(nullId))
+            assertNull(f.peekTriangleCount(nullId))
+            assertNull(f.peekFaceCount(nullId))
+            assertFalse(f.peekIsHeadRigged(nullId))
+            assertNull(f.failure(nullId))
+            assertEquals("no HTTP fetch for the null UUID", 0, gets[0])
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun requestDecodesHighestByDefault() = runBlocking {
         val gets = intArrayOf(0)
         val (f, scope) = fetcher(gets = gets)
@@ -1108,6 +1128,37 @@ class MeshFetcherTest {
         } finally {
             scope.cancel()
             val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pocketPauseAfterHeaderStopsNewRangeRequestsAndResumesWithoutFailureTombstone(): Unit = runBlocking {
+        val fixture = largeMultiLodFixture(includeSkin = false)
+        assertTrue(fixture.lowestStart > 4095)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            lateinit var fetcher: MeshFetcher
+            val http = RangeAwareMeshHttp { _, headers, _ ->
+                if (headers["Range"] == "bytes=0-4095") {
+                    fetcher.setSceneFetchPaused(true)
+                }
+                serveRange206(fixture.asset, headers)
+            }
+            fetcher = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" })
+            val request = fetcher.request(id, preferredLod = "lowest_lod")!!
+            assertTrue(runCatching { request.await() }.exceptionOrNull() is CancellationException)
+            assertEquals("Only the already-started header request may complete", 1, http.gets.size)
+            assertNull("Intentional pause must not record a failure tombstone", fetcher.failure(id))
+            assertNull(fetcher.request(id, preferredLod = "lowest_lod"))
+
+            fetcher.setSceneFetchPaused(false)
+            val mesh = fetcher.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", mesh.lod)
+            assertEquals(2, http.gets.size)
+            assertEquals("bytes=${fixture.lowestStart}-${fixture.lowestEnd}", http.gets.last().headers["Range"])
+            assertEquals("http://sim.test/GetMesh2?mesh_id=$id", http.gets.last().url)
+        } finally {
+            scope.cancel()
         }
     }
 

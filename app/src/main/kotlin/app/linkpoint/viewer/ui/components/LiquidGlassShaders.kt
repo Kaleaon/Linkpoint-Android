@@ -3358,12 +3358,15 @@ fun Modifier.pipBoyCornerBrackets(
 
 /**
  * Draws Cyberpunk chamfered corner neon accent ticks around a panel, sheet, or dialog.
+ * Top-left and top-right ticks use [topColor] (defaulting to [color]) so windows with a distinct
+ * titlebar surface can maintain independent contrast across top and bottom zones.
  */
 fun Modifier.cyberpunkCornerTicks(
     color: Color,
     cutSize: Dp = 8.dp,
     armLength: Dp = 10.dp,
     strokeWidth: Dp = 2.dp,
+    topColor: Color = color,
 ): Modifier = drawWithContent {
     drawContent()
     val minDim = minOf(size.width, size.height)
@@ -3374,13 +3377,13 @@ fun Modifier.cyberpunkCornerTicks(
     val w = size.width
     val h = size.height
     // Top-left chamfer + ticks
-    drawLine(color, Offset(half, cut), Offset(cut, half), sw)
-    drawLine(color, Offset(cut, half), Offset(cut + len, half), sw)
-    drawLine(color, Offset(half, cut), Offset(half, cut + len), sw)
+    drawLine(topColor, Offset(half, cut), Offset(cut, half), sw)
+    drawLine(topColor, Offset(cut, half), Offset(cut + len, half), sw)
+    drawLine(topColor, Offset(half, cut), Offset(half, cut + len), sw)
     // Top-right chamfer + ticks
-    drawLine(color, Offset(w - cut, half), Offset(w - half, cut), sw)
-    drawLine(color, Offset(w - cut - len, half), Offset(w - cut, half), sw)
-    drawLine(color, Offset(w - half, cut), Offset(w - half, cut + len), sw)
+    drawLine(topColor, Offset(w - cut, half), Offset(w - half, cut), sw)
+    drawLine(topColor, Offset(w - cut - len, half), Offset(w - cut, half), sw)
+    drawLine(topColor, Offset(w - half, cut), Offset(w - half, cut + len), sw)
     // Bottom-left chamfer + ticks
     drawLine(color, Offset(half, h - cut), Offset(cut, h - half), sw)
     drawLine(color, Offset(cut, h - half), Offset(cut + len, h - half), sw)

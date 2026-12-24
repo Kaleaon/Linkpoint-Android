@@ -34,11 +34,13 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -78,6 +80,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -88,6 +91,10 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
+import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -103,6 +110,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -793,6 +801,7 @@ fun MoreScreen(
                                         role = ThemedSurfaceRole.CARD,
                                         shape = sectionShape,
                                         containerColor = sectionSurfaceColor,
+                                        contentColor = if (isFrosted) look.liquidGlassForeground else null,
                                         border = cardBorder,
                                         useDefaultBorder = false,
                                         tonalElevation = sectionElevation,
@@ -804,20 +813,32 @@ fun MoreScreen(
                                             .then(sectionDecor)
                                             .testTag("more_section_card_${section.name.lowercase()}"),
                                     ) {
-                                        MoreHubTileGrid(
-                                            tiles = sectionTiles,
-                                            columns = tileColumns,
-                                            layout = layout,
-                                            look = look,
-                                            hubChrome = hubChrome,
-                                            tileShape = tileShape,
-                                            tileSurfaceColor = tileSurfaceColor,
-                                            profileAndTileBorder = profileAndTileBorder,
-                                            isFrosted = isFrosted,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("more_section_grid_${section.name.lowercase()}"),
-                                        )
+                                        val sectionGridContent: @Composable () -> Unit = {
+                                            MoreHubTileGrid(
+                                                tiles = sectionTiles,
+                                                columns = tileColumns,
+                                                layout = layout,
+                                                look = look,
+                                                hubChrome = hubChrome,
+                                                tileShape = tileShape,
+                                                tileSurfaceColor = tileSurfaceColor,
+                                                profileAndTileBorder = profileAndTileBorder,
+                                                isFrosted = isFrosted,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("more_section_grid_${section.name.lowercase()}"),
+                                            )
+                                        }
+                                        if (isFrosted) {
+                                            CompositionLocalProvider(
+                                                LocalFrostedBackdropHost provides true,
+                                                LocalContentColor provides look.liquidGlassForeground,
+                                            ) {
+                                                sectionGridContent()
+                                            }
+                                        } else {
+                                            sectionGridContent()
+                                        }
                                     }
                                 }
                             }
@@ -940,6 +961,10 @@ private fun MoreHubTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val isLight = LocalLinkpoint.current.isLight
+    val inFrostedHost = LocalFrostedBackdropHost.current
+    val isFrostedInsetTile = isFrosted && inFrostedHost
+    val applyTileFrostedShader = isFrosted && !inFrostedHost
     val navChrome = layout.navChrome
     val tileElevation =
         if (navChrome == NavChrome.SKEUOMORPH) {
@@ -949,7 +974,7 @@ private fun MoreHubTile(
         }
     val tileDecor =
         when {
-            isFrosted -> {
+            applyTileFrostedShader -> {
                 Modifier.themedLiquidGlass(
                     cornerRadius = layout.cornerMedium,
                     alpha = 0.76f,
@@ -997,6 +1022,15 @@ private fun MoreHubTile(
                 )
             }
 
+            navChrome == NavChrome.CYBERPUNK -> {
+                Modifier.cyberpunkTacticalFrameForSurface(
+                    accentColor = cs.primary,
+                    containerColor = tileSurfaceColor,
+                    colorScheme = cs,
+                    cutSize = 5.dp,
+                )
+            }
+
             profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
@@ -1014,12 +1048,24 @@ private fun MoreHubTile(
         navChrome == NavChrome.WIN95_CLASSIC ||
         navChrome == NavChrome.SKEUOMORPH ||
         (navChrome == NavChrome.FRUTIGER_AERO && hubChrome.useAeroTileGloss) ||
-        navChrome == NavChrome.STARGATE_COMMAND
+        navChrome == NavChrome.STARGATE_COMMAND ||
+        navChrome == NavChrome.CYBERPUNK
+    val resolvedTileSurfaceColor = if (isFrostedInsetTile) {
+        resolveFrostedInsetContainerColor(colorScheme = cs, isLight = isLight)
+    } else {
+        tileSurfaceColor
+    }
+    val resolvedTileBorder = if (isFrostedInsetTile) {
+        resolveFrostedInsetBorder(look = look, colorScheme = cs)
+    } else {
+        profileAndTileBorder
+    }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = tileShape,
-        containerColor = tileSurfaceColor,
-        border = profileAndTileBorder,
+        containerColor = resolvedTileSurfaceColor,
+        contentColor = if (isFrosted) look.liquidGlassForeground else null,
+        border = resolvedTileBorder,
         useDefaultBorder = false,
         tonalElevation = tileElevation,
         shadowElevation = tileElevation,
@@ -1032,74 +1078,87 @@ private fun MoreHubTile(
             .audioClickable(role = Role.Button, onClick = tile.onClick)
             .testTag(tile.testTag),
     ) {
-        Row(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .moreSurfaceInnerBackdrop(moreTileAppliesBackdropInsideSurfaceClip(navChrome))
-                .padding(densityTokens.cardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(
-                        resolveMoreQuickTileIconBadgeShape(
-                            navChrome = navChrome,
-                            shapes = MaterialTheme.shapes,
-                        ),
-                    )
-                    .background(
-                        if (navChrome == NavChrome.PIP_BOY) {
-                            cs.primary.copy(alpha = 0.16f)
-                        } else {
-                            cs.opaqueContainerColors(ContainerTone.PRIMARY).container
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
+        val tileRowContent: @Composable () -> Unit = {
+            Row(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .moreSurfaceInnerBackdrop(moreTileAppliesBackdropInsideSurfaceClip(navChrome))
+                    .padding(densityTokens.cardPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
-                Icon(
-                    imageVector = tile.icon,
-                    contentDescription = null,
-                    tint =
-                    if (navChrome == NavChrome.PIP_BOY) {
-                        cs.primary
-                    } else {
-                        cs.opaqueContainerColors(ContainerTone.PRIMARY).content
-                    },
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                val badgeTag = tile.badgeTag
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(
+                            resolveMoreQuickTileIconBadgeShape(
+                                navChrome = navChrome,
+                                shapes = MaterialTheme.shapes,
+                            ),
+                        )
+                        .background(
+                            if (navChrome == NavChrome.PIP_BOY) {
+                                cs.primary.copy(alpha = 0.16f)
+                            } else {
+                                cs.opaqueContainerColors(ContainerTone.PRIMARY).container
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = tile.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                    Icon(
+                        imageVector = tile.icon,
+                        contentDescription = null,
+                        tint =
+                        if (navChrome == NavChrome.PIP_BOY) {
+                            cs.primary
+                        } else {
+                            cs.opaqueContainerColors(ContainerTone.PRIMARY).content
+                        },
+                        modifier = Modifier.size(20.dp),
                     )
-                    if (tile.badgeCount > 0 && badgeTag != null) {
-                        MoreCountBadge(tile.badgeCount, badgeTag)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    val badgeTag = tile.badgeTag
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        Text(
+                            text = tile.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = resolveFrostedPrimaryInk(isFrosted, look, Color.Unspecified),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (tile.badgeCount > 0 && badgeTag != null) {
+                            MoreCountBadge(tile.badgeCount, badgeTag)
+                        }
+                    }
+                    if (tile.subtitle.isNotBlank()) {
+                        Text(
+                            text = tile.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = resolveFrostedSecondaryInk(isFrosted, look, cs.onSurfaceVariant),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-                if (tile.subtitle.isNotBlank()) {
-                    Text(
-                        text = tile.subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
+        }
+        if (applyTileFrostedShader) {
+            CompositionLocalProvider(
+                LocalFrostedBackdropHost provides true,
+                LocalContentColor provides look.liquidGlassForeground,
+            ) {
+                tileRowContent()
+            }
+        } else {
+            tileRowContent()
         }
     }
 }
@@ -1726,12 +1785,14 @@ internal fun MoreProfileCard(
 
             else -> 0.dp
         }
+    val isFrostedProfile = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val avatarBorder = resolveMoreProfileAvatarBorder(look = look, colorScheme = cs)
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     ThemedSurface(
         shape = profileShape,
         containerColor = hubChrome.profileSurfaceColor,
+        contentColor = if (isFrostedProfile) look.liquidGlassForeground else null,
         border = profileCardBorder,
         useDefaultBorder = false,
         applySurfaceTreatment = false,
@@ -1745,88 +1806,104 @@ internal fun MoreProfileCard(
             .audioClickable(role = Role.Button, onClick = onClick)
             .testTag("more_item_my_profile"),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .moreSurfaceInnerBackdrop(
-                        clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-                    )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Box(
+        val profileContent: @Composable () -> Unit = {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier =
                     Modifier
-                        .size(44.dp)
-                        .clip(look.avatarClipShape)
-                        .then(
-                            if (avatarBorder != null) {
-                                Modifier.themedBorder(border = avatarBorder, shape = look.avatarClipShape)
-                            } else {
-                                Modifier
-                            },
+                        .fillMaxWidth()
+                        .moreSurfaceInnerBackdrop(
+                            clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
                         )
-                        .background(cs.primaryContainer),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Avatar.AccountCircle,
-                        contentDescription = null,
-                        tint = cs.onPrimaryContainer,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    Box(
+                        modifier =
+                        Modifier
+                            .size(44.dp)
+                            .clip(look.avatarClipShape)
+                            .then(
+                                if (avatarBorder != null) {
+                                    Modifier.themedBorder(border = avatarBorder, shape = look.avatarClipShape)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .background(cs.primaryContainer),
+                        contentAlignment = Alignment.Center,
                     ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Avatar.AccountCircle,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        ) {
+                            Text(
+                                text = residentTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (navChrome == NavChrome.PIP_BOY) {
+                                    cs.primary
+                                } else {
+                                    resolveFrostedPrimaryInk(isFrostedProfile, look, cs.onSurface)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Box(
+                                modifier =
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
+                                    .background(dotColor),
+                            )
+                            Text(
+                                text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant),
+                            )
+                        }
                         Text(
-                            text = residentTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onSurface,
+                            text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Box(
-                            modifier =
-                            Modifier
-                                .size(8.dp)
-                                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                .background(dotColor),
-                        )
-                        Text(
-                            text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
                     }
-                    Text(
-                        text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronRight,
+                        contentDescription = null,
+                        tint =
+                        if (navChrome == NavChrome.PIP_BOY ||
+                            navChrome == NavChrome.STARGATE_COMMAND ||
+                            navChrome == NavChrome.CYBERPUNK
+                        ) {
+                            cs.primary
+                        } else {
+                            resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant)
+                        },
                     )
                 }
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronRight,
-                    contentDescription = null,
-                    tint =
-                    if (navChrome == NavChrome.PIP_BOY ||
-                        navChrome == NavChrome.STARGATE_COMMAND ||
-                        navChrome == NavChrome.CYBERPUNK
-                    ) {
-                        cs.primary
-                    } else {
-                        cs.onSurfaceVariant
-                    },
-                )
             }
+        }
+        if (isFrostedProfile) {
+            CompositionLocalProvider(
+                LocalFrostedBackdropHost provides true,
+                LocalContentColor provides look.liquidGlassForeground,
+            ) {
+                profileContent()
+            }
+        } else {
+            profileContent()
         }
     }
 }

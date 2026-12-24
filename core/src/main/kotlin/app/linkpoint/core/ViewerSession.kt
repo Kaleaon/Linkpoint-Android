@@ -167,6 +167,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -776,6 +778,10 @@ class ViewerSession(
 
     /** Alias of [agentPaused] for callers observing background pause state. */
     val isAgentPaused: StateFlow<Boolean> get() = _agentPaused
+    private val _pocketModeEnabled = MutableStateFlow(false)
+
+    /** True while Pocket 3D-Off mode is active, decoupling 3D throttle clamping from OS background state. */
+    val pocketModeEnabled: StateFlow<Boolean> = _pocketModeEnabled
     private val _powerProfile = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
@@ -2256,7 +2262,7 @@ class ViewerSession(
     }
     private val _experiencePermissions = MutableStateFlow<List<ExperiencePermissionPrompt>>(emptyList())
 
-    /** Pending Second Life Experience permission requests (`ExperiencePermissionRequest` via `EventQueueGet`). */
+    /** Pending Second Life Experience permission requests (UDP `ScriptQuestion` with `Experience.ExperienceID`). */
     val experiencePermissions: StateFlow<List<ExperiencePermissionPrompt>> = _experiencePermissions
     private val _agentExperiences = MutableStateFlow(AgentExperiencesState())
 
@@ -6049,6 +6055,78 @@ class ViewerSession(
         }
     }
 
+    private fun rejectLiveInventoryDelivery(
+        items: List<InventoryItem>,
+        callbackIds: List<Long>,
+        transactionId: UUID,
+    ) {
+        val syntheticIdsToRemove = LinkedHashSet<UUID>()
+        val failedDeferreds = ArrayList<CompletableDeferred<InventoryItem>>()
+        val hasTxId = transactionId != Messages.NULL_UUID
+        if (items.isEmpty()) {
+            if (hasTxId) {
+                for (pending in pendingCreations.toList()) {
+                    if (pending.transactionId == transactionId && pendingCreations.remove(pending)) {
+                        if (pending.syntheticItemId != Messages.NULL_UUID) {
+                            syntheticIdsToRemove += pending.syntheticItemId
+                        }
+                        pending.deferred?.let { failedDeferreds += it }
+                    }
+                }
+                for (pending in pendingInventoryUpdates.toList()) {
+                    if (pending.transactionId == transactionId && pendingInventoryUpdates.remove(pending)) {
+                        failedDeferreds += pending.deferred
+                    }
+                }
+            }
+        } else {
+            for ((index, item) in items.withIndex()) {
+                val cbId = callbackIds.getOrNull(index) ?: 0L
+                val matchedCreation = pendingCreations.firstOrNull { pending ->
+                    (cbId != 0L && pending.callbackId == cbId) ||
+                        (hasTxId && pending.transactionId == transactionId)
+                }
+                if (matchedCreation != null && pendingCreations.remove(matchedCreation)) {
+                    if (matchedCreation.syntheticItemId != Messages.NULL_UUID) {
+                        syntheticIdsToRemove += matchedCreation.syntheticItemId
+                    }
+                    matchedCreation.deferred?.let { failedDeferreds += it }
+                }
+                val matchedUpdate = pendingInventoryUpdates.firstOrNull { pending ->
+                    (cbId != 0L && pending.callbackId == cbId) ||
+                        (hasTxId && pending.transactionId == transactionId) ||
+                        (item.id == pending.itemId && item.assetId == pending.expectedAssetId)
+                }
+                if (matchedUpdate != null && pendingInventoryUpdates.remove(matchedUpdate)) {
+                    failedDeferreds += matchedUpdate.deferred
+                }
+            }
+        }
+        if (syntheticIdsToRemove.isNotEmpty()) {
+            updateInventoryState { st, index ->
+                var changed = false
+                for (itemId in syntheticIdsToRemove) {
+                    if (index.remove(itemId) != null) changed = true
+                }
+                val updatedItems = st.items.mapValues { (_, list) ->
+                    if (list.any { it.id in syntheticIdsToRemove }) {
+                        changed = true
+                        list.filterNot { it.id in syntheticIdsToRemove }
+                    } else {
+                        list
+                    }
+                }
+                if (changed) st.copy(items = updatedItems) else st
+            }
+        }
+        if (failedDeferreds.isNotEmpty()) {
+            val error = java.io.IOException("Simulator rejected inventory update")
+            for (deferred in failedDeferreds) {
+                val _ = deferred.completeExceptionally(error)
+            }
+        }
+    }
+
     private fun markInventoryFolderStale(vararg folderIds: UUID?) {
         val toInvalidate = folderIds.filterNotNull().filter { it != Messages.NULL_UUID }.toSet()
         if (toInvalidate.isEmpty()) return
@@ -6901,8 +6979,9 @@ class ViewerSession(
         fresh.send(initialAgentUpdate)
         agentUpdateCoordinator.recordSent(initialSnapshot)
         syncSimulatorAlwaysRun()
+        val movementRetryDispatcher = currentCoroutineContext()[ContinuationInterceptor] ?: EmptyCoroutineContext
         val movementRetryJob = if (movementRetryIntervalMs > 0L) {
-            scope.launch {
+            scope.launch(movementRetryDispatcher) {
                 while (isActive && !done.isCompleted) {
                     delay(movementRetryIntervalMs)
                     if (!done.isCompleted && circuit === fresh && !tearingDown) {
@@ -8805,13 +8884,6 @@ class ViewerSession(
                 }
             }
 
-            "ExperiencePermissionRequest" -> {
-                val parsed = ExperienceProtocol.parseExperiencePermissionRequest(e.body, clock())
-                if (parsed != null) {
-                    onExperiencePermissionRequest(parsed)
-                }
-            }
-
             "ExperienceMessage" -> {
                 val notice = ExperienceProtocol.parseExperienceMessage(e.body)
                 if (notice != null) {
@@ -9127,6 +9199,22 @@ class ViewerSession(
 
             is Incoming.ScriptQuestion -> {
                 if (isMuted(m.taskId, m.objectName) || isMuted(null, m.objectOwner)) return
+                val experienceId = m.experienceId?.takeIf { it != Messages.NULL_UUID }
+                if (experienceId != null) {
+                    onExperiencePermissionRequest(
+                        ExperiencePermissionPrompt(
+                            experienceId = experienceId,
+                            objectId = m.taskId,
+                            objectName = m.objectName,
+                            ownerName = m.objectOwner,
+                            receivedAt = clock(),
+                            taskId = m.taskId,
+                            itemId = m.itemId,
+                            questions = m.questions,
+                        ),
+                    )
+                    return
+                }
                 val prompt = ScriptPermissionPrompt(
                     taskId = m.taskId,
                     itemId = m.itemId,
@@ -10274,23 +10362,31 @@ class ViewerSession(
             }
 
             is Incoming.UpdateCreateInventoryItem -> {
-                if (m.items.isNotEmpty()) {
-                    val newlyDeliveredIds = if (m.agentId == agentIdBacking) {
-                        recordIncomingOfferDelivery(
+                if (m.simApproved) {
+                    if (m.items.isNotEmpty()) {
+                        val newlyDeliveredIds = if (m.agentId == agentIdBacking) {
+                            recordIncomingOfferDelivery(
+                                folders = emptyList(),
+                                items = m.items,
+                                transactionId = m.transactionId,
+                            )
+                        } else {
+                            emptyList()
+                        }
+                        resolveLiveInventoryDelivery(
                             folders = emptyList(),
                             items = m.items,
+                            callbackIds = m.callbackIds,
                             transactionId = m.transactionId,
                         )
-                    } else {
-                        emptyList()
+                        trashPendingDeclinedOffers(newlyDeliveredIds, fromFetchedInventory = false)
                     }
-                    resolveLiveInventoryDelivery(
-                        folders = emptyList(),
+                } else {
+                    rejectLiveInventoryDelivery(
                         items = m.items,
                         callbackIds = m.callbackIds,
                         transactionId = m.transactionId,
                     )
-                    trashPendingDeclinedOffers(newlyDeliveredIds, fromFetchedInventory = false)
                 }
                 resolvePendingLinkRequests(m)
             }
@@ -12523,6 +12619,13 @@ class ViewerSession(
         system("Terraformed land (${action.label})")
     }
 
+    /** Request the simulator to undo the agent's last terrain brush stroke (`UndoLand`, Low 77). */
+    fun undoTerraform() {
+        requireConnected()
+        circuit!!.send(Messages.undoLand(agentId, sessionId))
+        system("Requested undo for last terrain edit")
+    }
+
     // ---- Inventory Folder & Item Management ----------------------------------------------------
 
     private val udpInventoryPacketSender = object : UdpInventoryPacketSender {
@@ -13002,6 +13105,15 @@ class ViewerSession(
                     }
                     text to SessionNoticeReason.WornItemCannotDelete(cleanName)
                 }
+
+                WornItemBlockedAction.SHARE -> {
+                    val text = if (cleanName != null) {
+                        "\"$cleanName\" is currently worn and cannot be shared without copy permission. Take off or detach it first."
+                    } else {
+                        "Worn no-copy items cannot be shared. Take off or detach the worn item first."
+                    }
+                    text to SessionNoticeReason.WornItemCannotShare(cleanName)
+                }
             }
             val _ = _notices.tryEmit(
                 ViewerNotice.Error(
@@ -13018,12 +13130,18 @@ class ViewerSession(
         action: WornItemBlockedAction,
     ) {
         val state = _inventory.value
-        val wornDescendant = state.firstWornDescendantItem(folder.id, activeWornItemIds(state))
+        val activeWorn = activeWornItemIds(state)
+        val wornDescendant = if (action == WornItemBlockedAction.SHARE) {
+            state.firstWornNoCopyDescendantItem(folder.id, activeWorn)
+        } else {
+            state.firstWornDescendantItem(folder.id, activeWorn)
+        }
         if (wornDescendant != null) {
             val verb = when (action) {
                 WornItemBlockedAction.TRASH -> "moved to Trash"
                 WornItemBlockedAction.DELETE -> "deleted"
                 WornItemBlockedAction.EMPTY -> "emptied"
+                WornItemBlockedAction.SHARE -> "shared"
             }
             val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be $verb. Take off or detach it first."
             val typedReason = SessionNoticeReason.AncestorContainsWornItem(
@@ -13694,6 +13812,9 @@ class ViewerSession(
         require(item.canOwnerTransfer) { "This item is not transferable." }
         require(!state.isItemInTrash(item)) { "Move this item out of Trash before sharing it." }
         require(!state.isItemInCurrentOutfit(item)) { "Items in Current Outfit cannot be shared directly." }
+        if (!item.canOwnerCopy) {
+            requireItemNotActivelyWorn(item.id, item, WornItemBlockedAction.SHARE)
+        }
         val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
         val offerSessionId = UUID.randomUUID()
         val bucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id)
@@ -13749,6 +13870,7 @@ class ViewerSession(
                 require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
             }
         }
+        requireFolderHasNoWornDescendant(folder, WornItemBlockedAction.SHARE)
         check(unloadedFolderIds.isEmpty()) {
             "Folder contents are not fully loaded yet. Load all subfolders before sharing."
         }
@@ -13807,7 +13929,7 @@ class ViewerSession(
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
         require(recipientId != agentId) { "Choose another resident to receive this folder." }
         requireRlvaCanShare(recipientId)
-        val _ = requireMutableFolder(folderId)
+        val folder = requireMutableFolder(folderId)
         val initialState = _inventory.value
         require(!initialState.isFolderInTrash(folderId)) {
             "Move this folder out of Trash before sharing it."
@@ -13818,6 +13940,7 @@ class ViewerSession(
                 require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
             }
         }
+        requireFolderHasNoWornDescendant(folder, WornItemBlockedAction.SHARE)
         val sharePins = LinkedHashSet<UUID>()
         return try {
             fetchInventorySubtreesInternal(listOf(folderId), sharePins)
@@ -14299,6 +14422,454 @@ class ViewerSession(
         }
 
         return InventoryCopyBatchResult(outcomes.map { it!! })
+    }
+
+    /**
+     * Fetch missing target items for any unresolved `AT_LINK` entries currently in
+     * `Current Outfit` (`FT_CURRENT_OUTFIT = 46`). Safe to call when opening a cross-grid
+     * Hypergrid teleport dialog; returns the number of links that resolved outside
+     * `Current Outfit` after fetching.
+     */
+    suspend fun prefetchUnresolvedCurrentOutfitLinksAsync(): Int {
+        if (_state.value != ConnectionState.CONNECTED) return 0
+        val beforeInv = _inventory.value
+        val cofId = beforeInv.currentOutfitFolderId() ?: return 0
+        val unresolvedEntries = beforeInv.items[cofId].orEmpty().filter { entry ->
+            if (entry.assetType != AT_LINK) return@filter false
+            val resolved = beforeInv.resolveItem(entry)
+            resolved.isLink || beforeInv.isItemInCurrentOutfit(resolved)
+        }
+        if (unresolvedEntries.isEmpty()) return 0
+        ensureLinkTargetsLoaded(unresolvedEntries)
+        val afterInv = _inventory.value
+        return unresolvedEntries.count { entry ->
+            val resolved = afterInv.resolveItem(entry)
+            !resolved.isLink && !afterInv.isItemInCurrentOutfit(resolved)
+        }
+    }
+
+    private sealed interface HypergridRemediationCandidate {
+        val finding: HypergridAuditFinding
+
+        data class Wearable(
+            override val finding: HypergridAuditFinding,
+            val slot: WearableType,
+        ) : HypergridRemediationCandidate
+
+        data class Attachment(
+            override val finding: HypergridAuditFinding,
+            val pointId: Int,
+            val pointName: String,
+        ) : HypergridRemediationCandidate
+    }
+
+    /**
+     * Copy eligible worn non-suitcase items into `My Suitcase` and swap the worn wearables and
+     * attachments in place so `Current Outfit` links point inside `My Suitcase`.
+     *
+     * Protected by [withOutfitMutationLock]. Respects RLVa locks, isolates per-item copy and
+     * wear/attach/detach errors, and never detaches a worn non-suitcase attachment unless its
+     * Suitcase copy succeeded in both copying and attaching.
+     */
+    suspend fun remediateCurrentOutfitForHypergridAsync(
+        targetGridHost: String,
+    ): HypergridSuitcaseRemediationResult = withOutfitMutationLock {
+        requireConnected()
+        val _ = prefetchUnresolvedCurrentOutfitLinksAsync()
+        val latestInv = _inventory.value
+        val audit = HypergridSuitcaseAudit.auditCurrentOutfit(
+            inventory = latestInv,
+            targetGridHost = targetGridHost,
+            gridPlatform = _gridCapabilityProfile.value.platform,
+        )
+        val suitcaseId = audit.suitcaseFolderId
+            ?: return@withOutfitMutationLock HypergridSuitcaseRemediationResult(
+                suitcaseFolderId = null,
+                remediatedCount = 0,
+                failedCount = 0,
+            )
+        val eligible = audit.eligibleForSuitcaseCopy
+        if (eligible.isEmpty()) {
+            return@withOutfitMutationLock HypergridSuitcaseRemediationResult(
+                suitcaseFolderId = suitcaseId,
+                remediatedCount = 0,
+                failedCount = 0,
+            )
+        }
+
+        val itemResults = ArrayList<HypergridSuitcaseRemediationItemResult>(eligible.size)
+        val copyCandidates = ArrayList<HypergridRemediationCandidate>(eligible.size)
+
+        for (finding in eligible) {
+            val resolved = finding.resolvedItem
+            if (resolved.isLink ||
+                latestInv.isItemInCurrentOutfit(resolved) ||
+                latestInv.isItemInTrash(resolved) ||
+                !resolved.canOwnerCopy
+            ) {
+                itemResults += HypergridSuitcaseRemediationItemResult(
+                    sourceItemId = resolved.id,
+                    displayName = finding.displayName,
+                    succeeded = false,
+                    errorMessage = "Item is not eligible for copying to My Suitcase.",
+                )
+                continue
+            }
+
+            val effType = latestInv.effectiveAssetTypeForResolved(resolved)
+            when (effType) {
+                5, 13 -> {
+                    val slot = resolveWearableType(resolved)
+                    if (slot == null) {
+                        itemResults += HypergridSuitcaseRemediationItemResult(
+                            sourceItemId = resolved.id,
+                            displayName = finding.displayName,
+                            succeeded = false,
+                            errorMessage = "\"${finding.displayName}\" cannot be worn.",
+                        )
+                        continue
+                    }
+                    val layerName = slot.rlvaName
+                    if (!rlva.canAddOutfit(layerName) || !rlva.canRemoveOutfit(layerName)) {
+                        itemResults += HypergridSuitcaseRemediationItemResult(
+                            sourceItemId = resolved.id,
+                            displayName = finding.displayName,
+                            succeeded = false,
+                            skippedByRlva = true,
+                            errorMessage = "Outfit changes are restricted by RLVa",
+                        )
+                        continue
+                    }
+                    if (!wornWearablesStore.isSyncedFromServer) {
+                        if (wearablesRequestSent.compareAndSet(false, true)) {
+                            circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+                        }
+                        itemResults += HypergridSuitcaseRemediationItemResult(
+                            sourceItemId = resolved.id,
+                            displayName = finding.displayName,
+                            succeeded = false,
+                            errorMessage = "Syncing current wearables from server; try again in a moment",
+                        )
+                        continue
+                    }
+                    copyCandidates += HypergridRemediationCandidate.Wearable(
+                        finding = finding,
+                        slot = slot,
+                    )
+                }
+
+                6, 49 -> {
+                    val originalPointId = attachmentStateReconciler.resolveKnownPointId(
+                        itemIds = setOf(resolved.id, finding.cofEntry.id),
+                        scene = scene,
+                        selfId = selfId,
+                    ) ?: 0
+                    val originalPointName = attachmentStateReconciler.resolvePointName(
+                        itemId = resolved.id,
+                        scene = scene,
+                        selfId = selfId,
+                    ) ?: attachmentStateReconciler.resolvePointName(
+                        itemId = finding.cofEntry.id,
+                        scene = scene,
+                        selfId = selfId,
+                    ) ?: ""
+                    val detachDecision = attachmentRlvaGate.canDetachInventoryItem(
+                        itemId = finding.cofEntry.id,
+                        targetId = resolved.id,
+                        rawPointName = originalPointName,
+                    )
+                    if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
+                        itemResults += HypergridSuitcaseRemediationItemResult(
+                            sourceItemId = resolved.id,
+                            displayName = finding.displayName,
+                            succeeded = false,
+                            skippedByRlva = true,
+                            errorMessage = detachDecision.reason,
+                        )
+                        continue
+                    }
+                    val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
+                        itemId = resolved.id,
+                        targetId = resolved.id,
+                        attachmentPt = originalPointId,
+                        add = true,
+                    )
+                    if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
+                        itemResults += HypergridSuitcaseRemediationItemResult(
+                            sourceItemId = resolved.id,
+                            displayName = finding.displayName,
+                            succeeded = false,
+                            skippedByRlva = true,
+                            errorMessage = attachDecision.reason,
+                        )
+                        continue
+                    }
+                    copyCandidates += HypergridRemediationCandidate.Attachment(
+                        finding = finding,
+                        pointId = originalPointId,
+                        pointName = originalPointName,
+                    )
+                }
+
+                else -> {
+                    itemResults += HypergridSuitcaseRemediationItemResult(
+                        sourceItemId = resolved.id,
+                        displayName = finding.displayName,
+                        succeeded = false,
+                        errorMessage = "\"${finding.displayName}\" cannot be worn or attached.",
+                    )
+                }
+            }
+        }
+
+        if (copyCandidates.isNotEmpty()) {
+            val batchResult = copyInventoryItemsBatchAsync(
+                requests = copyCandidates.map { InventoryCopyBatchRequest(itemId = it.finding.resolvedItem.id) },
+                targetFolderId = suitcaseId,
+            )
+            for (idx in copyCandidates.indices) {
+                val candidate = copyCandidates[idx]
+                val finding = candidate.finding
+                val outcome = batchResult.outcomes.getOrNull(idx)
+                val copiedId = outcome?.copiedItemId
+                if (outcome == null || !outcome.succeeded || copiedId == null) {
+                    itemResults += HypergridSuitcaseRemediationItemResult(
+                        sourceItemId = finding.resolvedItem.id,
+                        displayName = finding.displayName,
+                        succeeded = false,
+                        errorMessage = outcome?.error?.message ?: "Failed to copy \"${finding.displayName}\" to My Suitcase.",
+                    )
+                    continue
+                }
+                val copiedItem = _inventory.value.findItem(copiedId)
+                if (copiedItem == null) {
+                    itemResults += HypergridSuitcaseRemediationItemResult(
+                        sourceItemId = finding.resolvedItem.id,
+                        displayName = finding.displayName,
+                        copiedItemId = copiedId,
+                        succeeded = false,
+                        errorMessage = "Copied item \"${finding.displayName}\" could not be found in My Suitcase.",
+                    )
+                    continue
+                }
+
+                val itemResult = try {
+                    when (candidate) {
+                        is HypergridRemediationCandidate.Wearable -> remediateCopiedWearableInPlace(
+                            finding = finding,
+                            slot = candidate.slot,
+                            copiedItem = copiedItem,
+                        )
+
+                        is HypergridRemediationCandidate.Attachment -> remediateCopiedAttachmentInPlace(
+                            finding = finding,
+                            originalPointId = candidate.pointId,
+                            originalPointName = candidate.pointName,
+                            copiedItem = copiedItem,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    HypergridSuitcaseRemediationItemResult(
+                        sourceItemId = finding.resolvedItem.id,
+                        displayName = finding.displayName,
+                        copiedItemId = copiedId,
+                        succeeded = false,
+                        errorMessage = e.message ?: "Failed to swap \"${finding.displayName}\" into Current Outfit.",
+                    )
+                }
+                itemResults += itemResult
+            }
+        }
+
+        val remediatedCount = itemResults.count { it.succeeded }
+        val skippedRlvaCount = itemResults.count { !it.succeeded && it.skippedByRlva }
+        val failedCount = itemResults.count { !it.succeeded && !it.skippedByRlva }
+        HypergridSuitcaseRemediationResult(
+            suitcaseFolderId = suitcaseId,
+            remediatedCount = remediatedCount,
+            failedCount = failedCount,
+            skippedRlvaCount = skippedRlvaCount,
+            itemResults = itemResults,
+        )
+    }
+
+    private suspend fun remediateCopiedWearableInPlace(
+        finding: HypergridAuditFinding,
+        slot: WearableType,
+        copiedItem: InventoryItem,
+    ): HypergridSuitcaseRemediationItemResult {
+        val oldItemId = finding.resolvedItem.id
+        val replacedIds = setOf(oldItemId, finding.cofEntry.id)
+        val currentLayers = wornWearables.value[slot].orEmpty()
+        val existingInSlot = currentLayers.firstOrNull { it.itemId == oldItemId }
+
+        if (slot.allowsMultipleLayers && currentLayers.size > 1 && existingInSlot != null) {
+            val layerName = slot.rlvaName
+            if (!rlva.canAddOutfit(layerName) || !rlva.canRemoveOutfit(layerName)) {
+                return HypergridSuitcaseRemediationItemResult(
+                    sourceItemId = oldItemId,
+                    displayName = finding.displayName,
+                    copiedItemId = copiedItem.id,
+                    succeeded = false,
+                    skippedByRlva = true,
+                    errorMessage = "Outfit changes are restricted by RLVa",
+                )
+            }
+            val effectiveAssetId = copiedItem.assetId?.takeUnless { it == Messages.NULL_UUID }
+                ?: existingInSlot.assetId.takeUnless { it == Messages.NULL_UUID }
+                ?: return HypergridSuitcaseRemediationItemResult(
+                    sourceItemId = oldItemId,
+                    displayName = finding.displayName,
+                    copiedItemId = copiedItem.id,
+                    succeeded = false,
+                    errorMessage = "Could not load asset for \"${copiedItem.name}\".",
+                )
+            val newWorn = WornWearable(
+                wearableType = slot,
+                itemId = copiedItem.id,
+                assetId = effectiveAssetId,
+                name = copiedItem.name.ifBlank { slot.label },
+            )
+            val preSyncWearables = WearableLayerOrderPlanner.planReplacement(
+                currentWearables = wornWearables.value,
+                slot = slot,
+                newWorn = newWorn,
+                replacedItemId = existingInSlot.itemId,
+            )
+            val preSyncLayerPlan = WearableLayerOrderPlanner.plan(preSyncWearables)
+            val preSyncSlotOrder = preSyncLayerPlan.orderedTargetIdsBySlot[slot]
+            val mutationToken = Any()
+            val _ = pendingLayerOrderMutations.add(mutationToken)
+            try {
+                syncWearableCofLinks(
+                    newItem = copiedItem,
+                    replacedIds = replacedIds,
+                    wearableOrderDescriptions = preSyncLayerPlan.descriptionsByTargetId,
+                    slotOrderToNormalize = preSyncSlotOrder?.let { slot to it },
+                )
+                val updatedWearables = commitWearableUpdateAndTransmit(
+                    invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+                ) { current ->
+                    WearableLayerOrderPlanner.planReplacement(
+                        currentWearables = current,
+                        slot = slot,
+                        newWorn = newWorn,
+                        replacedItemId = existingInSlot.itemId,
+                    )
+                }
+                val postSyncSlotOrder = WearableLayerOrderPlanner.plan(updatedWearables).orderedTargetIdsBySlot[slot]
+                if (postSyncSlotOrder != null && postSyncSlotOrder != preSyncSlotOrder) {
+                    val _ = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                        cofCoordinator.syncWearableLayerOrder(slot, postSyncSlotOrder)
+                    }
+                }
+            } finally {
+                val _ = pendingLayerOrderMutations.remove(mutationToken)
+            }
+            return HypergridSuitcaseRemediationItemResult(
+                sourceItemId = oldItemId,
+                displayName = finding.displayName,
+                copiedItemId = copiedItem.id,
+                succeeded = true,
+            )
+        }
+
+        val wearResult = wearItemResultInternal(copiedItem, replace = true)
+        if (!wearResult.isSuccess) {
+            return HypergridSuitcaseRemediationItemResult(
+                sourceItemId = oldItemId,
+                displayName = finding.displayName,
+                copiedItemId = copiedItem.id,
+                succeeded = false,
+                skippedByRlva = wearResult is OutfitActionResult.BlockedByRlva,
+                errorMessage = (wearResult as? OutfitActionResult.Failed)?.reason
+                    ?: (wearResult as? OutfitActionResult.BlockedByRlva)?.reason
+                    ?: "Could not wear \"${copiedItem.name}\".",
+            )
+        }
+        val postWearPlan = if (slot.allowsMultipleLayers) {
+            WearableLayerOrderPlanner.plan(wornWearables.value)
+        } else {
+            null
+        }
+        syncWearableCofLinks(
+            newItem = copiedItem,
+            replacedIds = replacedIds,
+            wearableOrderDescriptions = postWearPlan?.descriptionsByTargetId.orEmpty(),
+            slotOrderToNormalize = postWearPlan?.orderedTargetIdsBySlot?.get(slot)?.let { slot to it },
+        )
+        return HypergridSuitcaseRemediationItemResult(
+            sourceItemId = oldItemId,
+            displayName = finding.displayName,
+            copiedItemId = copiedItem.id,
+            succeeded = true,
+        )
+    }
+
+    private suspend fun remediateCopiedAttachmentInPlace(
+        finding: HypergridAuditFinding,
+        originalPointId: Int,
+        originalPointName: String,
+        copiedItem: InventoryItem,
+    ): HypergridSuitcaseRemediationItemResult {
+        val oldItemId = finding.resolvedItem.id
+        val attachResult = attachInventoryItemResultInternal(
+            item = copiedItem,
+            attachmentPt = originalPointId,
+            add = true,
+        )
+        if (!attachResult.isSuccess) {
+            return HypergridSuitcaseRemediationItemResult(
+                sourceItemId = oldItemId,
+                displayName = finding.displayName,
+                copiedItemId = copiedItem.id,
+                succeeded = false,
+                skippedByRlva = attachResult is OutfitActionResult.BlockedByRlva,
+                errorMessage = (attachResult as? OutfitActionResult.Failed)?.reason
+                    ?: (attachResult as? OutfitActionResult.BlockedByRlva)?.reason
+                    ?: "Could not attach \"${copiedItem.name}\".",
+            )
+        }
+        val detachResult = detachInventoryItemInternal(
+            itemId = oldItemId,
+            attachmentPointName = originalPointName,
+            syncCof = false,
+        )
+        if (!detachResult.isSuccess) {
+            return HypergridSuitcaseRemediationItemResult(
+                sourceItemId = oldItemId,
+                displayName = finding.displayName,
+                copiedItemId = copiedItem.id,
+                succeeded = false,
+                skippedByRlva = detachResult is OutfitActionResult.BlockedByRlva,
+                errorMessage = (detachResult as? OutfitActionResult.Failed)?.reason
+                    ?: (detachResult as? OutfitActionResult.BlockedByRlva)?.reason
+                    ?: "Could not detach \"${finding.displayName}\".",
+            )
+        }
+        val cofSynced = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
+            cofCoordinator.syncAddItems(
+                itemsToLink = listOf(copiedItem),
+                replacedItemIds = setOf(oldItemId, finding.cofEntry.id),
+            )
+        }
+        if (!cofSynced) {
+            return HypergridSuitcaseRemediationItemResult(
+                sourceItemId = oldItemId,
+                displayName = finding.displayName,
+                copiedItemId = copiedItem.id,
+                succeeded = false,
+                errorMessage = "Failed to update Current Outfit Folder links for \"${copiedItem.name}\".",
+            )
+        }
+        return HypergridSuitcaseRemediationItemResult(
+            sourceItemId = oldItemId,
+            displayName = finding.displayName,
+            copiedItemId = copiedItem.id,
+            succeeded = true,
+        )
     }
 
     suspend fun trashInventoryItemAsync(itemId: UUID) {
@@ -15718,8 +16289,7 @@ class ViewerSession(
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
         val expectedDirGen = assetDiskCache?.dirGeneration()
-        val sep = if ('?' in cap) '&' else '?'
-        val url = "${cap}${sep}notecard_id=$assetId"
+        val url = viewerAssetUrl(cap, "notecard_id", assetId)
         val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
         if (!r.ok) {
             throw java.io.IOException("Could not download notecard (HTTP ${r.status}).")
@@ -18986,16 +19556,18 @@ class ViewerSession(
     }
 
     private fun refreshExperienceCapabilities(caps: Map<String, String>) {
+        val hasGetExperiences = !caps["GetExperiences"].isNullOrBlank()
         val hasAgentExperiences = !caps["AgentExperiences"].isNullOrBlank()
-        val hasUpdateAgentExperiences = !caps["UpdateAgentExperiences"].isNullOrBlank()
+        val hasExperienceList = hasGetExperiences || hasAgentExperiences
+        val hasExperiencePreferences = !caps["ExperiencePreferences"].isNullOrBlank()
         val hasGetExperienceInfo = !caps["GetExperienceInfo"].isNullOrBlank()
         val hasRegionExperiences = !caps["RegionExperiences"].isNullOrBlank()
         val hasFindByName = !caps["FindExperienceByName"].isNullOrBlank()
-        val hasParcelExperienceSupport = hasRegionExperiences || hasGetExperienceInfo || hasAgentExperiences
+        val hasParcelExperienceSupport = hasRegionExperiences || hasGetExperienceInfo || hasExperienceList
         _agentExperiences.update {
             it.copy(
-                capabilitiesAvailable = hasAgentExperiences && hasUpdateAgentExperiences,
-                canManage = hasUpdateAgentExperiences,
+                capabilitiesAvailable = hasExperienceList || hasExperiencePreferences,
+                canManage = hasExperiencePreferences,
             )
         }
         _parcelExperiences.update {
@@ -19846,8 +20418,7 @@ class ViewerSession(
         var lastCause: Throwable? = null
         if (normalizedCap != null) {
             val paramName = if (wearableType.isBodyPart) "bodypart_id" else "clothing_id"
-            val sep = if ('?' in normalizedCap) '&' else '?'
-            val url = "$normalizedCap$sep$paramName=$assetId"
+            val url = viewerAssetUrl(normalizedCap, paramName, assetId)
             val resp = withOptionalPermit {
                 try {
                     http.get(url, mapOf("Accept" to "application/octet-stream"), httpTimeoutMs)
@@ -19952,9 +20523,8 @@ class ViewerSession(
 
         val fetchedBytes = fetchSemaphore.withPermit {
             currentCoroutineContext().ensureActive()
-            if (textureCap != null) {
-                val sep = if ('?' in textureCap) '&' else '?'
-                val url = "${textureCap}${sep}texture_id=$textureId"
+            if (!textureCap.isNullOrBlank()) {
+                val url = viewerAssetUrl(textureCap, "texture_id", textureId)
                 val resp = try {
                     http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
                 } catch (e: CancellationException) {
@@ -22829,10 +23399,22 @@ class ViewerSession(
         val folder = _inventory.value.folders[effectiveBaseFolderId]
         val appliedAttachmentItems = mutableListOf<InventoryItem>()
         var appliedGestureItems: List<InventoryItem> = emptyList()
-        val baseOutfitFolderForCof = if (replace && folder != null && !_inventory.value.isLibraryFolder(folder.id)) {
-            folder
+        val currentInv = _inventory.value
+        val baseOutfitUpdate = if (replace) {
+            val validBaseFolder = folder?.takeUnless {
+                currentInv.isLibraryFolder(it.id) ||
+                    currentInv.isCurrentOutfitFolder(it.id) ||
+                    it.typeDefault == 14 ||
+                    it.id == currentInv.trashFolderId() ||
+                    currentInv.isFolderInTrash(it.id)
+            }
+            if (validBaseFolder != null) {
+                CofSyncCoordinator.BaseOutfitUpdate.Replace(validBaseFolder)
+            } else {
+                CofSyncCoordinator.BaseOutfitUpdate.Clear
+            }
         } else {
-            null
+            CofSyncCoordinator.BaseOutfitUpdate.Preserve
         }
         val optimisticCofAddIds = LinkedHashSet<UUID>()
         var cofLoaded = true
@@ -22969,7 +23551,7 @@ class ViewerSession(
                         val addOk = cofCoordinator.syncAddItems(
                             itemsToLink = effectiveWearableItems + appliedAttachmentItems + appliedGestureItems,
                             replacedItemIds = removedWearableIds,
-                            baseOutfitFolder = baseOutfitFolderForCof,
+                            baseOutfitUpdate = baseOutfitUpdate,
                             wearableOrderDescriptions = stackableOrderDescriptions,
                         )
                         removeOk && addOk
@@ -23067,9 +23649,10 @@ class ViewerSession(
     }
 
     /**
-     * Restore a single displaced attachment item from a try-on diff (respecting [attachmentRlvaGate]).
+     * Validate and resolve a displaced baseline attachment item on demand before detaching
+     * a try-on attachment from the same slot.
      */
-    fun restoreTryOnAttachmentItemResult(
+    suspend fun validateTryOnAttachmentRestoreResult(
         itemId: UUID,
         pointId: Int = 0,
     ): OutfitActionResult {
@@ -23077,15 +23660,64 @@ class ViewerSession(
             val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
-        val item = _inventory.value.findItem(itemId)
+        val item = resolveAuthoritativeInventoryItem(itemId)
             ?: return OutfitActionResult.Failed("Item is no longer available in Inventory.")
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        val inv = _inventory.value
+        val (resolved, targetId) = when (val linkResolution = wearingLinkResolver.resolve(item, inv)) {
+            is WearingLinkResolution.InTrash -> {
+                return OutfitActionResult.Failed("Restore \"${linkResolution.item.name}\" from Trash before attaching it.")
+            }
+
+            is WearingLinkResolution.Broken,
+            is WearingLinkResolution.NeedsFetch,
+            -> {
+                return OutfitActionResult.Failed("Could not load linked item \"${item.name}\"")
+            }
+
+            is WearingLinkResolution.Resolved -> linkResolution.targetItem to linkResolution.targetId
+        }
+        val gate = attachmentRlvaGate.canAttachInventoryItem(
+            itemId = resolved.id,
+            targetId = targetId,
+            attachmentPt = pointId.coerceAtLeast(0),
+            add = true,
+        )
+        if (gate is AttachmentRlvaGate.Decision.Blocked) {
+            return OutfitActionResult.BlockedByRlva(gate.reason)
+        }
+        return OutfitActionResult.Success(itemCount = 1)
+    }
+
+    /**
+     * Restore a single displaced attachment item from a try-on diff (respecting [attachmentRlvaGate]).
+     * Resolves unloaded inventory items on demand before attaching.
+     */
+    suspend fun restoreTryOnAttachmentItemResult(
+        itemId: UUID,
+        pointId: Int = 0,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        val item = resolveAuthoritativeInventoryItem(itemId)
+            ?: return OutfitActionResult.Failed("Item is no longer available in Inventory.")
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
         return attachInventoryItemResult(item = item, attachmentPt = pointId.coerceAtLeast(0), add = true)
     }
 
     /**
      * Restore a single displaced wearable item from a try-on diff.
+     * Resolves unloaded inventory items on demand before wearing.
      */
-    fun restoreTryOnWearableItemResult(
+    suspend fun restoreTryOnWearableItemResult(
         itemId: UUID,
         slot: WearableType,
     ): OutfitActionResult {
@@ -23093,8 +23725,12 @@ class ViewerSession(
             val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
-        val item = _inventory.value.findItem(itemId)
+        val item = resolveAuthoritativeInventoryItem(itemId)
             ?: return OutfitActionResult.Failed("Wearable is no longer available in Inventory.")
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
         return wearItemResult(item = item, replace = !slot.allowsMultipleLayers)
     }
 
@@ -23200,6 +23836,35 @@ class ViewerSession(
                 failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
             )
         }
+        // Batch-fetch any unloaded baseline attachment/wearable items outside the outfit mutation
+        // lock so network I/O never stalls concurrent outfit operations.
+        val baselineItemIds = LinkedHashSet<UUID>()
+        for (itemId in snapshot.attachmentsByItemId.keys) {
+            if (itemId != Messages.NULL_UUID) {
+                val _ = baselineItemIds.add(itemId)
+            }
+        }
+        for (layers in snapshot.wearablesBySlot.values) {
+            for (worn in layers) {
+                if (worn.itemId != Messages.NULL_UUID) {
+                    val _ = baselineItemIds.add(worn.itemId)
+                }
+            }
+        }
+        if (baselineItemIds.isNotEmpty() && _state.value == ConnectionState.CONNECTED && circuit != null && hasItemFetchCapability()) {
+            val preLockInv = _inventory.value
+            val unloadedBaselineIds = baselineItemIds.filter { preLockInv.findItem(it) == null }
+            if (unloadedBaselineIds.isNotEmpty()) {
+                val _ = fetchInventoryItems(unloadedBaselineIds)
+            }
+            val postFetchInv = _inventory.value
+            val baselineLinks = baselineItemIds.mapNotNull { id ->
+                postFetchInv.findItem(id)?.takeIf { it.assetType == AT_LINK }
+            }
+            if (baselineLinks.isNotEmpty()) {
+                ensureLinkTargetsLoaded(baselineLinks)
+            }
+        }
         return withOutfitMutationLock {
             if (!isConnectedForOutfitAction()) {
                 val msg = "Not connected to Second Life"
@@ -23212,6 +23877,16 @@ class ViewerSession(
             val inv = _inventory.value
             val cofId = inv.currentOutfitFolderId()
             val blockedSlots = ArrayList<TryOnBlockedSlot>()
+            val unresolvedItems = ArrayList<TryOnUnresolvedItem>()
+            val existingCofTargetIds = HashSet<UUID>().apply {
+                val cofEntries = cofId?.let { inv.items[it].orEmpty() }.orEmpty()
+                for (entry in cofEntries) {
+                    val _ = add(entry.id)
+                    if (entry.assetType == AT_LINK && entry.assetId != null) {
+                        val _ = add(entry.assetId)
+                    }
+                }
+            }
 
             // 1. Reconcile attachments: detach added try-on items, re-attach displaced baseline items.
             val currentAttachments = TryOnOutfitSandbox.collectCurrentAttachments(
@@ -23264,7 +23939,16 @@ class ViewerSession(
             val attachmentsToRestore = ArrayList<Pair<InventoryItem, TryOnAttachmentRecord>>()
             for ((itemId, baseRec) in snapshot.attachmentsByItemId) {
                 if (itemId in currentAttachments) continue
-                val invItem = inv.findItem(itemId) ?: continue
+                val invItem = inv.findItem(itemId)
+                    ?.let { inv.resolveItem(it) }
+                    ?.takeUnless { it.assetType == AT_LINK }
+                if (invItem == null) {
+                    unresolvedItems += TryOnUnresolvedItem(
+                        itemId = itemId,
+                        label = baseRec.name.ifBlank { baseRec.pointLabel },
+                    )
+                    continue
+                }
                 val gate = attachmentRlvaGate.canAttachInventoryItem(
                     itemId = invItem.id,
                     targetId = itemId,
@@ -23324,10 +24008,32 @@ class ViewerSession(
                     continue
                 }
                 if (baseLayers.isNotEmpty()) {
-                    desiredWearables[slot] = baseLayers
+                    val slotResolvedItems = ArrayList<InventoryItem>(baseLayers.size)
+                    var slotHasUnresolvedBaseline = false
                     for (worn in baseLayers) {
-                        inv.findItem(worn.itemId)?.let { wearableItemsToLink += it }
+                        if (worn.itemId == Messages.NULL_UUID) continue
+                        val resolvedItem = inv.findItem(worn.itemId)
+                            ?.let { inv.resolveItem(it) }
+                            ?.takeUnless { it.assetType == AT_LINK }
+                        if (resolvedItem != null) {
+                            slotResolvedItems += resolvedItem
+                        } else if (worn.itemId !in existingCofTargetIds) {
+                            slotHasUnresolvedBaseline = true
+                            unresolvedItems += TryOnUnresolvedItem(
+                                itemId = worn.itemId,
+                                label = worn.name.ifBlank { slot.label },
+                            )
+                        }
                     }
+                    if (slotHasUnresolvedBaseline) {
+                        // Guard COF link removal and keep current wearable state for this slot so
+                        // it does not lose its COF link silently when the baseline item cannot be
+                        // resolved for cofCoordinator.syncAddItems.
+                        if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
+                        continue
+                    }
+                    desiredWearables[slot] = baseLayers
+                    wearableItemsToLink += slotResolvedItems
                 }
                 for (cur in curLayers) {
                     if (cur.itemId !in baseIds) {
@@ -23346,7 +24052,18 @@ class ViewerSession(
             val restoredAttachmentItems = ArrayList<InventoryItem>()
             val optimisticCofAddIds = LinkedHashSet<UUID>()
             val baseOutfitFolderForCof = snapshot.baseOutfitFolderId?.let { id ->
-                inv.folders[id]?.takeUnless { inv.isLibraryFolder(it.id) || inv.isCurrentOutfitFolder(it.id) }
+                inv.folders[id]?.takeUnless {
+                    inv.isLibraryFolder(it.id) ||
+                        inv.isCurrentOutfitFolder(it.id) ||
+                        it.typeDefault == 14 ||
+                        it.id == inv.trashFolderId() ||
+                        inv.isFolderInTrash(it.id)
+                }
+            }
+            val baseOutfitUpdate = if (baseOutfitFolderForCof != null) {
+                CofSyncCoordinator.BaseOutfitUpdate.Replace(baseOutfitFolderForCof)
+            } else {
+                CofSyncCoordinator.BaseOutfitUpdate.Clear
             }
 
             val cofSyncOk = try {
@@ -23397,16 +24114,12 @@ class ViewerSession(
                             true
                         }
                         val itemsToLink = wearableItemsToLink + restoredAttachmentItems
-                        val addOk = if (itemsToLink.isNotEmpty() || baseOutfitFolderForCof != null) {
-                            cofCoordinator.syncAddItems(
-                                itemsToLink = itemsToLink,
-                                replacedItemIds = removeTargetIds,
-                                baseOutfitFolder = baseOutfitFolderForCof,
-                                wearableOrderDescriptions = stackableOrderDescriptions,
-                            )
-                        } else {
-                            true
-                        }
+                        val addOk = cofCoordinator.syncAddItems(
+                            itemsToLink = itemsToLink,
+                            replacedItemIds = removeTargetIds,
+                            baseOutfitUpdate = baseOutfitUpdate,
+                            wearableOrderDescriptions = stackableOrderDescriptions,
+                        )
                         removeOk && addOk
                     },
                     resolveStackableOrderAfterMutation = { committedStackableOrder },
@@ -23420,6 +24133,7 @@ class ViewerSession(
                 detachedAttachmentCount = detachedTargetIds.size,
                 restoredWearableSlotCount = restoredWearableSlots.size,
                 blockedSlots = blockedSlots,
+                unresolvedItems = unresolvedItems,
                 failureMessage = if (!cofSyncOk) {
                     "Failed to update Current Outfit folder while reverting try-on changes."
                 } else {
@@ -25575,11 +26289,10 @@ class ViewerSession(
             cached
         } else {
             requireConnected()
-            val cap = _capabilities.value["ViewerAsset"]
+            val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
                 ?: throw java.io.IOException("This region does not advertise ViewerAsset")
             val expectedDirGen = assetDiskCache?.dirGeneration()
-            val sep = if ('?' in cap) '&' else '?'
-            val url = "${cap}${sep}notecard_id=$assetId"
+            val url = viewerAssetUrl(cap, "notecard_id", assetId)
             val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
             if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
             withContext(Dispatchers.IO) {
@@ -28262,11 +28975,15 @@ class ViewerSession(
      * Answer an incoming Second Life Experience permission prompt (`ALLOW`, `IGNORE`, or `BLOCK`).
      *
      * - [ExperiencePermissionDecision.IGNORE] dismisses the prompt locally without a server write.
-     * - [ExperiencePermissionDecision.ALLOW] and [ExperiencePermissionDecision.BLOCK] POST the
-     *   Experience UUID to `UpdateAgentExperiences` in the `allowed` or `blocked` LLSD array,
-     *   obeying [endpointPolicy] and [Caps.MAX_CAPABILITY_RESPONSE_BYTES]. If the session is not
-     *   connected or the capability call fails, the prompt remains actionable in [experiencePermissions]
-     *   and a [Result.failure] is returned so the UI can display an inline error notice.
+     * - [ExperiencePermissionDecision.ALLOW] transmits UDP `ScriptAnswerYes` (Low 132) with the
+     *   requested permission bitmask so the simulator grants the Experience permission.
+     * - [ExperiencePermissionDecision.BLOCK] sends an `ExperiencePreferences` HTTP `PUT` request
+     *   blocking the Experience (obeying [endpointPolicy] and [Caps.MAX_CAPABILITY_RESPONSE_BYTES])
+     *   and transmits UDP `ScriptAnswerYes` (Low 132) with zero permissions.
+     *
+     * If the session is not connected or the capability call fails, the prompt remains actionable
+     * in [experiencePermissions] and a [Result.failure] is returned so the UI can display an inline
+     * error notice.
      */
     suspend fun answerExperiencePermission(
         prompt: ExperiencePermissionPrompt,
@@ -28292,37 +29009,51 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED) {
             return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
         }
-        val capUrl = _capabilities.value["UpdateAgentExperiences"]?.takeIf { it.isNotBlank() }
-            ?: return Result.failure(IllegalStateException("This grid does not advertise UpdateAgentExperiences."))
-        val payload = ExperienceProtocol.encodeUpdateAgentExperiencesPayload(prompt.experienceId, decision)
-            ?: return Result.success(Unit)
+        val activeCircuit = circuit
+            ?: return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
 
-        val response = try {
-            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
-            withContext(Dispatchers.IO) {
-                http.post(
-                    url = capUrl,
-                    body = payload,
-                    contentType = "application/llsd+xml",
-                    headers = mapOf("Accept" to "application/llsd+xml"),
-                    timeoutMs = 15_000,
-                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        if (decision == ExperiencePermissionDecision.BLOCK) {
+            val capUrl = _capabilities.value["ExperiencePreferences"]?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("This grid does not advertise ExperiencePreferences."))
+            val payload = ExperienceProtocol.encodeExperiencePreferencesPutPayload(
+                prompt.experienceId,
+                AgentExperienceAction.BLOCK,
+            ) ?: return Result.failure(IllegalStateException("Failed to encode ExperiencePreferences payload."))
+
+            val response = try {
+                endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+                withContext(Dispatchers.IO) {
+                    http.put(
+                        url = capUrl,
+                        body = payload,
+                        contentType = "application/llsd+xml",
+                        headers = mapOf("Accept" to "application/llsd+xml"),
+                        timeoutMs = 15_000,
+                        maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to update Experience permissions."
+                return Result.failure(IllegalStateException(msg, e))
+            }
+
+            if (!response.ok) {
+                return Result.failure(
+                    HttpStatusException(
+                        response.status,
+                        "Experience permission update failed (HTTP ${response.status}).",
+                    ),
                 )
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to update Experience permissions."
-            return Result.failure(IllegalStateException(msg, e))
         }
 
-        if (!response.ok) {
-            return Result.failure(
-                HttpStatusException(
-                    response.status,
-                    "Experience permission update failed (HTTP ${response.status}).",
-                ),
-            )
+        val taskId = prompt.taskId ?: prompt.objectId
+        val itemId = prompt.itemId
+        if (taskId != null && itemId != null) {
+            val answerBits = if (decision == ExperiencePermissionDecision.ALLOW) prompt.questions else 0
+            activeCircuit.send(Messages.scriptAnswerYes(agentId, sessionId, taskId, itemId, answerBits))
         }
 
         _experiencePermissions.update { list -> list.filterNot { it.experienceId == prompt.experienceId } }
@@ -28358,16 +29089,19 @@ class ViewerSession(
 
     /**
      * Lazily fetches the resident's allowed and blocked Experience UUID lists from
-     * `AgentExperiences` and batch-enriches any uncached entries via `GetExperienceInfo`.
+     * `GetExperiences` (falling back to `AgentExperiences` if advertised) and batch-enriches any
+     * uncached entries via `GetExperienceInfo`.
      * Does not issue capability requests when [force] is `false` and the list is already loaded,
-     * or when the active grid does not advertise `AgentExperiences` / `UpdateAgentExperiences`.
+     * or when the active grid does not advertise `GetExperiences` / `AgentExperiences`.
      */
     suspend fun refreshAgentExperiences(force: Boolean = false): Result<Unit> = agentExperiencesMutex.withLock {
-        val caps = awaitSettledCapabilities(listOf("AgentExperiences", "UpdateAgentExperiences"))
+        val caps = awaitSettledCapabilities(listOf("GetExperiences", "AgentExperiences", "ExperiencePreferences"))
         val current = _agentExperiences.value
-        val agentCapUrl = caps["AgentExperiences"]?.takeIf { it.isNotBlank() }
-        val updateCapUrl = caps["UpdateAgentExperiences"]?.takeIf { it.isNotBlank() }
-        val hasCaps = agentCapUrl != null && updateCapUrl != null
+        val listCapUrl = caps["GetExperiences"]?.takeIf { it.isNotBlank() }
+            ?: caps["AgentExperiences"]?.takeIf { it.isNotBlank() }
+        val prefsCapUrl = caps["ExperiencePreferences"]?.takeIf { it.isNotBlank() }
+        val hasListCap = listCapUrl != null
+        val canManage = prefsCapUrl != null
 
         if (_state.value != ConnectionState.CONNECTED) {
             val err = "Session is reconnecting. Try again once connected."
@@ -28375,20 +29109,20 @@ class ViewerSession(
                 it.copy(
                     loading = false,
                     error = err,
-                    capabilitiesAvailable = hasCaps,
-                    canManage = updateCapUrl != null,
+                    capabilitiesAvailable = hasListCap || canManage,
+                    canManage = canManage,
                 )
             }
             return@withLock Result.failure(IllegalStateException(err))
         }
 
-        if (!hasCaps) {
+        if (!hasListCap) {
             _agentExperiences.update {
                 it.copy(
                     loading = false,
                     error = null,
-                    capabilitiesAvailable = false,
-                    canManage = false,
+                    capabilitiesAvailable = canManage,
+                    canManage = canManage,
                 )
             }
             return@withLock Result.success(Unit)
@@ -28404,15 +29138,15 @@ class ViewerSession(
                 loading = true,
                 error = null,
                 capabilitiesAvailable = true,
-                canManage = true,
+                canManage = canManage,
             )
         }
 
         val response = try {
-            endpointPolicy.validateUrl(agentCapUrl, allowUnresolvedHost = true)
+            endpointPolicy.validateUrl(listCapUrl, allowUnresolvedHost = true)
             withContext(Dispatchers.IO) {
                 http.get(
-                    url = agentCapUrl,
+                    url = listCapUrl,
                     headers = mapOf("Accept" to "application/llsd+xml"),
                     timeoutMs = 15_000,
                     maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
@@ -28436,7 +29170,7 @@ class ViewerSession(
         val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
         val lists = ExperienceProtocol.parseAgentExperiences(parsed)
         if (lists == null) {
-            val msg = "Simulator returned an unreadable AgentExperiences response."
+            val msg = "Simulator returned an unreadable GetExperiences response."
             _agentExperiences.update { it.copy(loading = false, error = msg) }
             return@withLock Result.failure(IllegalStateException(msg))
         }
@@ -28451,7 +29185,7 @@ class ViewerSession(
                     loaded = true,
                     error = null,
                     capabilitiesAvailable = true,
-                    canManage = true,
+                    canManage = canManage,
                 )
             }
         }
@@ -28462,8 +29196,9 @@ class ViewerSession(
 
     /**
      * Submits a management action (`ALLOW`, `BLOCK`, or `FORGET`) for [experienceId] to
-     * `UpdateAgentExperiences`. On HTTP 2xx, updates local allowed/blocked lists immediately and
-     * logs an audit line to nearby system chat. On failure, leaves existing lists untouched.
+     * `ExperiencePreferences` via HTTP `PUT` (`ALLOW`/`BLOCK`) or HTTP `DELETE` (`FORGET`).
+     * On HTTP 2xx, updates local allowed/blocked lists immediately and logs an audit line to
+     * nearby system chat. On failure, leaves existing lists untouched.
      */
     suspend fun updateAgentExperience(
         experienceId: UUID,
@@ -28472,21 +29207,35 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED) {
             return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
         }
-        val capUrl = _capabilities.value["UpdateAgentExperiences"]?.takeIf { it.isNotBlank() }
-            ?: return Result.failure(IllegalStateException("This grid does not advertise UpdateAgentExperiences."))
-        val payload = ExperienceProtocol.encodeUpdateAgentExperiencesPayload(experienceId, action)
+        val capUrl = _capabilities.value["ExperiencePreferences"]?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("This grid does not advertise ExperiencePreferences."))
 
         val response = try {
-            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
-            withContext(Dispatchers.IO) {
-                http.post(
-                    url = capUrl,
-                    body = payload,
-                    contentType = "application/llsd+xml",
-                    headers = mapOf("Accept" to "application/llsd+xml"),
-                    timeoutMs = 15_000,
-                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
-                )
+            if (action == AgentExperienceAction.FORGET) {
+                val deleteUrl = ExperienceProtocol.buildExperiencePreferencesDeleteUrl(capUrl, experienceId)
+                endpointPolicy.validateUrl(deleteUrl, allowUnresolvedHost = true)
+                withContext(Dispatchers.IO) {
+                    http.delete(
+                        url = deleteUrl,
+                        headers = mapOf("Accept" to "application/llsd+xml"),
+                        timeoutMs = 15_000,
+                        maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                    )
+                }
+            } else {
+                val payload = ExperienceProtocol.encodeExperiencePreferencesPutPayload(experienceId, action)
+                    ?: return Result.failure(IllegalStateException("Failed to encode ExperiencePreferences payload."))
+                endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+                withContext(Dispatchers.IO) {
+                    http.put(
+                        url = capUrl,
+                        body = payload,
+                        contentType = "application/llsd+xml",
+                        headers = mapOf("Accept" to "application/llsd+xml"),
+                        timeoutMs = 15_000,
+                        maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                    )
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -32650,6 +33399,9 @@ class ViewerSession(
      */
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
         if (assetType == 7) return readNotecard(assetId).first
+        if (assetId == Messages.NULL_UUID) {
+            throw java.io.IOException("This asset has no readable asset ID.")
+        }
         if (assetType == FT_LANDMARK) {
             return String(fetchLandmarkAssetBytes(assetId, timeoutMs = 20_000), Charsets.UTF_8)
         }
@@ -32663,11 +33415,10 @@ class ViewerSession(
             cached
         } else {
             requireConnected()
-            val cap = _capabilities.value["ViewerAsset"]
+            val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
                 ?: throw java.io.IOException("This region does not advertise ViewerAsset")
             val expectedDirGen = assetDiskCache?.dirGeneration()
-            val sep = if ('?' in cap) '&' else '?'
-            val url = "${cap}${sep}$paramName=$assetId"
+            val url = viewerAssetUrl(cap, paramName, assetId)
             val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
             if (!r.ok) throw java.io.IOException("Asset download failed (HTTP ${r.status})")
             withContext(Dispatchers.IO) {
@@ -32692,8 +33443,7 @@ class ViewerSession(
         val expectedDirGen = rawTextureCache?.dirGeneration()
         val textureCap = (_capabilities.value["GetTexture"] ?: _capabilities.value["ViewerAsset"])?.takeIf { it.isNotBlank() }
         val bytes = if (textureCap != null) {
-            val sep = if ('?' in textureCap) '&' else '?'
-            val url = "${textureCap}${sep}texture_id=$textureId"
+            val url = viewerAssetUrl(textureCap, "texture_id", textureId)
             val resp = try {
                 http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
             } catch (e: CancellationException) {
@@ -32741,8 +33491,7 @@ class ViewerSession(
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val bytes = if (cap != null) {
-            val sep = if ('?' in cap) '&' else '?'
-            val url = "${cap}${sep}$paramName=$assetId"
+            val url = viewerAssetUrl(cap, paramName, assetId)
             val resp = try {
                 http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
             } catch (e: CancellationException) {
@@ -32910,10 +33659,9 @@ class ViewerSession(
         if (cached != null) return cached
 
         requireConnected()
-        val cap = _capabilities.value["ViewerAsset"]
+        val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not advertise ViewerAsset")
-        val sep = if ('?' in cap) '&' else '?'
-        val url = "${cap}${sep}landmark_id=$assetId"
+        val url = viewerAssetUrl(cap, "landmark_id", assetId)
 
         val newDeferred = CompletableDeferred<ByteArray>()
         val existing = inFlightLandmarkFetches.putIfAbsent(assetId, newDeferred)
@@ -33059,6 +33807,7 @@ class ViewerSession(
                     running = false,
                     errors = preproc.errors.map { it.formatForCompilerBanner() },
                     newAssetId = null,
+                    preprocessorDiagnostics = preproc.errors,
                 )
             }
             preproc.encodedOutput
@@ -33220,6 +33969,7 @@ class ViewerSession(
                     running = false,
                     errors = preproc.errors.map { it.formatForCompilerBanner() },
                     newAssetId = null,
+                    preprocessorDiagnostics = preproc.errors,
                 )
             }
             preproc.encodedOutput
@@ -33449,7 +34199,10 @@ class ViewerSession(
             ?: InventoryFolder(newFolderId, parentId, cleanName, 47, 0)
         var cofUpdated = false
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-            cofUpdated = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
+            cofUpdated = cofCoordinator.syncAddItems(
+                itemsToLink = emptyList(),
+                baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(savedFolder),
+            )
         }
         val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
         if (skippedBrokenNote != null) {
@@ -33707,7 +34460,10 @@ class ViewerSession(
         }
         if (activeBaseOutfitFolderId() != targetFolderId) {
             appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-                val _ = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = targetFolder)
+                val _ = cofCoordinator.syncAddItems(
+                    itemsToLink = emptyList(),
+                    baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(targetFolder),
+                )
             }
         }
         val totalLinked = desiredLinksByTarget.size
@@ -40915,6 +41671,27 @@ class ViewerSession(
         /** Shared disk cache key prefix for LSL script text assets (`lsltext_id_<uuid>`). */
         internal const val LSL_SCRIPT_CACHE_KEY_PREFIX = "lsltext_id_"
 
+        /**
+         * Build a `ViewerAsset` URL for [paramName]=[assetId], replacing any stale
+         * same-name query parameter already present in the capability URL instead of
+         * appending a duplicate the simulator might resolve to the stale value.
+         * Other query parameters and any fragment are preserved.
+         */
+        internal fun viewerAssetUrl(
+            cap: String,
+            paramName: String,
+            assetId: UUID,
+        ): String {
+            val fragment = cap.substringAfter('#', "")
+            val base = cap.substringBefore('#')
+            val path = base.substringBefore('?')
+            val kept = base.substringAfter('?', "")
+                .split('&')
+                .filter { it.isNotEmpty() && it.substringBefore('=') != paramName }
+            val query = (kept + "$paramName=$assetId").joinToString("&")
+            return if (fragment.isEmpty()) "$path?$query" else "$path?$query#$fragment"
+        }
+
         /** Resolution summary recorded when a script prompt expires upon leaving a region. */
         internal const val REGION_DEPARTURE_EXPIRY_SUMMARY = "Expired (left region)"
 
@@ -41162,13 +41939,51 @@ class ViewerSession(
 
     private fun updateAgentPaused(paused: Boolean) {
         val wasPaused = _agentPaused.value
-        val profile = BackgroundPowerProfile.forPausedState(paused)
+        val profile = BackgroundPowerProfile.forState(
+            agentPaused = paused,
+            pocketModeEnabled = _pocketModeEnabled.value,
+        )
         applyCircuitPingSilenceToAllCircuits(profile)
         _powerProfile.value = profile
         _agentPaused.value = paused
         if (wasPaused && !paused) {
             val _ = agentUpdateWake.trySend(Unit)
             val _ = watchdogWake.trySend(Unit)
+        }
+    }
+
+    /**
+     * Toggles Pocket 3D-Off mode independently of OS background state. When enabled, clears the
+     * renderer camera snapshot so [AgentUpdateCoordinator] runs headlessly with a `null` camera
+     * pose, switches [_powerProfile] to [BackgroundPowerProfile.POCKET_MODE] (lowered
+     * `AgentThrottle` and clamped `AgentUpdate.Far`), and pushes the updated throttle and
+     * `AgentUpdate` immediately when connected. Disabling while foregrounded restores full
+     * foreground `AgentThrottle` and `AgentUpdate.Far` without relogging.
+     */
+    fun setPocketModeEnabled(enabled: Boolean) {
+        val changed = synchronized(pauseLock) {
+            if (_pocketModeEnabled.value == enabled) {
+                false
+            } else {
+                _pocketModeEnabled.value = enabled
+                if (enabled) {
+                    agentUpdateCoordinator.clearCameraPose()
+                }
+                val profile = BackgroundPowerProfile.forState(
+                    agentPaused = _agentPaused.value,
+                    pocketModeEnabled = enabled,
+                )
+                applyCircuitPingSilenceToAllCircuits(profile)
+                _powerProfile.value = profile
+                if (!enabled && !_agentPaused.value) {
+                    val _ = agentUpdateWake.trySend(Unit)
+                }
+                true
+            }
+        }
+        if (changed && !tearingDown && _state.value == ConnectionState.CONNECTED) {
+            sendActiveThrottleToAllCircuits()
+            sendAgentUpdate()
         }
     }
 
