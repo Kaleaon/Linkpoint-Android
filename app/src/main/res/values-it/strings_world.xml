@@ -3654,6 +3654,8 @@
     <string name="world_phototools_panel_title">Studio Phototools</string>
     <string name="world_phototools_passthrough_camera_error">Impossibile avviare l’anteprima della fotocamera.</string>
     <string name="world_phototools_passthrough_hint">Inclina per inquadrare, trascina per ruotare o alzare, pizzica per ridimensionare, tocca per ricentrare.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Fotocamera passthrough in pausa con il risparmio energetico attivo.</string>
+    <string name="world_phototools_passthrough_paused_memory">Fotocamera passthrough in pausa per liberare memoria.</string>
     <string name="world_phototools_passthrough_paused_thermal">Fotocamera passthrough in pausa per temperatura elevata del dispositivo.</string>
     <string name="world_phototools_passthrough_recenter">Ricentra</string>
     <string name="world_phototools_passthrough_switch_camera_front">Fotocamera frontale</string>

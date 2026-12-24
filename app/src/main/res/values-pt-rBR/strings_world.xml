@@ -3654,6 +3654,8 @@
     <string name="world_phototools_panel_title">Estúdio Phototools</string>
     <string name="world_phototools_passthrough_camera_error">Não foi possível iniciar a visualização da câmera.</string>
     <string name="world_phototools_passthrough_hint">Incline para enquadrar, arraste para girar ou elevar, faça pinça para escalar, toque para centralizar.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Câmera passthrough pausada enquanto a economia de bateria está ativa.</string>
+    <string name="world_phototools_passthrough_paused_memory">Câmera passthrough pausada para liberar memória.</string>
     <string name="world_phototools_passthrough_paused_thermal">Câmera passthrough pausada devido à alta temperatura do dispositivo.</string>
     <string name="world_phototools_passthrough_recenter">Centralizar</string>
     <string name="world_phototools_passthrough_switch_camera_front">Câmera frontal</string>

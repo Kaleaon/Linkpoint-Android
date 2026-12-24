@@ -3400,6 +3400,8 @@
     <string name="world_phototools_panel_title">フォトツールスタジオ</string>
     <string name="world_phototools_passthrough_camera_error">カメラプレビューを開始できませんでした。</string>
     <string name="world_phototools_passthrough_hint">傾けて構図調整、ドラッグで回転・上下、ピンチで拡大縮小、タップで中央に戻す。</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">バッテリーセーバー有効中はカメラパススルーを一時停止します。</string>
+    <string name="world_phototools_passthrough_paused_memory">メモリ解放のためカメラパススルーを一時停止しました。</string>
     <string name="world_phototools_passthrough_paused_thermal">端末温度が高いためカメラパススルーを一時停止しました。</string>
     <string name="world_phototools_passthrough_recenter">中央に戻す</string>
     <string name="world_phototools_passthrough_switch_camera_front">前面カメラ</string>

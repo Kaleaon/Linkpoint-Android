@@ -3654,6 +3654,8 @@
     <string name="world_phototools_panel_title">Estudio de fotoherramientas</string>
     <string name="world_phototools_passthrough_camera_error">No se pudo iniciar la vista previa de la cámara.</string>
     <string name="world_phototools_passthrough_hint">Inclina para encuadrar, arrastra para girar o subir, pellizca para escalar, toca para centrar.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Cámara en vivo pausada mientras el ahorro de batería está activo.</string>
+    <string name="world_phototools_passthrough_paused_memory">Cámara en vivo pausada para liberar memoria.</string>
     <string name="world_phototools_passthrough_paused_thermal">Cámara en vivo pausada por alta temperatura del dispositivo.</string>
     <string name="world_phototools_passthrough_recenter">Centrar</string>
     <string name="world_phototools_passthrough_switch_camera_front">Cámara frontal</string>

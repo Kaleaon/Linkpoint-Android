@@ -3401,6 +3401,8 @@
     <string name="world_phototools_panel_title">摄影工具室</string>
     <string name="world_phototools_passthrough_camera_error">无法启动相机预览。</string>
     <string name="world_phototools_passthrough_hint">倾斜取景，拖动旋转或升降，双指缩放，轻点重置居中。</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">省电模式已开启，已暂停相机透视。</string>
+    <string name="world_phototools_passthrough_paused_memory">为释放内存，已暂停相机透视。</string>
     <string name="world_phototools_passthrough_paused_thermal">设备温度较高，已暂停相机透视。</string>
     <string name="world_phototools_passthrough_recenter">重置居中</string>
     <string name="world_phototools_passthrough_switch_camera_front">前置相机</string>
