@@ -38,6 +38,20 @@ data class XmbSilkWaveRibbonColors(
  * be exhaustively unit-tested across all 64 palettes × 21 layout packs on the JVM.
  */
 object ColorContrast {
+    /**
+     * Absolute luminance extremes for worst-case contrast math (compositing a translucent
+     * surface over the darkest/brightest possible backdrop, or picking the higher-contrast
+     * anchor). These are mathematical endpoints, not theme colors: substituting a pack
+     * token such as `scrim`/`onPrimary` would silently weaken the contrast guarantee.
+     * UI code must reference these instead of raw `Color.Black`/`Color.White` literals.
+     */
+    val BLACK: Color = Color.Black
+    val WHITE: Color = Color.White
+
+    /** Neutral near-white/near-black blend targets for disabled Mac Aqua gel surfaces. */
+    val NEUTRAL_LIGHT: Color = Color(0xFFF2F2F2)
+    val NEUTRAL_DARK: Color = Color(0xFF1C1C1C)
+
     const val WCAG_AA_TEXT = 4.5
     const val WCAG_AA_CHROME = 3.0
     const val XMB_WAVE_BACKDROP_MID_ALPHA: Float = 0.82f
@@ -661,8 +675,11 @@ object ColorContrast {
      * Resolves a contrast-clamped interactive border color starting from [borderColor] against all
      * surfaces in [backgrounds].
      *
-     * - Leaves `Color.Transparent`, `Color.Unspecified`, zero-alpha, and opaque (`alpha >= 1f`)
-     *   colors unchanged, as well as calls with an empty [backgrounds] list.
+     * - Leaves `Color.Transparent`, `Color.Unspecified`, zero-alpha, and empty-[backgrounds] calls
+     *   unchanged.
+     * - Leaves opaque (`alpha >= 1f`) colors unchanged unless [clampOpaque] is `true`, in which
+     *   case contrast is checked against all [backgrounds] and lightness is adjusted via
+     *   [ensureMinContrastAgainstAll] only when contrast falls below [minRatio].
      * - Leaves translucent colors unchanged when their sRGB-composited contrast already meets
      *   [minRatio] (`3.0:1`) against every background.
      * - Otherwise raises alpha minimally via binary search (up to `1f`) when the opaque base color
@@ -673,18 +690,26 @@ object ColorContrast {
         borderColor: Color,
         backgrounds: List<Color>,
         minRatio: Double = WCAG_AA_CHROME,
+        clampOpaque: Boolean = false,
     ): Color {
         if (
             borderColor == Color.Transparent ||
             borderColor == Color.Unspecified ||
             borderColor.alpha <= 0f ||
-            borderColor.alpha >= 1f ||
+            (!clampOpaque && borderColor.alpha >= 1f) ||
             backgrounds.isEmpty()
         ) {
             return borderColor
         }
         val bgs = backgrounds.map { it.copy(alpha = 1f) }
         val baseColor = borderColor.copy(alpha = 1f)
+        if (borderColor.alpha >= 1f) {
+            return if (bgs.all { contrastRatio(baseColor, it) >= minRatio }) {
+                borderColor
+            } else {
+                ensureMinContrastAgainstAll(baseColor, bgs, minRatio)
+            }
+        }
         val requestedAlpha = borderColor.alpha.coerceIn(0f, 1f)
 
         fun passes(candidate: Color): Boolean = bgs.all { bg ->
