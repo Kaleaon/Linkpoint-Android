@@ -126,6 +126,7 @@ import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
@@ -2965,7 +2966,26 @@ private fun WorldChatMiniFeed(
             )
         }
 
-        else -> Modifier
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.SKEUOMORPH,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        -> Modifier
     }
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
