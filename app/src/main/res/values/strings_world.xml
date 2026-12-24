@@ -746,8 +746,14 @@
     <string name="teleport_readiness_protections_impostors">impostor avatars for crowds</string>
     <string name="teleport_readiness_protections_particles">particles paused temporarily without changing saved settings</string>
     <string name="teleport_readiness_protections_title">Safe Arrival protections</string>
-    <string name="teleport_readiness_warning_busy">%1$d residents are active in this region and may slow initial loading on this device.</string>
-    <string name="teleport_readiness_warning_crowded">%1$d residents exceed this device\'s safe arrival limit and may cause a freeze during loading.</string>
+    <plurals name="teleport_readiness_warning_busy">
+        <item quantity="one">%1$d resident is active in this region and may slow initial loading on this device.</item>
+        <item quantity="other">%1$d residents are active in this region and may slow initial loading on this device.</item>
+    </plurals>
+    <plurals name="teleport_readiness_warning_crowded">
+        <item quantity="one">%1$d resident exceeds this device\'s safe arrival limit and may cause a freeze during loading.</item>
+        <item quantity="other">%1$d residents exceed this device\'s safe arrival limit and may cause a freeze during loading.</item>
+    </plurals>
     <string name="teleport_recovery_attempt_badge">Attempt #%1$d</string>
     <string name="teleport_recovery_dismiss_cd">Dismiss teleport recovery alert</string>
     <string name="teleport_recovery_pane_title">Teleport recovery alert</string>
@@ -2770,7 +2776,10 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Unterminated multi-line string literal</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Unterminated SLua block comment</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Unterminated string literal</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' expects %2$d argument(s), got %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' expects %2$d argument, got %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' expects %2$d arguments, got %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Your live script on the server is unchanged.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator asset download failed</string>
     <string name="world_lsl_script_editor_load_error_title">Could not load script source</string>

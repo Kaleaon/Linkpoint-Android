@@ -638,7 +638,7 @@ internal fun Main(
             windowClass = windowClass,
             desktopFloatersEnabled = desktopFloatersEnabled,
         )
-    val initialSplitEligible = initialSplitMode != SplitCockpitMode.NONE
+    val initialSplitEligible = initialSplitMode.isDockedSplitCockpit
     val initialDesktopTaskbarActive = !keypadActive &&
         windowClass.useWideRail &&
         initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
@@ -650,6 +650,9 @@ internal fun Main(
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
+    var desktopFloatersModeActive by remember {
+        mutableStateOf(initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS)
+    }
     var desktopTaskbarActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
@@ -853,6 +856,7 @@ internal fun Main(
                     worldViewportOverride(isWorldVisible, isZen, toggleZen, focusChat)
                 } else {
                     val isSplitCockpitDocked = isWorldVisible && !isZen && splitCockpitAvailable && splitCockpitEnabled
+                    val isDesktopFloatersActive = isWorldVisible && !isZen && desktopFloatersModeActive
                     WorldScreen(
                         host = host,
                         isActive = isWorldVisible,
@@ -880,6 +884,7 @@ internal fun Main(
                             destination = NavDestination.MAP
                         },
                         isSplitCockpitDocked = isSplitCockpitDocked,
+                        isDesktopFloatersActive = isDesktopFloatersActive,
                         onOpenDockedPane = { pane ->
                             zenMode = false
                             splitCockpitEnabled = true
@@ -1156,9 +1161,12 @@ internal fun Main(
                                 desktopFloatersEnabled = desktopFloatersEnabled,
                                 containerWidthDp = postRailWidthDp,
                             )
-                            val canSplit = splitMode != SplitCockpitMode.NONE
+                            val canSplit = splitMode.isDockedSplitCockpit
                             val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowClass)
-                            SideEffect { splitCockpitAvailable = canSplit }
+                            SideEffect {
+                                splitCockpitAvailable = canSplit
+                                desktopFloatersModeActive = splitMode == SplitCockpitMode.DESKTOP_FLOATERS
+                            }
                             val useDesktopFloaters = currentDestination == NavDestination.WORLD &&
                                 !isZen &&
                                 splitMode == SplitCockpitMode.DESKTOP_FLOATERS
