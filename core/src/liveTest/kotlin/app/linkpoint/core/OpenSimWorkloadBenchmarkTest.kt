@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.login.Grid
@@ -735,9 +736,57 @@ class OpenSimWorkloadBenchmarkTest {
                         }
                     account.session.clearAppearanceSyncStatus()
 
-                    val skinTex = decodedTexIds[idx % decodedTexIds.size]
-                    val shirtTex = decodedTexIds[(idx + 1) % decodedTexIds.size]
-                    val pantsTex = decodedTexIds[(idx + 2) % decodedTexIds.size]
+                    // Scene texture decode success does not grant inventory asset permissions.
+                    // OpenSim r04ca1d9 validates newly referenced wearable textures against this
+                    // agent's inventory (copy, modify and transfer); uploading a wearable which
+                    // references an unowned OAR texture can succeed at the asset-transfer stage
+                    // but be rejected at inventory binding. Give each synthetic account its own
+                    // distinct deterministic texture assets before measuring the actual rebake.
+                    eventually(timeoutMs = 30_000, what = "texture upload and inventory item fetch capabilities") {
+                        account.session.capabilities.value.takeIf {
+                            "NewFileAgentInventory" in it && "FetchInventory2" in it
+                        }
+                    }
+                    suspend fun seedOwnedTexture(slot: Int): UUID {
+                        val name = "Live BoM Texture $idx-$slot"
+                        val size = 64
+                        val components = 3
+                        val pixels = ByteArray(size * size * components) { offset ->
+                            val pixel = offset / components
+                            val x = pixel % size
+                            val y = pixel / size
+                            (x * 3 + y * 5 + idx * 17 + slot * 41 + (offset % components) * 79).toByte()
+                        }
+                        val codestream = J2kEncoder.encode(size, size, components, pixels).bytes
+                        val quote = account.session.requestAssetUploadQuote(
+                            assetType = "texture",
+                            inventoryType = "texture",
+                            assetTypeCode = 0,
+                            invTypeCode = 0,
+                            typeDefaultFolder = 0,
+                            name = name,
+                        )
+                        assertEquals("Synthetic workload must not pay an upload fee", 0, quote.uploadPrice)
+                        val uploaded = account.session.confirmAssetUpload(quote, codestream)
+                        val fetched = account.session.fetchInventoryItems(
+                            listOf(uploaded.inventoryItemId),
+                            forceRefresh = true,
+                        ).singleOrNull { it.id == uploaded.inventoryItemId }
+                        val owned = requireNotNull(fetched) { "Uploaded synthetic texture missing from authoritative inventory" }
+                        assertEquals("Texture inventory owner", selfId, owned.ownerId)
+                        assertEquals("Texture asset binding", uploaded.assetId, owned.assetId)
+                        assertEquals("Texture asset type", 0, owned.assetType)
+                        assertTrue(
+                            "Synthetic texture must have full owner permissions for wearable asset validation",
+                            owned.canOwnerCopy && owned.canOwnerModify && owned.canOwnerTransfer,
+                        )
+                        return uploaded.assetId
+                    }
+
+                    val skinTex = seedOwnedTexture(0)
+                    val shirtTex = seedOwnedTexture(1)
+                    val pantsTex = seedOwnedTexture(2)
+                    assertEquals("Each seeded wearable must exercise a distinct texture", 3, setOf(skinTex, shirtTex, pantsTex).size)
 
                     val skinWearable =
                         LLWearable.createDefault(
