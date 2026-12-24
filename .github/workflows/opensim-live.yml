@@ -64,13 +64,18 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: opensim-live-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ${{
+      (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'run-opensim-benchmarks') &&
+      format('opensim-live-noop-{0}', github.run_id) ||
+      format('opensim-live-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref)
+    }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   opensim-live-gate:
     name: OpenSim Live Gate
-    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && (github.event.action != 'labeled' || github.event.label.name == 'run-opensim-benchmarks'))
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}
     outputs:

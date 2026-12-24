@@ -1163,7 +1163,8 @@ exit 2
         self.assertNotIn("contents: write", push_guard_text)
         self.assertNotIn("pull-requests: write", push_guard_text)
         self.assertIn("concurrency:", push_guard_text)
-        self.assertIn("main-push-guardrail-${{ github.ref }}-${{ github.sha }}", push_guard_text)
+        self.assertIn("main-push-guardrail-${{ github.ref }}", push_guard_text)
+        self.assertNotIn("main-push-guardrail-${{ github.ref }}-${{ github.sha }}", push_guard_text)
         self.assertIn("cancel-in-progress: false", push_guard_text)
         self.assertIn("fetch-depth: 50", push_guard_text)
         self.assertNotIn("fetch-depth: 0", push_guard_text)
@@ -1226,21 +1227,21 @@ exit 2
         )
         self.assertEqual(
             parsed_workflows["guard_group"],
-            "main-push-guardrail-${{ github.ref }}-${{ github.sha }}",
-            "main-push-guardrail.yml must scope concurrency group to github.ref and github.sha",
+            "main-push-guardrail-${{ github.ref }}",
+            "main-push-guardrail.yml must scope concurrency group to github.ref so merge bursts coalesce",
         )
         self.assertIs(
             parsed_workflows["guard_cancel"],
             False,
-            "main-push-guardrail.yml must set concurrency.cancel-in-progress: false so same-SHA runs queue instead of cancelling",
+            "main-push-guardrail.yml must set concurrency.cancel-in-progress: false so at most one pending run queues per branch",
         )
         verify_run = parsed_workflows["guard_verify_run"] or ""
         self.assertIn("\nelse\n", verify_run)
         push_branch_script = verify_run.split("\nelse\n", 1)[1]
-        self.assertNotIn(
-            "--checkpoint-workflow",
+        self.assertIn(
+            "--checkpoint-workflow main-push-guardrail.yml",
             push_branch_script,
-            "main-push-guardrail.yml push branch must scope to GITHUB_EVENT_BEFORE..HEAD without --checkpoint-workflow",
+            "main-push-guardrail.yml push branch must pass --checkpoint-workflow main-push-guardrail.yml so coalesced runs audit since the last successful checkpoint",
         )
         self.assertIn('--before "${GITHUB_EVENT_BEFORE:-}"', push_branch_script)
         self.assertIn('"${TARGET_COMMIT:-HEAD}"', push_branch_script)
@@ -2355,11 +2356,17 @@ exit 2
             msg=f"Valid merge push should pass.\nstdout:\n{res_valid.stdout}\nstderr:\n{res_valid.stderr}",
         )
         self.assertIn(f"{valid_merge_sha} is a merge commit with 2 parents", res_valid.stdout)
-        self.assertNotIn("Loaded audited baseline SHA", res_valid.stdout)
-        self.assertEqual(
-            requests,
-            [],
-            msg=f"Valid merge push scoped to GITHUB_EVENT_BEFORE..HEAD should make no GitHub API calls; requests={requests}",
+        self.assertIn(
+            f"Checkpoint/base SHA {historical_direct_push_sha} is newer than audited baseline {old_baseline_sha}; keeping {historical_direct_push_sha}",
+            res_valid.stdout,
+        )
+        self.assertTrue(
+            any("/actions/workflows/main-push-guardrail.yml/runs" in (r["path"] or "") for r in requests),
+            msg=f"Expected push run to query checkpoint workflow runs; requests={requests}",
+        )
+        self.assertFalse(
+            any("/commits/" in (r["path"] or "") for r in requests),
+            msg=f"Valid merge push falling back to GITHUB_EVENT_BEFORE..HEAD should make no commit PR API calls; requests={requests}",
         )
 
         # 2. Manual workflow_dispatch without baseline_sha STILL loads baseline file and audits full range
@@ -2417,8 +2424,9 @@ exit 2
         self.assertIn("::error title=Direct push detected on main::", res_direct.stdout)
         self.assertIn(new_direct_sha, res_direct.stdout)
 
-        # 4. Subsequent valid PR merge pushed after an earlier direct push passes independently
-        # because push runs audit GITHUB_EVENT_BEFORE..HEAD instead of deadlocking on checkpoints
+        # 4. Subsequent coalesced push run after an earlier direct push resolves the last
+        # successful checkpoint (valid_merge_sha) and audits valid_merge_sha..subsequent_merge_sha,
+        # failing closed on the intermediate unauthorized direct push instead of skipping it.
         git("checkout", "-b", "valid-pr-2008")
         (tmpdir / "pr2008.txt").write_text("pr 2008\n", encoding="utf-8")
         git("add", "pr2008.txt")
@@ -2459,16 +2467,20 @@ exit 2
             text=True,
             check=False,
         )
-        self.assertEqual(
+        self.assertNotEqual(
             res_subsequent.returncode,
             0,
-            msg=f"Valid merge push after earlier direct push should pass.\nstdout:\n{res_subsequent.stdout}\nstderr:\n{res_subsequent.stderr}",
+            msg=f"Coalesced push run must audit from last successful checkpoint and catch intermediate direct push.\nstdout:\n{res_subsequent.stdout}\nstderr:\n{res_subsequent.stderr}",
         )
-        self.assertIn(f"{subsequent_merge_sha} is a merge commit with 2 parents", res_subsequent.stdout)
-        self.assertEqual(
-            subsequent_requests,
-            [],
-            msg=f"Scoped push run must not query checkpoints or earlier direct push; requests={subsequent_requests}",
+        self.assertIn(
+            f"Resolved last successful 'main-push-guardrail.yml' checkpoint SHA: {valid_merge_sha}",
+            res_subsequent.stdout,
+        )
+        self.assertIn("::error title=Direct push detected on main::", res_subsequent.stdout)
+        self.assertIn(new_direct_sha, res_subsequent.stdout)
+        self.assertTrue(
+            any(f"/commits/{new_direct_sha}/pulls" in (r["path"] or "") for r in subsequent_requests),
+            msg=f"Expected coalesced push run to audit intermediate commit {new_direct_sha}; requests={subsequent_requests}",
         )
 
         # 5. Multi-commit push whose GITHUB_EVENT_BEFORE..HEAD includes an unauthorized commit MUST still fail
@@ -2647,7 +2659,10 @@ exit 2
         self.assertEqual(git_in(shallow_push_dir, "rev-list", "--count", "--first-parent", "HEAD"), "2")
         self.assertNotIn("Deepened shallow history", res_push.stdout)
         self.assertNotIn("Unshallowed git history", res_push.stdout)
-        self.assertEqual(push_requests, [])
+        self.assertFalse(
+            any("/commits/" in (r["path"] or "") for r in push_requests),
+            msg=f"Shallow push run should make no commit PR API calls; requests={push_requests}",
+        )
 
         # Case 2: --checkpoint-workflow with locally present checkpoint skips deepening stale auto-loaded baseline
         shallow_ckpt_dir = clone_shallow("shallow-checkpoint")

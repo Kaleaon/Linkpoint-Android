@@ -2734,7 +2734,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, closed]", wf_text)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && (github.event.action != 'labeled' || github.event.label.name == 'run-opensim-benchmarks'))",
             wf_text,
         )
         self.assertIn("name: OpenSim Live Gate", wf_text)
@@ -2751,6 +2751,16 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("needs_fallback_detect", wf_text)
 
         workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        concurrency = workflow.get("concurrency") or {}
+        group_expr = str(concurrency.get("group") or "")
+        self.assertIn("github.event.action == 'labeled'", group_expr)
+        self.assertIn("github.event.label.name != 'run-opensim-benchmarks'", group_expr)
+        self.assertIn("format('opensim-live-noop-{0}', github.run_id)", group_expr)
+        self.assertIn("format('opensim-live-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref)", group_expr)
+        self.assertEqual(
+            str(concurrency.get("cancel-in-progress") or "").strip(),
+            "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
+        )
         gate_steps = workflow["jobs"]["opensim-live-gate"]["steps"]
         checkout_steps = [
             step for step in gate_steps if str(step.get("uses") or "").startswith("actions/checkout@")
@@ -3170,7 +3180,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("cron: '0 * * * *'", audit_text)
         self.assertIn("cancel-in-progress: false", audit_text)
         self.assertIn("workflow_dispatch:", audit_text)
-        self.assertIn("- CI", audit_text)
+        self.assertNotIn("workflow_run:", audit_text)
+        self.assertNotIn("- CI", audit_text)
         self.assertNotIn("- Sensitive Path Gate", audit_text)
         self.assertNotIn("- OpenSim Live Tests", audit_text)
 
