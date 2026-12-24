@@ -1601,6 +1601,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
+    val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, pocketModeEnabled) { renderer.pocketModeEnabled = pocketModeEnabled }
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()

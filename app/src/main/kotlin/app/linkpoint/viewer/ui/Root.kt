@@ -189,6 +189,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -819,6 +820,7 @@ internal fun Main(
         }
 
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
+    val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
     val appInForeground by host.appInForeground.collectAsStateWithLifecycle()
     val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsStateWithLifecycle()
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
@@ -976,7 +978,7 @@ internal fun Main(
                 onDismissMoreModal = dismissDesktopMoreModal,
             )
         } else {
-            val splitCockpitOpen = destination == NavDestination.WORLD && !zenMode && splitCockpitAvailable && splitCockpitEnabled
+            val splitCockpitOpen = destination == NavDestination.WORLD && !pocketModeEnabled && !zenMode && splitCockpitAvailable && splitCockpitEnabled
             val resolved = selectShellDestinationWithAudio(
                 tapped = tapped,
                 currentDestination = destination,
@@ -1209,13 +1211,15 @@ internal fun Main(
                             val canSplit = splitMode.isDockedSplitCockpit
                             val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowClass)
                             SideEffect {
-                                splitCockpitAvailable = canSplit
-                                desktopFloatersModeActive = splitMode == SplitCockpitMode.DESKTOP_FLOATERS
+                                splitCockpitAvailable = canSplit && !pocketModeEnabled
+                                desktopFloatersModeActive = !pocketModeEnabled && splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                             }
                             val useDesktopFloaters = currentDestination == NavDestination.WORLD &&
+                                !pocketModeEnabled &&
                                 !isZen &&
                                 splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                             val useSplitCockpit = currentDestination == NavDestination.WORLD &&
+                                !pocketModeEnabled &&
                                 !isZen &&
                                 !useDesktopFloaters &&
                                 canSplit &&
@@ -1226,6 +1230,7 @@ internal fun Main(
                                 keepWorldInBackground = keepWorldInBackground,
                                 appInForeground = appInForeground,
                                 backgroundWorldTeardownActive = backgroundWorldTeardownActive,
+                                pocketModeEnabled = pocketModeEnabled,
                             )
                             if (useDesktopFloaters) {
                                 val desktopMoreModalTitle = if (desktopMoreModalOpen) {
@@ -1299,6 +1304,7 @@ internal fun Main(
                                 val currentSplitModeState = rememberUpdatedState(splitMode)
                                 val currentSplitCockpitEnabledState = rememberUpdatedState(splitCockpitEnabled)
                                 val currentMountWorldViewportState = rememberUpdatedState(mountWorldViewport)
+                                val currentPocketModeEnabledState = rememberUpdatedState(pocketModeEnabled)
                                 val currentReturnDestinationState = rememberUpdatedState(returnDestination)
                                 val currentToggleZenState = rememberUpdatedState(toggleZen)
                                 val currentHandleSelectDestinationState = rememberUpdatedState(handleSelectDestination)
@@ -1313,6 +1319,7 @@ internal fun Main(
                                             splitMode = currentSplitModeState.value,
                                             splitCockpitEnabled = currentSplitCockpitEnabledState.value,
                                             mountWorldViewport = currentMountWorldViewportState.value,
+                                            pocketModeEnabled = currentPocketModeEnabledState.value,
                                             returnDestination = currentReturnDestinationState.value,
                                             toggleZen = currentToggleZenState.value,
                                             onExpandSplitCockpit = { splitCockpitEnabled = true },
@@ -1543,6 +1550,7 @@ internal fun Main(
                     }
                     val isSplitCockpitOpen =
                         destination == NavDestination.WORLD &&
+                            !pocketModeEnabled &&
                             !zenMode &&
                             splitCockpitAvailable &&
                             splitCockpitEnabled
@@ -2307,6 +2315,7 @@ internal fun RootDestinationBody(
     splitMode: SplitCockpitMode,
     splitCockpitEnabled: Boolean,
     mountWorldViewport: Boolean,
+    pocketModeEnabled: Boolean = false,
     returnDestination: NavDestination?,
     toggleZen: () -> Unit,
     onExpandSplitCockpit: () -> Unit,
@@ -2336,83 +2345,90 @@ internal fun RootDestinationBody(
             }
 
             NavDestination.WORLD -> {
-                if (mountWorldViewport) {
-                    worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
-                }
-                if (!isZen && canSplit && !splitCockpitEnabled) {
-                    val performUiAudio = rememberUiAudioPerformer()
-                    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
-                        splitMode == SplitCockpitMode.PORTRAIT_STACKED
-                    val overlayInsets = LocalShellOverlayInsets.current
-                    val layoutDirection = LocalLayoutDirection.current
-                    val bottomOverlayInset = overlayInsets.calculateBottomPadding()
-                    val endOverlayInset = overlayInsets.calculateEndPadding(layoutDirection)
-                    val expandChipModifier = Modifier
-                        .align(
-                            if (isVerticalSplit) {
-                                Alignment.BottomCenter
-                            } else {
-                                Alignment.CenterEnd
-                            },
-                        )
-                        .then(
-                            if (isVerticalSplit) {
-                                Modifier
-                                    .then(
-                                        if (bottomOverlayInset <= 0.dp) {
-                                            Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .padding(
-                                        start = 8.dp,
-                                        top = 8.dp,
-                                        end = 8.dp,
-                                        bottom = bottomOverlayInset + 8.dp,
-                                    )
-                            } else {
-                                Modifier
-                                    .then(
-                                        if (endOverlayInset <= 0.dp) {
-                                            Modifier.safeAreaChromePadding(WindowInsetsSides.End)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .padding(
-                                        start = 8.dp,
-                                        top = 8.dp,
-                                        end = endOverlayInset + 8.dp,
-                                        bottom = 8.dp,
-                                    )
-                            },
-                        )
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("split_cockpit_expand")
-                    ThemedHudChip(
-                        label = stringResource(R.string.shell_root_split_cockpit_label),
-                        icon =
-                        if (isVerticalSplit) {
-                            LinkpointIcons.Nav.ChevronUp
-                        } else {
-                            Icons.AutoMirrored.Filled.ViewSidebar
-                        },
-                        onClick = {
-                            performUiAudio(UiInteractionSound.DRAWER_OPEN)
-                            onExpandSplitCockpit()
-                        },
-                        playInteractionSound = false,
-                        accessibilityLabel =
-                        stringResource(
-                            if (isVerticalSplit) {
-                                R.string.shell_root_open_bottom_cockpit
-                            } else {
-                                R.string.shell_root_open_split_cockpit
-                            },
-                        ),
-                        modifier = expandChipModifier,
+                if (pocketModeEnabled) {
+                    PocketModeCommuterDeck(
+                        host = host,
+                        onOpenRadar = { onSelectDestination(NavDestination.RADAR) },
                     )
+                } else {
+                    if (mountWorldViewport) {
+                        worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
+                    }
+                    if (!isZen && canSplit && !splitCockpitEnabled) {
+                        val performUiAudio = rememberUiAudioPerformer()
+                        val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
+                            splitMode == SplitCockpitMode.PORTRAIT_STACKED
+                        val overlayInsets = LocalShellOverlayInsets.current
+                        val layoutDirection = LocalLayoutDirection.current
+                        val bottomOverlayInset = overlayInsets.calculateBottomPadding()
+                        val endOverlayInset = overlayInsets.calculateEndPadding(layoutDirection)
+                        val expandChipModifier = Modifier
+                            .align(
+                                if (isVerticalSplit) {
+                                    Alignment.BottomCenter
+                                } else {
+                                    Alignment.CenterEnd
+                                },
+                            )
+                            .then(
+                                if (isVerticalSplit) {
+                                    Modifier
+                                        .then(
+                                            if (bottomOverlayInset <= 0.dp) {
+                                                Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .padding(
+                                            start = 8.dp,
+                                            top = 8.dp,
+                                            end = 8.dp,
+                                            bottom = bottomOverlayInset + 8.dp,
+                                        )
+                                } else {
+                                    Modifier
+                                        .then(
+                                            if (endOverlayInset <= 0.dp) {
+                                                Modifier.safeAreaChromePadding(WindowInsetsSides.End)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .padding(
+                                            start = 8.dp,
+                                            top = 8.dp,
+                                            end = endOverlayInset + 8.dp,
+                                            bottom = 8.dp,
+                                        )
+                                },
+                            )
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("split_cockpit_expand")
+                        ThemedHudChip(
+                            label = stringResource(R.string.shell_root_split_cockpit_label),
+                            icon =
+                            if (isVerticalSplit) {
+                                LinkpointIcons.Nav.ChevronUp
+                            } else {
+                                Icons.AutoMirrored.Filled.ViewSidebar
+                            },
+                            onClick = {
+                                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                                onExpandSplitCockpit()
+                            },
+                            playInteractionSound = false,
+                            accessibilityLabel =
+                            stringResource(
+                                if (isVerticalSplit) {
+                                    R.string.shell_root_open_bottom_cockpit
+                                } else {
+                                    R.string.shell_root_open_split_cockpit
+                                },
+                            ),
+                            modifier = expandChipModifier,
+                        )
+                    }
                 }
             }
 
@@ -2761,6 +2777,17 @@ internal fun HeaderActionIcons(
                     .padding(end = 2.dp)
                     .testTag("topbar_master_mute_button"),
             )
+            val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
+            if (pocketModeEnabled) {
+                PocketModeHeaderPill(
+                    compact = false,
+                    onClick = {
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                        host.setPocketModeEnabled(false)
+                    },
+                    modifier = Modifier.padding(end = 2.dp),
+                )
+            }
             val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
             if (privacyShield.isActive) {
                 val recordingLockedMessage = stringResource(R.string.privacy_shield_topbar_recording_locked_snackbar)
@@ -2961,6 +2988,25 @@ internal fun HeaderActionIcons(
                                 icon = voiceIcon,
                                 onClick = { showVoiceControls = true },
                                 testTag = "topbar_voice_status_menu_item",
+                            ),
+                        )
+                    }
+                    if (host != null) {
+                        val pocketModeActive by host.pocketModeEnabled.collectAsStateWithLifecycle()
+                        add(
+                            OverflowMenuAction(
+                                label = stringResource(
+                                    if (pocketModeActive) {
+                                        R.string.pocket_mode_menu_disable
+                                    } else {
+                                        R.string.pocket_mode_menu_enable
+                                    },
+                                ),
+                                icon = LinkpointIcons.Inventory.Object,
+                                onClick = {
+                                    val _ = host.togglePocketMode()
+                                },
+                                testTag = "topbar_pocket_mode_menu_item",
                             ),
                         )
                     }
@@ -3188,6 +3234,34 @@ internal fun HeaderActionIcons(
                                 modifier = Modifier.testTag("account_hub_presence_${st.name.lowercase()}"),
                             )
                         }
+                    }
+
+                    // Pocket 3D-Off quick toggle (<= 2 taps from any foreground tab)
+                    val accountHubPocketMode by host.pocketModeEnabled.collectAsStateWithLifecycle()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("account_hub_pocket_mode_switch"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = stringResource(R.string.pocket_mode_quick_prefs_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = cs.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.pocket_mode_quick_prefs_summary),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        ThemedSwitch(
+                            checked = accountHubPocketMode,
+                            onCheckedChange = host::setPocketModeEnabled,
+                        )
                     }
 
                     // Teleport History (only shown when Back/Forward is available)

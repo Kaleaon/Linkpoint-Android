@@ -200,6 +200,7 @@ import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
 import app.linkpoint.viewer.world.shouldAllowStereoPreviewForRenderer
+import app.linkpoint.viewer.world.shouldRunHeadlessBackgroundWarmup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -449,6 +450,8 @@ class GlesWorldRenderer(
     @Volatile override var dynamicSkyIbl: Boolean = true
 
     @Volatile override var backgroundWarmupEnabled: Boolean = true
+
+    @Volatile override var pocketModeEnabled: Boolean = false
 
     @Volatile override var shadowDetail: Int = 1
 
@@ -1986,7 +1989,14 @@ class GlesWorldRenderer(
         if (!glContext.hasWindowSurface) {
             framePacing.resetPresentedTimestamp()
             presentationPacing.reset()
-            if (backgroundWarmupEnabled && !effectiveBatterySaver) {
+            if (
+                shouldRunHeadlessBackgroundWarmup(
+                    backgroundWarmupEnabled = backgroundWarmupEnabled,
+                    effectiveBatterySaver = effectiveBatterySaver,
+                    hasVisibleAttachedSurface = false,
+                    pocketModeEnabled = pocketModeEnabled,
+                )
+            ) {
                 if (lastBackgroundWarmupNanos == 0L ||
                     frameTimeNanos - lastBackgroundWarmupNanos >= BACKGROUND_WARMUP_INTERVAL_NS
                 ) {

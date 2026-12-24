@@ -137,6 +137,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var hapticsEnabled: Boolean
     var predictiveTexturePreloadingEnabled: Boolean
     var backgroundWarmupEnabled: Boolean
+    var pocketModeEnabled: Boolean
+        get() = false
+        set(_) {}
     var auroraSettings: AuroraRenderSettings
     var weatherSettings: WeatherSettings
     var cinematicLook: CinematicLookSettings
