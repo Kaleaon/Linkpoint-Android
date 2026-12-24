@@ -2431,6 +2431,7 @@ fun ThemedHudSurface(
     } else {
         null
     }
+    val overrideCornerRadii = resolveHudSurfaceOverrideCornerRadii(shapeOverride)
     val surfaceModifier = modifier
         .then(overlayAccessibilityModifier)
         .themedChromeSurfaceDecoration(
@@ -2439,10 +2440,13 @@ fun ThemedHudSurface(
             colorScheme = cs,
             glassAlpha = 0.82f,
             containerColorOverride = containerColorOverride,
+            bottomCornerRadius = overrideCornerRadii?.bottomStart,
             rimBorderColor = borderPolicy.rimBorderColor,
             rimBorderWidth = borderPolicy.rimBorderWidth,
+            cornerRadius = overrideCornerRadii?.topStart,
             drawRim = borderPolicy.surfaceBorder == null,
             glassEnabled = glassEnabled,
+            cornerRadii = overrideCornerRadii,
             artDecoMetallicStyle = artDecoMetallicStyle,
         )
 
@@ -3415,9 +3419,31 @@ internal fun hudChipFrostedCornerRadius(pack: LayoutPack): Dp = if (pack.look.ch
 }
 
 /**
+ * Pure, JVM-testable resolver deriving four-corner [SurfaceCornerRadii] from a non-null
+ * [ThemedHudSurface] `shapeOverride`. Returns `null` when [shapeOverride] is `null` (preserving
+ * the default `pack.cornerLarge` fallback) or when [shapeOverride] is neither [RectangleShape]
+ * nor a [CornerBasedShape].
+ */
+internal fun resolveHudSurfaceOverrideCornerRadii(shapeOverride: Shape?): SurfaceCornerRadii? {
+    if (shapeOverride == null) return null
+    if (shapeOverride == RectangleShape) return SurfaceCornerRadii.Zero
+    if (shapeOverride is CornerBasedShape) {
+        val probeDensity = Density(1f)
+        val probeSize = Size(1000f, 1000f)
+        return SurfaceCornerRadii(
+            topStart = shapeOverride.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            topEnd = shapeOverride.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            bottomEnd = shapeOverride.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            bottomStart = shapeOverride.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+        )
+    }
+    return null
+}
+
+/**
  * Pure, JVM-testable resolver deriving four-corner [SurfaceCornerRadii] from a chip's
- * [shape] so [Modifier.frutigerAeroGloss] conforms to both default chip shapes and custom
- * shape overrides (such as `DesktopCameraHud`'s `buttonShape`).
+ * [shape] so [Modifier.frutigerAeroGloss] and [Modifier.roundedTactileBevel] conform to both
+ * default chip shapes and custom shape overrides (such as `DesktopCameraHud`'s `buttonShape`).
  */
 internal fun resolveHudChipGlossCornerRadii(
     pack: LayoutPack,
@@ -3729,7 +3755,8 @@ fun ThemedHudChip(
                 polarity = resolveRetroBevelPolarity(selectedOrChecked = isActive),
             )
 
-        pack.navChrome == NavChrome.SKEUOMORPH ->
+        pack.navChrome == NavChrome.SKEUOMORPH -> {
+            val bevelCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
             Modifier
                 .then(
                     if (skeuomorphChipElevation > 0.dp) {
@@ -3743,11 +3770,13 @@ fun ThemedHudChip(
                     },
                 )
                 .roundedTactileBevel(
-                    cornerRadius = if (pack.look.chips) 999.dp else pack.cornerSmall,
+                    cornerRadius = bevelCornerRadii.topStart,
                     raised = !isActive,
                     drawRim = chipBorderPolicy.modifierBorder == null,
+                    cornerRadii = bevelCornerRadii,
                     enabled = enabled,
                 )
+        }
 
         macAquaChipGel != null -> Modifier.macAquaGel(
             base = macAquaChipGel.base,

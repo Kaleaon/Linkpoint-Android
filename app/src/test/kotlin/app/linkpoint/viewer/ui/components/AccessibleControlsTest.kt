@@ -1235,6 +1235,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCameraTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SecurityBiometricSettingsPanel.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AccountMaturitySettingsPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
@@ -1734,10 +1736,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriRoutineTriggerConfirmDialogContent.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriGroupInspectorDialog.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriParcelInspectorDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
             )
         for (relPath in groupFiles) {
             val content = resolveAppFile(relPath).readText()

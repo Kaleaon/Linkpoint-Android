@@ -947,6 +947,9 @@
     <string name="service_live_update_rally_content_short">집결 · %1$d/%2$d 도착</string>
     <string name="service_region_restart_content">리전 재시작 중</string>
     <string name="service_status_audio_muted">월드 오디오 음소거됨</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="other">부계정 %1$d개 온라인</item>
+    </plurals>
     <string name="service_status_connected">연결됨</string>
     <string name="service_status_connecting_grid">그리드에 연결 중…</string>
     <string name="service_status_connecting_region">%1$s에 연결 중…</string>
