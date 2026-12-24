@@ -153,6 +153,7 @@ class MeshFetcherTest {
                 assertNull(f.failure(sentinel))
             }
             assertEquals("no HTTP fetch for a sentinel texture id", 0, gets[0])
+            assertTrue("snapshot must not serve a sentinel mesh", f.loadedMeshes().isEmpty())
         } finally {
             scope.cancel()
         }

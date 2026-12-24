@@ -550,12 +550,16 @@ class MeshFetcher(
         val reqGen = generation.get()
         val result = LinkedHashMap<UUID, LlMesh.Decoded>()
         for ((key, deferred) in decoded.entries) {
+            // Legacy poisoned entry: a sentinel id never names a mesh,
+            // so never serve it in the snapshot either.
+            if (isNullUuid(key.first)) continue
             val value = deferred.completedValueOrNull()
             if (value != null && !result.containsKey(key.first)) {
                 result[key.first] = value
             }
         }
         for (id in downloads.completedRamIds()) {
+            if (isNullUuid(id)) continue
             if (generation.get() != reqGen) break
             if (!result.containsKey(id)) {
                 val payload = downloads.peekReadyPayload(id, DEFAULT_LOD) ?: continue
@@ -1134,7 +1138,10 @@ class SculptFetcher(
     fun request(id: UUID, forceRetry: Boolean = false): Boolean = !isSentinelSculptId(id) && cache.request(id, forceRetry = forceRetry) != null
 
     /** Snapshot of all currently decoded sculpt map images in memory, keyed by sculpt texture UUID. */
-    fun loadedSculpts(): Map<UUID, J2kImage> = cache.completedEntries()
+    fun loadedSculpts(): Map<UUID, J2kImage> =
+        // Never serve a legacy poisoned sentinel entry the per-id
+        // peek/request/failure paths would refuse.
+        cache.completedEntries().filterKeys { it != FaceAppearance.NULL_ID && !isSentinelSculptId(it) }
 
     /** Current in-memory sculpt map cache ceiling in bytes. */
     val maxCachedBytes: Long get() = cache.maxCachedBytes

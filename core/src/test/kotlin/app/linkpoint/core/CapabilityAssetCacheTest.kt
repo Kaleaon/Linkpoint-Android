@@ -280,6 +280,7 @@ class CapabilityAssetCacheTest {
             assertNull(cache.request(nullId, forceRetry = true))
             assertNull(cache.peek(nullId))
             assertNull(cache.failure(nullId))
+            assertTrue("bulk snapshot must not serve the null UUID", cache.completedEntries().isEmpty())
             assertEquals(0, cache.pending)
             assertTrue(http.gets.isEmpty())
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
@@ -499,6 +500,7 @@ class CapabilityAssetCacheTest {
                 assertNull("sentinel $id must not peek a sculpt map", fetcher.peek(id))
                 assertNull("sentinel $id must not record a failure", fetcher.failure(id))
             }
+            assertTrue("snapshot must not serve a sentinel sculpt", fetcher.loadedSculpts().isEmpty())
             assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
         } finally {
