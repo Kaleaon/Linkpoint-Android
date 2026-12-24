@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.toLocalScenePrim
 import app.linkpoint.core.scene.toSimObject
+import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsExportResult
@@ -16,6 +17,7 @@ import app.linkpoint.core.sim.PfsImportResult
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.core.sim.StudioJournalEntry
 import app.linkpoint.core.sim.StudioProjectRecoveryResult
 import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.core.sim.StudioProjectStore
@@ -39,7 +41,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 internal data class OfflineBuildStudioPersistenceState(
     val isInitialized: Boolean = false,
@@ -85,6 +89,10 @@ internal class OfflineBuildStudioController(
     private val userEditedBeforeInit = AtomicBoolean(false)
     private val initialized = AtomicBoolean(false)
     private val autosaveJobLock = Any()
+    private val journalStateLock = Any()
+    private val journalSequence = AtomicLong(0L)
+    private val pendingJournalEntries = ConcurrentLinkedQueue<StudioJournalEntry>()
+    private var lastJournaledPrims: Map<Long, LocalScenePrim> = emptyMap()
     private var debouncedAutosaveJob: Job? = null
     private var retainedManifest: PfsManifest? = null
     private var retainedPbrMaterials: Map<UUID, GltfMaterial> = emptyMap()
@@ -94,6 +102,7 @@ internal class OfflineBuildStudioController(
         state.setOnSceneMutatedListener {
             userEditedBeforeInit.set(true)
             dirty.set(true)
+            enqueueEditJournalDeltas()
             scheduleDebouncedAutosave()
         }
     }
@@ -131,7 +140,14 @@ internal class OfflineBuildStudioController(
                     if (recovery != null) {
                         recoveredFromBackup = recovery.recoveredFromBackup
                         discardedTempFile = recovery.discardedTempFile
-                        val project = recovery.project
+                        val replayed = StudioProjectStore.replayJournalEntries(
+                            project = recovery.project,
+                            entries = recovery.replayedJournalEntries,
+                            defaultProjectName = DEFAULT_PROJECT_NAME,
+                        )
+                        val maxSeq = recovery.replayedJournalEntries.maxOfOrNull { it.sequence } ?: 0L
+                        val _ = journalSequence.updateAndGet { current -> maxOf(current, maxSeq) }
+                        val project = replayed.project
                         if (project != null && !userEditedBeforeInit.get()) {
                             retainProjectMetadata(project)
                             val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
@@ -146,6 +162,10 @@ internal class OfflineBuildStudioController(
                                         clearHistory = true,
                                         notifyMutation = false,
                                     )
+                                    syncJournalBaseline(project.prims)
+                                    if (replayed.appliedEntries.isNotEmpty()) {
+                                        dirty.set(true)
+                                    }
                                 }
                             }
                         }
@@ -198,6 +218,7 @@ internal class OfflineBuildStudioController(
                 try {
                     val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME)
                     val store = projectStore()
+                    drainPendingJournalEntriesLocked(store)
                     val exported = store.saveAtomic(project, clearJournal = true)
                     val status = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
@@ -233,7 +254,18 @@ internal class OfflineBuildStudioController(
             try {
                 withContext(ioDispatcher) {
                     val store = projectStore()
-                    val result = store.openWithRecovery(limits = tierDefaultsProvider().pfsReadLimits)
+                    val rawResult = store.openWithRecovery(limits = tierDefaultsProvider().pfsReadLimits)
+                    val replayed = StudioProjectStore.replayJournalEntries(
+                        project = rawResult.project,
+                        entries = rawResult.replayedJournalEntries,
+                        defaultProjectName = DEFAULT_PROJECT_NAME,
+                    )
+                    val result = rawResult.copy(
+                        project = replayed.project,
+                        replayedJournalEntries = replayed.appliedEntries,
+                    )
+                    val maxSeq = rawResult.replayedJournalEntries.maxOfOrNull { it.sequence } ?: 0L
+                    val _ = journalSequence.updateAndGet { current -> maxOf(current, maxSeq) }
                     val project = result.project
                     if (project != null) {
                         retainProjectMetadata(project)
@@ -248,8 +280,9 @@ internal class OfflineBuildStudioController(
                                 clearHistory = true,
                                 notifyMutation = false,
                             )
+                            syncJournalBaseline(project.prims)
                         }
-                        dirty.set(false)
+                        dirty.set(replayed.appliedEntries.isNotEmpty())
                     }
                     val statusAfter = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
@@ -320,6 +353,7 @@ internal class OfflineBuildStudioController(
                             clearHistory = true,
                             notifyMutation = false,
                         )
+                        syncJournalBaseline(imported.project.prims)
                     }
                     retainProjectMetadata(imported.project)
                     dirty.set(true)
@@ -364,6 +398,79 @@ internal class OfflineBuildStudioController(
 
     fun dismissRecoveryBanner() {
         _persistenceState.update { it.copy(showRecoveryBanner = false) }
+    }
+
+    private fun syncJournalBaseline(prims: List<LocalScenePrim>) {
+        synchronized(journalStateLock) {
+            lastJournaledPrims = prims.associateBy { it.localId }
+            pendingJournalEntries.clear()
+        }
+    }
+
+    private fun enqueueEditJournalDeltas() {
+        val currentPrims = state.scene.snapshot()
+            .sortedBy { it.localId }
+            .associate { it.localId to it.toLocalScenePrim() }
+        val deltas = ArrayList<StudioJournalEntry>()
+        synchronized(journalStateLock) {
+            val previousPrims = lastJournaledPrims
+            for ((localId, afterPrim) in currentPrims) {
+                val beforePrim = previousPrims[localId]
+                if (beforePrim == null) {
+                    val _ = deltas.add(
+                        StudioJournalEntry(
+                            sequence = journalSequence.incrementAndGet(),
+                            localId = localId,
+                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                            beforeJson = "",
+                            afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
+                        ),
+                    )
+                } else if (beforePrim != afterPrim) {
+                    val _ = deltas.add(
+                        StudioJournalEntry(
+                            sequence = journalSequence.incrementAndGet(),
+                            localId = localId,
+                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                            beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
+                            afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
+                        ),
+                    )
+                }
+            }
+            for ((localId, beforePrim) in previousPrims) {
+                if (localId !in currentPrims) {
+                    val _ = deltas.add(
+                        StudioJournalEntry(
+                            sequence = journalSequence.incrementAndGet(),
+                            localId = localId,
+                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_DELETE,
+                            beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
+                            afterJson = "",
+                        ),
+                    )
+                }
+            }
+            lastJournaledPrims = currentPrims
+            for (entry in deltas) {
+                val _ = pendingJournalEntries.add(entry)
+            }
+        }
+        if (deltas.isEmpty()) return
+        val _ = scope.launch(ioDispatcher) {
+            val _ = runCatching {
+                ioMutex.withLock {
+                    drainPendingJournalEntriesLocked(projectStore())
+                }
+            }
+        }
+    }
+
+    private fun drainPendingJournalEntriesLocked(store: StudioProjectStore) {
+        while (true) {
+            val entry = pendingJournalEntries.poll() ?: break
+            val _ = runCatching { store.appendJournalEntry(entry) }
+        }
     }
 
     private fun scheduleDebouncedAutosave() {

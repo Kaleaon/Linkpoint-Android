@@ -378,7 +378,7 @@ internal class OfflineBuildStudioState(
             SceneChangeKind.TRANSFORM -> sceneTransformVersion++
             SceneChangeKind.NONE -> Unit
         }
-        revision++
+        markSceneMutated()
         return true
     }
 
