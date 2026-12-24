@@ -34,11 +34,18 @@ Prunes superseded caches so active repository cache usage stays well below the
      caches on ``refs/heads/main``: group by ``<scope>``, retain only the newest
      entry per scope, and delete older entries.
    - PR-branch ``gradle-config-cache-v3-Linux-<scope>-<hash>-<sha>-<attempt>``
-     caches on ``refs/pull/*/merge``: group by ``(ref, <scope>)``, retain only
-     the newest entry per PR ref and scope, and delete older entries.
+     caches on ``refs/pull/*/merge``: delete unconditionally now that all
+     configuration-cache saves are restricted to non-PR runs.
    - Legacy ``gradle-config-cache-v2-Linux-*`` entries on
      ``refs/heads/main``: delete unconditionally (all workflows now use
      self-repairing ``v3`` caches with co-packaged ``dependencies-accessors``).
+6. Static ``ccache`` binary (``ccache-bin-*``) and Android GMD image/AVD
+   (``android-gmd-*``) caches:
+   - on ``refs/heads/main``, retain only the newest entry per prefix and delete
+     superseded entries (for example after ``ccache``, AGP, or system-image
+     revision bumps);
+   - on ``refs/pull/*/merge``, delete exact-key duplicates whenever a
+     ``refs/heads/main`` baseline exists for the same key.
 """
 
 from __future__ import annotations
@@ -75,6 +82,8 @@ SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
 )
 
 OPENSIM_DIST_PREFIX = "opensim-dist-"
+CCACHE_BIN_PREFIX = "ccache-bin-"
+ANDROID_GMD_PREFIX = "android-gmd-"
 CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-"
 CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-"
 APP_BUILD_CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-app-build-"
@@ -314,7 +323,7 @@ def select_caches_to_delete(
 
     # 5. Configuration caches:
     #    - main v3 scopes: group by scope, keep newest entry per scope, prune older entries.
-    #    - PR merge ref v3 scopes: group by (ref, scope), keep newest entry, prune older entries.
+    #    - PR merge ref v3 scopes: delete unconditionally now that config-cache saves are non-PR only.
     #    - all main legacy v2 entries: delete unconditionally.
     v3_configs_by_scope: dict[str, list[CacheEntry]] = {}
     for entry in main_entries:
@@ -330,18 +339,30 @@ def select_caches_to_delete(
         for entry in ordered_v3[:-1]:
             mark(entry, f"superseded-gradle-config-cache-v3:{scope}")
 
-    pr_v3_configs_by_ref_scope: dict[tuple[str, str], list[CacheEntry]] = {}
     for entry in entries:
         if not PR_MERGE_REF_RE.match(entry.ref):
             continue
         scope_v3 = _extract_v3_config_cache_scope(entry.key)
         if scope_v3 is not None:
-            pr_v3_configs_by_ref_scope.setdefault((entry.ref, scope_v3), []).append(entry)
+            mark(entry, f"pr-gradle-config-cache-v3:{scope_v3}")
 
-    for (_ref, scope), scoped_entries in pr_v3_configs_by_ref_scope.items():
-        ordered_pr_v3 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
-        for entry in ordered_pr_v3[:-1]:
-            mark(entry, f"superseded-pr-gradle-config-cache-v3:{scope}")
+    # 6. Static ccache binary (ccache-bin-*) and Android GMD (android-gmd-*) caches:
+    #    retain only the newest main entry per prefix, and prune PR merge duplicates
+    #    when an exact-key main baseline exists.
+    for prefix, label in (
+        (CCACHE_BIN_PREFIX, "ccache-bin"),
+        (ANDROID_GMD_PREFIX, "android-gmd"),
+    ):
+        main_prefixed = [e for e in main_entries if e.key.startswith(prefix)]
+        if not main_prefixed:
+            continue
+        ordered_main = sorted(main_prefixed, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_main[:-1]:
+            mark(entry, f"superseded-{label}")
+        main_keys = {e.key for e in main_prefixed}
+        for entry in entries:
+            if entry.key in main_keys and PR_MERGE_REF_RE.match(entry.ref):
+                mark(entry, f"pr-duplicate-{label}")
 
     return sorted(candidates_by_id.values(), key=lambda c: (c.reason, c.key, c.cache_id))
 

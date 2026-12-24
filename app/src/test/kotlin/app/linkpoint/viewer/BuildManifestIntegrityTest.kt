@@ -741,6 +741,40 @@ class BuildManifestIntegrityTest {
         }
     }
 
+    private fun findBuildLogicNoR8SourceFiles(
+        root: File,
+        skipDirs: Set<String>,
+    ): List<File> {
+        val suffixes = listOf(".kt", ".kts", ".java", ".groovy")
+        return listOf("build-logic/src", "buildSrc/src")
+            .map { File(root, it) }
+            .filter { it.isDirectory }
+            .flatMap { sourceDir ->
+                sourceDir
+                    .walkTopDown()
+                    .onEnter { it.name !in skipDirs }
+                    .filter { file ->
+                        file.isFile &&
+                            suffixes.any { file.name.endsWith(it) } &&
+                            !(file.name.endsWith(".gradle") || file.name.endsWith(".gradle.kts"))
+                    }.toList()
+            }.sortedBy { it.relativeTo(root).path.replace(File.separatorChar, '/') }
+    }
+
+    private fun findCompositeActionNoR8YamlFiles(
+        root: File,
+        skipDirs: Set<String>,
+    ): List<File> {
+        val actionsDir = File(root, ".github/actions")
+        if (!actionsDir.isDirectory) return emptyList()
+        return actionsDir
+            .walkTopDown()
+            .onEnter { it.name !in skipDirs }
+            .filter { it.isFile && (it.name.endsWith(".yml") || it.name.endsWith(".yaml")) }
+            .sortedBy { it.relativeTo(root).path.replace(File.separatorChar, '/') }
+            .toList()
+    }
+
     @Test
     fun noR8MinificationOrProguardRulesConfigured() {
         val root = repoRoot()
@@ -761,6 +795,19 @@ class BuildManifestIntegrityTest {
         for (script in allGradleScripts) {
             val rel = script.relativeTo(root).path.replace(File.separatorChar, '/')
             violations += findGradleNoR8Violations(rel, Files.readString(script.toPath()), policyNote)
+        }
+
+        val allBuildLogicSources = findBuildLogicNoR8SourceFiles(root, skipDirs)
+        assertTrue(
+            "Expected build-logic/src plugin source files to scan for no-R8 policy",
+            allBuildLogicSources.any {
+                it.relativeTo(root).path.replace(File.separatorChar, '/').startsWith("build-logic/src/")
+            },
+        )
+
+        for (sourceFile in allBuildLogicSources) {
+            val rel = sourceFile.relativeTo(root).path.replace(File.separatorChar, '/')
+            violations += findGradleNoR8Violations(rel, Files.readString(sourceFile.toPath()), policyNote)
         }
 
         val allGradleProperties =
@@ -788,6 +835,17 @@ class BuildManifestIntegrityTest {
                     val rel = wf.relativeTo(root).path.replace(File.separatorChar, '/')
                     violations += findWorkflowNoR8Violations(rel, Files.readString(wf.toPath()), policyNote)
                 }
+        }
+
+        val allCompositeActions = findCompositeActionNoR8YamlFiles(root, skipDirs)
+        assertTrue(
+            "Expected .github/actions composite action files to scan for no-R8 policy",
+            allCompositeActions.isNotEmpty(),
+        )
+
+        for (actionFile in allCompositeActions) {
+            val rel = actionFile.relativeTo(root).path.replace(File.separatorChar, '/')
+            violations += findWorkflowNoR8Violations(rel, Files.readString(actionFile.toPath()), policyNote)
         }
 
         assertEquals(
@@ -891,6 +949,124 @@ class BuildManifestIntegrityTest {
             assertEquals(
                 listOf("app/local-ignored.pro: ProGuard rule file is not allowed. policy"),
                 violations,
+            )
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun noR8DiscoveryCoversBuildLogicSourcesAndCompositeActionsAndSkipsExcludedDirs() {
+        val tempRoot = Files.createTempDirectory("linkpoint-no-r8-build-logic-actions-test").toFile()
+        val skipDirs = setOf(".git", "build", ".gradle", ".idea")
+        val policyNote = "policy"
+        try {
+            fun writeTemp(
+                relPath: String,
+                content: String,
+            ) {
+                val target = File(tempRoot, relPath)
+                target.parentFile?.mkdirs()
+                Files.writeString(target.toPath(), content)
+            }
+
+            writeTemp(
+                "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
+                """
+                package app.linkpoint.buildlogic
+                class AndroidLibraryConventionPlugin {
+                    fun configure() {
+                        // Commented isMinifyEnabled = true
+                        isMinifyEnabled = true
+                        consumerProguardFiles("consumer-rules.txt")
+                    }
+                }
+                """.trimIndent(),
+            )
+            writeTemp(
+                "build-logic/src/main/java/app/linkpoint/buildlogic/Helper.java",
+                "// Clean helper\nclass Helper {}\n",
+            )
+            writeTemp(
+                "buildSrc/src/main/groovy/LegacyPlugin.groovy",
+                "// Clean groovy plugin\nclass LegacyPlugin {}\n",
+            )
+            writeTemp(
+                "build-logic/src/build/generated/Ignored.kt",
+                "val bad = isMinifyEnabled = true\n",
+            )
+            writeTemp(
+                ".github/actions/setup-gradle-config-cache/action.yml",
+                """
+                name: Setup
+                runs:
+                  using: composite
+                  steps:
+                    # Comment mentioning retrace and mapping.txt
+                    - name: Bad step
+                      run: retrace app/build/outputs/mapping/release/mapping.txt
+                """.trimIndent(),
+            )
+            writeTemp(
+                ".github/actions/nested/custom/action.yaml",
+                "name: Clean\n",
+            )
+            writeTemp(
+                ".github/actions/.gradle/ignored/action.yml",
+                "run: retrace mapping.txt\n",
+            )
+
+            val discoveredBuildLogic =
+                findBuildLogicNoR8SourceFiles(tempRoot, skipDirs)
+                    .map { it.relativeTo(tempRoot).path.replace(File.separatorChar, '/') }
+            assertEquals(
+                listOf(
+                    "build-logic/src/main/java/app/linkpoint/buildlogic/Helper.java",
+                    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
+                    "buildSrc/src/main/groovy/LegacyPlugin.groovy",
+                ),
+                discoveredBuildLogic,
+            )
+
+            val buildLogicViolations =
+                findBuildLogicNoR8SourceFiles(tempRoot, skipDirs).flatMap { file ->
+                    val rel = file.relativeTo(tempRoot).path.replace(File.separatorChar, '/')
+                    findGradleNoR8Violations(rel, Files.readString(file.toPath()), policyNote)
+                }
+            assertEquals(
+                listOf(
+                    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt:5: " +
+                        "enables R8 minification (isMinifyEnabled = true). $policyNote",
+                    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt:6: " +
+                        "declares ProGuard configuration (proguardFiles). $policyNote",
+                ),
+                buildLogicViolations,
+            )
+
+            val discoveredActions =
+                findCompositeActionNoR8YamlFiles(tempRoot, skipDirs)
+                    .map { it.relativeTo(tempRoot).path.replace(File.separatorChar, '/') }
+            assertEquals(
+                listOf(
+                    ".github/actions/nested/custom/action.yaml",
+                    ".github/actions/setup-gradle-config-cache/action.yml",
+                ),
+                discoveredActions,
+            )
+
+            val actionViolations =
+                findCompositeActionNoR8YamlFiles(tempRoot, skipDirs).flatMap { file ->
+                    val rel = file.relativeTo(tempRoot).path.replace(File.separatorChar, '/')
+                    findWorkflowNoR8Violations(rel, Files.readString(file.toPath()), policyNote)
+                }
+            assertEquals(
+                listOf(
+                    ".github/actions/setup-gradle-config-cache/action.yml:7: " +
+                        "references prohibited R8 mapping artifact (mapping.txt). $policyNote",
+                    ".github/actions/setup-gradle-config-cache/action.yml:7: " +
+                        "references prohibited R8 retrace tooling (retrace). $policyNote",
+                ),
+                actionViolations,
             )
         } finally {
             tempRoot.deleteRecursively()

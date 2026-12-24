@@ -39,6 +39,5 @@ dependencies {
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
-        "viewerContractsRobolectricSdk"(libs.robolectric.android.all)
     }
 }

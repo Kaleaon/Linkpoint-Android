@@ -118,6 +118,7 @@ data class VoiceCaptionState(
     val spokenLanguageTag: String? = null,
     val displayMode: VoiceCaptionDisplayMode = VoiceCaptionDisplayMode.BILINGUAL,
     val layoutMode: VoiceCaptionLayoutMode = VoiceCaptionLayoutMode.BOTH,
+    val verticalOffsetFraction: Float = 0f,
     val activeCaptionsBySpeaker: Map<UUID, VoiceCaptionSegment> = emptyMap(),
     val pendingModelDownload: VoiceCaptionModelDownloadPrompt? = null,
 ) {
@@ -665,6 +666,7 @@ class VoiceLiveCaptionController(
     initialSpokenLanguageTag: String? = null,
     initialDisplayMode: VoiceCaptionDisplayMode = VoiceCaptionDisplayMode.BILINGUAL,
     initialLayoutMode: VoiceCaptionLayoutMode = VoiceCaptionLayoutMode.BOTH,
+    initialVerticalOffsetFraction: Float = 0f,
     translationScope: CoroutineScope? = null,
     private val translationDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val translateAdHoc: (
@@ -681,6 +683,7 @@ class VoiceLiveCaptionController(
         initialSpokenLanguageTag: String? = null,
         initialDisplayMode: VoiceCaptionDisplayMode = VoiceCaptionDisplayMode.BILINGUAL,
         initialLayoutMode: VoiceCaptionLayoutMode = VoiceCaptionLayoutMode.BOTH,
+        initialVerticalOffsetFraction: Float = 0f,
         translationScope: CoroutineScope? = null,
         translateAdHoc: (
             suspend (text: String, allowMeteredDownload: Boolean) -> AdHocTranslationOutcome
@@ -696,6 +699,7 @@ class VoiceLiveCaptionController(
         initialSpokenLanguageTag = initialSpokenLanguageTag,
         initialDisplayMode = initialDisplayMode,
         initialLayoutMode = initialLayoutMode,
+        initialVerticalOffsetFraction = initialVerticalOffsetFraction,
         translationScope = translationScope,
         translateAdHoc = translateAdHoc,
     )
@@ -707,6 +711,7 @@ class VoiceLiveCaptionController(
     private var spokenLanguageTag: String? = initialSpokenLanguageTag?.trim()?.takeIf { it.isNotEmpty() }
     private var displayMode: VoiceCaptionDisplayMode = initialDisplayMode
     private var layoutMode: VoiceCaptionLayoutMode = initialLayoutMode
+    private var verticalOffsetFraction: Float = sanitizeVerticalOffsetFraction(initialVerticalOffsetFraction)
     private var activeTranslationScope: CoroutineScope? = translationScope
     private var translationGeneration: Long = 0L
     private val translationJobs = mutableMapOf<Long, Job>()
@@ -728,6 +733,7 @@ class VoiceLiveCaptionController(
             spokenLanguageTag = spokenLanguageTag,
             displayMode = displayMode,
             layoutMode = layoutMode,
+            verticalOffsetFraction = verticalOffsetFraction,
         ),
     )
     val state: StateFlow<VoiceCaptionState> = _state.asStateFlow()
@@ -929,6 +935,18 @@ class VoiceLiveCaptionController(
             _state.value = _state.value.copy(layoutMode = mode)
         }
     }
+
+    /** Sets the normalized vertical offset fraction (`-1f..1f`) for the live caption rail. */
+    fun setVerticalOffsetFraction(fraction: Float) {
+        val sanitized = sanitizeVerticalOffsetFraction(fraction)
+        synchronized(lock) {
+            if (verticalOffsetFraction == sanitized) return
+            verticalOffsetFraction = sanitized
+            _state.value = _state.value.copy(verticalOffsetFraction = sanitized)
+        }
+    }
+
+    private fun sanitizeVerticalOffsetFraction(fraction: Float): Float = if (fraction.isFinite() && fraction in -1f..1f) fraction else 0f
 
     /**
      * Confirms a pending governed offline language-pack download and retries translating the
