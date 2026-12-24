@@ -1926,7 +1926,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = LocalLinkpointLook.current.chipShape,
                                 containerColor = cs.surfaceContainerHigh,
-                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                                borderColor = cs.outlineVariant,
                             ) {
                                 Text(
                                     text = fav.name,
@@ -2790,7 +2790,7 @@ internal fun LandmarkDestinationFolderPicker(
             onClick = { onExpandedChange(true) },
             shape = LocalLinkpointLook.current.tileShape,
             color = cs.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.7f)),
+            border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -2888,7 +2888,7 @@ private fun PlacesLandmarkFolderRow(
         onClick = onToggle,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.55f)),
+        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = (indentLevel * 16).dp)
@@ -2996,7 +2996,7 @@ internal fun PlacesLandmarkRow(
     ThemedSurface(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("places_landmark_row_${item.id}"),

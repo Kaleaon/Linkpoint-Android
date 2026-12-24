@@ -1829,7 +1829,7 @@ fun ThemedTelemetryCard(
         )
 
         else -> look.borderStroke(
-            color = borderColor ?: cs.outlineVariant.copy(alpha = 0.4f),
+            color = borderColor ?: cs.outlineVariant,
             width = resolvedBorderWidth,
         )
     }

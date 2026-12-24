@@ -708,7 +708,7 @@ internal fun SkeuomorphShell(
                     shape = topBarShape,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
-                    border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), chromeRuleWidth),
+                    border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant, chromeRuleWidth),
                 ) {
                     ShellHeaderRow(
                         state = state,

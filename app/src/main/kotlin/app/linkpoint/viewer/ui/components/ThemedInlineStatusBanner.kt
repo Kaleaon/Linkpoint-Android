@@ -74,7 +74,7 @@ fun ThemedInlineStatusBanner(
 
         StatusBadgeTone.NEUTRAL -> Triple(
             cs.surfaceContainerLow,
-            cs.outlineVariant.copy(alpha = 0.7f),
+            cs.outlineVariant,
             cs.onSurfaceVariant,
         )
     }

@@ -954,7 +954,7 @@ internal fun resolveDesktopTaskbarControlBorderColors(
         isActive -> colorScheme.primary
 
         isMinimized -> ColorContrast.compositeOver(
-            foreground = colorScheme.outlineVariant.copy(alpha = 0.6f),
+            foreground = colorScheme.outlineVariant.copy(alpha = 0.6f), // guardrail-allow-contrast-clamped-border: ensureMinContrastAgainstBoth
             background = taskbarBackdrop.copy(alpha = 1f),
         )
 
