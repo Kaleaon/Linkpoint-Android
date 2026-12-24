@@ -119,6 +119,7 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -305,7 +306,7 @@ fun AutoPilotStatusBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -949,7 +950,7 @@ fun FriendsScreen(
                                 .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                                 .fillMaxSize()
                                 .testTag("friends_list"),
-                            contentPadding = PaddingValues(bottom = 8.dp).withAddedBottom(
+                            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding).withAddedBottom(
                                 LocalShellOverlayInsets.current.calculateBottomPadding(),
                             ),
                         ) {
@@ -957,7 +958,7 @@ fun FriendsScreen(
                                 Column(Modifier.fillMaxWidth()) {
                                     if (!isConnected) {
                                         SimulatorReconnectingBanner(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                             testTag = "people_friends_reconnecting_banner",
                                         )
                                     }
@@ -1087,7 +1088,7 @@ fun FriendsScreen(
                                         scrollable = false,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 24.dp),
+                                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
                                     )
                                 }
                             } else {
@@ -1106,9 +1107,9 @@ fun FriendsScreen(
                                     )
                                     Box(
                                         modifier = Modifier.padding(
-                                            start = 12.dp,
-                                            end = 12.dp,
-                                            top = if (index == 0) 8.dp else look.listSpacing,
+                                            start = LocalLinkpointDensity.current.screenPadding,
+                                            end = LocalLinkpointDensity.current.screenPadding,
+                                            top = if (index == 0) LocalLinkpointDensity.current.menuItemVerticalPadding else look.listSpacing,
                                         ),
                                     ) {
                                         FriendListCard(
@@ -1225,7 +1226,7 @@ fun FriendsScreen(
                                 .width(detailPaneWidth)
                                 .fillMaxHeight()
                                 .testTag("friends_detail_pane")
-                                .padding(10.dp),
+                                .padding(LocalLinkpointDensity.current.listSpacing),
                         ) {
                             friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
                         }
@@ -1258,7 +1259,7 @@ fun FriendsScreen(
                         friendDetailContent(
                             activeFriend,
                             { selectedFriendId = null },
-                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         )
                     }
                 }
@@ -1290,7 +1291,7 @@ private fun FriendsHeaderSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Column(
@@ -1452,7 +1453,7 @@ private fun PendingFriendRequestsBanner(
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("friends_pending_requests_banner"),
         containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
     ) {
@@ -1721,7 +1722,7 @@ private fun FriendListCard(
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("friend_row_permissions_${friend.id}"),
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -1778,7 +1779,7 @@ private fun FriendListCard(
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = look.densityTokens.screenPadding, vertical = look.densityTokens.menuItemVerticalPadding)
                         .testTag("friend_row_actions_${friend.id}"),
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -2544,7 +2545,7 @@ internal fun RadarScreenContent(
                                 role = ThemedSurfaceRole.TILE,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp)
                                     .testTag("radar_portrait_collapsed_bar"),
                                 shape = MaterialTheme.shapes.small,
                                 containerColor = cs.surfaceContainer,
@@ -2553,7 +2554,7 @@ internal fun RadarScreenContent(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 4.dp),
+                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
@@ -2799,7 +2800,7 @@ private fun RadarPlotPanel(
             val horizontalGap = minOf(look.densityTokens.sectionSpacing, 8.dp)
             val isScaledText = currentEffectiveFontScale() > 1.15f
             Column(
-                modifier = mod.padding(horizontal = 10.dp, vertical = 1.dp),
+                modifier = mod.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 1.dp),
                 verticalArrangement = Arrangement.spacedBy(portraitGap),
             ) {
                 Row(
@@ -3018,7 +3019,7 @@ private fun RadarPlotPanel(
                                 color = cs.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
                             )
                         }
                         ThemedSurface(
@@ -3033,7 +3034,7 @@ private fun RadarPlotPanel(
                             FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(listSpacing),
                                 verticalArrangement = Arrangement.spacedBy(metadataGap),
                             ) {
@@ -3319,7 +3320,7 @@ internal fun RadarScope(
                     borderColor = cs.outlineVariant,
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 5.dp),
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                     ) {
@@ -3358,7 +3359,7 @@ internal fun RadarScope(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(
-                            horizontal = if (compact) 6.dp else 8.dp,
+                            horizontal = if (compact) 6.dp else LocalLinkpointDensity.current.textButtonHorizontalPadding,
                             vertical = if (compact) 2.dp else 4.dp,
                         ),
                     )
@@ -4440,7 +4441,7 @@ private fun ColumnScope.RadarObjectListSection(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(LocalLinkpointDensity.current.sectionSpacing),
                 contentAlignment = Alignment.Center,
             ) {
                 if (hasActiveObjectFilter) {
@@ -4484,9 +4485,9 @@ private fun ColumnScope.RadarObjectListSection(
                 modifier = Modifier.weight(1f),
                 listModifier = Modifier.testTag("radar_object_list"),
                 contentPadding = PaddingValues(
-                    start = 12.dp,
+                    start = LocalLinkpointDensity.current.screenPadding,
                     top = if (headerContent != null) 0.dp else 6.dp,
-                    end = 12.dp,
+                    end = LocalLinkpointDensity.current.screenPadding,
                     bottom = 6.dp,
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
@@ -4510,7 +4511,7 @@ private fun ColumnScope.RadarObjectListSection(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(LocalLinkpointDensity.current.sectionSpacing),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (hasActiveObjectFilter) {
@@ -4669,7 +4670,7 @@ private fun ColumnScope.RadarObjectListSection(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     ThemedFlowActionRow(
@@ -4939,7 +4940,7 @@ private fun ColumnScope.RadarAvatarListSection(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(LocalLinkpointDensity.current.sectionSpacing),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -4974,9 +4975,9 @@ private fun ColumnScope.RadarAvatarListSection(
                 modifier = Modifier.weight(1f),
                 listModifier = Modifier.onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
                 contentPadding = PaddingValues(
-                    start = 12.dp,
+                    start = LocalLinkpointDensity.current.screenPadding,
                     top = if (headerContent != null) 0.dp else 6.dp,
-                    end = 12.dp,
+                    end = LocalLinkpointDensity.current.screenPadding,
                     bottom = 6.dp,
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
@@ -5000,7 +5001,7 @@ private fun ColumnScope.RadarAvatarListSection(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(LocalLinkpointDensity.current.sectionSpacing),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(
@@ -5316,7 +5317,7 @@ private fun RadarAvatarCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                            .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.rowVerticalPadding)
                             .testTag("radar_selected_action_bar"),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {

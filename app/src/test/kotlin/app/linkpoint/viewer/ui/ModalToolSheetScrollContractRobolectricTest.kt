@@ -112,10 +112,7 @@ class ModalToolSheetScrollContractRobolectricTest {
     ) {
         val baseDensity = LocalDensity.current
         CompositionLocalProvider(
-            LocalDensity provides Density(
-                density = baseDensity.density,
-                fontScale = fontScale,
-            ),
+            LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
         ) {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

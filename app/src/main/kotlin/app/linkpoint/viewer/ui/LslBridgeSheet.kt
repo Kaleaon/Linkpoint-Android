@@ -31,6 +31,7 @@ import app.linkpoint.core.tools.LslBridgeUnavailableReason
 import app.linkpoint.core.tools.LslClientBridgeController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -158,7 +159,7 @@ fun LslBridgeControlsContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 Row(
@@ -303,7 +304,7 @@ fun LslBridgeControlsContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(LocalLinkpointDensity.current.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.lsl_bridge_setup_guide_title))

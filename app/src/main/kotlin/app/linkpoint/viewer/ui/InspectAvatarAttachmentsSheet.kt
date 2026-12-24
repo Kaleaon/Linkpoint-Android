@@ -558,11 +558,11 @@ internal fun InspectAvatarAttachmentsSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = density.sectionSpacing),
     ) {
         LazyColumn(
             state = lazyListState,
-            contentPadding = PaddingValues(bottom = 16.dp),
+            contentPadding = PaddingValues(bottom = density.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             modifier = Modifier
                 .fillMaxWidth()
@@ -602,7 +602,10 @@ internal fun InspectAvatarAttachmentsSheetContent(
                                     modifier = Modifier.testTag("inspect_attachments_severity_badge"),
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(
+                                            horizontal = density.textButtonHorizontalPadding,
+                                            vertical = 2.dp,
+                                        ),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing * 0.5f),
                                     ) {
@@ -771,7 +774,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                         color = cs.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp)
+                            .padding(vertical = density.sectionSpacing)
                             .testTag("inspect_attachments_empty"),
                     )
                 }
@@ -835,7 +838,7 @@ private fun InspectedAttachmentCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(density.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
             ) {
                 Column(
@@ -872,7 +875,7 @@ private fun InspectedAttachmentCard(
                                     text = stringResource(R.string.world_inspect_attachments_mesh_badge),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
                                 )
                             }
                         }
@@ -888,7 +891,7 @@ private fun InspectedAttachmentCard(
                                     text = stringResource(R.string.world_inspect_attachments_hidden_badge),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onErrorContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
                                 )
                             }
                         }
@@ -1008,7 +1011,7 @@ private fun InspectedAttachmentCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {

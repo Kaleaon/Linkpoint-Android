@@ -124,7 +124,7 @@ internal fun PhototoolsCameraTabContent(
 
         ThemedHudChip(
             label = stringResource(R.string.phototools_gyro_viewfinder),
-            icon = LinkpointIcons.Media.Camera,
+            icon = LinkpointIcons.World.Compass,
             checked = gyroViewfinderState.enabled,
             enabled = gyroViewfinderState.hasSensor,
             accent = cs.secondary,

@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AsyncLoadState
@@ -1166,7 +1167,7 @@ private fun AoTransportBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
@@ -1329,7 +1330,7 @@ private fun AoSelectedSlotPane(
                                     role = Role.Button,
                                     onClickLabel = stringResource(R.string.world_ao_play_anim_cd, anim.name),
                                 ) { onPlayAnimation(anim.assetId) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
                                 .testTag("ao_play_anim_${anim.assetId}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),

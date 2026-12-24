@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +38,7 @@ import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -75,7 +75,7 @@ internal fun GroupLandAndMoneyTab(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("group_land_and_money_tab"),
-        contentPadding = PaddingValues(12.dp).withShellOverlayBottom(),
+        contentPadding = LocalLinkpointDensity.current.cardContentPadding.withShellOverlayBottom(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         groupLandAndMoneyTabContent(
@@ -187,7 +187,7 @@ private fun GroupLandTierContributionCard(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 LandTierMetricColumn(
@@ -395,7 +395,7 @@ private fun GroupParcelsCard(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp)
+                                .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .testTag("group_land_parcel_row_$index"),
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
@@ -768,7 +768,7 @@ private fun GroupAccountingSalesView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .padding(vertical = 8.dp)
+                            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("group_accounting_sale_row_$index"),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
@@ -818,7 +818,7 @@ private fun AccountingKeyValueRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .padding(vertical = 8.dp)
+            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .semantics(mergeDescendants = true) {}
             .testTag(testTag),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -830,7 +830,7 @@ private fun AccountingKeyValueRow(
             color = cs.onSurfaceVariant,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.screenPadding),
         )
         Text(
             text = value,

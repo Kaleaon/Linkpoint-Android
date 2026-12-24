@@ -19,6 +19,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -86,7 +87,7 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
             layout = LinkpointLoadingLayout.Inline,
             size = 16.dp,
             label = statusText,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
             labelColor = bannerFg,
             labelStyle = MaterialTheme.typography.bodySmall.copy(
                 color = bannerFg,
@@ -145,7 +146,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
             border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
+            Column(modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding)) {
                 Text(
                     text = err.errorCode.formatLocalized(),
                     style = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
@@ -241,7 +242,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(8.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
@@ -310,7 +311,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                         .testTag("error_recovery_send_endpoint_button"),
                 ) {
                     Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(
                         stringResource(
                             if (sendingToEndpoint || uploadingReports) {

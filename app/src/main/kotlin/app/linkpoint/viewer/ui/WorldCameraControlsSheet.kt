@@ -34,6 +34,7 @@ import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -197,7 +198,7 @@ internal fun WorldCameraControlsSheetContent(
                 onSavedCustomSnapChange(captured)
             },
             variant = ThemedButtonVariant.TONAL,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -219,7 +220,7 @@ internal fun WorldCameraControlsSheetContent(
                 renderer.cameraRig.snapToCustomAngle(angle, host.session.bodyYawRadians)
             },
             variant = ThemedButtonVariant.TONAL,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -377,5 +378,5 @@ internal fun WorldCameraControlsSheetContent(
             )
         }
     }
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
 }
