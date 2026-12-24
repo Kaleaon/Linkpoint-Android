@@ -730,6 +730,7 @@ class OfflineDressingRoomRendererTest {
                     drawnEntities.clear()
                     uploadedTextures.clear()
                     events += "destroySceneResources"
+                    true
                 },
                 abandonResourcesCpuOnly = {
                     drawnEntities.clear()

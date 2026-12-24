@@ -105,6 +105,20 @@ class GlesConstrainedShaderProfileTest {
             assertFalse("$label must not loop up to 24 point lights", fs.contains("for (int i = 0; i < 24; i++)"))
             assertTrue("$label must retain base PBR evaluation", fs.contains("evalPbrLightF0("))
             assertTrue("$label must retain base sky IBL", fs.contains("uIblEnvMap"))
+
+            // Non-PBR branch evaluates L2 SH irradiance without adding any extra texture fetches.
+            val nonPbrBranch = fs.substringAfter("gFogInscatterAlpha = 1.0;")
+            assertTrue("$label non-PBR branch must gate SH on uIblParams.x > 0.5", nonPbrBranch.contains("(uIblParams.x > 0.5)"))
+            assertTrue(
+                "$label non-PBR branch must evaluate evalShIrradiance(n)",
+                nonPbrBranch.contains("evalShIrradiance(n) * (uIblParams.z * uIblAmbiance)"),
+            )
+            assertTrue(
+                "$label non-PBR branch must retain hemisphere fallback",
+                nonPbrBranch.contains("uAmbientColor * mix(0.74, 1.14, hemi)"),
+            )
+            assertFalse("$label non-PBR branch must not sample uIblEnvMap", nonPbrBranch.contains("uIblEnvMap"))
+            assertFalse("$label non-PBR branch must not sample uBrdfLut", nonPbrBranch.contains("uBrdfLut"))
         }
 
         // Preserve 255-bone GPU skinning on CONSTRAINED ES 3.0 rigged meshes.

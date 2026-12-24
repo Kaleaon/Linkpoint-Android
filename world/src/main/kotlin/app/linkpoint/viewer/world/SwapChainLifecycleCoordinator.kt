@@ -434,10 +434,14 @@ inline fun finishFilamentEngineDestroyBounded(
  * 2. If the initial flush times out, runs [abandonResourcesCpuOnly] and abandons SwapChains via
  *    [finishFilamentEngineDestroyBounded], skipping all native `Engine.destroy*` and
  *    `Engine.destroy()` calls and reporting `"initial-flush-timeout"` to [onAbandonStalledBackend].
- * 3. If the initial flush succeeds, runs [destroySceneResources] and finishes teardown through
- *    [finishFilamentEngineDestroyBounded], running a bounded post-swapchain flush when
- *    [hasAnySwapChain] is true and reporting `"swapchain-flush-timeout"` (without calling
- *    [destroyEngineAndCoreHandles]) if that flush times out.
+ * 3. If the initial flush succeeds, runs [destroySceneResources]. If [destroySceneResources] returns
+ *    `false` (indicating a mid-teardown flush timeout such as video recorder SwapChain teardown),
+ *    runs [abandonResourcesCpuOnly], [abandonAllSwapChains], [releaseScratchBuffers], and
+ *    [onAbandonStalledBackend] with `"scene-teardown-flush-timeout"`, skipping `flushAllTextures`,
+ *    `destroyAllSwapChains`, `flushAfterSwapChainDestroy`, and `destroyEngineAndCoreHandles`.
+ * 4. Otherwise finishes teardown through [finishFilamentEngineDestroyBounded], running a bounded
+ *    post-swapchain flush when [hasAnySwapChain] is true and reporting `"swapchain-flush-timeout"`
+ *    (without calling [destroyEngineAndCoreHandles]) if that flush times out.
  *
  * Returns `true` if full synchronous native teardown completed, or `false` if teardown was
  * abandoned to avoid a main-thread ANR.
@@ -448,7 +452,7 @@ inline fun destroyFilamentRendererBounded(
     hasAnySwapChain: () -> Boolean,
     onInitialFlushTimeout: (Long) -> Unit,
     onPostSwapChainFlushTimeout: (Long) -> Unit,
-    destroySceneResources: () -> Unit,
+    destroySceneResources: () -> Boolean,
     abandonResourcesCpuOnly: () -> Unit,
     flushAllTextures: () -> Unit = {},
     destroyAllSwapChains: () -> Unit,
@@ -476,7 +480,13 @@ inline fun destroyFilamentRendererBounded(
             onAbandonStalledBackend = onAbandonStalledBackend,
         )
     }
-    destroySceneResources()
+    if (!destroySceneResources()) {
+        abandonResourcesCpuOnly()
+        abandonAllSwapChains()
+        releaseScratchBuffers()
+        onAbandonStalledBackend("scene-teardown-flush-timeout")
+        return false
+    }
     return finishFilamentEngineDestroyBounded(
         initialBackendFlushed = true,
         hasAnySwapChain = hasAnySwapChain(),

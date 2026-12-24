@@ -71,6 +71,8 @@ internal class ReflectionsManager(
     internal val activeCubemapSize: Int get() = scheduler.activeCubemapSize
     internal val hasRetainedScratch: Boolean get() = scheduler.hasRetainedScratch
     internal val hasPendingResult: Boolean get() = scheduler.hasPendingResult
+    internal val hasPendingGpuPrefilterWork: Boolean
+        get() = pendingPrefilter != null || scheduler.hasPendingLevel0Result
     private var texture: Texture? = null
     private var retiredTexture: Texture? = null
     private var retiredSkybox: Skybox? = null
@@ -725,6 +727,7 @@ internal class AsyncCubemapScheduler(
     internal val retainedScratchSize: Int? get() = scratchHolder.get()?.size
     internal val retainedScratchLevel0Only: Boolean? get() = scratchHolder.get()?.level0Only
     internal val hasPendingResult: Boolean get() = pendingResult.get() != null
+    internal val hasPendingLevel0Result: Boolean get() = pendingResult.get()?.level0Only == true
 
     /**
      * Submits a background cubemap build + per-level pack for [fingerprint] unless [allowRebuild]
