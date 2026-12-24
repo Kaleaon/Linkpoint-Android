@@ -979,6 +979,8 @@ object LayoutInvariantChecker {
         siblingIndex: Int,
         scope: TraversalScope,
         out: MutableList<NodeMetrics>,
+        depth: Int = 0,
+        maxScrollBranchDepth: Int? = null,
     ) {
         val m = computeNodeMetrics(
             node = node,
@@ -988,12 +990,13 @@ object LayoutInvariantChecker {
         )
         if (!m.isVisible || m.isOverlayOptOutNode) return
         val cfg = node.config
-        if (cfg.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null ||
+        val isScrollOrCollectionBranch = cfg.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null ||
             cfg.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null ||
             cfg.getOrNull(SemanticsProperties.CollectionInfo) != null
-        ) {
-            return
-        }
+        // Preserve the former two-level cross-branch checks for scroll/collection branches.
+        // Non-scroll branches still descend without the former depth limit.
+        val depthLimit = if (isScrollOrCollectionBranch) 2 else maxScrollBranchDepth
+        if (depthLimit != null && depth > depthLimit) return
         if (m.isInteractive || m.hasNonBlankText || m.hasEditableText) {
             out += m
             return
@@ -1004,6 +1007,8 @@ object LayoutInvariantChecker {
                 siblingIndex = idx,
                 scope = scope,
                 out = out,
+                depth = depth + 1,
+                maxScrollBranchDepth = depthLimit,
             )
         }
     }
