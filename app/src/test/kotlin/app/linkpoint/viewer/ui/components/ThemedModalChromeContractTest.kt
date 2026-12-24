@@ -405,13 +405,13 @@ class ThemedModalChromeContractTest {
                         assertTrue("${pack.key} (rounded ${pack.look.card}) must use RoundedCornerShape", shape is RoundedCornerShape)
                         assertTrue("${pack.key} (rounded ${pack.look.card}) leading edge must use RoundedCornerShape", leadingShape is RoundedCornerShape)
                     }
-                    val expectedHandle = if (pack.cornerSmall == 0.dp) {
+                    val expectedHandle = if (pack.isSharpCorners) {
                         SheetDragHandleStyle.SHARP_BAR
                     } else {
                         SheetDragHandleStyle.ROUNDED_PILL
                     }
                     assertEquals(
-                        "${pack.key} drag handle must match zero-radius vs micro-radius cornerSmall",
+                        "${pack.key} drag handle must match sharp vs rounded corner profile",
                         expectedHandle,
                         handle,
                     )
@@ -428,8 +428,13 @@ class ThemedModalChromeContractTest {
                 }
 
                 CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> {
-                    assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
-                    assertEquals("${pack.key} must use rounded pill handle", SheetDragHandleStyle.ROUNDED_PILL, handle)
+                    if (pack.isSharpCorners) {
+                        assertEquals("${pack.key} (sharp ${pack.look.card}) must use RectangleShape", RectangleShape, shape)
+                        assertEquals("${pack.key} (sharp ${pack.look.card}) must use sharp bar handle", SheetDragHandleStyle.SHARP_BAR, handle)
+                    } else {
+                        assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                        assertEquals("${pack.key} must use rounded pill handle", SheetDragHandleStyle.ROUNDED_PILL, handle)
+                    }
                 }
             }
         }
