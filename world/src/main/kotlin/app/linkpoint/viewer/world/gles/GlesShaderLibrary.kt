@@ -3095,6 +3095,12 @@ object GlesShaderCatalog {
             } else {
                 "\n            uniform vec2 uClearCoatParams;\n            uniform vec4 uSheenParams;"
             }
+        val subsurfaceUniformDecls =
+            if (constrained) {
+                ""
+            } else {
+                "\n            uniform vec2 uSubsurfaceParams;\n            uniform vec3 uSubsurfaceColor;"
+            }
         val probeAndMirrorUniformDecls =
             if (constrained) {
                 ""
@@ -3335,6 +3341,104 @@ object GlesShaderCatalog {
             } else {
                 "\n                    ${GlesSkyIblShaderSnippets.legacyPlanarMirrorCompositeSnippet("                    ")}"
             }
+        val subsurfaceHelpers =
+            if (constrained) {
+                ""
+            } else {
+                "\n\n" +
+                    indentBlock(
+                        """
+            vec3 evalSkinSubsurface(
+                vec3 N,
+                vec3 V,
+                vec3 L,
+                vec3 lightColor,
+                vec3 albedo,
+                vec3 sssColor,
+                float thickness,
+                float power
+            ) {
+                float rawNdotL = dot(N, L);
+                float wrap = 0.5 * thickness;
+                float wrappedNdotL = clamp((rawNdotL + wrap) / (1.0 + wrap), 0.0, 1.0);
+                float standardNdotL = max(rawNdotL, 0.0);
+                float wrapDelta = max(wrappedNdotL - standardNdotL, 0.0);
+                vec3 wrapTerm = sssColor * albedo * (wrapDelta * thickness);
+                float backScatter = pow(clamp(dot(V, -L), 0.0, 1.0), max(power, 1.0)) * (1.0 - thickness);
+                float rimScatter = pow(1.0 - max(dot(N, V), 0.0), 2.0) * wrappedNdotL * thickness * 0.25;
+                vec3 backlitTerm = sssColor * ((backScatter + rimScatter) * thickness * 0.65);
+                return lightColor * (wrapTerm + backlitTerm);
+            }
+                        """,
+                        "            ",
+                    ).let { "            $it" }
+            }
+        val pbrSunSubsurfaceBlock =
+            if (constrained) {
+                ""
+            } else {
+                "\n" +
+                    """
+                    if (uSubsurfaceParams.x > 0.001) {
+                        float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
+                        float sssPower = max(uSubsurfaceParams.y, 1.0);
+                        vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
+                        direct += evalSkinSubsurface(
+                            n,
+                            viewDir,
+                            lDir,
+                            sunRadiance,
+                            albedoLin,
+                            sssColor,
+                            sssThickness,
+                            sssPower
+                        ) * (1.0 - metallic);
+                    }
+                    """.trimIndent().prependIndent("                    ")
+            }
+        val pbrPointLightSubsurfaceBlock =
+            if (constrained) {
+                ""
+            } else {
+                "\n" +
+                    """
+                            if (uSubsurfaceParams.x > 0.001) {
+                                direct += evalSkinSubsurface(
+                                    n,
+                                    viewDir,
+                                    pDir,
+                                    uLightColorInt[i].rgb * (att * 2.2),
+                                    albedoLin,
+                                    max(uSubsurfaceColor, vec3(0.0)),
+                                    clamp(uSubsurfaceParams.x, 0.0, 1.0),
+                                    max(uSubsurfaceParams.y, 1.0)
+                                ) * (1.0 - metallic);
+                            }
+                    """.trimIndent().prependIndent("                            ")
+            }
+        val nonPbrSunSubsurfaceBlock =
+            if (constrained) {
+                ""
+            } else {
+                "\n" +
+                    """
+                    if (uSubsurfaceParams.x > 0.001) {
+                        float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
+                        float sssPower = max(uSubsurfaceParams.y, 1.0);
+                        vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
+                        shaded += evalSkinSubsurface(
+                            n,
+                            viewDir,
+                            lDir,
+                            uLightColor * shadow,
+                            base.rgb,
+                            sssColor,
+                            sssThickness,
+                            sssPower
+                        );
+                    }
+                    """.trimIndent().prependIndent("                    ")
+            }
         val fragMaterialWrite =
             if (constrained) {
                 ""
@@ -3373,7 +3477,7 @@ object GlesShaderCatalog {
             uniform float uNormalScale;
             uniform float uOcclusionStrength;
             uniform float uIor;
-            uniform vec4 uGltfSpecular;$clearcoatSheenUniformDecls
+            uniform vec4 uGltfSpecular;$clearcoatSheenUniformDecls$subsurfaceUniformDecls
             uniform vec3 uEmissiveFactor;
             uniform float uEmissiveMask;
             uniform float uLegacyNormalUv;
@@ -3440,7 +3544,7 @@ object GlesShaderCatalog {
 
             vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
-            }$clearcoatSheenHelpers
+            }$clearcoatSheenHelpers$subsurfaceHelpers
 
             ${spotProjectorCommonHelpersSnippet("            ")}
 
@@ -3569,7 +3673,7 @@ object GlesShaderCatalog {
                         emissive += albedoLin * tex.a;
                     }
                     vec3 sunRadiance = uLightColor * (2.2 * shadow);
-                    vec3 direct = evalPbrLightF0(n, viewDir, lDir, sunRadiance, albedoLin, metallic, roughness, F0);$sunClearcoatSheenBlock
+                    vec3 direct = evalPbrLightF0(n, viewDir, lDir, sunRadiance, albedoLin, metallic, roughness, F0);$sunClearcoatSheenBlock$pbrSunSubsurfaceBlock
                     for (int i = 0; i < $maxEs3PointLights; i++) {
                         if (i >= uLightCount) break;
                         highp vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
@@ -3578,7 +3682,7 @@ object GlesShaderCatalog {
                         if (d < radius) {
                             float att = evalPointLightAttenuation(d / radius, uLightColorInt[i].a);
                             vec3 pDir = toLight / max(d, 0.001);
-                            $pointLightPbrEval
+                            $pointLightPbrEval$pbrPointLightSubsurfaceBlock
                         }
                     }
                     direct += evalSpotProjectorsPbr(
@@ -3610,7 +3714,7 @@ object GlesShaderCatalog {
                     }
                     vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * (ndl * shadow);
                     ${blinnPhongPointLightsSnippet(d.highp, maxEs3PointLights, "                    ")}
-                    vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);$legacyMirrorBlock
+                    vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);$nonPbrSunSubsurfaceBlock$legacyMirrorBlock
                     lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 }
                 ${litFogAndToneMapTailSnippet(d.highp, d.outAssign, "                ", linearSpace = true)}$fragMaterialWrite
@@ -3654,6 +3758,10 @@ class GlesProgram(
     var uClearCoatParamsLoc: Int = -1
         private set
     var uSheenParamsLoc: Int = -1
+        private set
+    var uSubsurfaceParamsLoc: Int = -1
+        private set
+    var uSubsurfaceColorLoc: Int = -1
         private set
     var uKhrBaseXformLoc: Int = -1
         private set
@@ -3761,6 +3869,8 @@ class GlesProgram(
         uGltfSpecularLoc = uniformLookup("uGltfSpecular")
         uClearCoatParamsLoc = uniformLookup("uClearCoatParams")
         uSheenParamsLoc = uniformLookup("uSheenParams")
+        uSubsurfaceParamsLoc = uniformLookup("uSubsurfaceParams")
+        uSubsurfaceColorLoc = uniformLookup("uSubsurfaceColor")
         uKhrBaseXformLoc = uniformLookup("uKhrBaseXform")
         uKhrBaseRotLoc = uniformLookup("uKhrBaseRot")
         uKhrNormalXformLoc = uniformLookup("uKhrNormalXform")
@@ -3832,6 +3942,8 @@ class GlesProgram(
         uGltfSpecularLoc = -1
         uClearCoatParamsLoc = -1
         uSheenParamsLoc = -1
+        uSubsurfaceParamsLoc = -1
+        uSubsurfaceColorLoc = -1
         uKhrBaseXformLoc = -1
         uKhrBaseRotLoc = -1
         uKhrNormalXformLoc = -1
