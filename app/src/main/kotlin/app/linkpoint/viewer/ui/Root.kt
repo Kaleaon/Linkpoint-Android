@@ -147,6 +147,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -3923,6 +3924,9 @@ private fun PolishedGlassShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val chromeFg = if (isFrosted) state.look.liquidGlassForeground else cs.onSurface
+    val chromeSecondaryFg = if (isFrosted) state.look.liquidGlassSecondaryForeground else cs.onSurfaceVariant
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -3996,7 +4000,7 @@ private fun PolishedGlassShell(
                     val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                    val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                    val pillFg = if (active) cs.onPrimaryContainer else chromeSecondaryFg
                     val itemModifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
@@ -4092,9 +4096,9 @@ private fun PolishedGlassShell(
                         titleText = subscreenHeader?.title ?: state.title,
                         subtitleText = if (subscreenHeader != null) "" else state.subtitle,
                         titleStyle = MaterialTheme.typography.titleMedium,
-                        titleColor = cs.onSurface,
+                        titleColor = chromeFg,
                         subtitleStyle = MaterialTheme.typography.labelSmall,
-                        subtitleColor = cs.onSurfaceVariant,
+                        subtitleColor = chromeSecondaryFg,
                         leadingContent = if (subscreenHeader != null) {
                             {
                                 ThemedIconButton(
@@ -4214,7 +4218,7 @@ private fun PolishedGlassShell(
                                     val active = state.selectedDestination.compactSelection() == dest
                                     val badgeCount = state.badgeCount(dest)
                                     val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                                    val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                                    val pillFg = if (active) cs.onPrimaryContainer else chromeSecondaryFg
                                     Column(
                                         modifier =
                                         itemModifier
@@ -6920,6 +6924,7 @@ private fun CompactDockShell(
                 baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
@@ -7164,7 +7169,7 @@ internal fun rememberResolvedSubViewState(
     if (visibleSubEntries.isEmpty()) return null
     LaunchedEffect(screenKey, hideMarketplaceTab, activeSubId) {
         if (hideMarketplaceTab && activeSubId == "marketplace") {
-            host.subViews.select(screenKey, "all")
+            host.inventoryNavigation.selectTab("all", recordHistory = false)
         }
     }
     val effectiveActiveSubId = if (hideMarketplaceTab && activeSubId == "marketplace") {
@@ -7214,9 +7219,13 @@ internal fun rememberResolvedSubViewState(
             else -> emptyMap()
         }
     }
-    val onSelect: (String) -> Unit = remember(host, screenKey, isChat) {
+    val onSelect: (String) -> Unit = remember(host, screenKey, isChat, isInventory) {
         { selected ->
-            host.subViews.select(screenKey, selected)
+            if (isInventory) {
+                host.inventoryNavigation.selectTab(selected)
+            } else {
+                host.subViews.select(screenKey, selected)
+            }
             if (isChat && selected == "local") {
                 host.session.markLocalChatRead()
             }
