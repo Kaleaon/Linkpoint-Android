@@ -24,9 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -879,7 +876,7 @@ internal fun FloaterWindowFrame(
                                         text = { Text(text = shadeCd) },
                                         leadingIcon = {
                                             Icon(
-                                                imageVector = if (shaded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                                                imageVector = if (shaded) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronUp,
                                                 contentDescription = null,
                                             )
                                         },
@@ -1203,7 +1200,7 @@ private fun FloaterStandardCaptionButtons(
 ) {
     FloaterCaptionButton(
         chrome = chrome,
-        icon = if (shaded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+        icon = if (shaded) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronUp,
         contentDescription = shadeCd,
         stateDescription = shadeStateDescription,
         chromeTestTag = "floater_shade_chrome_$panelId",

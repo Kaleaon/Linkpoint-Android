@@ -59,6 +59,8 @@ STATUS_WARN = "WARN"
 STATUS_FAIL = "FAIL"
 STATUS_MISSING = "MISSING"
 
+REGRESSION_FAILURE_KINDS = ("regression", "p95_regression", "p05_regression")
+
 _STATUS_SEVERITY = {
     STATUS_OK: 0,
     STATUS_IMPROVED: 0,
@@ -804,6 +806,7 @@ def validate_baseline_document(
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
     require_renderer_trace_baselines: bool = False,
+    spread_warnings: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Strictly validate a benchmark baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -1115,12 +1118,16 @@ def validate_baseline_document(
         ):
             spread_ratio = entry_p95 / entry_median
             if spread_ratio > effective_max_spread:
-                raise ValueError(
+                spread_msg = (
                     f"Baseline entry {key!r} has bimodal/noisy p95-to-median spread ratio "
                     f"({spread_ratio:.2f}x = {entry_p95:.6g} / {entry_median:.6g}) "
                     f"> maxP95ToMedianRatio ({effective_max_spread:.2f}x); "
                     f"split mixed paths, improve warmup/sampling, or set 'allowBimodalSpread': true."
                 )
+                if spread_warnings is not None:
+                    spread_warnings.append({"key": key, "message": spread_msg})
+                else:
+                    raise ValueError(spread_msg)
 
     dense_prefetch_key = "AvatarPrefetchBenchmarkTest::dense_15k_prefetch_pass"
     sparse_prefetch_key = "AvatarPrefetchBenchmarkTest::sparse_prefetch_pass"
@@ -1281,8 +1288,12 @@ def validate_baseline_workflow_alignment(
             ("minSamples", "opensim_samples", "OPENSIM_SAMPLES", int),
         )
     else:
-        job_names = ("refresh-baseline", "refresh-macrobenchmark-baseline")
-        job_label = "jobs.refresh-baseline"
+        if os.path.basename(workflow_path) == "physical-device-lab.yml":
+            job_names = ("report-macrobenchmark",)
+            job_label = "jobs.report-macrobenchmark"
+        else:
+            job_names = ("refresh-baseline", "refresh-macrobenchmark-baseline")
+            job_label = "jobs.refresh-baseline"
         required_mappings = (
             ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
             ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
@@ -1358,6 +1369,7 @@ def load_baseline(
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
     require_renderer_trace_baselines: bool = False,
+    spread_warnings: list[dict[str, str]] | None = None,
 ) -> dict[str, Any] | None:
     if not baseline_path:
         return None
@@ -1371,6 +1383,7 @@ def load_baseline(
         require_run_provenance=require_run_provenance,
         require_max_spread=require_max_spread,
         require_renderer_trace_baselines=require_renderer_trace_baselines,
+        spread_warnings=spread_warnings,
     )
 
 
@@ -2384,6 +2397,8 @@ def emit_annotations(
     failures: list[dict[str, str]],
     parse_errors: list[dict[str, str]],
     stream=None,
+    *,
+    downgrade_regression_errors: bool = False,
 ) -> None:
     out = stream or sys.stdout
     for err in parse_errors:
@@ -2393,7 +2408,12 @@ def emit_annotations(
     for item in failures:
         title = escape_annotation_property(item["key"])
         body = escape_annotation_value(item["message"])
-        print(f"::error title={title}::{body}", file=out)
+        level = (
+            "warning"
+            if downgrade_regression_errors and item.get("kind") in REGRESSION_FAILURE_KINDS
+            else "error"
+        )
+        print(f"::{level} title={title}::{body}", file=out)
     for item in warnings:
         title = escape_annotation_property(item["key"])
         body = escape_annotation_value(item["message"])
@@ -2635,6 +2655,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     ap.add_argument(
+        "--warn-on-spread",
+        action="store_true",
+        help=(
+            "When used with --validate-baseline, emit ::warning annotations for entries "
+            "exceeding maxP95ToMedianRatio instead of failing validation (intended for "
+            "nightly candidate refresh artifacts only)."
+        ),
+    )
+    ap.add_argument(
         "--provenance-workflow",
         default="",
         help="Source workflow name to record in commit.workflow when using --write-baseline.",
@@ -2771,9 +2800,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--no-fail-on-regression",
         action="store_true",
         help=(
-            "Do not exit non-zero on median or p95 regression failures "
-            "(missing benchmarks, missing renderer trace metrics, CPU-only fallback rejections, "
-            "and parse errors still fail)."
+            "Do not exit non-zero on median, p95, or p05 regression failures and downgrade "
+            "their annotations to warnings (missing benchmarks, missing renderer trace metrics, "
+            "CPU-only fallback rejections, and parse errors still fail)."
         ),
     )
     ap.add_argument(
@@ -2794,6 +2823,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.validate_baseline:
+        spread_warnings: list[dict[str, str]] | None = [] if args.warn_on_spread else None
         try:
             baseline_doc = load_baseline(
                 args.validate_baseline,
@@ -2801,6 +2831,7 @@ def main(argv: list[str] | None = None) -> int:
                 require_run_provenance=args.require_run_provenance,
                 require_max_spread=args.require_max_spread,
                 require_renderer_trace_baselines=args.require_renderer_trace_baselines,
+                spread_warnings=spread_warnings,
             )
             assert baseline_doc is not None
             if args.check_refresh_workflow:
@@ -2820,15 +2851,25 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"Baseline validation failed for {args.validate_baseline}: {exc}", file=sys.stderr)
             return 1
+        if spread_warnings:
+            for item in spread_warnings:
+                title = escape_annotation_property(item["key"])
+                body = escape_annotation_value(item["message"])
+                print(f"::warning title={title}::{body}")
         extra = (
             f", aligned with {args.check_refresh_workflow}"
             if args.check_refresh_workflow
             else ""
         )
+        warn_suffix = (
+            f", {len(spread_warnings)} spread warning(s)"
+            if spread_warnings
+            else ""
+        )
         print(
             f"[report_benchmarks] OK: validated {args.validate_baseline} "
             f"({len(baseline_doc['benchmarks'])} benchmark case(s), "
-            f"schemaVersion={baseline_doc['schemaVersion']}{extra})."
+            f"schemaVersion={baseline_doc['schemaVersion']}{extra}{warn_suffix})."
         )
         return 0
 
@@ -2943,7 +2984,12 @@ def main(argv: list[str] | None = None) -> int:
             fh.write("\n")
 
     if not upstream_failed:
-        emit_annotations(comparison["warnings"], comparison["failures"], parse_errors)
+        emit_annotations(
+            comparison["warnings"],
+            comparison["failures"],
+            parse_errors,
+            downgrade_regression_errors=args.no_fail_on_regression,
+        )
 
     markdown = render_markdown(
         comparison,
@@ -2970,7 +3016,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if comparison["failures"]:
         has_non_regression_failure = any(
-            item.get("kind") not in ("regression", "p95_regression")
+            item.get("kind") not in REGRESSION_FAILURE_KINDS
             for item in comparison["failures"]
         )
         if has_non_regression_failure or not args.no_fail_on_regression:
