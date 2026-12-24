@@ -178,6 +178,11 @@ data class DeviceTierDefaults(
     val localGridServerConfig: LocalGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
     val environmentAcousticsEnabled: Boolean = true,
     val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
+    val legacyBakeFetchConcurrency: Int = STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY,
+    val legacyBakeCompositeConcurrency: Int = STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+    val legacyBakeUploadConcurrency: Int = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+    val legacyBakeDecodeTargetPx: Int = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+    val legacyBakeStrictDecodeBound: Boolean = false,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -410,6 +415,16 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES: Int = 8
         const val STANDARD_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
         const val HIGH_END_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
+        const val CONSTRAINED_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 2
+        const val STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 6
+        const val HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 6
+        const val CONSTRAINED_LEGACY_BAKE_COMPOSITE_CONCURRENCY: Int = 1
+        const val STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY: Int = 4
+        const val HIGH_END_LEGACY_BAKE_COMPOSITE_CONCURRENCY: Int = 4
+        const val CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 2
+        const val STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
+        const val HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
+        const val DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX: Int = CONSTRAINED_MAX_TEXTURE_DIMENSION
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -613,6 +628,11 @@ data class DeviceTierDefaults(
             localGridServerConfig = CONSTRAINED_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = false,
             maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
+            legacyBakeFetchConcurrency = CONSTRAINED_LEGACY_BAKE_FETCH_CONCURRENCY,
+            legacyBakeCompositeConcurrency = CONSTRAINED_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+            legacyBakeUploadConcurrency = CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeStrictDecodeBound = true,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -739,6 +759,11 @@ data class DeviceTierDefaults(
             localGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
+            legacyBakeFetchConcurrency = STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY,
+            legacyBakeCompositeConcurrency = STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+            legacyBakeUploadConcurrency = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeStrictDecodeBound = false,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -865,6 +890,11 @@ data class DeviceTierDefaults(
             localGridServerConfig = HIGH_END_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,
+            legacyBakeFetchConcurrency = HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY,
+            legacyBakeCompositeConcurrency = HIGH_END_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+            legacyBakeUploadConcurrency = HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeStrictDecodeBound = false,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
