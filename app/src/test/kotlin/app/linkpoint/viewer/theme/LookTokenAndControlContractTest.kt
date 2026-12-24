@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
+import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
@@ -59,6 +60,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
@@ -2461,8 +2463,8 @@ class LookTokenAndControlContractTest {
                 } else {
                     val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
                     assertEquals("$tag non-shader card shadowElevation", expectedShadow, defaultPolicy.shadowElevation)
-                    if (pack.look.card == CardStyle.RULE) {
-                        assertNull("$tag CardStyle.RULE card routes solid caller border to top rule", explicitBorderPolicy.surfaceBorder)
+                    if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.FLAT) {
+                        assertNull("$tag ${pack.look.card} card suppresses 4-sided solid caller border", explicitBorderPolicy.surfaceBorder)
                     } else {
                         assertEquals("$tag non-shader card preserves caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
                     }
@@ -2510,8 +2512,8 @@ class LookTokenAndControlContractTest {
                     shadowElevation = 4.dp,
                 )
                 assertFalse("$tag glassEnabled=false must disable useShaderBackdrop", fallbackPolicy.useShaderBackdrop)
-                if (pack.look.card == CardStyle.RULE) {
-                    assertNull("$tag CardStyle.RULE glassEnabled=false routes solid caller border to top rule", fallbackPolicy.surfaceBorder)
+                if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.FLAT) {
+                    assertNull("$tag ${pack.look.card} glassEnabled=false suppresses 4-sided solid caller border", fallbackPolicy.surfaceBorder)
                 } else {
                     assertEquals("$tag glassEnabled=false must restore caller border on Surface", callerBorder, fallbackPolicy.surfaceBorder)
                 }
@@ -2571,8 +2573,10 @@ class LookTokenAndControlContractTest {
                     } else {
                         val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
-                        if (role == ThemedSurfaceRole.CARD && pack.look.card == CardStyle.RULE) {
-                            assertNull("$tag CardStyle.RULE ThemedSurface(CARD) routes solid caller border to top rule", explicitSurfacePolicy.surfaceBorder)
+                        val suppressesSolidSurfaceBorder = (role == ThemedSurfaceRole.CARD && pack.look.card == CardStyle.RULE) ||
+                            ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT)
+                        if (suppressesSolidSurfaceBorder) {
+                            assertNull("$tag ${pack.look.card} ThemedSurface($role) suppresses 4-sided solid caller border", explicitSurfacePolicy.surfaceBorder)
                         } else {
                             assertEquals("$tag ThemedSurface($role) non-shader preserves caller border", callerBorder, explicitSurfacePolicy.surfaceBorder)
                         }
@@ -2598,8 +2602,10 @@ class LookTokenAndControlContractTest {
                         shadowElevation = 4.dp,
                     )
                     assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
-                    if (role == ThemedSurfaceRole.CARD && pack.look.card == CardStyle.RULE) {
-                        assertNull("$tag CardStyle.RULE ThemedSurface(CARD) glassEnabled=false routes solid caller border to top rule", fallbackSurfacePolicy.surfaceBorder)
+                    val suppressesSolidFallbackBorder = (role == ThemedSurfaceRole.CARD && pack.look.card == CardStyle.RULE) ||
+                        ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT)
+                    if (suppressesSolidFallbackBorder) {
+                        assertNull("$tag ${pack.look.card} ThemedSurface($role) glassEnabled=false suppresses 4-sided solid caller border", fallbackSurfacePolicy.surfaceBorder)
                     } else {
                         assertEquals("$tag ThemedSurface($role) glassEnabled=false restores caller border", callerBorder, fallbackSurfacePolicy.surfaceBorder)
                     }
@@ -3534,19 +3540,20 @@ class LookTokenAndControlContractTest {
                     borderColor = scheme.error,
                     useDefaultBorder = true,
                 )
-                if (isRuleCard) {
+                val suppressesCardBorderColor = isRuleCard || pack.look.card == CardStyle.FLAT
+                if (suppressesCardBorderColor) {
                     assertNull("$tag ThemedSurface(CARD) with borderColor must omit 4-sided style border", tintedCardStyle.border)
                     assertNull("$tag ThemedSurface(CARD) with borderColor must omit 4-sided surfaceBorder", tintedCardSurfacePolicy.surfaceBorder)
                     assertNull("$tag resolveThemedSurfaceStyle(CARD) with borderColor must omit 4-sided border", directTintedCardStyle.border)
                     assertNull("$tag ThemedCard with borderColor must omit 4-sided surfaceBorder", tintedThemedCardPolicy.surfaceBorder)
                 } else {
-                    assertEquals("$tag non-rule ThemedSurface(CARD) must preserve borderColor stroke", expectedTintedStroke, tintedCardStyle.border)
-                    assertEquals("$tag non-rule ThemedSurface(CARD) must preserve surfaceBorder", expectedTintedStroke, tintedCardSurfacePolicy.surfaceBorder)
-                    assertEquals("$tag non-rule resolveThemedSurfaceStyle(CARD) must preserve borderColor stroke", expectedTintedStroke, directTintedCardStyle.border)
-                    assertEquals("$tag non-rule ThemedCard must preserve borderColor stroke", expectedTintedStroke, tintedThemedCardPolicy.surfaceBorder)
+                    assertEquals("$tag non-rule/flat ThemedSurface(CARD) must preserve borderColor stroke", expectedTintedStroke, tintedCardStyle.border)
+                    assertEquals("$tag non-rule/flat ThemedSurface(CARD) must preserve surfaceBorder", expectedTintedStroke, tintedCardSurfacePolicy.surfaceBorder)
+                    assertEquals("$tag non-rule/flat resolveThemedSurfaceStyle(CARD) must preserve borderColor stroke", expectedTintedStroke, directTintedCardStyle.border)
+                    assertEquals("$tag non-rule/flat ThemedCard must preserve borderColor stroke", expectedTintedStroke, tintedThemedCardPolicy.surfaceBorder)
                 }
 
-                // SolidColor explicit border routes in CardStyle.RULE unless allowRuleBorderRouting = false; non-RULE preserves 4-sided border
+                // SolidColor explicit border routes/suppresses in CardStyle.RULE and CardStyle.FLAT unless allowRuleBorderRouting = false; others preserve 4-sided border
                 val (_, explicitCardSurfacePolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
@@ -3564,12 +3571,12 @@ class LookTokenAndControlContractTest {
                     borderColor = scheme.error,
                     useDefaultBorder = true,
                 )
-                if (pack.look.card == CardStyle.RULE) {
-                    assertNull("$tag CardStyle.RULE ThemedSurface(CARD) must route SolidColor explicit border", explicitCardSurfacePolicy.surfaceBorder)
-                    assertNull("$tag CardStyle.RULE ThemedCard must route SolidColor explicit border", explicitThemedCardPolicy.surfaceBorder)
+                if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.FLAT) {
+                    assertNull("$tag ${pack.look.card} ThemedSurface(CARD) must suppress SolidColor explicit border", explicitCardSurfacePolicy.surfaceBorder)
+                    assertNull("$tag ${pack.look.card} ThemedCard must suppress SolidColor explicit border", explicitThemedCardPolicy.surfaceBorder)
                 } else {
-                    assertEquals("$tag non-RULE ThemedSurface(CARD) must preserve explicit border", explicitBorder, explicitCardSurfacePolicy.surfaceBorder)
-                    assertEquals("$tag non-RULE ThemedCard must preserve explicit border", explicitBorder, explicitThemedCardPolicy.surfaceBorder)
+                    assertEquals("$tag non-RULE/FLAT ThemedSurface(CARD) must preserve explicit border", explicitBorder, explicitCardSurfacePolicy.surfaceBorder)
+                    assertEquals("$tag non-RULE/FLAT ThemedCard must preserve explicit border", explicitBorder, explicitThemedCardPolicy.surfaceBorder)
                 }
 
                 val (_, explicitOptOutSurfacePolicy) = resolveThemedSurfacePolicy(
@@ -3614,8 +3621,13 @@ class LookTokenAndControlContractTest {
                         borderColor = scheme.error,
                         useDefaultBorder = true,
                     )
-                    assertEquals("$tag $nonCardRole must preserve 4-sided borderColor stroke", expectedTintedStroke, nonCardStyle.border)
-                    assertEquals("$tag $nonCardRole must preserve 4-sided surfaceBorder", expectedTintedStroke, nonCardPolicy.surfaceBorder)
+                    if (pack.look.card == CardStyle.FLAT && nonCardRole == ThemedSurfaceRole.TILE) {
+                        assertNull("$tag CardStyle.FLAT TILE must omit 4-sided borderColor stroke", nonCardStyle.border)
+                        assertNull("$tag CardStyle.FLAT TILE must omit 4-sided surfaceBorder", nonCardPolicy.surfaceBorder)
+                    } else {
+                        assertEquals("$tag $nonCardRole must preserve 4-sided borderColor stroke", expectedTintedStroke, nonCardStyle.border)
+                        assertEquals("$tag $nonCardRole must preserve 4-sided surfaceBorder", expectedTintedStroke, nonCardPolicy.surfaceBorder)
+                    }
                 }
 
                 // 2. ThemedCard accentBarColor / borderColor tint, WCAG AA chrome contrast & suppression
@@ -5638,6 +5650,294 @@ class LookTokenAndControlContractTest {
 
         // MAC_AQUA must remain SurfaceTreatment.AQUA_PORCELAIN (excluded from frosted clamping)
         assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+    }
+
+    @Test
+    fun metroFlatCardAndTileBorderRoutingSuppressesBoxStrokesAndRoutesAccentBar() {
+        val metro = LayoutPacks.METRO
+        for (palette in Palettes.ALL) {
+            val tag = "${palette.key} × ${metro.key}"
+            val cs = buildLinkpointColorScheme(palette, metro)
+            val extra = buildLinkpointExtraColors(palette, metro)
+            val look = LookResolver.resolve(metro, cs, extra)
+            val solidBorder = look.borderStroke(cs.outlineVariant)
+            val tintedBorderColor = cs.primary.copy(alpha = 0.55f)
+            val gradientBorder = BorderStroke(1.dp, Brush.linearGradient(listOf(cs.primary, cs.secondary)))
+
+            // 1. CARD and TILE suppress borderColor and SolidColor border when useDefaultBorder & allowRuleBorderRouting are true
+            val cardWithBorderColor = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                borderColor = tintedBorderColor,
+                useDefaultBorder = true,
+            )
+            val cardWithSolidBorder = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                border = solidBorder,
+                useDefaultBorder = true,
+            )
+            assertNull("$tag Metro ThemedCard with borderColor must omit 4-sided border", cardWithBorderColor.surfaceBorder)
+            assertNull("$tag Metro ThemedCard with SolidColor border must omit 4-sided border", cardWithSolidBorder.surfaceBorder)
+
+            for (flatRole in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE)) {
+                val (policyColorStyle, policyColorBackdrop) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = flatRole,
+                    borderColor = tintedBorderColor,
+                    useDefaultBorder = true,
+                )
+                val (policySolidStyle, policySolidBackdrop) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = flatRole,
+                    border = solidBorder,
+                    useDefaultBorder = true,
+                )
+                val directColorStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = flatRole,
+                    borderColor = tintedBorderColor,
+                    useDefaultBorder = true,
+                )
+                val directSolidStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = flatRole,
+                    border = solidBorder,
+                    useDefaultBorder = true,
+                )
+                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(borderColor) style.border", policyColorStyle.border)
+                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(borderColor) surfaceBorder", policyColorBackdrop.surfaceBorder)
+                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(border) style.border", policySolidStyle.border)
+                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(border) surfaceBorder", policySolidBackdrop.surfaceBorder)
+                assertNull("$tag Metro $flatRole resolveThemedSurfaceStyle(borderColor) border", directColorStyle.border)
+                assertNull("$tag Metro $flatRole resolveThemedSurfaceStyle(border) border", directSolidStyle.border)
+
+                // Opt-out flags preserve explicit borders on CARD and TILE
+                val (_, noDefaultBorderPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = flatRole,
+                    border = solidBorder,
+                    useDefaultBorder = false,
+                )
+                val (_, noRoutingPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = flatRole,
+                    border = solidBorder,
+                    useDefaultBorder = true,
+                    allowRuleBorderRouting = false,
+                )
+                val directNoDefaultStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = flatRole,
+                    borderColor = tintedBorderColor,
+                    useDefaultBorder = false,
+                )
+                val directNoRoutingStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = flatRole,
+                    borderColor = tintedBorderColor,
+                    useDefaultBorder = true,
+                    allowRuleBorderRouting = false,
+                )
+                assertEquals("$tag Metro $flatRole useDefaultBorder=false preserves border", solidBorder, noDefaultBorderPolicy.surfaceBorder)
+                assertEquals("$tag Metro $flatRole allowRuleBorderRouting=false preserves border", solidBorder, noRoutingPolicy.surfaceBorder)
+                assertEquals("$tag Metro $flatRole direct useDefaultBorder=false preserves borderColor", look.borderStroke(tintedBorderColor), directNoDefaultStyle.border)
+                assertEquals("$tag Metro $flatRole direct allowRuleBorderRouting=false preserves borderColor", look.borderStroke(tintedBorderColor), directNoRoutingStyle.border)
+
+                // Non-SolidColor gradient brush borders are never silently dropped
+                val (gradientStyle, gradientPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = flatRole,
+                    border = gradientBorder,
+                    useDefaultBorder = true,
+                )
+                assertEquals("$tag Metro $flatRole must preserve gradient style border", gradientBorder, gradientStyle.border)
+                assertEquals("$tag Metro $flatRole must preserve gradient surfaceBorder", gradientBorder, gradientPolicy.surfaceBorder)
+            }
+
+            // 2. BADGE and PANEL preserve 4-sided caller borders (including HUD viewportOverlayBorder)
+            for (preservedRole in listOf(ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL)) {
+                val (colorStyle, colorPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = preservedRole,
+                    borderColor = tintedBorderColor,
+                    useDefaultBorder = true,
+                )
+                val (solidStyle, solidPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = preservedRole,
+                    border = solidBorder,
+                    useDefaultBorder = true,
+                )
+                assertEquals("$tag Metro $preservedRole preserves borderColor style", look.borderStroke(tintedBorderColor), colorStyle.border)
+                assertEquals("$tag Metro $preservedRole preserves borderColor surfaceBorder", look.borderStroke(tintedBorderColor), colorPolicy.surfaceBorder)
+                assertEquals("$tag Metro $preservedRole preserves SolidColor style", solidBorder, solidStyle.border)
+                assertEquals("$tag Metro $preservedRole preserves SolidColor surfaceBorder", solidBorder, solidPolicy.surfaceBorder)
+            }
+
+            val overlayBorder = look.viewportOverlayBorder
+            assertNotNull("$tag Metro viewportOverlayBorder must remain non-null for HUD overlays", overlayBorder)
+            assertEquals("$tag Metro viewportOverlayBorder width must remain 1.dp", 1.dp, overlayBorder!!.width)
+            val (_, hudPanelPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.PANEL,
+                border = overlayBorder,
+                useDefaultBorder = false,
+            )
+            assertEquals("$tag Metro HUD PANEL must preserve viewportOverlayBorder", overlayBorder, hudPanelPolicy.surfaceBorder)
+
+            // 3. ThemedCard opt-outs and gradient border preservation
+            val cardNoDefault = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                border = solidBorder,
+                useDefaultBorder = false,
+            )
+            val cardNoRouting = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                borderColor = tintedBorderColor,
+                useDefaultBorder = true,
+                allowRuleBorderRouting = false,
+            )
+            val cardGradient = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                border = gradientBorder,
+                useDefaultBorder = true,
+            )
+            assertEquals("$tag Metro ThemedCard useDefaultBorder=false preserves border", solidBorder, cardNoDefault.surfaceBorder)
+            assertEquals("$tag Metro ThemedCard allowRuleBorderRouting=false preserves borderColor", look.borderStroke(tintedBorderColor), cardNoRouting.surfaceBorder)
+            assertEquals("$tag Metro ThemedCard preserves gradient border", gradientBorder, cardGradient.surfaceBorder)
+
+            // 4. ThemedCard 4dp accent bar routing under Metro
+            assertEquals("$tag Metro cardAccentBarWidth must remain 4.dp", 4.dp, look.cardAccentBarWidth)
+            assertEquals(
+                "$tag Metro ThemedCard routes borderColor to accent bar when accentBarColor is null",
+                tintedBorderColor,
+                resolveThemedCardAccentBarColor(
+                    look = look,
+                    accentBarColor = null,
+                    borderColor = tintedBorderColor,
+                ),
+            )
+            assertEquals(
+                "$tag Metro ThemedCard routes SolidColor border to accent bar when accentBarColor is null",
+                cs.error,
+                resolveThemedCardAccentBarColor(
+                    look = look,
+                    accentBarColor = null,
+                    border = BorderStroke(1.dp, cs.error),
+                ),
+            )
+            assertEquals(
+                "$tag Metro ThemedCard keeps explicit accentBarColor precedence over borderColor",
+                cs.tertiary,
+                resolveThemedCardAccentBarColor(
+                    look = look,
+                    accentBarColor = cs.tertiary,
+                    borderColor = tintedBorderColor,
+                ),
+            )
+            assertEquals(
+                "$tag Metro ThemedCard keeps explicit Color.Transparent accentBarColor opt-out",
+                Color.Transparent,
+                resolveThemedCardAccentBarColor(
+                    look = look,
+                    accentBarColor = Color.Transparent,
+                    borderColor = tintedBorderColor,
+                ),
+            )
+            assertEquals(
+                "$tag Metro ThemedCard ignores transparent borderColor for accent bar",
+                look.cardAccentBarColor,
+                resolveThemedCardAccentBarColor(
+                    look = look,
+                    accentBarColor = null,
+                    borderColor = Color.Transparent,
+                ),
+            )
+            assertEquals(
+                "$tag Metro ThemedCard ignores gradient border for accent bar",
+                look.cardAccentBarColor,
+                resolveThemedCardAccentBarColor(
+                    look = look,
+                    accentBarColor = null,
+                    border = gradientBorder,
+                ),
+            )
+            assertEquals(
+                "$tag Metro ThemedCard skips accent bar routing when useDefaultBorder=false",
+                look.cardAccentBarColor,
+                resolveThemedCardAccentBarColor(
+                    look = look,
+                    accentBarColor = null,
+                    useDefaultBorder = false,
+                    borderColor = tintedBorderColor,
+                ),
+            )
+            assertEquals(
+                "$tag Metro ThemedCard skips accent bar routing when allowRuleBorderRouting=false",
+                look.cardAccentBarColor,
+                resolveThemedCardAccentBarColor(
+                    look = look,
+                    accentBarColor = null,
+                    allowRuleBorderRouting = false,
+                    borderColor = tintedBorderColor,
+                ),
+            )
+
+            // 5. Outlined button border remains 1dp under Metro
+            val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+            val outlinedBorder = resolveThemedOutlinedButtonBorder(
+                enabled = true,
+                isRetroBevel = false,
+                look = look,
+                stateTokens = stateTokens,
+            )
+            assertNotNull("$tag Metro outlined button must retain its 1dp border", outlinedBorder)
+            assertEquals("$tag Metro outlined button border width must remain 1.dp", 1.dp, outlinedBorder!!.width)
+        }
+
+        // Non-FLAT pack (e.g., LCARS with CardStyle.CAP) must not route borderColor into cardAccentBarColor
+        val palette = Palettes.ALL.first()
+        val capCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
+        val capExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS)
+        val capLook = LookResolver.resolve(LayoutPacks.LCARS, capCs, capExtra)
+        assertEquals(
+            "Non-FLAT CardStyle.CAP must keep default cardAccentBarColor when accentBarColor is null",
+            capLook.cardAccentBarColor,
+            resolveThemedCardAccentBarColor(
+                look = capLook,
+                accentBarColor = null,
+                borderColor = capCs.error,
+            ),
+        )
     }
 
     @Test
