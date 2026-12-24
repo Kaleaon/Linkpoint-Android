@@ -4580,17 +4580,15 @@ internal fun LoginCardShell(
         }
 
         CardStyle.BOX, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
-            val decoratedMod = when (layout.navChrome) {
-                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
-                    val retroBevel = look.retroControlBevel
-                    modifier.bevel3DFrame(
-                        raised = true,
-                        thickness = if (retroBevel.enabled) retroBevel.thickness else 2.dp,
-                        doubleBevel = if (retroBevel.enabled) retroBevel.doubleBevel else true,
-                    )
-                }
+            val retroBevel = look.retroControlBevel
+            val decoratedMod = when {
+                retroBevel.enabled -> modifier.bevel3DFrame(
+                    raised = retroBevel.raisedPolarity,
+                    thickness = retroBevel.thickness,
+                    doubleBevel = retroBevel.doubleBevel,
+                )
 
-                NavChrome.STARGATE_COMMAND -> {
+                layout.navChrome == NavChrome.STARGATE_COMMAND -> {
                     val tactical = stargateTacticalColors(
                         colorScheme = cs,
                         accentColor = cs.primary,
@@ -4611,9 +4609,10 @@ internal fun LoginCardShell(
                 shape = look.cardShape,
                 containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
-                border = resolveLoginCardShellBorder(layout, look),
+                border = if (retroBevel.enabled) null else resolveLoginCardShellBorder(layout, look),
                 useDefaultBorder = false,
                 shadowElevation = look.cardElevation,
+                applySurfaceTreatment = !retroBevel.enabled,
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),

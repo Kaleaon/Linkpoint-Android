@@ -3710,10 +3710,10 @@ internal fun Modifier.themedSurfaceTreatment(
     overlayOpacity: Float = 0f,
     overlayBlendMode: String? = null,
     isSharpBevel: Boolean = false,
-    doubleBevel: Boolean = bevelThickness >= 2.dp,
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = false,
     cornerRadii: SurfaceCornerRadii? = null,
+    doubleBevel: Boolean = bevelThickness >= 2.dp,
     bevelRaised: Boolean = true,
 ): Modifier {
     val isLightBackdrop = if (resolvedContainer == Color.Unspecified) {

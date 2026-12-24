@@ -1200,6 +1200,27 @@ internal fun previewCardTitleStyle(
     typography.labelLarge
 }
 
+@Composable
+internal fun LiveDesignPreviewCardForTest(
+    activeLayout: LayoutPack,
+    activePalette: PaletteDef,
+    crtEffectsEnabled: Boolean,
+    glassEffectsEnabled: Boolean,
+    crtPausedByPowerPolicy: Boolean = false,
+    glassPausedByPowerPolicy: Boolean = false,
+    largeTypeEnabled: Boolean = false,
+) {
+    LiveDesignPreviewCard(
+        activeLayout = activeLayout,
+        activePalette = activePalette,
+        crtEffectsEnabled = crtEffectsEnabled,
+        glassEffectsEnabled = glassEffectsEnabled,
+        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+        glassPausedByPowerPolicy = glassPausedByPowerPolicy,
+        largeTypeEnabled = largeTypeEnabled,
+    )
+}
+
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @Composable
 internal fun LiveDesignPreviewCard(
@@ -1247,9 +1268,9 @@ internal fun LiveDesignPreviewCard(
             Modifier
                 .fillMaxWidth()
                 .bevel3DFrame(
-                    raised = true,
+                    raised = retroBevel.raisedPolarity,
                     thickness = if (retroBevel.enabled) retroBevel.thickness else 2.dp,
-                    doubleBevel = if (retroBevel.enabled) retroBevel.doubleBevel else true,
+                    doubleBevel = retroBevel.doubleBevel,
                 )
         }
 
@@ -1338,8 +1359,8 @@ internal fun LiveDesignPreviewCard(
                     containerColor = cardColor,
                     border = cardBorder,
                     useDefaultBorder = false,
-                    applySurfaceTreatment = false,
                     tonalElevation = cardElevation,
+                    applySurfaceTreatment = false,
                     modifier = cardModifier.testTag("appearance_live_preview_card"),
                 ) {
                     val clippedBackdropModifier = if (
