@@ -44,7 +44,9 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -505,5 +507,110 @@ class WorldRadialPieMenuComposeRobolectricTest {
         val _ = cancelNode.performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
         val _ = cancelNode.assertIsFocused()
+    }
+
+    @Test
+    fun orbitalFrostedRadialPieAvoidsDoubleFrostedStackingOnCancelHubAndKeepsMoreActionsFrosted() {
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+        val paletteState = mutableStateOf(Palettes.byKey("stargate_atlantis"))
+        var dismissCount = 0
+        var moreCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(palette = paletteState.value, layout = LayoutPacks.ORBITAL) {
+                    Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                        WorldRadialPieMenuContent(
+                            targetName = "Orbital Beacon",
+                            anchorXPx = 200f,
+                            anchorYPx = 400f,
+                            slices = slices,
+                            onSelectAction = {},
+                            onMoreActions = { moreCount++ },
+                            onDismiss = { dismissCount++ },
+                        )
+                    }
+                }
+            }
+        }
+
+        val palettes = listOf("stargate_atlantis", "noir")
+        palettes.forEachIndexed { idx, paletteKey ->
+            composeRule.runOnUiThread { paletteState.value = Palettes.byKey(paletteKey) }
+            composeRule.waitForIdle()
+
+            val backdropNode = composeRule.onNodeWithTag("world_radial_ring_frosted_backdrop")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val cancelHubNode = composeRule.onNodeWithTag("world_radial_cancel_hub")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .fetchSemanticsNode()
+            val moreActionsNode = composeRule.onNodeWithTag("world_radial_more_actions")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .fetchSemanticsNode()
+
+            assertTrue(
+                "$paletteKey: world_radial_ring_frosted_backdrop must render liquidGlassSurface",
+                countDrawWithCacheModifiers(backdropNode) >= 1,
+            )
+            assertEquals(
+                "$paletteKey: world_radial_cancel_hub must not stack a second liquidGlassSurface over world_radial_ring_frosted_backdrop",
+                0,
+                countDrawWithCacheModifiers(cancelHubNode),
+            )
+            assertTrue(
+                "$paletteKey: standalone world_radial_more_actions pill must render liquidGlassSurface",
+                countDrawWithCacheModifiers(moreActionsNode) >= 1,
+            )
+
+            val _ = composeRule.onNodeWithTag("world_radial_cancel_hub").performClick()
+            val _ = composeRule.onNodeWithTag("world_radial_more_actions").performClick()
+            composeRule.waitForIdle()
+            assertEquals(idx + 1, dismissCount)
+            assertEquals(idx + 1, moreCount)
+        }
+    }
+
+    private fun countDrawWithCacheModifiers(root: androidx.compose.ui.semantics.SemanticsNode): Int {
+        var count = 0
+        val visited = mutableSetOf<androidx.compose.ui.layout.LayoutInfo>()
+        val queue = ArrayDeque<androidx.compose.ui.layout.LayoutInfo>()
+        queue.add(root.layoutInfo)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (!visited.add(current)) continue
+            for (info in current.getModifierInfo()) {
+                info.modifier.foldIn(Unit) { _, element ->
+                    if (element.javaClass.simpleName == "DrawWithCacheElement") {
+                        count++
+                    }
+                }
+            }
+            val children = runCatching {
+                val method = current.javaClass.getMethod("get_children\$ui_release")
+                val mutableVector = method.invoke(current)
+                val asList = mutableVector?.javaClass?.getMethod("asMutableList")?.invoke(mutableVector)
+                @Suppress("UNCHECKED_CAST")
+                asList as? List<androidx.compose.ui.layout.LayoutInfo>
+            }.getOrNull() ?: runCatching {
+                val method = current.javaClass.getMethod("getChildren\$ui_release")
+                @Suppress("UNCHECKED_CAST")
+                method.invoke(current) as? List<androidx.compose.ui.layout.LayoutInfo>
+            }.getOrNull().orEmpty()
+            queue.addAll(children)
+        }
+        return count
     }
 }

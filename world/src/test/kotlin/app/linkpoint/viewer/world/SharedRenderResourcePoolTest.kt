@@ -97,6 +97,67 @@ class SharedRenderResourcePoolTest {
     )
 
     @Test
+    fun nullUuidFailsClosedAcrossPoolTextureAndGeometryCaches() {
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 256 * 1024L,
+                maxGeometryPoolBytes = 256 * 1024L,
+            )
+        val nullId = UUID(0L, 0L)
+        val data = sampleTexture(dim = 8, fill = 0x33)
+
+        // Put returns an unstored candidate; nothing is pooled or served.
+        val candidate = pool.putTexture(nullId, data)
+        assertSame(data, candidate.data)
+        assertEquals(0, pool.textureCount)
+        assertEquals(0L, pool.texturePoolBytes)
+        assertNull(pool.getTexture(nullId))
+        assertNull(pool.peekTexture(nullId))
+        assertEquals(0L, pool.textureHits)
+        assertEquals(0L, pool.textureMisses)
+        assertNull(
+            pool.putTextureIfEpochMatches(nullId, data, pool.currentTextureEpoch()),
+        )
+        assertEquals(0, pool.textureCount)
+        assertFalse(
+            pool.enqueueReadyForGpuIfPooled(
+                nullId,
+                PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                1f,
+            ),
+        )
+        assertNull(pool.streamState(nullId))
+
+        // Null-asset geometry keys (mesh/sculpt/rigged) likewise never pool.
+        val faces = listOf(sampleTriangleFace())
+        val keys =
+            listOf(
+                SharedGeometryKey.Mesh(nullId, "high_lod", mirrorMask = 0),
+                SharedGeometryKey.Sculpt(nullId, type = 1, mirrorMask = 0),
+                SharedGeometryKey.RiggedMesh(nullId, "high_lod", maxBoneIndex = 31),
+            )
+        for (key in keys) {
+            val entry = pool.putGeometry(key, faces)
+            assertSame(faces, entry.faces)
+            assertNull(pool.getGeometry(key))
+        }
+        assertEquals(0, pool.geometryCount)
+        assertEquals(0L, pool.geometryPoolBytes)
+        assertEquals(0L, pool.geometryHits)
+        assertEquals(0L, pool.geometryMisses)
+        // getOrPutFaces still builds, but the result is not retained.
+        var builds = 0
+        val built =
+            pool.getOrPutFaces(keys[0]) {
+                builds++
+                faces
+            }
+        assertSame(faces, built)
+        assertEquals(1, builds)
+        assertEquals(0, pool.geometryCount)
+    }
+
+    @Test
     fun texturePoolProtectsFullResFromPreviewDowngradeAndEvictsAfterGpuUpload() {
         val pool =
             SharedRenderResourcePool(
