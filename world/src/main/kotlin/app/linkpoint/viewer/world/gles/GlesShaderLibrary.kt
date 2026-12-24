@@ -429,7 +429,7 @@ object GlesShaderCatalog {
             }
         val premulExpr =
             if (linearSpace) {
-                "if (uPremulAlpha > 0.5 && uPbrParams.z <= 0.5) outCol *= base.a;"
+                "if (uPremulAlpha > 0.5 && (uPbrParams.z <= 0.5 || uToneMapEnabled > 0.5)) outCol *= base.a;"
             } else {
                 "if (uPremulAlpha > 0.5) outCol *= base.a;"
             }
@@ -3561,7 +3561,7 @@ object GlesShaderCatalog {
                             ao = mix(1.0, packedOcc, uOcclusionStrength);
                         }
                     }$clearcoatSheenLocals
-                    float pbrPremulScale = (uPremulAlpha > 0.5) ? base.a : 1.0;$outMaterialAssigns
+                    float pbrPremulScale = (uPremulAlpha > 0.5 && uToneMapEnabled <= 0.5) ? base.a : 1.0;$outMaterialAssigns
                     albedoLin *= pbrPremulScale;
                     emissive *= pbrPremulScale;
                     gFogInscatterAlpha = pbrPremulScale;
