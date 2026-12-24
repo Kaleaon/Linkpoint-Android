@@ -21,6 +21,8 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -1886,7 +1888,41 @@ class NotecardSafetyAndInventoryActionsTest {
                 // expected
             }
 
-            assertEquals("No HTTP requests should be issued for NULL_UUID", 0, httpCalls.get())
+            // Blank/invisible/BoM texture sentinels name no notecard, LSL
+            // text, or landmark asset either: same fail-closed refusal,
+            // before any disk-cache serve or HTTP fetch.
+            val sentinels = listOf(
+                FaceAppearance.BLANK_ID,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (sentinel in sentinels) {
+                diskCache.put(
+                    "notecard_$sentinel",
+                    NotecardParser.encodeLindenNotecard("Poisoned cached notecard", null),
+                )
+                try {
+                    val _ = session.readNotecard(sentinel)
+                    fail("Expected IOException when calling readNotecard($sentinel)")
+                } catch (_: IOException) {
+                    // expected
+                }
+                for (assetType in listOf(7, 10, ViewerSession.FT_LANDMARK)) {
+                    try {
+                        val _ = session.fetchAssetText(sentinel, assetType = assetType)
+                        fail("Expected IOException when calling fetchAssetText($sentinel, assetType = $assetType)")
+                    } catch (_: IOException) {
+                        // expected
+                    }
+                }
+                assertNull(
+                    "fetchLandmarkAsset must refuse sentinel $sentinel",
+                    session.fetchLandmarkAsset(sentinel),
+                )
+            }
+
+            assertEquals("No HTTP requests should be issued for NULL_UUID or sentinels", 0, httpCalls.get())
         } finally {
             scope.cancel()
             val _ = cacheDir.deleteRecursively()

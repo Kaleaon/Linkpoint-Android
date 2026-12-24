@@ -3550,7 +3550,8 @@ class LookTokenAndControlContractTest {
         assertEquals(1.dp, resolved.hudOverlayBorderWidth)
         assertEquals(RoundedCornerShape(2.dp), resolved.hudStatusIndicatorShape)
         assertEquals(0.88f, resolved.hudChipInactiveAlpha, 0.0001f)
-        assertEquals(0.94f, resolved.hudOverlaySurfaceAlpha, 0.0001f)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, resolved.hudOverlaySurfaceAlpha, 0.0001f)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, resolved.hudMacroStripSurfaceAlpha, 0.0001f)
         assertEquals(0.9.sp, resolved.hudChipLabelLetterSpacing)
 
         val pipBoyResolved = LookResolver.resolve(
@@ -5044,6 +5045,171 @@ class LookTokenAndControlContractTest {
                     assertEquals(0.dp, guarded.titleCapRadius)
                     assertEquals(RectangleShape, guarded.shape)
                     assertEquals(RectangleShape, guarded.actionButtonShape)
+                    assertFalse(guarded.isSweepDesk)
+                    assertFalse(guarded.isGlassChrome)
+                    assertFalse(guarded.showElbowBar)
+                    assertFalse(guarded.elbowBadge.visible)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun brutalistResolvesSharpFlatDesktopAdaptationAndGuardedFloaterChromeAcrossAll64Palettes() {
+        val brutalistPack = LayoutPacks.BRUTALIST
+        val brutalistDa = brutalistPack.desktopAdaptation
+        assertEquals(DesktopHeaderStyle.FLAT, brutalistDa.windowChrome.headerStyle)
+        assertEquals(DesktopCornerStyle.SHARP, brutalistDa.windowChrome.cornerStyle)
+        assertEquals(0.dp, brutalistDa.windowChrome.panelRadius)
+        assertEquals(0.dp, brutalistDa.windowChrome.controlRadius)
+        assertEquals(1.dp, brutalistDa.windowChrome.borderWidth)
+        assertFalse("BRUTALIST windowChrome shadow must be disabled", brutalistDa.windowChrome.shadow.enabled)
+        assertEquals(DesktopTextTransform.UPPERCASE, brutalistDa.menuBar.textTransform)
+        assertEquals(0.0f, brutalistDa.menuBar.letterSpacingEm, 0.0001f)
+        assertEquals(0.dp, brutalistDa.menuBar.dropdownRadius)
+        assertFalse("BRUTALIST menuBar dropdownShadow must be disabled", brutalistDa.menuBar.dropdownShadow.enabled)
+        assertEquals(0.dp, brutalistDa.taskbar.buttonRadius)
+        assertEquals(0.dp, brutalistDa.taskbar.quickChatBorderRadius)
+        assertEquals(0.dp, brutalistDa.cameraHud.panelRadius)
+        assertEquals(0.dp, brutalistDa.cameraHud.buttonRadius)
+        assertFalse("BRUTALIST cameraHud shadow must be disabled", brutalistDa.cameraHud.shadow.enabled)
+        assertEquals(0.dp, brutalistDa.sweep.titleCapRadius)
+        assertFalse("BRUTALIST desktopAdaptation must disable sweep elbow bar", brutalistDa.sweep.showElbowBar)
+        assertTrue("LayoutPacks.ALL must expose overridden BRUTALIST", brutalistPack in LayoutPacks.ALL)
+        assertEquals("LayoutPacks.byKey must expose overridden BRUTALIST", brutalistPack, LayoutPacks.byKey("brutalist"))
+
+        val coveredStyles = mutableSetOf<DesktopCornerStyle>()
+        for (palette in Palettes.ALL) {
+            palette.desktopAdaptation?.windowChrome?.cornerStyle?.let { coveredStyles += it }
+            val scheme = buildLinkpointColorScheme(palette, brutalistPack)
+            val extra = buildLinkpointExtraColors(palette, brutalistPack, scheme)
+            for (paletteDesktopOverride in listOf(palette.desktopAdaptation, null)) {
+                val resolvedLook = LookResolver.resolve(
+                    layout = brutalistPack,
+                    colorScheme = scheme,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = paletteDesktopOverride,
+                )
+                val da = resolvedLook.desktopAdaptation
+                assertEquals("${palette.key} Brutalist must retain sharp flat desktopAdaptation", brutalistDa, da)
+
+                val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(da)
+                assertEquals(0.0f, menuBarChrome.letterSpacingEm, 0.0001f)
+                assertEquals(DesktopTextTransform.UPPERCASE, menuBarChrome.textTransform)
+                assertEquals(0.dp, menuBarChrome.dropdownRadius)
+                assertEquals(RectangleShape, menuBarChrome.controlShape)
+                assertEquals(RectangleShape, menuBarChrome.dropdownShape)
+                assertEquals(0.dp, menuBarChrome.dropdownShadowElevation)
+                assertTrue(menuBarChrome.height >= 24.dp)
+
+                val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(da)
+                assertEquals(0.dp, taskbarChrome.buttonRadius)
+                assertEquals(RectangleShape, taskbarChrome.buttonShape)
+                assertEquals(0.dp, taskbarChrome.quickChatBorderRadius)
+                assertEquals(RectangleShape, taskbarChrome.quickChatShape)
+                assertTrue(taskbarChrome.height >= 24.dp)
+
+                val cameraHudChrome = LookResolver.resolveDesktopCameraHudChrome(
+                    desktopAdaptation = da,
+                    flatOverlayChrome = resolvedLook.flatOverlayChrome,
+                )
+                assertEquals(0.dp, cameraHudChrome.panelRadius)
+                assertEquals(RectangleShape, cameraHudChrome.panelShape)
+                assertEquals(0.dp, cameraHudChrome.buttonRadius)
+                assertEquals(RectangleShape, cameraHudChrome.buttonShape)
+                assertEquals(0.dp, cameraHudChrome.shadowElevation)
+                assertFalse(cameraHudChrome.shadow.enabled)
+
+                for (isActive in listOf(true, false)) {
+                    for (isShaded in listOf(true, false)) {
+                        val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                        val tag = "${palette.key}/brutalist active=$isActive shaded=$isShaded"
+                        assertEquals("$tag headerStyle", DesktopHeaderStyle.FLAT, chrome.headerStyle)
+                        assertEquals("$tag cornerStyle", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                        assertFalse("$tag must never resolve LCARS sweep desk", chrome.isSweepDesk)
+                        assertFalse("$tag must never resolve glass chrome", chrome.isGlassChrome)
+                        assertFalse("$tag must never show elbow bar", chrome.showElbowBar)
+                        assertFalse("$tag must never show elbow badge", chrome.elbowBadge.visible)
+                        assertEquals("$tag panelRadius", 0.dp, chrome.panelRadius)
+                        assertEquals("$tag controlRadius", 0.dp, chrome.controlRadius)
+                        assertEquals("$tag titleCapRadius", 0.dp, chrome.titleCapRadius)
+                        assertEquals("$tag borderWidth", 1.dp, chrome.borderWidth)
+                        assertEquals("$tag titleLetterSpacingEm", 0.0f, chrome.titleLetterSpacingEm, 0.0001f)
+                        assertEquals("$tag sharp rectangle shape", RectangleShape, chrome.shape)
+                        assertEquals("$tag actionButtonShape", RectangleShape, chrome.actionButtonShape)
+                        assertEquals("$tag zero elevation", 0.dp, chrome.elevation)
+                        assertFalse("$tag disabled shadow", chrome.shadow.enabled)
+
+                        assertMinContrast(
+                            "$tag titleBarForeground on titleBarBackground",
+                            chrome.titleBarForeground,
+                            chrome.titleBarBackground,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                        val actionFg = ColorContrast.compositeOver(
+                            foreground = chrome.actionButtonForeground.copy(alpha = chrome.actionButtonAlpha),
+                            background = chrome.titleBarBackground,
+                        )
+                        assertMinContrast(
+                            "$tag actionButtonForeground on titleBarBackground",
+                            actionFg,
+                            chrome.titleBarBackground,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                        val borderColor = (chrome.border?.brush as? SolidColor)?.value
+                        assertNotNull("$tag border must be present", borderColor)
+                        assertMinContrast(
+                            "$tag floater border on windowSurface",
+                            borderColor!!,
+                            chrome.windowSurface,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Expected canonical palettes to cover SHARP, ROUNDED, PILL, and QUIET",
+            coveredStyles.containsAll(
+                setOf(
+                    DesktopCornerStyle.SHARP,
+                    DesktopCornerStyle.ROUNDED,
+                    DesktopCornerStyle.PILL,
+                    DesktopCornerStyle.QUIET,
+                ),
+            ),
+        )
+
+        // Guard direct resolveFloaterChrome fallback when a non-Brutalist DesktopAdaptation sets DEFAULT/LCARS/GLASS or showElbowBar=true
+        val fallbackPalette = Palettes.byKey("material_design_dark")
+        val fallbackScheme = buildLinkpointColorScheme(fallbackPalette, brutalistPack)
+        val fallbackAdaptations = listOf(
+            CanonicalLayoutPacks.DEFAULT_DESKTOP_ADAPTATION,
+            LayoutPacks.LCARS.desktopAdaptation,
+            LayoutPacks.FRUTIGER_AERO.desktopAdaptation,
+        )
+        for (fallbackDa in fallbackAdaptations) {
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val guarded = LookResolver.resolveFloaterChrome(
+                        layout = brutalistPack,
+                        colorScheme = fallbackScheme,
+                        isActive = isActive,
+                        isShaded = isShaded,
+                        desktopAdaptation = fallbackDa,
+                    )
+                    assertEquals(DesktopHeaderStyle.FLAT, guarded.headerStyle)
+                    assertEquals(DesktopCornerStyle.SHARP, guarded.cornerStyle)
+                    assertEquals(0.dp, guarded.panelRadius)
+                    assertEquals(0.dp, guarded.controlRadius)
+                    assertEquals(0.dp, guarded.titleCapRadius)
+                    assertEquals(1.dp, guarded.borderWidth)
+                    assertEquals(0.0f, guarded.titleLetterSpacingEm, 0.0001f)
+                    assertEquals(RectangleShape, guarded.shape)
+                    assertEquals(RectangleShape, guarded.actionButtonShape)
+                    assertEquals(0.dp, guarded.elevation)
+                    assertFalse(guarded.shadow.enabled)
                     assertFalse(guarded.isSweepDesk)
                     assertFalse(guarded.isGlassChrome)
                     assertFalse(guarded.showElbowBar)

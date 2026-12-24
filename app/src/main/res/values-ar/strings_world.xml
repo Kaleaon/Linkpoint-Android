@@ -1689,6 +1689,14 @@
         <item quantity="many">%1$d كائنًا تحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
         <item quantity="other">%1$d كائن تحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="zero">تم حذف %1$d كائن مُزال في العالم.</item>
+        <item quantity="one">تم حذف كائن واحد مُزال (%1$d) في العالم.</item>
+        <item quantity="two">تم حذف كائنين مُزالين (%1$d) في العالم.</item>
+        <item quantity="few">تم حذف %1$d كائنات مُزالة في العالم.</item>
+        <item quantity="many">تم حذف %1$d كائنًا مُزالًا في العالم.</item>
+        <item quantity="other">تم حذف %1$d كائن مُزال في العالم.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="zero">تم إنشاء وربط %1$d كائن.</item>
         <item quantity="one">تم إنشاء وربط كائن واحد (%1$d).</item>
@@ -1713,6 +1721,14 @@
         <item quantity="many">تم إنشاء %1$d كائنًا.</item>
         <item quantity="other">تم إنشاء %1$d كائن.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="zero">تم إلغاء تتبع %1$d كائن مُزال من بيان المزامنة.</item>
+        <item quantity="one">تم إلغاء تتبع كائن واحد مُزال (%1$d) من بيان المزامنة.</item>
+        <item quantity="two">تم إلغاء تتبع كائنين مُزالين (%1$d) من بيان المزامنة.</item>
+        <item quantity="few">تم إلغاء تتبع %1$d كائنات مُزالة من بيان المزامنة.</item>
+        <item quantity="many">تم إلغاء تتبع %1$d كائنًا مُزالًا من بيان المزامنة.</item>
+        <item quantity="other">تم إلغاء تتبع %1$d كائن مُزال من بيان المزامنة.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">الكتابة فوق التعديلات البعيدة</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">تخطي التعارضات</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1724,6 +1740,8 @@
         <item quantity="other">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">التقدير الإرشادي (~%1$d LI) يتجاوز السعة المتبقية للقطعة (%2$d). تحقق من GetObjectCost المعتمد بعد الإنشاء.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">حذف الكائنات المُزالة في العالم</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">فك ارتباط وحذف الكائنات المُزالة من المنطقة؛ عند الإيقاف يتم إلغاء تتبعها فقط من بيان المزامنة.</string>
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
     <string name="world_build_rez_studio_plan_error_too_large">يتجاوز ملف خطة الاستوديو الحد الأقصى البالغ %1$d ميغابايت.</string>
@@ -1834,9 +1852,18 @@
         <item quantity="many">تمت مزامنة %1$d كائنًا (%2$d تم تحديثها، %3$d تم تخطيها).</item>
         <item quantity="other">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="zero">تمت إزالة %1$d كائن من هذه الخطة منذ آخر مزامنة.</item>
+        <item quantity="one">تمت إزالة كائن واحد (%1$d) من هذه الخطة منذ آخر مزامنة.</item>
+        <item quantity="two">تمت إزالة كائنين (%1$d) من هذه الخطة منذ آخر مزامنة.</item>
+        <item quantity="few">تمت إزالة %1$d كائنات من هذه الخطة منذ آخر مزامنة.</item>
+        <item quantity="many">تمت إزالة %1$d كائنًا من هذه الخطة منذ آخر مزامنة.</item>
+        <item quantity="other">تمت إزالة %1$d كائن من هذه الخطة منذ آخر مزامنة.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">إنشاء الخطة</string>
     <string name="world_build_rez_studio_plan_section_plan">الخطة المحددة</string>
     <string name="world_build_rez_studio_plan_section_preflight">فحص القطعة</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">الكائنات المُزالة</string>
     <string name="world_build_rez_studio_plan_section_textures">الأنسجة المحلية</string>
     <string name="world_build_rez_studio_plan_subtitle">بث خطة .pfs محلية مباشرة إلى هذه القطعة</string>
     <string name="world_build_rez_studio_plan_title">إنشاء خطة الاستوديو هنا</string>
