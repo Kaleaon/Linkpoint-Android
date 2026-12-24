@@ -488,13 +488,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("app-unit-tests", "    name: Android App Unit Tests\n", "    needs: [detect-changes]\n"),
             ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, app-checks]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, app-checks]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, app-checks]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, app-checks]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, app-checks, app-unit-tests]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, app-checks, app-unit-tests]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, app-checks, app-unit-tests]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, app-checks, app-unit-tests]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, app-checks]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, core-and-mockgrid, app-checks]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, app-checks, app-unit-tests]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, core-and-mockgrid, app-checks, app-unit-tests]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
@@ -2169,7 +2169,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, app-checks]\n"
+        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, app-checks, app-unit-tests]\n"
         self.assertIn(target, content)
         marker = content.index(target)
         timeout_snippet = "    timeout-minutes: 90\n"
@@ -5528,9 +5528,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-unit-tests",
                 "            :app:testDebugUnitTest \\\n"
+                "            :app:verifyRoborazziDebug \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            :app:testDebugUnitTest \\\n"
+                "            :app:verifyRoborazziDebug \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass --continue",
             ),
