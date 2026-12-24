@@ -3385,6 +3385,7 @@ internal fun HeaderActionIcons(
 
                     // Pocket 3D-Off quick toggle (<= 2 taps from any foreground tab)
                     val accountHubPocketMode by host.pocketModeEnabled.collectAsStateWithLifecycle()
+                    val pocketModeTitle = stringResource(R.string.pocket_mode_quick_prefs_title)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3395,7 +3396,7 @@ internal fun HeaderActionIcons(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.cardPadding)) {
                             Text(
-                                text = stringResource(R.string.pocket_mode_quick_prefs_title),
+                                text = pocketModeTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = cs.onSurface,
                             )
@@ -3408,6 +3409,9 @@ internal fun HeaderActionIcons(
                         ThemedSwitch(
                             checked = accountHubPocketMode,
                             onCheckedChange = host::setPocketModeEnabled,
+                            modifier = Modifier.semantics {
+                                contentDescription = pocketModeTitle
+                            },
                         )
                     }
 
@@ -5083,7 +5087,7 @@ private fun LcarsSplitFrameShell(
                             overflowFadeColor = cs.background,
                         ) {
                             val railScope = this
-                            val fontScale = LocalDensity.current.fontScale
+                            val fontScale = currentEffectiveFontScale()
                             val isSlimRail = spineWidth <= LCARS_SLIM_RAIL_MAX_WIDTH
                             val itemHorizontalPadding = if (isSlimRail) 4.dp else 6.dp
                             val itemIconSize = if (isSlimRail) 13.dp else 15.dp
@@ -5986,7 +5990,7 @@ private fun RuleAndRailShell(
                             val railTabStyle = if (isCompressed) {
                                 baseLabelStyle.copy(
                                     letterSpacing = 0.2.sp,
-                                    lineHeight = if (allowCompressedTwoLines) 13.sp else baseLabelStyle.lineHeight,
+                                    lineHeight = if (allowCompressedTwoLines) (baseLabelStyle.lineHeight.value * 0.8125f).sp else baseLabelStyle.lineHeight,
                                 )
                             } else {
                                 baseLabelStyle

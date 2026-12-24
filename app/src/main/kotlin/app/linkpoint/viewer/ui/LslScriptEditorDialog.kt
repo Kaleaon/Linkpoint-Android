@@ -3992,8 +3992,9 @@ internal fun formatLslPreprocessorDiagnostic(
             context.getString(R.string.world_lsl_preproc_diag_switch_duplicate_default, arg0)
 
         LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED ->
-            context.getString(
-                R.string.world_lsl_preproc_diag_output_size_limit_exceeded,
+            context.resources.getQuantityString(
+                R.plurals.world_lsl_preproc_diag_output_size_limit_exceeded,
+                arg0.toIntOrNull() ?: 0,
                 arg0.toIntOrNull() ?: 0,
                 arg1.toIntOrNull() ?: 0,
             )
