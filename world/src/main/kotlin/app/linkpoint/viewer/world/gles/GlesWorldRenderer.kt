@@ -1646,6 +1646,7 @@ class GlesWorldRenderer(
         val caps = resolveGlesSoftwareRendererCapabilities(
             isSoftwareRenderer = isSoftwareRenderer,
             maxTextureSize = glContext.maxTextureSize,
+            deviceTier = deviceTier,
         )
         softwareRendererCaps = caps
         val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
@@ -1672,7 +1673,11 @@ class GlesWorldRenderer(
             preferEs3 = es3Pipeline,
             deviceTier = deviceTier,
             shadowDetail = effectiveShadowDetail,
-            useEs3TerrainShader = es3Pipeline && caps.allowTerrainPbrArrays,
+            useEs3TerrainShader = shouldUseGlesEs3TerrainShader(
+                isEs3 = es3Pipeline,
+                allowTerrainPbrArrays = caps.allowTerrainPbrArrays,
+                deviceTier = deviceTier,
+            ),
         ).also {
             if (caps.allowEagerCoreShaderCompile) {
                 it.compileCore()
@@ -4369,6 +4374,7 @@ class GlesWorldRenderer(
         val maxLights = resolveGlesMaxPointLights(
             maxGlesLocalLights = effectsBudget.maxGlesLocalLights,
             isEs3 = useEs3Pipeline,
+            deviceTier = deviceTier,
         )
         // Client-only studio portrait light, resolved exactly as the
         // Filament renderer resolves it (same placement, color
@@ -4582,6 +4588,9 @@ class GlesWorldRenderer(
         val activeShadowDetail = if (softwareRendererCaps.allowShadowMaps) shadowDetail else 0
         lib.beginFrame(softwareRendererCaps.maxShaderCompilesPerFrame)
         lib.updateWarmupPolicy(deviceTier = deviceTier, shadowDetail = activeShadowDetail)
+        if (lib.updateShaderProfile(deviceTier)) {
+            drawShadowState.reset()
+        }
         val tex = textures ?: return
         val env = envPasses ?: return
         val post = postBloomPass
@@ -7279,6 +7288,7 @@ class GlesWorldRenderer(
                     shininess = faceShininess,
                     bumpiness = if (effectiveHasNormalMap) faceBumpiness else LegacySurfaceMaterial.BUMP_NONE,
                     pbrMaterialsEnabled = pbrMaterialsEnabled,
+                    allowClearcoatSheen = isGlesClearcoatSheenAllowed(deviceTier = deviceTier),
                 )
             val drawColor = GlesPbrColorSpace.resolveDrawColor(app, resolvedFaceMat.effectivePbr, isJelly)
             val effectiveAlpha = if (resolvedAlpha.isOpaque) 1f else alpha
@@ -7917,36 +7927,30 @@ class GlesWorldRenderer(
                     item.specularFactor,
                 )
             }
-            val clearCoatLoc = prog.uClearCoatParamsLoc
-            if (drawShadowState.shouldUploadClearCoatParams(
-                    clearCoatLoc,
-                    item.clearcoatFactor,
-                    item.clearcoatRoughnessFactor,
-                )
-            ) {
-                GLES20.glUniform2f(
-                    clearCoatLoc,
-                    item.clearcoatFactor,
-                    item.clearcoatRoughnessFactor,
-                )
-            }
-            val sheenLoc = prog.uSheenParamsLoc
-            if (drawShadowState.shouldUploadSheenParams(
-                    sheenLoc,
-                    item.sheenColorR,
-                    item.sheenColorG,
-                    item.sheenColorB,
-                    item.sheenRoughnessFactor,
-                )
-            ) {
-                GLES20.glUniform4f(
-                    sheenLoc,
-                    item.sheenColorR,
-                    item.sheenColorG,
-                    item.sheenColorB,
-                    item.sheenRoughnessFactor,
-                )
-            }
+            val allowLayeredPbr = isGlesClearcoatSheenAllowed(
+                deviceTier = deviceTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                budgetTier = currentBudget.tier,
+                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            )
+            uploadGlesClearcoatSheenUniforms(
+                drawShadowState = drawShadowState,
+                clearCoatLoc = prog.uClearCoatParamsLoc,
+                sheenLoc = prog.uSheenParamsLoc,
+                clearcoatFactor = item.clearcoatFactor,
+                clearcoatRoughnessFactor = item.clearcoatRoughnessFactor,
+                sheenColorR = item.sheenColorR,
+                sheenColorG = item.sheenColorG,
+                sheenColorB = item.sheenColorB,
+                sheenRoughnessFactor = item.sheenRoughnessFactor,
+                allowClearcoatSheen = allowLayeredPbr,
+                uploadClearCoat = { loc, factor, roughness ->
+                    GLES20.glUniform2f(loc, factor, roughness)
+                },
+                uploadSheen = { loc, r, g, b, roughness ->
+                    GLES20.glUniform4f(loc, r, g, b, roughness)
+                },
+            )
             uploadKhrUniform(
                 GlesDrawShadowState.KHR_SLOT_BASE,
                 prog.uKhrBaseXformLoc,
@@ -8760,6 +8764,25 @@ class GlesWorldRenderer(
             refreshGpuMemoryStats = {
                 refreshGpuMemoryStatsAfterTrim()
                 refreshStatsAfterTrim()
+            },
+            onContextLost = ::handleContextLost,
+        )
+        val currentShaders = shaders
+        val _ = runGlesShaderProfileSwitch(
+            nextTier = nextTier,
+            currentProfile = currentShaders?.shaderProfile,
+            glInitialized = glInitialized,
+            makeCurrentStatus = {
+                if (glContext.hasWindowSurface) {
+                    glContext.makeCurrentWindowStatus()
+                } else {
+                    glContext.makeCurrentOffscreenStatus()
+                }
+            },
+            switchProfile = { tier ->
+                if (currentShaders?.updateShaderProfile(tier) == true) {
+                    drawShadowState.reset()
+                }
             },
             onContextLost = ::handleContextLost,
         )
@@ -10082,6 +10105,39 @@ internal fun runGlesConstrainedTierOffscreenRelease(
         GlesEglStatus.OK -> {
             releaseOffscreenTargets()
             refreshGpuMemoryStats()
+            true
+        }
+
+        GlesEglStatus.CONTEXT_LOST -> {
+            onContextLost()
+            false
+        }
+
+        GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> false
+    }
+}
+
+/**
+ * Pure-Kotlin coordinator for switching [GlesShaderLibrary.shaderProfile] when
+ * [GlesWorldRenderer.drainPendingDeviceTier] transitions into or out of [DeviceTier.CONSTRAINED].
+ *
+ * Ensures an EGL context is current before deleting evicted GL programs, skips safely when the
+ * profile is unchanged or the surface is not yet ready (letting the next `renderFrame` complete
+ * the switch), and delegates `CONTEXT_LOST` to [onContextLost].
+ */
+internal fun runGlesShaderProfileSwitch(
+    nextTier: DeviceTier,
+    currentProfile: GlesShaderProfile?,
+    glInitialized: Boolean,
+    makeCurrentStatus: () -> GlesEglStatus,
+    switchProfile: (DeviceTier) -> Unit,
+    onContextLost: () -> Unit,
+): Boolean {
+    val targetProfile = GlesShaderProfile.forDeviceTier(nextTier)
+    if (!glInitialized || currentProfile == null || currentProfile == targetProfile) return false
+    return when (makeCurrentStatus()) {
+        GlesEglStatus.OK -> {
+            switchProfile(nextTier)
             true
         }
 
