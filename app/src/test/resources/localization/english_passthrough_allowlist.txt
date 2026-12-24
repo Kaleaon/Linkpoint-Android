@@ -235,6 +235,7 @@ string:upload_bulk_detail_sound_ogg_duration
 string:upload_bulk_detail_text_lsl
 string:upload_bulk_detail_text_slua
 string:sketchpad_brush_size_value
+string:try_on_notice_partial_revert_pair
 string:try_on_notice_slot_list_pair
 string:try_on_notice_partial_revert_pair
 string:pocket_mode_distance_m

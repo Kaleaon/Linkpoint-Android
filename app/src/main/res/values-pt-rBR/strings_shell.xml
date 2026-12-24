@@ -280,7 +280,7 @@
     <string name="experiences_refresh_cd">Atualizar lista de Experiências</string>
     <string name="experiences_retry">Tentar novamente</string>
     <string name="experiences_search_label">Pesquisar por nome, proprietário ou UUID</string>
-    <string name="experiences_unsupported_body">Esta grade não anuncia AgentExperiences nem UpdateAgentExperiences. As Experiências do Second Life não estão disponíveis no OpenSim e em grades locais.</string>
+    <string name="experiences_unsupported_body">Esta grade não anuncia GetExperiences nem ExperiencePreferences. As Experiências do Second Life não estão disponíveis no OpenSim e em grades locais.</string>
     <string name="experiences_unsupported_title">Experiências não compatíveis nesta grade</string>
     <string name="experiences_view_allowed">Mostrar permitidas</string>
     <string name="experiences_view_blocked">Mostrar bloqueadas</string>
@@ -289,7 +289,10 @@
     <string name="hypergrid_hop_issue_both">Fora de Minha Mala · Sem permissão de exportação</string>
     <string name="hypergrid_hop_issue_no_export">Sem permissão de exportação</string>
     <string name="hypergrid_hop_issue_outside_suitcase">Fora de Minha Mala</string>
+    <string name="hypergrid_hop_issue_unresolved_link">Link de traje não resolvido (destino não carregado)</string>
     <string name="hypergrid_hop_more_items">Mais itens sinalizados: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">Não foi possível mover itens para Minha Mala: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">%1$s movido(s) para Minha Mala; %2$s falhou(aram) ou está(ão) bloqueado(s)</string>
     <string name="hypergrid_hop_teleport_anyway">Teleportar mesmo assim</string>
     <string name="hypergrid_hop_warning_body">Alguns itens vestidos podem não viajar para %1$s por estarem fora de Minha Mala ou sem permissão de exportação.</string>
     <string name="hypergrid_hop_warning_title">Verificação de traje Hypergrid</string>
@@ -582,6 +585,7 @@
     <string name="offline_grid_iar_malformed_path">O arquivo contém um caminho inseguro ou inválido.</string>
     <string name="offline_grid_iar_open_failed">Não foi possível abrir o arquivo .iar selecionado.</string>
     <string name="offline_grid_iar_select_folders">Selecione pastas para importar</string>
+    <string name="offline_grid_iar_server_required">Inicie o servidor de grid local antes de importar um arquivo .iar.</string>
     <string name="offline_grid_iar_summary">Versão %1$s · Pastas: %2$s · Itens: %3$s · Recursos: %4$s</string>
     <string name="offline_grid_iar_working">Lendo arquivo .iar…</string>
     <string name="offline_grid_pfs_open_btn">Abrir .pfs</string>
