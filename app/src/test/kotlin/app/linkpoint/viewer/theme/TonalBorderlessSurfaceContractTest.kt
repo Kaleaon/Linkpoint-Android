@@ -8,11 +8,14 @@ import app.linkpoint.viewer.ui.components.PanelDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.resolveDesktopBarBorder
+import app.linkpoint.viewer.ui.resolveDesktopCameraHudBorder
 import app.linkpoint.viewer.ui.resolveLayoutPackTileBorder
 import app.linkpoint.viewer.ui.resolveMaterialYouPaletteTileBorder
 import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
@@ -426,6 +429,44 @@ class TonalBorderlessSurfaceContractTest {
                 assertNotNull("${pack.key} selected MaterialYouPaletteTile must keep border", materialYouSelectedBorder)
                 assertNotNull("${pack.key} unselected MaterialYouPaletteTile must keep border", materialYouUnselectedBorder)
                 assertNotNull("${pack.key} selected PaletteRow must keep border", paletteRowSelectedBorder)
+            }
+        }
+    }
+
+    @Test
+    fun desktopBarsCameraHudTaskbarControlsAndFloatersAreBorderlessForTonalAndPreserveNonTonalPacks() {
+        val palette = Palettes.byKey("lcars_tng")
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val resolved = LookResolver.resolve(pack, cs, extra, palette.effects, palette.desktopAdaptation)
+            val barBorder = resolveDesktopBarBorder(resolved, cs.outlineVariant)
+            val cameraHudBorder = resolveDesktopCameraHudBorder(pack.cameraHud, pack, cs.outlineVariant)
+            val activeTaskbarWidth = resolveDesktopTaskbarControlBorderWidth(resolved, isActive = true)
+            val inactiveTaskbarWidth = resolveDesktopTaskbarControlBorderWidth(resolved, isActive = false)
+            val activeFloater = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} desktop bar border must be null", barBorder)
+                assertNull("${pack.key} desktop camera HUD border must be null", cameraHudBorder)
+                assertEquals("${pack.key} active taskbar control border width must be 0.dp", 0.dp, activeTaskbarWidth)
+                assertEquals("${pack.key} inactive taskbar control border width must be 0.dp", 0.dp, inactiveTaskbarWidth)
+                assertNull("${pack.key} floater outer border must be null", activeFloater.border)
+                assertEquals("${pack.key} floater actionButtonBorderWidth must be 0.dp", 0.dp, activeFloater.actionButtonBorderWidth)
+                assertEquals("${pack.key} floater windowSurface must be surfaceContainerHigh", cs.surfaceContainerHigh, activeFloater.windowSurface)
+            } else {
+                if (LookResolver.isSharpBevel(pack)) {
+                    assertNull("${pack.key} sharp bevel desktop bar border must be null", barBorder)
+                } else {
+                    assertNotNull("${pack.key} non-tonal desktop bar border must be preserved", barBorder)
+                }
+                if (pack.cameraHud.shadow == ShadowPolicy.BEVEL) {
+                    assertNull("${pack.key} bevel camera HUD border must be null", cameraHudBorder)
+                } else {
+                    assertNotNull("${pack.key} non-tonal camera HUD border must be preserved", cameraHudBorder)
+                }
+                assertTrue("${pack.key} active taskbar control border width must remain > 0.dp", activeTaskbarWidth > 0.dp)
+                assertTrue("${pack.key} inactive taskbar control border width must remain > 0.dp", inactiveTaskbarWidth > 0.dp)
             }
         }
     }

@@ -763,14 +763,20 @@ internal fun DesktopInlineChatInput(
 
 /**
  * Resolves the border width for desktop taskbar pills and toggle/dock buttons from [look].
- * Sharp [CardStyle.BOX] layouts (such as Brutalist and Terminal) keep their canonical
- * [ResolvedLook.controlBorderWidth] (`1.dp`) across both active and inactive states, while other
- * layouts emphasize active controls with a thicker `2.dp` border.
+ * Borderless [CardStyle.TONAL] layouts (`M3_EXPRESSIVE`, where [ResolvedLook.panelBorder] is
+ * `null`) return `0.dp` so taskbar controls stay borderless and rely on tonal container fills,
+ * focus dots, check indicators, and keyboard focus rings. Sharp [CardStyle.BOX] layouts (such as
+ * Brutalist and Terminal) keep their canonical [ResolvedLook.controlBorderWidth] (`1.dp`) across
+ * both active and inactive states, while other layouts emphasize active controls with a thicker
+ * `2.dp` border.
  */
 internal fun resolveDesktopTaskbarControlBorderWidth(
     look: ResolvedLook,
     isActive: Boolean,
 ): Dp {
+    if (look.look.card == CardStyle.TONAL && look.panelBorder == null) {
+        return 0.dp
+    }
     val isSharpBox = look.look.card == CardStyle.BOX && look.cornerProfile == CornerProfile.SHARP
     return when {
         isSharpBox -> look.controlBorderWidth
@@ -975,7 +981,7 @@ internal fun DesktopTaskbarWindowPill(
         shape = shape,
         containerColor = pillContainerColor,
         contentColor = pillContentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || pillBorderWidth <= 0.dp) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -1111,7 +1117,7 @@ internal fun DesktopTaskbarToggleButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel) null else look.borderStroke(borderColor, width = borderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || borderWidth <= 0.dp) null else look.borderStroke(borderColor, width = borderWidth),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
