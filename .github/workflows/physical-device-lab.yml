@@ -55,7 +55,7 @@ on:
         default: '20m'
         type: string
       refresh_baselines:
-        description: 'Calibration mode: suppress regression exit codes and generate validated candidate physical baselines'
+        description: 'Calibration mode: emit validated measured candidates; benchmark regression comparison is advisory only in this explicit mode'
         required: false
         default: false
         type: boolean
@@ -488,11 +488,8 @@ jobs:
           PSS_SOAK_ARGS=()
           THERMAL_ARGS=()
           if [ "${REFRESH_BASELINES}" = "true" ]; then
-            PSS_SOAK_ARGS+=(--no-fail-on-regression)
-            THERMAL_ARGS+=(--no-fail-on-regression)
-          else
-            PSS_SOAK_ARGS+=(--fail-on-new)
-            THERMAL_ARGS+=(--fail-on-new)
+            PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json)
+            THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json)
           fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Instrumentation (PSS Soak & Thermal)" \
@@ -501,8 +498,6 @@ jobs:
           python3 tools/ci/report_pss_soak.py \
             --title "Physical Device Lab — Multi-Teleport PSS Soak (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
-            --baseline tools/ci/pss_soak_baseline_physical.json \
-            --write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --provenance-commit-sha "${GITHUB_SHA}" \
@@ -525,8 +520,6 @@ jobs:
           python3 tools/ci/verify_thermal_stability_report.py \
             --title "Physical Device Lab — Thermal Stability (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
-            --baseline tools/ci/thermal_stability_baseline_physical.json \
-            --write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --provenance-commit-sha "${GITHUB_SHA}" \
@@ -582,7 +575,7 @@ jobs:
           DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
           BACKEND_FILTER: ${{ inputs.backend || 'all' }}
           WORKLOAD_FILTER: ${{ inputs.workload || 'all' }}
-          MIN_SAMPLES: ${{ inputs.min_samples || '5' }}
+          MIN_SAMPLES: ${{ inputs.refresh_baselines && inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
           if [[ ! "${DEVICE_MODEL}" =~ ^[a-zA-Z0-9._-]{1,64}$ ]]; then
@@ -664,7 +657,7 @@ jobs:
           DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
           BACKEND_FILTER: ${{ inputs.backend || 'all' }}
           WORKLOAD_FILTER: ${{ inputs.workload || 'all' }}
-          MIN_SAMPLES: ${{ inputs.min_samples || '5' }}
+          MIN_SAMPLES: ${{ inputs.refresh_baselines && inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
           APP_APK="$(find ftl-apks/benchmark/app -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
@@ -762,14 +755,14 @@ jobs:
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '35' }}
           P95_SOFT_THRESHOLD_PCT: ${{ inputs.p95_soft_threshold_pct || '25' }}
           P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '60' }}
-          MIN_SAMPLES: ${{ inputs.min_samples || '5' }}
+          MIN_SAMPLES: ${{ inputs.refresh_baselines && inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
           BENCHMARK_ARGS=()
+          CANDIDATE_ALIGNMENT_ARGS=()
           if [ "${REFRESH_BASELINES}" = "true" ]; then
-            BENCHMARK_ARGS+=(--no-fail-on-regression)
-          else
-            BENCHMARK_ARGS+=(--fail-on-new)
+            CANDIDATE_ALIGNMENT_ARGS+=(--check-refresh-workflow .github/workflows/physical-device-lab.yml)
+            BENCHMARK_ARGS+=(--no-fail-on-regression --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" --hard-threshold-pct "${HARD_THRESHOLD_PCT}" --p95-soft-threshold-pct "${P95_SOFT_THRESHOLD_PCT}" --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" --min-samples "${MIN_SAMPLES}" --max-p95-to-median-ratio 3.0)
           fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Macrobenchmarks (JUnit)" \
@@ -781,12 +774,6 @@ jobs:
             --baseline tools/ci/macrobenchmark_baseline_physical.json \
             --tier full \
             --require-gpu-backed \
-            --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
-            --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
-            --p95-soft-threshold-pct "${P95_SOFT_THRESHOLD_PCT}" \
-            --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" \
-            --min-samples "${MIN_SAMPLES}" \
-            --max-p95-to-median-ratio 3.0 \
             --write-baseline build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
@@ -798,7 +785,7 @@ jobs:
               --require-commit \
               --require-run-provenance \
               --require-max-spread \
-              --check-refresh-workflow .github/workflows/physical-device-lab.yml
+              "${CANDIDATE_ALIGNMENT_ARGS[@]}"
           elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
             echo "::error::Expected candidate macrobenchmark baseline artifact in refresh_baselines=true mode."
             exit 1

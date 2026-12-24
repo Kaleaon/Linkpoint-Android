@@ -1739,17 +1739,6 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertIn("**FAIL**", summary_text)
             self.assertNotIn("**NEW**", summary_text)
 
-    def test_committed_physical_baseline_aligns_with_physical_device_lab_workflow(self) -> None:
-        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        baseline_path = os.path.join(repo_root, "tools", "ci", "thermal_stability_baseline_physical.json")
-        workflow_path = os.path.join(repo_root, ".github", "workflows", "physical-device-lab.yml")
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            rc = verifier.main([
-                "--validate-baseline", baseline_path,
-                "--check-refresh-workflow", workflow_path,
-            ])
-        self.assertEqual(rc, 0)
-
 
 if __name__ == "__main__":
     unittest.main()

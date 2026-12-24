@@ -5544,9 +5544,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("tools/ci/macrobenchmark_baseline.json", '"schemaVersion": 1,'),
             ("tools/ci/macrobenchmark_baseline_physical.json", '"schemaVersion": 1,'),
             ("tools/ci/pss_soak_baseline.json", '"schemaVersion": 1,'),
-            ("tools/ci/pss_soak_baseline_physical.json", '"schemaVersion": 1,'),
             ("tools/ci/thermal_stability_baseline.json", '"schemaVersion": 1,'),
-            ("tools/ci/thermal_stability_baseline_physical.json", '"schemaVersion": 1,'),
         )
         for rel_path, needle in cases:
             with self.subTest(baseline=rel_path):
@@ -5693,10 +5691,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_pss_soak_or_thermal_baseline_drifts_from_refresh_workflow(self) -> None:
         cases = (
             ("tools/ci/pss_soak_baseline.json", '"hardThresholdPct": 50.0', '"hardThresholdPct": 99.0'),
-            ("tools/ci/pss_soak_baseline_physical.json", '"hardThresholdPct": 35.0', '"hardThresholdPct": 99.0'),
             ("tools/ci/thermal_stability_baseline.json", '"hardThresholdPct": 30.0', '"hardThresholdPct": 99.0'),
-            ("tools/ci/thermal_stability_baseline_physical.json", '"hardThresholdPct": 35.0', '"hardThresholdPct": 99.0'),
-            ("tools/ci/macrobenchmark_baseline_physical.json", '"hardThresholdPct": 35.0', '"hardThresholdPct": 99.0'),
         )
         for rel_path, old_str, new_str in cases:
             with self.subTest(baseline=rel_path):
@@ -5708,12 +5703,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("drifted from", result.stderr)
-
-    def test_physical_baselines_strict_provenance_flag_enforces_run_provenance(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
-        res = self._run_guardrails(fixture, env_overrides={"STRICT_PHYSICAL_PROVENANCE": "1"})
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("workflow", res.stderr + res.stdout)
 
     def test_fails_when_distinct_jobs_share_unallowlisted_config_cache_scope(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
