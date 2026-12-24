@@ -173,7 +173,7 @@ class CompanionSessionManager(
     private val maxCompanionSessionsProvider: () -> Int = { MAX_COMPANION_SESSIONS },
     private val deviceTierProvider: () -> DeviceTier = { DeviceTier.STANDARD },
 ) {
-    internal class BoundedDeduplicationSet<T>(
+    class BoundedDeduplicationSet<T>(
         private val maxSize: Int,
     ) {
         init {
