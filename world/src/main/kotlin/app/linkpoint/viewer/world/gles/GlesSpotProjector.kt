@@ -611,8 +611,27 @@ internal fun spotProjectorDiffuseHelperSnippet(indent: String): String =
         }
     """.trimIndent().prependIndent(indent).trimStart()
 
-internal fun spotProjectorPbrHelperSnippet(indent: String): String =
-    """
+internal fun spotProjectorPbrHelperSnippet(
+    indent: String,
+    includeClearcoatSheen: Boolean = false,
+): String {
+    val extraParams = if (includeClearcoatSheen) {
+        """,
+            vec3 ccN,
+            float clearcoat,
+            float ccRoughness,
+            vec3 sheenColor,
+            float sheenRoughness,
+            float sheenMax"""
+    } else {
+        ""
+    }
+    val directEval = if (includeClearcoatSheen) {
+        "evalPbrLightLayered(n, ccN, viewDir, projL, projRadiance, albedoLin, metallic, roughness, F0, clearcoat, ccRoughness, sheenColor, sheenRoughness, sheenMax)"
+    } else {
+        "evalPbrLightF0(n, viewDir, projL, projRadiance, albedoLin, metallic, roughness, F0)"
+    }
+    return """
         vec3 evalSpotProjectorsPbr(
             highp vec3 worldPos,
             vec3 n,
@@ -621,7 +640,7 @@ internal fun spotProjectorPbrHelperSnippet(indent: String): String =
             float metallic,
             float roughness,
             vec3 F0,
-            float ao
+            float ao$extraParams
         ) {
             if (uProjCount <= 0) return vec3(0.0);
             vec3 total = vec3(0.0);
@@ -668,7 +687,7 @@ internal fun spotProjectorPbrHelperSnippet(indent: String): String =
                 vec3 projColor = uProjColorFalloff[i].xyz;
                 vec3 dlit = projColor * plcol.rgb * plcol.a * edgeFade;
                 vec3 projRadiance = dlit * (3.25 * distAtten);
-                vec3 projDirect = evalPbrLightF0(n, viewDir, projL, projRadiance, albedoLin, metallic, roughness, F0);
+                vec3 projDirect = $directEval;
                 vec4 ambTex = sampleProjectorMap(i, projTc, maxLod);
                 ambTex.rgb = srgbToLinear(ambTex.rgb);
                 vec2 ambOff = vec2(projU, projV) - vec2(0.5);
@@ -680,3 +699,4 @@ internal fun spotProjectorPbrHelperSnippet(indent: String): String =
             return total;
         }
     """.trimIndent().prependIndent(indent).trimStart()
+}

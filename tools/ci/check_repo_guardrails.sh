@@ -112,6 +112,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_unused_kotlin_imports.py"
+    "tools/ci/check_xml_localization_guardrails.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/prune_merged_branches.py"
@@ -639,6 +640,7 @@ PY
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
+./tools/ci/check_xml_localization_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/benchmark_baseline.json \
   --require-commit \
@@ -2226,11 +2228,12 @@ if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s-
   errors << ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags"
 end
 
-required_verification_tasks = %w[
-  :core:settingsTest
+required_common_verification_tasks = %w[
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
   resolveVerificationDependencies
+  :viewer-contracts:compileDebugUnitTestKotlin
+  :viewer-contracts:compileReleaseKotlin
   :world:compileDebugUnitTestKotlin
   :world:compileDebugTestFixturesKotlin
   :world:compileReleaseKotlin
@@ -2250,6 +2253,8 @@ required_verification_tasks = %w[
   :wear:compileReleaseKotlin
   :macrobenchmark:compileBenchmarkKotlin
 ]
+required_write_verification_tasks = [":core:compileSettingsTestKotlin"] + required_common_verification_tasks
+required_strict_verification_tasks = [":core:settingsTest"] + required_common_verification_tasks
 
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
@@ -2263,7 +2268,11 @@ required_verification_tasks = %w[
   if write_cmd_matches.empty?
     errors << "#{rel_path}: missing local ./gradlew --write-verification-metadata command"
   else
-    required_verification_tasks.each do |task|
+    settings_test_re = /(?:^|\s):core:settingsTest(?:\s|$)/
+    if write_cmd_matches.any? { |cmd| cmd.match?(settings_test_re) }
+      errors << "#{rel_path}: local --write-verification-metadata command must use :core:compileSettingsTestKotlin instead of :core:settingsTest"
+    end
+    required_write_verification_tasks.each do |task|
       task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
       if write_cmd_matches.any? { |cmd| !cmd.match?(task_re) }
         errors << "#{rel_path}: local --write-verification-metadata command must include #{task}"
@@ -2736,14 +2745,44 @@ else
     end
   end
 
-  required_verification_tasks.each do |task|
+  settings_test_re = /(?:^|\s):core:settingsTest(?:\s|$)/
+  if write_cmds.any? { |cmd| cmd.match?(settings_test_re) }
+    errors << "refresh-verification-metadata.yml (job compute-refresh): write-verification-metadata step must use :core:compileSettingsTestKotlin instead of :core:settingsTest"
+  end
+
+  required_write_verification_tasks.each do |task|
     task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
     if write_cmds.none? { |cmd| cmd.match?(task_re) }
       errors << "refresh-verification-metadata.yml (job compute-refresh): write-verification-metadata step must include #{task}"
     end
+  end
 
+  required_strict_verification_tasks.each do |task|
+    task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
     if strict_cmds.none? { |cmd| cmd.match?(task_re) }
       errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification step must include #{task}"
+    end
+  end
+
+  settings_gradle_path = File.join(repo_root, "settings.gradle.kts")
+  if !File.exist?(settings_gradle_path)
+    errors << "settings.gradle.kts: required file is missing"
+  else
+    settings_included_modules = File.read(settings_gradle_path, encoding: "UTF-8")
+                                    .lines
+                                    .reject { |line| line.lstrip.start_with?("//") }
+                                    .join
+                                    .scan(/\binclude\(\s*"(:[A-Za-z0-9_-]+)"\s*\)/)
+                                    .flatten
+                                    .uniq
+    settings_included_modules.each do |mod|
+      mod_task_re = /(?:^|\s)#{Regexp.escape(mod)}:[A-Za-z0-9_:-]+(?:\s|$)/
+      if write_cmds.none? { |cmd| cmd.match?(mod_task_re) }
+        errors << "refresh-verification-metadata.yml (job compute-refresh): write-verification-metadata step must include a task for settings.gradle.kts module #{mod}"
+      end
+      if strict_cmds.none? { |cmd| cmd.match?(mod_task_re) }
+        errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification step must include a task for settings.gradle.kts module #{mod}"
+      end
     end
   end
 end
@@ -2807,6 +2846,47 @@ else
   end
   unless has_head_ref_check
     errors << "refresh-verification-metadata.yml (job commit-and-comment): must verify PR head ref against needs.compute-refresh.outputs.head_ref"
+  end
+end
+
+# 7b. Ensure pr-audit.yml pins actions/checkout to the default branch with persist-credentials: false and guards workflow_dispatch to the default branch.
+pr_audit_wf_path = File.join(repo_root, ".github", "workflows", "pr-audit.yml")
+pr_audit_wf = YAML.safe_load(File.read(pr_audit_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+pr_audit_jobs = pr_audit_wf.is_a?(Hash) && pr_audit_wf["jobs"].is_a?(Hash) ? pr_audit_wf["jobs"] : {}
+pr_audit_job = pr_audit_jobs["audit-open-prs"]
+if !pr_audit_job.is_a?(Hash) || !pr_audit_job["steps"].is_a?(Array)
+  errors << "pr-audit.yml: missing audit-open-prs job steps"
+else
+  audit_if_normalized = pr_audit_job["if"].to_s.gsub(/\s+/, " ").strip
+  expected_dispatch_guard = "github.event_name == \x27workflow_dispatch\x27 && github.ref == format(\x27refs/heads/{0}\x27, github.event.repository.default_branch)"
+  if !audit_if_normalized.include?(expected_dispatch_guard) ||
+     audit_if_normalized.match?(/github\.event_name\s*==\s*[\x27"]workflow_dispatch[\x27"]\s*(?:\|\||\z)/)
+    errors << "pr-audit.yml (job audit-open-prs): if condition must guard workflow_dispatch to the default branch (#{expected_dispatch_guard})"
+  end
+
+  has_pr_audit_checkout = false
+  pr_audit_job["steps"].each_with_index do |step, idx|
+    next unless step.is_a?(Hash)
+
+    step_label = step["name"] || "step ##{idx + 1}"
+    uses = step["uses"].to_s.strip
+    next unless uses.start_with?("actions/checkout@")
+
+    has_pr_audit_checkout = true
+    with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+    checkout_ref = with_cfg["ref"].to_s.strip
+    unless checkout_ref == "${{ github.event.repository.default_branch }}"
+      errors << "pr-audit.yml (job audit-open-prs, #{step_label.inspect}): actions/checkout must pin ref to ${{ github.event.repository.default_branch }} (got #{with_cfg["ref"].inspect})"
+    end
+
+    persist = with_cfg["persist-credentials"]
+    unless persist == false || persist.to_s.strip.downcase == "false"
+      errors << "pr-audit.yml (job audit-open-prs, #{step_label.inspect}): actions/checkout must set persist-credentials: false (got #{persist.inspect})"
+    end
+  end
+
+  unless has_pr_audit_checkout
+    errors << "pr-audit.yml (job audit-open-prs): missing actions/checkout step"
   end
 end
 
