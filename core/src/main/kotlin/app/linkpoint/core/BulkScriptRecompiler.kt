@@ -107,13 +107,15 @@ internal object BulkScriptRecompiler {
                 onProgress(snapshot(currentIndex = index))
 
                 val source = try {
-                    // A sentinel asset id (null/blank/invisible/BoM) is
+                    // A sentinel asset id (null/blank/invisible/
+                    // default-avatar/BoM) is
                     // masked, not readable: fetch via the task transfer
                     // instead of failing the ViewerAsset text fetch.
                     val readableAssetId = script.assetId?.takeUnless {
                         it == Messages.NULL_UUID ||
                             it == FaceAppearance.BLANK_ID ||
                             AvatarTextureSlots.isInvisibleTexture(it) ||
+                            it == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
                             AvatarTextureSlots.isBomSentinel(it)
                     }
                     if (readableAssetId != null) {
