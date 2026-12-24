@@ -1102,6 +1102,14 @@
     <string name="service_live_update_rally_content_short">تجمع · وصل %1$d/%2$d</string>
     <string name="service_region_restart_content">إعادة تشغيل المنطقة</string>
     <string name="service_status_audio_muted">صوت العالم مكتوم</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="zero">%1$d حساب بديل متصل</item>
+        <item quantity="one">%1$d حساب بديل متصل</item>
+        <item quantity="two">%1$d حسابان بديلان متصلان</item>
+        <item quantity="few">%1$d حسابات بديلة متصلة</item>
+        <item quantity="many">%1$d حسابًا بديلًا متصلًا</item>
+        <item quantity="other">%1$d حساب بديل متصل</item>
+    </plurals>
     <string name="service_status_connected">متصل</string>
     <string name="service_status_connecting_grid">جارٍ الاتصال بالشبكة…</string>
     <string name="service_status_connecting_region">جارٍ الاتصال بـ %1$s…</string>
