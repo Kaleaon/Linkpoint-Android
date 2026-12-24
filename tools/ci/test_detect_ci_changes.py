@@ -799,28 +799,30 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     self.assertFalse(flags["benchmarks"], flags)
 
     def test_install_ccache_script_triggers_app_build_and_instrumentation_only(self) -> None:
-        flags = detector.classify_changed_files(["tools/ci/install_ccache.sh"])
-        self.assertEqual(
-            flags,
-            {
-                "code": True,
-                "ci_helpers": True,
-                "spotless": False,
-                "spotless_full": False,
-                "core": False,
-                "mockgrid": False,
-                "jvm_gradle": False,
-                "jvm_tests": False,
-                "app": False,
-                "wear": False,
-                "filament_matc": False,
-                "app_build": True,
-                "app_instrumentation": True,
-                "import_build": False,
-                "benchmarks": False,
-                "opensim": False,
-            },
-        )
+        for path in ("tools/ci/install_ccache.sh", "tools/ci/ccache.sha256"):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": True,
+                        "spotless": False,
+                        "spotless_full": False,
+                        "core": False,
+                        "mockgrid": False,
+                        "jvm_gradle": False,
+                        "jvm_tests": False,
+                        "app": False,
+                        "wear": False,
+                        "filament_matc": False,
+                        "app_build": True,
+                        "app_instrumentation": True,
+                        "import_build": False,
+                        "benchmarks": False,
+                        "opensim": False,
+                    },
+                )
 
     def test_world_renderer_and_core_viewport_ui_paths_trigger_app_instrumentation(self) -> None:
         for path in (

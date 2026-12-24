@@ -41,6 +41,8 @@ FIXTURE_FILES = (
     "AGENTS.md",
     "README.md",
     "app/build.gradle.kts",
+    "app/src/benchmark/res/xml/network_security_config.xml",
+    "app/src/debug/res/xml/network_security_config.xml",
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
@@ -53,7 +55,9 @@ FIXTURE_FILES = (
     "gradlew",
     "macrobenchmark/build.gradle.kts",
     "macrobenchmark/src/main/AndroidManifest.xml",
+    "macrobenchmark/src/main/res/xml/network_security_config.xml",
     "media-audio/build.gradle.kts",
+    "media-audio/src/main/AndroidManifest.xml",
     "settings.gradle.kts",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
@@ -2951,6 +2955,71 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertLess(manifest_idx, res_idx)
         self.assertLess(res_idx, metadata_idx)
 
+    def test_validates_all_module_manifests_and_variant_res_xml(self) -> None:
+        discovered_xml_paths = (
+            "media-audio/src/main/AndroidManifest.xml",
+            "app/src/debug/res/xml/network_security_config.xml",
+            "app/src/benchmark/res/xml/network_security_config.xml",
+            "macrobenchmark/src/main/res/xml/network_security_config.xml",
+        )
+        for rel_path in discovered_xml_paths:
+            with self.subTest(xml_path=rel_path):
+                fixture = self._create_repo_fixture()
+                target = fixture / rel_path
+                target.write_text("<root><unclosed></root>\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{rel_path} is not well-formed XML", result.stderr)
+                self.assertIn("line 1, column", result.stderr)
+
+    def test_xml_discovery_ignores_test_resources_and_handles_git_tracked_optional_xml(self) -> None:
+        with self.subTest(case="ignores_test_resources_xml"):
+            fixture = self._create_repo_fixture()
+            test_fixture_xml = fixture / "app/src/test/resources/malformed_fixture.xml"
+            test_fixture_xml.parent.mkdir(parents=True, exist_ok=True)
+            test_fixture_xml.write_text("<fixture><unclosed></fixture>\n", encoding="utf-8")
+
+            nested_test_manifest = fixture / "app/src/test/resources/src/main/AndroidManifest.xml"
+            nested_test_manifest.parent.mkdir(parents=True, exist_ok=True)
+            nested_test_manifest.write_text("<manifest><unclosed></manifest>\n", encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=(
+                    "Expected malformed XML under src/test/resources/ to be ignored.\n"
+                    f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+                ),
+            )
+
+        with self.subTest(case="git_tracked_optional_xml_deleted_or_corrupted"):
+            fixture_git = self._create_repo_fixture(writable_dirs=FIXTURE_DIRS)
+            subprocess.run(["git", "init", "-q"], cwd=fixture_git, check=True, capture_output=True, text=True)
+            subprocess.run(["git", "add", "-A"], cwd=fixture_git, check=True, capture_output=True, text=True)
+
+            optional_xml = fixture_git / "app/src/debug/res/xml/network_security_config.xml"
+            optional_xml.unlink()
+            deleted_result = self._run_guardrails(fixture_git)
+            self.assertEqual(
+                deleted_result.returncode,
+                0,
+                msg=(
+                    "Expected deleted optional tracked XML file not to emit missing-file error.\n"
+                    f"stdout:\n{deleted_result.stdout}\nstderr:\n{deleted_result.stderr}"
+                ),
+            )
+
+            optional_xml.write_text("<network-security-config><unclosed></network-security-config>\n", encoding="utf-8")
+            corrupted_result = self._run_guardrails(fixture_git)
+            self.assertNotEqual(corrupted_result.returncode, 0)
+            self.assertIn(
+                "app/src/debug/res/xml/network_security_config.xml is not well-formed XML",
+                corrupted_result.stderr,
+            )
+            self.assertIn("line 1, column", corrupted_result.stderr)
+
     def test_fails_with_clear_error_when_python3_is_missing(self) -> None:
         fixture = self._create_repo_fixture()
         fake_bin = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -4335,6 +4404,63 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{plugin_rel}:", result.stderr)
                 self.assertIn(expected_err, result.stderr)
 
+    def test_fails_when_android_module_with_unit_tests_omits_robolectric_test_limiter(self) -> None:
+        with self.subTest(case="direct_module_omits_plugin"):
+            fixture = self._create_repo_fixture()
+            app_gradle = fixture / "app/build.gradle.kts"
+            content = app_gradle.read_text(encoding="utf-8")
+            target = '    id("linkpoint.robolectric-test-limiter")\n'
+            self.assertIn(target, content)
+            app_gradle.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("app/build.gradle.kts:", result.stderr)
+            self.assertIn('id("linkpoint.robolectric-test-limiter")', result.stderr)
+
+        with self.subTest(case="commented_out_plugin_does_not_satisfy_guardrail"):
+            fixture = self._create_repo_fixture()
+            app_gradle = fixture / "app/build.gradle.kts"
+            content = app_gradle.read_text(encoding="utf-8")
+            target = '    id("linkpoint.robolectric-test-limiter")'
+            self.assertIn(target, content)
+            app_gradle.write_text(
+                content.replace(target, '    // id("linkpoint.robolectric-test-limiter")', 1),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("app/build.gradle.kts:", result.stderr)
+            self.assertIn('id("linkpoint.robolectric-test-limiter")', result.stderr)
+
+        with self.subTest(case="android_library_module_with_src_test_omits_limiter"):
+            fixture = self._create_repo_fixture()
+            (fixture / "world/src/test/kotlin").mkdir(parents=True, exist_ok=True)
+            world_gradle = fixture / "world/build.gradle.kts"
+            content = world_gradle.read_text(encoding="utf-8")
+            target = '    id("linkpoint.robolectric-test-limiter")\n'
+            self.assertIn(target, content)
+            world_gradle.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("world/build.gradle.kts:", result.stderr)
+            self.assertIn('id("linkpoint.robolectric-test-limiter")', result.stderr)
+
+        with self.subTest(case="convention_plugin_omits_robolectric_test_limiter"):
+            fixture = self._create_repo_fixture()
+            plugin_path = fixture / "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+            content = plugin_path.read_text(encoding="utf-8")
+            target = '        target.pluginManager.apply("linkpoint.robolectric-test-limiter")\n'
+            self.assertIn(target, content)
+            plugin_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("AndroidLibraryConventionPlugin.kt:", result.stderr)
+            self.assertIn("linkpoint.robolectric-test-limiter", result.stderr)
+
     def test_fails_when_world_main_kotlin_uses_forbidden_android10_version_code(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("world/src/main/kotlin",))
         legacy_file = fixture / "world/src/main/kotlin/app/linkpoint/viewer/world/LegacyApi.kt"
@@ -5484,6 +5610,119 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(rejected_result.returncode, 0)
         self.assertIn("gradle configuration-cache: duplicate (key-version, scope)", rejected_result.stderr)
         self.assertIn("baseline-profile-refresh.yml", rejected_result.stderr)
+
+    def test_physical_device_lab_guardrails_pass_on_hardened_workflow(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected hardened physical-device-lab.yml to pass guardrails.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+
+    def test_physical_device_lab_guardrails_reject_missing_environment(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "    environment: physical-device-lab\n"
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("physical-device-lab.yml (job ftl-instrumentation): FTL dispatch job must target environment: physical-device-lab", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_relaxed_main_gate(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = (
+            "  ftl-instrumentation:\n"
+            "    name: Physical ARM64 Instrumentation Dispatch (FTL)\n"
+            "    needs: [build-instrumentation-apks]\n"
+            "    if: >-\n"
+            "      github.repository == 'Kaleaon/Linkpoint-Android' &&\n"
+            "      github.ref == 'refs/heads/main' &&\n"
+        )
+        replacement = (
+            "  ftl-instrumentation:\n"
+            "    name: Physical ARM64 Instrumentation Dispatch (FTL)\n"
+            "    needs: [build-instrumentation-apks]\n"
+            "    if: >-\n"
+            "      github.repository == 'Kaleaon/Linkpoint-Android' &&\n"
+            "      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') &&\n"
+        )
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must not allow workflow_dispatch to bypass refs/heads/main", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_checkout_and_gradlew_in_id_token_job(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "      - name: Download ARM64 instrumentation APKs\n"
+        injected = (
+            "      - name: Check out repository\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "      - name: Run gradle\n"
+            "        run: ./gradlew --version\n"
+            + needle
+        )
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, injected, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("id-token: write job must not run actions/checkout", result.stderr)
+        self.assertIn("id-token: write job must not invoke ./gradlew", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_missing_always_shred_step(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "      - name: Shred and remove temporary GCP OIDC credentials\n        if: always()\n"
+        replacement = "      - name: Shred and remove temporary GCP OIDC credentials\n        if: success()\n"
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must shred github-oidc-token.txt and gcp-wif-cred.json in an if: always() step", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_missing_input_validation(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = '          if [[ ! "${DEVICE_TIMEOUT}" =~ ^([1-9]|[1-3][0-9]|4[0-5])m$ ]]; then\n'
+        replacement = '          if false; then\n'
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must validate DEVICE_MODEL, DEVICE_OS_VERSION, and DEVICE_TIMEOUT before invoking gcloud", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_secrets_in_unprivileged_job(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "      - name: Stage ARM64 instrumentation APKs\n"
+        injected = (
+            "      - name: Probe secret\n"
+            "        env:\n"
+            "          LEAK: ${{ secrets.GCP_SERVICE_ACCOUNT }}\n"
+            "        run: echo ok\n"
+            + needle
+        )
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, injected, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unprivileged job must not reference secrets.*", result.stderr)
 
 
 class _SynchronizedTestResult:
