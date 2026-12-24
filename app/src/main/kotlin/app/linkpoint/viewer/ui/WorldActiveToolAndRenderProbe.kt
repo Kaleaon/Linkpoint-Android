@@ -54,6 +54,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
+    LSL_BRIDGE(WorldToolPresentationMode.MODAL_SHEET),
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
     GRIEF_GUARD_TRAY(WorldToolPresentationMode.MODAL_SHEET),
     GESTURES(WorldToolPresentationMode.MODAL_SHEET),

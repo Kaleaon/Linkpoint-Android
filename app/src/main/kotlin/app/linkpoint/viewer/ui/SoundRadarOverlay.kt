@@ -53,11 +53,15 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
+import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.StateFlow
@@ -125,6 +129,12 @@ internal data class SoundRadarContrastColors(
     val cyberpunkCardinalTick: Color = stargatePrimaryChevron,
     val cyberpunkDiagonalTick: Color = stargateSecondaryChevron,
     val cyberpunkTickHalo: Color = stargateChevronHalo,
+    val artDecoOuterPerimeter: Color = stargatePrimaryChevron,
+    val artDecoInnerPerimeter: Color = stargateSecondaryChevron,
+    val artDecoPerimeterHalo: Color = stargateChevronHalo,
+    val artDecoCardinalTick: Color = stargatePrimaryChevron,
+    val artDecoDiagonalTick: Color = stargateSecondaryChevron,
+    val artDecoTickHalo: Color = stargateChevronHalo,
 )
 
 /**
@@ -146,6 +156,8 @@ internal fun soundRadarBlipAlpha(intensity: Float): Float {
 internal fun resolveSoundRadarContrastColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
+    reducedMotion: Boolean = false,
+    highContrast: Boolean = false,
 ): SoundRadarContrastColors {
     fun resolveHalo(foreground: Color): Color = ColorContrast.bestOnColor(
         container = foreground,
@@ -189,6 +201,31 @@ internal fun resolveSoundRadarContrastColors(
         bg = guideHalo,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val artDecoMetallic = resolveArtDecoMetallicStyle(
+        metallic = extra.metallic,
+        fallbackAccent = colorScheme.primary,
+        reducedMotion = reducedMotion,
+        highContrast = highContrast,
+    )
+    val guideHaloOverBlack = ColorContrast.compositeOver(guideHalo, Color.Black)
+    val guideHaloOverWhite = ColorContrast.compositeOver(guideHalo, Color.White)
+    fun resolveArtDecoOnHalo(tint: Color): Color = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = tint,
+        bg1 = guideHaloOverBlack,
+        bg2 = guideHaloOverWhite,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val artDecoHighlightBase = if (artDecoMetallic.useGradient && artDecoMetallic.gradientStops.size >= 3) {
+        artDecoMetallic.gradientStops[2]
+    } else {
+        artDecoMetallic.solidColor
+    }
+    val artDecoOuterPerimeterBase = resolveArtDecoOnHalo(artDecoMetallic.solidColor)
+    val artDecoInnerPerimeterBase = resolveArtDecoOnHalo(
+        ColorContrast.compositeOver(artDecoMetallic.subtleColor, guideHalo.copy(alpha = 1f)),
+    )
+    val artDecoCardinalTickBase = resolveArtDecoOnHalo(artDecoHighlightBase)
+    val artDecoDiagonalTickBase = resolveArtDecoOnHalo(colorScheme.secondary)
 
     return SoundRadarContrastColors(
         guideRingIdle = guideBase.copy(alpha = SOUND_RADAR_GUIDE_IDLE_ALPHA),
@@ -228,6 +265,12 @@ internal fun resolveSoundRadarContrastColors(
         cyberpunkCardinalTick = cyberpunkCardinalTickBase,
         cyberpunkDiagonalTick = cyberpunkDiagonalTickBase,
         cyberpunkTickHalo = guideHalo,
+        artDecoOuterPerimeter = artDecoOuterPerimeterBase,
+        artDecoInnerPerimeter = artDecoInnerPerimeterBase,
+        artDecoPerimeterHalo = guideHalo,
+        artDecoCardinalTick = artDecoCardinalTickBase,
+        artDecoDiagonalTick = artDecoDiagonalTickBase,
+        artDecoTickHalo = guideHalo,
     )
 }
 
@@ -477,7 +520,16 @@ internal fun SoundRadarOverlayContent(
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
-    val colors = resolveSoundRadarContrastColors(cs, lp)
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val highContrast = rememberHighContrastEnabled()
+    val colors = remember(cs, lp, reducedMotion, highContrast) {
+        resolveSoundRadarContrastColors(
+            colorScheme = cs,
+            extra = lp,
+            reducedMotion = reducedMotion,
+            highContrast = highContrast,
+        )
+    }
     val pillColors = remember(cs, lp) { resolveSoundRadarCaptionPillContrastColors(cs, lp) }
     val pillFrameStyle = remember(pack, look, cs) {
         resolveViewportHoverTooltipFrameStyle(pack, look, cs)
@@ -943,6 +995,21 @@ private fun DrawScope.drawSoundRadarRing(
                     cap = StrokeCap.Round,
                 )
             }
+        }
+
+        NavChrome.LEFT_RAIL -> {
+            drawArtDecoSoundRadarPerimeter(
+                center = center,
+                radius = radius,
+                outerPerimeterColor = colors.artDecoOuterPerimeter,
+                innerPerimeterColor = colors.artDecoInnerPerimeter,
+                perimeterHaloColor = colors.artDecoPerimeterHalo,
+                cardinalTickColor = colors.artDecoCardinalTick,
+                diagonalTickColor = colors.artDecoDiagonalTick,
+                tickHaloColor = colors.artDecoTickHalo,
+                guideHaloPadPx = guideHaloPadPx,
+                tickHaloPadPx = tickHaloPadPx,
+            )
         }
 
         else -> {

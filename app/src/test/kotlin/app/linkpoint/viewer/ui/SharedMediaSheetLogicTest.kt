@@ -205,6 +205,63 @@ class SharedMediaSheetLogicTest {
     }
 
     @Test
+    fun tapEvaluationEnforcesPermsInteractIndependentlyOfPermsControl() {
+        val displayOnly = MediaEntry(
+            homeUrl = "https://example.com/hud-button",
+            firstClickInteract = true,
+            permsInteract = 0,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+        )
+        val ownerOnlyManual = MediaEntry(
+            homeUrl = "https://example.com/owner-manual",
+            firstClickInteract = false,
+            permsInteract = ObjectMediaPlayback.PERM_OWNER,
+            permsControl = 0,
+        )
+        val groupOnlyFirstClick = MediaEntry(
+            homeUrl = "https://example.com/group-fc",
+            firstClickInteract = true,
+            permsInteract = ObjectMediaPlayback.PERM_GROUP,
+            permsControl = 0,
+        )
+        val obj = SimObject(
+            localId = 52L,
+            fullId = UUID(2, 52),
+            mediaEntries = listOf(displayOnly, ownerOnlyManual, groupOnlyFirstClick),
+        )
+
+        // Display-only face (permsInteract = 0) falls through for everyone even though permsControl = PERM_ALL.
+        assertEquals(
+            SharedMediaLogic.SharedMediaTapDecision.Fallthrough,
+            SharedMediaLogic.evaluateMediaTap(obj, 0, mediaImpl = null, mediaEnabled = true, isOwner = true, isGroupMember = true),
+        )
+        assertNull(SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(obj, 0, null, settingAllows = true, isOwner = true, isGroupMember = true))
+        assertNull(SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(obj, 0, null, settingAllows = true, isOwner = true, isGroupMember = true))
+        assertTrue(SharedMediaLogic.canControlMedia(displayOnly, isOwner = false, isGroupMember = false))
+
+        // Owner-only face allows owner to focus and open, falls through for non-owner; permsControl remains 0.
+        assertTrue(
+            SharedMediaLogic.evaluateMediaTap(obj, 1, mediaImpl = null, mediaEnabled = true, isOwner = true, isGroupMember = false)
+                is SharedMediaLogic.SharedMediaTapDecision.FocusFace,
+        )
+        assertEquals(
+            SharedMediaLogic.SharedMediaTapDecision.Fallthrough,
+            SharedMediaLogic.evaluateMediaTap(obj, 1, mediaImpl = null, mediaEnabled = true, isOwner = false, isGroupMember = true),
+        )
+        assertFalse(SharedMediaLogic.canControlMedia(ownerOnlyManual, isOwner = true, isGroupMember = true))
+
+        // Group-only face opens for group member and falls through for non-member.
+        assertTrue(
+            SharedMediaLogic.evaluateMediaTap(obj, 2, mediaImpl = null, mediaEnabled = true, isOwner = false, isGroupMember = true)
+                is SharedMediaLogic.SharedMediaTapDecision.OpenSheet,
+        )
+        assertEquals(
+            SharedMediaLogic.SharedMediaTapDecision.Fallthrough,
+            SharedMediaLogic.evaluateMediaTap(obj, 2, mediaImpl = null, mediaEnabled = true, isOwner = true, isGroupMember = false),
+        )
+    }
+
+    @Test
     fun controlsAndPermsControlGateUrlEditingAndNavigation() {
         val standardAll = MediaEntry(controls = SharedMediaLogic.CONTROLS_STANDARD, permsControl = ObjectMediaPlayback.PERM_ALL)
         val miniAll = MediaEntry(controls = SharedMediaLogic.CONTROLS_MINI, permsControl = ObjectMediaPlayback.PERM_ALL)
