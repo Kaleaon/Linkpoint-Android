@@ -838,6 +838,53 @@ internal fun shouldRouteCardBorderColorToRule(
     return border == null && (look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp)
 }
 
+internal fun shouldSuppressFlatSurfaceBorder(
+    look: ResolvedLook,
+    useDefaultBorder: Boolean,
+    border: BorderStroke?,
+    allowRuleBorderRouting: Boolean = true,
+): Boolean = useDefaultBorder &&
+    allowRuleBorderRouting &&
+    look.look.card == CardStyle.FLAT &&
+    (border == null || border.brush is SolidColor)
+
+internal fun shouldSuppressSurfaceRoleBorder(
+    look: ResolvedLook,
+    role: ThemedSurfaceRole,
+    useDefaultBorder: Boolean,
+    border: BorderStroke?,
+    allowRuleBorderRouting: Boolean = true,
+): Boolean = when (role) {
+    ThemedSurfaceRole.CARD ->
+        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
+            shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
+
+    ThemedSurfaceRole.TILE ->
+        shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
+
+    ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL -> false
+}
+
+internal fun resolveThemedCardAccentBarColor(
+    look: ResolvedLook,
+    accentBarColor: Color?,
+    useDefaultBorder: Boolean = true,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
+    allowRuleBorderRouting: Boolean = true,
+): Color {
+    if (accentBarColor != null) return accentBarColor
+    if (shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)) {
+        val routedSolidBorderColor = (border?.brush as? SolidColor)?.value
+            ?.takeIf { it != Color.Transparent && it != Color.Unspecified && it.alpha > 0f }
+        val routedBorderColor = borderColor
+            ?.takeIf { it != Color.Transparent && it != Color.Unspecified && it.alpha > 0f }
+        val routedColor = routedSolidBorderColor ?: routedBorderColor
+        if (routedColor != null) return routedColor
+    }
+    return look.cardAccentBarColor
+}
+
 internal fun resolveThemedCardSurfacePolicy(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -850,7 +897,18 @@ internal fun resolveThemedCardSurfacePolicy(
     shadowElevation: Dp? = null,
     allowRuleBorderRouting: Boolean = true,
 ): ThemedCardSurfacePolicy {
-    val callerBorder = if (shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)) {
+    val suppressCallerBorder = shouldRouteCardBorderColorToRule(
+        look = look,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    ) || shouldSuppressFlatSurfaceBorder(
+        look = look,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    val callerBorder = if (suppressCallerBorder) {
         null
     } else {
         border ?: borderColor?.let { look.borderStroke(it) }
@@ -894,9 +952,14 @@ internal fun resolveThemedSurfacePolicy(
     allowSurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
 ): Pair<ThemedSurfaceStyle, ThemedSurfaceBackdropPolicy> {
-    val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
-        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)
-    val effectiveBorder = if (routeBorderColorToRule) {
+    val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
+        look = look,
+        role = role,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    val effectiveBorder = if (suppressCallerBorder) {
         null
     } else {
         border ?: borderColor?.let { look.borderStroke(it) }
