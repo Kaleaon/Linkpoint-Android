@@ -2818,6 +2818,9 @@
     <string name="world_map_jump_go">跳转</string>
     <string name="world_map_jump_grid_x">网格 X（0–65535）</string>
     <string name="world_map_jump_grid_y">网格 Y（0–65535）</string>
+    <string name="world_map_jump_to_coordinates">跳转到坐标 &lt;%1$d, %2$d, %3$d&gt;</string>
+    <string name="world_map_jump_to_coordinates_current_region">当前区域 · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">已选区域 · %1$s</string>
     <string name="world_map_landmark_create_failed">无法创建地标</string>
     <string name="world_map_landmark_created_inventory">已在物品栏中创建地标</string>
     <string name="world_map_landmark_saved_pinned">地标已保存并固定到收藏夹</string>

@@ -39650,11 +39650,17 @@ class ViewerSession(
 
     @Volatile private var bodyYaw = 0f
 
+    private val headingTracker = ThrottledHeadingTracker(
+        initialYawRadians = bodyYaw,
+        monotonicClock = monotonicClock,
+    )
+
     @Volatile private var lastAutoPilotEmittedYaw = Float.NaN
 
     private fun applySessionBodyYaw(yawRadians: Float) {
         val wrapped = CameraRig.wrapAngle(yawRadians)
         bodyYaw = wrapped
+        val _ = headingTracker.update(wrapped, force = true)
         val _ = _forcedYawEvents.tryEmit(wrapped)
     }
 
@@ -39786,6 +39792,12 @@ class ViewerSession(
 
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw
+
+    /**
+     * Throttled north-up integer compass heading (`0..359`, `0` = North, `90` = East), updated
+     * only when the rounded degree changes and at most once per 100 ms.
+     */
+    val headingDegrees: StateFlow<Int?> get() = headingTracker.headingDegrees
 
     /**
      * Push the latest renderer camera pose (lock-free, safe to invoke from the 60 FPS render
@@ -40367,6 +40379,7 @@ class ViewerSession(
                     (yawDelta < 0f && scriptCtrl.isBlocked(AgentControl.YAW_NEG))
                 if (!seated && !groundSitting && !yawBlocked) {
                     bodyYaw = yaw
+                    val _ = headingTracker.update(yaw)
                 }
                 nextFlags != prevFlags || bodyYaw != prevBodyYaw
             }
@@ -40477,6 +40490,7 @@ class ViewerSession(
             controlFlags = flags
             if (!turnBlocked) {
                 bodyYaw = yaw
+                val _ = headingTracker.update(yaw)
             }
             val clearPosture = effectiveFly || seated || groundSitting
             _locomotion.update { cur ->
