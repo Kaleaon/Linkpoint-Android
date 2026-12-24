@@ -787,10 +787,6 @@ internal fun NotificationAlertsAndTonesPanel(
 
     val defaultToneLabel = stringResource(R.string.sound_notif_tone_default)
     val silentToneLabel = stringResource(R.string.sound_notif_tone_silent)
-    val vipDndBypassEnabled = rememberVipDndBypassEnabled(
-        host = host,
-        enabled = notifyVipFriendIm,
-    )
     val categories = listOf(
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.PRIVATE_IM,
@@ -1001,17 +997,6 @@ internal fun NotificationAlertsAndTonesPanel(
                     null
                 },
             )
-            if (
-                spec.channel == BackgroundNotificationChannel.VIP_FRIEND_IM &&
-                notifyVipFriendIm &&
-                vipDndBypassEnabled != null
-            ) {
-                VipDndOverrideStatusBanner(
-                    canBypassDnd = vipDndBypassEnabled,
-                    onOpenChannelSettings = { openChannelSettings(BackgroundNotificationChannel.VIP_FRIEND_IM) },
-                    testTagPrefix = "sound_notif_vip_friend_im_dnd",
-                )
-            }
         }
         ThemedHorizontalDivider()
         NotificationToneChannelRow(
@@ -1182,7 +1167,9 @@ private fun VipDndOverrideStatusSection(
                 enabled = enabled,
                 style = EntityActionButtonStyle.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = Modifier.testTag(buttonTestTag),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(buttonTestTag),
             )
         } else if (channelLabel != null) {
             ThemedButton(

@@ -3079,7 +3079,10 @@
     <string name="hypergrid_hop_issue_both">My Suitcase 外 · エクスポート権限なし</string>
     <string name="hypergrid_hop_issue_no_export">エクスポート権限なし</string>
     <string name="hypergrid_hop_issue_outside_suitcase">My Suitcase 外</string>
+    <string name="hypergrid_hop_issue_unresolved_link">未解決の衣装リンク（対象が未読み込み）</string>
     <string name="hypergrid_hop_more_items">その他の対象アイテム: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">My Suitcase に移動できませんでした: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">%1$s 件を My Suitcase に移動しました（%2$s 件失敗またはロック中）</string>
     <string name="hypergrid_hop_teleport_anyway">このままテレポート</string>
     <string name="hypergrid_hop_warning_body">装着中の一部アイテムは My Suitcase 外にあるかエクスポート権限がないため、%1$s へ持ち込めない場合があります。</string>
     <string name="hypergrid_hop_warning_title">Hypergrid 衣装チェック</string>
@@ -3128,10 +3131,13 @@
     <string name="inventory_action_copy_to_folder_subtitle">今すぐ保存先フォルダを選択</string>
     <string name="inventory_action_copy_to_my_inventory">マイインベントリにコピー…</string>
     <string name="inventory_action_copy_to_my_inventory_subtitle">今すぐマイインベントリのフォルダを選択</string>
+    <string name="inventory_action_copy_to_pane">%1$s にコピー</string>
     <string name="inventory_action_find_all_links">すべてのリンクを検索</string>
     <string name="inventory_action_find_all_links_subtitle">このアイテムにリンクしているすべてのアウトフィットとフォルダーを一覧表示</string>
     <string name="inventory_action_find_original">オリジナルを検索</string>
     <string name="inventory_action_find_original_subtitle">インベントリ内の元のアイテムまたはフォルダへ移動</string>
+    <string name="inventory_action_link_to_pane">%1$s にリンク</string>
+    <string name="inventory_action_move_to_pane">%1$s に移動</string>
     <string name="inventory_action_new_notecard">新しいノートカード</string>
     <string name="inventory_action_paste">貼り付け</string>
     <string name="inventory_action_paste_as_link">リンクとして貼り付け</string>
@@ -3294,6 +3300,8 @@
         <item quantity="other">装着中のアイテムまたは装着中アイテムを含むフォルダー %1$d 件はスキップされます。</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">デモをゴミ箱へ移動しますか？</string>
+    <string name="inventory_dual_pane_disable_cd">分割インベントリを閉じる</string>
+    <string name="inventory_dual_pane_enable_cd">分割インベントリを開く</string>
     <string name="inventory_empty_filtered">アイテムは、現在の検索またはフィルタに一致しません。</string>
     <string name="inventory_empty_inbox">未入荷商品はありません。</string>
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
@@ -3398,6 +3406,8 @@
     <string name="inventory_marketplace_unlist_confirm_body">Second Life Marketplace から \"%1$s\" (ID #%2$d) を非公開にしますか？再度公開するまで購入できなくなります。</string>
     <string name="inventory_marketplace_unlist_confirm_title">Marketplace から非公開にしますか？</string>
     <string name="inventory_marketplace_unlisted_notice">Marketplace から \"%1$s\" を非公開にしました。</string>
+    <string name="inventory_menu_close_all_windows">すべてのインベントリウィンドウを閉じる</string>
+    <string name="inventory_menu_new_window">新しいインベントリウィンドウ</string>
     <string name="inventory_move_to_suitcase">My Suitcase に移動</string>
     <string name="inventory_moved_to_suitcase_notice">%1$s を My Suitcase に移動しました</string>
     <string name="inventory_multi_select_clear">クリア</string>
@@ -3410,6 +3420,7 @@
     <string name="inventory_nav_back_cd">戻る</string>
     <string name="inventory_nav_forward_cd">進む</string>
     <string name="inventory_nav_target_missing">前のフォルダは利用できなくなりました。</string>
+    <string name="inventory_new_window_short">新規ウィンドウ</string>
     <string name="inventory_open_folder_action">フォルダを開く</string>
     <string name="inventory_open_item_action">アイテムを開く</string>
     <string name="inventory_picker_root_my_inventory">マイインベントリ</string>
@@ -3517,6 +3528,7 @@
     <string name="inventory_redo_applied">%1$sをやり直しました</string>
     <string name="inventory_redo_target_missing">やり直せません：アイテムまたはフォルダが存在しません。</string>
     <string name="inventory_search_placeholder">すべての在庫を検索する…</string>
+    <string name="inventory_secondary_pane_label">もう一方のペイン</string>
     <string name="inventory_section_library">ライブラリ</string>
     <string name="inventory_section_marketplace">Marketplace 出品</string>
     <string name="inventory_section_received_items">受取物品</string>
@@ -3601,6 +3613,7 @@
     <string name="inventory_tab_recent">最近の投稿</string>
     <string name="inventory_tab_worn">ワーン</string>
     <string name="inventory_takeoff_failed">%1$s を外せませんでした。もう一度お試しください。</string>
+    <string name="inventory_target_folder_banner">移動先フォルダ: %1$s</string>
     <plurals name="inventory_trash_empty_confirm_count">
         <item quantity="other">ゴミ箱内の%1$d件のアイテムを完全に削除しますか？この操作は元に戻せません。</item>
     </plurals>
@@ -3617,6 +3630,7 @@
     <string name="inventory_undo_target_missing">元に戻せません：アイテムまたはフォルダが存在しません。</string>
     <string name="inventory_undo_trashed">%1$sをゴミ箱に移動しました</string>
     <string name="inventory_unprotect_folder">フォルダーの保護を解除</string>
+    <string name="inventory_window_numbered_title">インベントリ #%1$d</string>
     <string name="land_watchdog_action_calendar">カレンダー</string>
     <string name="land_watchdog_action_delete">削除</string>
     <string name="land_watchdog_action_edit">編集</string>
@@ -12595,6 +12609,47 @@
     <string name="world_lsl_preproc_button">プリプロセッサ</string>
     <string name="world_lsl_preproc_chip_lazy_lists">遅延リスト</string>
     <string name="world_lsl_preproc_chip_optimizer">最適化</string>
+    <string name="world_lsl_preproc_diag_circular_include">循環 #include を検出しました：%1$s</string>
+    <string name="world_lsl_preproc_diag_duplicate_else">条件ブロック内に #else が重複しています</string>
+    <string name="world_lsl_preproc_diag_elif_after_else">#else の後に #elif は記述できません</string>
+    <string name="world_lsl_preproc_diag_empty_if_expression">#if/#elif の式が空です</string>
+    <string name="world_lsl_preproc_diag_error_directive_empty">エラーディレクティブがトリガーされました</string>
+    <string name="world_lsl_preproc_diag_expansion_char_budget_exceeded">マクロ展開が安全上限（%1$d 文字）を超えました</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifdef">#ifdef の後にマクロ名が必要です</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifndef">#ifndef の後にマクロ名が必要です</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_undef">#undef の後にマクロ名が必要です</string>
+    <string name="world_lsl_preproc_diag_if_expr_division_by_zero">無効な #if/#elif 式：ゼロ除算です</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_expression">無効な #if/#elif 式：式が必要です</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_ternary_colon">無効な #if/#elif 式：三項式に \':\' が必要です</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_hex_literal">無効な #if/#elif 式：無効な 16 進リテラル 0x%1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_int_literal">無効な #if/#elif 式：無効な整数リテラル %1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_missing_closing_paren">無効な #if/#elif 式：閉じ括弧 \')\' がありません</string>
+    <string name="world_lsl_preproc_diag_if_expr_modulo_by_zero">無効な #if/#elif 式：ゼロによる剰余です</string>
+    <string name="world_lsl_preproc_diag_if_expr_unexpected_token">無効な #if/#elif 式：予期しないトークン \'%1$s\'</string>
+    <string name="world_lsl_preproc_diag_include_load_failed">#include \"%1$s\" の読み込みに失敗しました：%2$s</string>
+    <string name="world_lsl_preproc_diag_include_not_found">#include \"%1$s\" を解決できません</string>
+    <string name="world_lsl_preproc_diag_include_not_found_with_locations">#include \"%1$s\" を解決できません（検索先：%2$s）</string>
+    <string name="world_lsl_preproc_diag_invalid_define_directive">無効な #define ディレクティブです</string>
+    <string name="world_lsl_preproc_diag_invalid_include_syntax">無効な #include 構文です：\"name\" または &lt;name&gt; が必要です</string>
+    <string name="world_lsl_preproc_diag_invalid_macro_param">#define %1$s のマクロパラメータが無効です</string>
+    <plurals name="world_lsl_preproc_diag_macro_arg_count_mismatch">
+        <item quantity="other">マクロ %1$s は %2$d 個の引数を想定していますが %3$d 個指定されました</item>
+    </plurals>
+    <string name="world_lsl_preproc_diag_max_include_depth_exceeded">\"%2$s\" のインクルード中に最大 #include 深度（%1$d）を超えました</string>
+    <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">\"%2$s\" のインクルード中に総 #include 展開回数の上限（%1$d）を超えました</string>
+    <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">%2$s の展開中に最大マクロ展開回数（%1$d）を超えました</string>
+    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">プリプロセス後のスクリプトサイズ（%1$d バイト）がアップロード上限 %2$d バイト（64 KiB）を超えています</string>
+    <string name="world_lsl_preproc_diag_switch_duplicate_default">switch(%1$s) に default: ラベルが重複しています</string>
+    <string name="world_lsl_preproc_diag_switch_expected_open_brace">switch(%1$s) の後に \'{\' が必要です</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_block">switch ブロックが閉じられていません（\'}\' がありません）</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">switch(...) 式が閉じられていません</string>
+    <string name="world_lsl_preproc_diag_unexpected_elif">対応する #if のない予期しない #elif です</string>
+    <string name="world_lsl_preproc_diag_unexpected_else">対応する #if のない予期しない #else です</string>
+    <string name="world_lsl_preproc_diag_unexpected_endif">対応する #if のない予期しない #endif です</string>
+    <string name="world_lsl_preproc_diag_unknown_directive">不明なプリプロセッサディレクティブ #%1$s</string>
+    <string name="world_lsl_preproc_diag_unterminated_conditional">条件ディレクティブが閉じられていません（#endif がありません）</string>
+    <string name="world_lsl_preproc_diag_unterminated_macro_param_list">#define %1$s のパラメータリストが閉じられていません</string>
+    <string name="world_lsl_preproc_diag_warning_directive_empty">警告ディレクティブがトリガーされました</string>
     <plurals name="world_lsl_preproc_includes_resolved">
         <item quantity="other">%1$d 件のインクルードを解決</item>
     </plurals>
@@ -12602,6 +12657,8 @@
     <string name="world_lsl_preproc_menu_hide_bar">オプションバーを隠す</string>
     <string name="world_lsl_preproc_menu_show_bar">オプションバーを表示</string>
     <string name="world_lsl_preproc_running">スクリプトをプリプロセス中…</string>
+    <string name="world_lsl_preproc_severity_error">プリプロセッサエラー</string>
+    <string name="world_lsl_preproc_severity_warning">プリプロセッサ警告</string>
     <string name="world_lsl_preproc_status_clean">プリプロセス完了 · %1$s KB / %2$s KB</string>
     <string name="world_lsl_preproc_status_disabled">プリプロセッサ無効</string>
     <plurals name="world_lsl_preproc_status_errors">

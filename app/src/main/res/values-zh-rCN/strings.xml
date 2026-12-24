@@ -3079,7 +3079,10 @@
     <string name="hypergrid_hop_issue_both">位于我的行李箱之外 · 缺少导出权限</string>
     <string name="hypergrid_hop_issue_no_export">缺少导出权限</string>
     <string name="hypergrid_hop_issue_outside_suitcase">位于我的行李箱之外</string>
+    <string name="hypergrid_hop_issue_unresolved_link">未解析的装扮链接（目标尚未加载）</string>
     <string name="hypergrid_hop_more_items">其余标记物品：%1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">无法移至我的行李箱的物品：%1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">已将 %1$s 项移至我的行李箱；%2$s 项失败或被锁定</string>
     <string name="hypergrid_hop_teleport_anyway">仍然传送</string>
     <string name="hypergrid_hop_warning_body">部分已穿戴物品位于我的行李箱之外或缺少导出权限，可能无法带往 %1$s。</string>
     <string name="hypergrid_hop_warning_title">Hypergrid 装扮检查</string>
@@ -3128,10 +3131,13 @@
     <string name="inventory_action_copy_to_folder_subtitle">立即选择目标文件夹</string>
     <string name="inventory_action_copy_to_my_inventory">复制到我的物品栏…</string>
     <string name="inventory_action_copy_to_my_inventory_subtitle">立即在“我的物品栏”中选择文件夹</string>
+    <string name="inventory_action_copy_to_pane">复制到 %1$s</string>
     <string name="inventory_action_find_all_links">查找所有链接</string>
     <string name="inventory_action_find_all_links_subtitle">列出链接到此物品的每个装扮和文件夹</string>
     <string name="inventory_action_find_original">查找原件</string>
     <string name="inventory_action_find_original_subtitle">跳转到库存中的原始物品或文件夹</string>
+    <string name="inventory_action_link_to_pane">链接到 %1$s</string>
+    <string name="inventory_action_move_to_pane">移动到 %1$s</string>
     <string name="inventory_action_new_notecard">新建记事卡</string>
     <string name="inventory_action_paste">粘贴</string>
     <string name="inventory_action_paste_as_link">粘贴为链接</string>
@@ -3294,6 +3300,8 @@
         <item quantity="other">将跳过 %1$d 个正在穿戴的项目或包含穿戴项目的文件夹。</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">将试用版移至回收站？</string>
+    <string name="inventory_dual_pane_disable_cd">关闭双栏物品栏</string>
+    <string name="inventory_dual_pane_enable_cd">打开双栏物品栏</string>
     <string name="inventory_empty_filtered">没有匹配当前搜索或过滤器的项目 。</string>
     <string name="inventory_empty_inbox">尚未收到任何物品。</string>
     <string name="inventory_empty_library">此网格未提供库。</string>
@@ -3398,6 +3406,8 @@
     <string name="inventory_marketplace_unlist_confirm_body">要从 Second Life Marketplace 下架 \"%1$s\" (ID #%2$d) 吗？重新上架前该商品将不会显示为可售。</string>
     <string name="inventory_marketplace_unlist_confirm_title">从 Marketplace 下架？</string>
     <string name="inventory_marketplace_unlisted_notice">已从 Marketplace 下架 \"%1$s\"。</string>
+    <string name="inventory_menu_close_all_windows">关闭所有物品栏窗口</string>
+    <string name="inventory_menu_new_window">新建物品栏窗口</string>
     <string name="inventory_move_to_suitcase">移动到我的行李箱</string>
     <string name="inventory_moved_to_suitcase_notice">已将 %1$s 移动到我的行李箱</string>
     <string name="inventory_multi_select_clear">清除</string>
@@ -3410,6 +3420,7 @@
     <string name="inventory_nav_back_cd">后退</string>
     <string name="inventory_nav_forward_cd">前进</string>
     <string name="inventory_nav_target_missing">上一个文件夹已不可用。</string>
+    <string name="inventory_new_window_short">新窗口</string>
     <string name="inventory_open_folder_action">打开文件夹</string>
     <string name="inventory_open_item_action">打开项目</string>
     <string name="inventory_picker_root_my_inventory">我的物品栏</string>
@@ -3517,6 +3528,7 @@
     <string name="inventory_redo_applied">已重做%1$s</string>
     <string name="inventory_redo_target_missing">无法重做：项目或文件夹已不存在。</string>
     <string name="inventory_search_placeholder">搜索全部目录…</string>
+    <string name="inventory_secondary_pane_label">另一栏</string>
     <string name="inventory_section_library">库</string>
     <string name="inventory_section_marketplace">Marketplace 商品</string>
     <string name="inventory_section_received_items">收到项目</string>
@@ -3601,6 +3613,7 @@
     <string name="inventory_tab_recent">近期</string>
     <string name="inventory_tab_worn">烦恼</string>
     <string name="inventory_takeoff_failed">无法卸下 %1$s，请重试。</string>
+    <string name="inventory_target_folder_banner">目标文件夹：%1$s</string>
     <plurals name="inventory_trash_empty_confirm_count">
         <item quantity="other">永久删除回收站中的 %1$d 个项目？此操作无法撤销。</item>
     </plurals>
@@ -3617,6 +3630,7 @@
     <string name="inventory_undo_target_missing">无法撤销：项目或文件夹已不存在。</string>
     <string name="inventory_undo_trashed">已将%1$s移至回收站</string>
     <string name="inventory_unprotect_folder">取消保护文件夹</string>
+    <string name="inventory_window_numbered_title">物品栏 #%1$d</string>
     <string name="land_watchdog_action_calendar">日历</string>
     <string name="land_watchdog_action_delete">删除</string>
     <string name="land_watchdog_action_edit">编辑</string>
@@ -12596,6 +12610,47 @@
     <string name="world_lsl_preproc_button">预处理器</string>
     <string name="world_lsl_preproc_chip_lazy_lists">惰性列表</string>
     <string name="world_lsl_preproc_chip_optimizer">优化器</string>
+    <string name="world_lsl_preproc_diag_circular_include">检测到循环 #include：%1$s</string>
+    <string name="world_lsl_preproc_diag_duplicate_else">条件块中存在重复的 #else</string>
+    <string name="world_lsl_preproc_diag_elif_after_else">#elif 不能出现在 #else 之后</string>
+    <string name="world_lsl_preproc_diag_empty_if_expression">#if/#elif 表达式为空</string>
+    <string name="world_lsl_preproc_diag_error_directive_empty">已触发错误指令</string>
+    <string name="world_lsl_preproc_diag_expansion_char_budget_exceeded">宏展开超出 %1$d 个字符的安全限制</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifdef">#ifdef 后缺少宏名称</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifndef">#ifndef 后缺少宏名称</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_undef">#undef 后缺少宏名称</string>
+    <string name="world_lsl_preproc_diag_if_expr_division_by_zero">无效的 #if/#elif 表达式：除以零</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_expression">无效的 #if/#elif 表达式：缺少表达式</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_ternary_colon">无效的 #if/#elif 表达式：三元表达式中缺少 \':\'</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_hex_literal">无效的 #if/#elif 表达式：无效的十六进制字面量 0x%1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_int_literal">无效的 #if/#elif 表达式：无效的整数字面量 %1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_missing_closing_paren">无效的 #if/#elif 表达式：缺少右括号 \')\'</string>
+    <string name="world_lsl_preproc_diag_if_expr_modulo_by_zero">无效的 #if/#elif 表达式：对零取模</string>
+    <string name="world_lsl_preproc_diag_if_expr_unexpected_token">无效的 #if/#elif 表达式：意外的标记 \'%1$s\'</string>
+    <string name="world_lsl_preproc_diag_include_load_failed">加载 #include \"%1$s\" 失败：%2$s</string>
+    <string name="world_lsl_preproc_diag_include_not_found">无法解析 #include \"%1$s\"</string>
+    <string name="world_lsl_preproc_diag_include_not_found_with_locations">无法解析 #include \"%1$s\"（已搜索：%2$s）</string>
+    <string name="world_lsl_preproc_diag_invalid_define_directive">无效的 #define 指令</string>
+    <string name="world_lsl_preproc_diag_invalid_include_syntax">无效的 #include 语法：应为 \"name\" 或 &lt;name&gt;</string>
+    <string name="world_lsl_preproc_diag_invalid_macro_param">#define %1$s 中的宏参数无效</string>
+    <plurals name="world_lsl_preproc_diag_macro_arg_count_mismatch">
+        <item quantity="other">宏 %1$s 需要 %2$d 个参数，但传入了 %3$d 个</item>
+    </plurals>
+    <string name="world_lsl_preproc_diag_max_include_depth_exceeded">包含 \"%2$s\" 时超出最大 #include 深度（%1$d）</string>
+    <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">包含 \"%2$s\" 时超出 #include 总展开次数上限（%1$d）</string>
+    <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">展开 %2$s 时超出最大宏展开次数（%1$d）</string>
+    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">预处理后的脚本大小（%1$d 字节）超出 %2$d 字节（64 KiB）的上传限制</string>
+    <string name="world_lsl_preproc_diag_switch_duplicate_default">switch(%1$s) 中存在重复的 default: 标签</string>
+    <string name="world_lsl_preproc_diag_switch_expected_open_brace">switch(%1$s) 后缺少 \'{\'</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_block">未结束的 switch 块（缺少 \'}\'）</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">未结束的 switch(...) 表达式</string>
+    <string name="world_lsl_preproc_diag_unexpected_elif">意外的 #elif，缺少匹配的 #if</string>
+    <string name="world_lsl_preproc_diag_unexpected_else">意外的 #else，缺少匹配的 #if</string>
+    <string name="world_lsl_preproc_diag_unexpected_endif">意外的 #endif，缺少匹配的 #if</string>
+    <string name="world_lsl_preproc_diag_unknown_directive">未知的预处理器指令 #%1$s</string>
+    <string name="world_lsl_preproc_diag_unterminated_conditional">未结束的条件指令（缺少 #endif）</string>
+    <string name="world_lsl_preproc_diag_unterminated_macro_param_list">#define %1$s 中的参数列表未结束</string>
+    <string name="world_lsl_preproc_diag_warning_directive_empty">已触发警告指令</string>
     <plurals name="world_lsl_preproc_includes_resolved">
         <item quantity="other">已解析 %1$d 个包含文件</item>
     </plurals>
@@ -12603,6 +12658,8 @@
     <string name="world_lsl_preproc_menu_hide_bar">隐藏选项栏</string>
     <string name="world_lsl_preproc_menu_show_bar">显示选项栏</string>
     <string name="world_lsl_preproc_running">正在预处理脚本…</string>
+    <string name="world_lsl_preproc_severity_error">预处理器错误</string>
+    <string name="world_lsl_preproc_severity_warning">预处理器警告</string>
     <string name="world_lsl_preproc_status_clean">预处理无错误 · %1$s KB / %2$s KB</string>
     <string name="world_lsl_preproc_status_disabled">预处理器已禁用</string>
     <plurals name="world_lsl_preproc_status_errors">
