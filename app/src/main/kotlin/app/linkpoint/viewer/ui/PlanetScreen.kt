@@ -79,6 +79,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -655,10 +656,10 @@ fun PlanetScreen(
         val initErrorDetail = rendererErrorDetail
         if (initErrorDetail != null) {
             ThemedCard(
-                contentPadding = PaddingValues(20.dp),
+                contentPadding = PaddingValues(LocalLinkpointDensity.current.sectionSpacing),
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding)
                     .testTag("planet_renderer_unavailable"),
             ) {
                 Column(
@@ -728,7 +729,7 @@ fun PlanetScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeAreaChromePadding()
-                    .padding(12.dp)
+                    .padding(LocalLinkpointDensity.current.cardPadding)
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
@@ -766,7 +767,7 @@ fun PlanetScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -793,7 +794,7 @@ fun PlanetScreen(
                             ThemedButton(
                                 onClick = { requestLeaveConfirm() },
                                 variant = ThemedButtonVariant.OUTLINED,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .focusRequester(primaryHudFocusRequester)
