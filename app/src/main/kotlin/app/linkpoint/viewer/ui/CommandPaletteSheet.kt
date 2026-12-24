@@ -1243,6 +1243,8 @@ private fun SlotEditorRow(
                                         text = placeholder,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 innerTextField()

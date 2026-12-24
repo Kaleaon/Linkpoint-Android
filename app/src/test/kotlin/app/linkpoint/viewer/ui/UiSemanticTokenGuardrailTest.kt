@@ -72,44 +72,54 @@ class UiSemanticTokenGuardrailTest {
     )
     private val inlineContainerAlphaExemptionRegex = Regex("""//\s*guardrail-allow-container-alpha:\s*\S+""")
     private val hudOverlaySurfaceCopyAlphaRegex = Regex(
-        """\b(?:surface|surfaceContainer|surfaceContainerLow|surfaceContainerHigh)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
+        """\b(?:surface|surfaceContainer|surfaceContainerLowest|surfaceContainerLow|surfaceContainerHigh|surfaceContainerHighest)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
+    )
+    private val hudOverlaySurfaceTokenCopyAlphaRegex = Regex(
+        """\b(?:surface|surfaceContainer|surfaceContainerLowest|surfaceContainerLow|surfaceContainerHigh|surfaceContainerHighest)\.copy\s*\([^)]*?\balpha\s*=\s*[A-Za-z0-9_.]*\b(?:hudOverlaySurfaceAlpha|hudMacroStripSurfaceAlpha)\b[^)]*\)""",
     )
 
     /**
      * Ratcheted per-file allowlist of existing sub-[HUD_OVERLAY_SURFACE_ALPHA] (`0.95f`)
-     * translucent `surface`/`surfaceContainer`/`surfaceContainerLow`/`surfaceContainerHigh`
-     * `.copy(alpha = ...)` usages under `viewer/ui/` (verified non-text decorative, sheet, or
-     * legacy fills).
+     * translucent `surface`/`surfaceContainer`/`surfaceContainerLowest`/`surfaceContainerLow`/
+     * `surfaceContainerHigh`/`surfaceContainerHighest` `.copy(alpha = ...)` usages under
+     * `viewer/ui/` (verified non-text decorative, sheet, or legacy fills).
      *
-     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` (`0.95f` alpha floor,
-     * `1.0f` in Brutalist mode) to
-     * preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes over `#000000`
-     * and `#FFFFFF` scenes. Do not add new files or increase ceilings here; lower or remove entries
-     * as remaining usages are migrated.
+     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` or
+     * `ColorScheme.hudDisabledOverlaySurface(look)` (`0.95f` alpha floor, `1.0f` in Brutalist
+     * mode) to preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes over
+     * `#000000` and `#FFFFFF` scenes. Do not add new files or increase ceilings here; lower or
+     * remove entries as remaining usages are migrated.
      */
     private val legacySubFloorHudSurfaceFillCeilings = mapOf(
         "AnimationExplorerPanel.kt" to 1,
+        "AppearanceEditorSupport.kt" to 1,
+        "AppearancePicker.kt" to 1,
         "AssetUploadPreviewCards.kt" to 2,
         "BomLayerCards.kt" to 1,
-        "BuildStudioAlignUi.kt" to 1,
         "ChatRichContent.kt" to 1,
+        "ControllerMappingDiagram.kt" to 1,
+        "EstateTerrainTab.kt" to 2,
         "GestureEditorDialog.kt" to 2,
-        "GesturesScreen.kt" to 1,
-        "LookCompareOverlay.kt" to 1,
+        "GesturesScreen.kt" to 2,
+        "GridSearchScreen.kt" to 1,
+        "GridSplashPanel.kt" to 2,
+        "HelpAndGridStatusScreen.kt" to 1,
+        "HudPrecisionLoupeOverlay.kt" to 1,
         "MapScreen.kt" to 1,
         "PhototoolsDrawer.kt" to 2,
         "PresenceAndLogsUi.kt" to 1,
         "Root.kt" to 2,
         "ScriptDebugConsoleSheet.kt" to 3,
         "ShapeXmlImportPreviewSheet.kt" to 1,
+        "SnapshotPreviewSheet.kt" to 1,
+        "SoundRadarOverlay.kt" to 1,
         "StylusHoverReticleOverlay.kt" to 1,
-        "VirtualTouchJoystick.kt" to 1,
-        "VoiceActionCoordinator.kt" to 1,
-        "WorldGesturesSheet.kt" to 1,
-        "WorldMovementPadOverlay.kt" to 1,
+        "WorldChatBar.kt" to 1,
+        "WorldGesturesSheet.kt" to 2,
         "WorldPhototoolsOverlay.kt" to 1,
+        "components/SkinNativeControls.kt" to 6,
         "components/TeleportHistoryDropdown.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 1,
+        "crystal/TeleportModalSheet.kt" to 2,
     )
 
     /**
@@ -1818,6 +1828,18 @@ class UiSemanticTokenGuardrailTest {
                 violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
             }
         }
+        generateSequence(hudOverlaySurfaceTokenCopyAlphaRegex.find(code)) { it.next() }.forEach { match ->
+            if (borderRanges.any { match.range.first in it }) return@forEach
+
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (isInsideBorderVariableDeclaration(lines, startLineIdx)) return@forEach
+
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
         return violations
     }
 
@@ -1857,10 +1879,12 @@ class UiSemanticTokenGuardrailTest {
         )
 
         assertTrue(
-            "Found translucent surface/surfaceContainer/surfaceContainerLow/surfaceContainerHigh .copy(alpha = ...) " +
-                "fills below HUD_OVERLAY_SURFACE_ALPHA ($HUD_OVERLAY_SURFACE_ALPHA) under viewer/ui/ " +
-                "(use cs.hudOverlaySurface(look) on floating HUD overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast " +
-                "across all 128 canonical palette modes):\n" +
+            "Found translucent surface/surfaceContainer/surfaceContainerLowest/surfaceContainerLow/" +
+                "surfaceContainerHigh/surfaceContainerHighest .copy(alpha = ...) fills below " +
+                "HUD_OVERLAY_SURFACE_ALPHA ($HUD_OVERLAY_SURFACE_ALPHA) or raw look.hudOverlaySurfaceAlpha/" +
+                "look.hudMacroStripSurfaceAlpha copies under viewer/ui/ " +
+                "(use cs.hudOverlaySurface(look) or cs.hudDisabledOverlaySurface(look) on floating HUD " +
+                "overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -1890,16 +1914,25 @@ class UiSemanticTokenGuardrailTest {
             "    alpha = 0.90f,",
             ")",
             "*/",
+            "val m = cs.surfaceContainerLowest.copy(alpha = 0.55f)",
+            "val n = cs.surfaceContainerHighest.copy(alpha = 0.72f)",
+            "val o = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
+            "val p = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
+            "val q = cs.hudDisabledOverlaySurface(look)",
         )
         val violations = findSubFloorHudSurfaceFillViolations("SampleOverlay.kt", sampleLines)
         assertEquals(
-            "Expected exactly 5 sub-floor surface fill violations, got: $violations",
+            "Expected exactly 9 sub-floor surface fill violations, got: $violations",
             listOf(
                 "SampleOverlay.kt:1: val a = cs.surface.copy(alpha = 0.90f)",
                 "SampleOverlay.kt:2: val b = cs.surfaceContainer.copy(alpha = 0.92f)",
                 "SampleOverlay.kt:3: val c = cs.surfaceContainerLow.copy(alpha = 0.85f)",
                 "SampleOverlay.kt:4: val d = cs.surfaceContainerHigh.copy(alpha = 0.94f)",
                 "SampleOverlay.kt:14: val k = cs.surfaceContainer.copy(",
+                "SampleOverlay.kt:22: val m = cs.surfaceContainerLowest.copy(alpha = 0.55f)",
+                "SampleOverlay.kt:23: val n = cs.surfaceContainerHighest.copy(alpha = 0.72f)",
+                "SampleOverlay.kt:24: val o = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
+                "SampleOverlay.kt:25: val p = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
             ),
             violations,
         )

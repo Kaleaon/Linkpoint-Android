@@ -598,7 +598,7 @@ private fun SplitWipeDividerChrome(
             ThemedSurface(
                 modifier = Modifier.size(32.dp),
                 shape = look.badgeShape,
-                containerColor = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha),
+                containerColor = cs.hudOverlaySurface(look, cs.surfaceContainerLowest),
                 contentColor = cs.primary,
                 borderColor = cs.primary,
             ) {

@@ -1449,6 +1449,10 @@
         <item quantity="one">%1$d Prim hat Texturanimation, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
         <item quantity="other">%1$d Prims haben Texturanimationen, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="one">%1$d entferntes Prim in der Welt gelöscht.</item>
+        <item quantity="other">%1$d entfernte Prims in der Welt gelöscht.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d Prim gerezzt und verknüpft.</item>
         <item quantity="other">%1$d Prims gerezzt und verknüpft.</item>
@@ -1461,6 +1465,10 @@
         <item quantity="one">%1$d Prim gerezzt.</item>
         <item quantity="other">%1$d Prims gerezzt.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="one">%1$d entferntes Prim aus dem Synchronisationsmanifest entfernt.</item>
+        <item quantity="other">%1$d entfernte Prims aus dem Synchronisationsmanifest entfernt.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Remote überschreiben</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Konflikte überspringen</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1468,6 +1476,8 @@
         <item quantity="other">%1$d Prims wurden seit der letzten Synchronisierung in-world bearbeitet. Wählen Sie das Vorgehen.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">Unverbindliche Schätzung (~%1$d LI) überschreitet die verbleibende Parzellenkapazität (%2$d). Prüfe nach dem Rezzen GetObjectCost.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">Entfernte Prims in der Welt löschen</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Entfernte Prims trennen und aus der Region löschen; wenn deaktiviert, werden sie nur aus dem Synchronisationsmanifest entfernt.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Wähle eine gespeicherte PrimForge-Studio-Datei (.pfs), um Parzellenberechtigungen und Upload-Gebühren zu prüfen.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Die Studio-Plandatei überschreitet das Limit von %1$d MB.</string>
@@ -1542,9 +1552,14 @@
         <item quantity="one">%1$d Prim synchronisiert (%2$d aktualisiert, %3$d übersprungen).</item>
         <item quantity="other">%1$d Prims synchronisiert (%2$d aktualisiert, %3$d übersprungen).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="one">%1$d Prim wurde seit der letzten Synchronisation aus diesem Plan entfernt.</item>
+        <item quantity="other">%1$d Prims wurden seit der letzten Synchronisation aus diesem Plan entfernt.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Plan rezzen</string>
     <string name="world_build_rez_studio_plan_section_plan">Ausgewählter Plan</string>
     <string name="world_build_rez_studio_plan_section_preflight">Parzellen-Vorprüfung</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">Entfernte Prims</string>
     <string name="world_build_rez_studio_plan_section_textures">Lokale Texturen</string>
     <string name="world_build_rez_studio_plan_subtitle">Lokalen .pfs-Plan direkt auf diese Parzelle streamen</string>
     <string name="world_build_rez_studio_plan_title">Studio-Plan hier rezzen</string>
