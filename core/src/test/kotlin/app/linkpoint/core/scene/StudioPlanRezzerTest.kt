@@ -95,6 +95,7 @@ class StudioPlanRezzerTest {
         var onInspectObject: ((Long) -> Unit)? = null
         var autoEmitObjectUpdate: Boolean = true
         var autoUpdateSceneOnDelink: Boolean = true
+        var onDelink: ((List<Long>) -> Unit)? = null
         var autoApplyLinkToScene: Boolean = true
         var echoCreateSelected: Boolean = true
         var rezTargetOverride: Vec3? = null
@@ -390,6 +391,7 @@ class StudioPlanRezzerTest {
                     )
                 }
             }
+            onDelink?.invoke(localIds)
         }
 
         override fun deleteObject(localId: Long) {
@@ -2832,6 +2834,76 @@ class StudioPlanRezzerTest {
         assertEquals(listOf(listOf(1002L)), session.sentDelinkCalls)
         assertTrue("Must NOT call deleteObject while SceneStore still shows prim linked", session.sentDeleteCalls.isEmpty())
         assertEquals(0, completed.deletedCount)
+    }
+
+    @Test
+    fun deleteRemoteDoesNotDelinkOrDeleteReusedLocalIdAfterReconcilePlan() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_reused_before_delete",
+        )
+        val root = testLocalPrim(1L, "Root")
+        val removed = testLocalPrim(2L, "Removed", parentId = 1L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-reused-before-delete", projectName = "Guard"),
+            prims = listOf(root, removed),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(project) is StudioPlanRezOutcome.Completed)
+        val replacement = UUID.randomUUID()
+        session.onRezPrim = { _, _ ->
+            val killPayload = java.nio.ByteBuffer.allocate(5).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .put(1.toByte()).putInt(1002).array()
+            val _ = session.scene.process(Received(Msg.KillObject, killPayload))
+            session.emitSimObject(localId = 1002L, fullId = replacement, parent = 1001L)
+        }
+        session.sentDelinkCalls.clear()
+        session.sentDeleteCalls.clear()
+        val shrunk = project.copy(prims = listOf(root, testLocalPrim(3L, "New prim")))
+        val result = coordinator.rezOrReconcileProject(shrunk, deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE)
+        assertTrue("Expected Completed, got $result", result is StudioPlanRezOutcome.Completed)
+        assertEquals(0, (result as StudioPlanRezOutcome.Completed).deletedCount)
+        assertTrue(session.sentDelinkCalls.none { 1002L in it })
+        assertTrue(session.sentDeleteCalls.isEmpty())
+        assertEquals(replacement, session.scene.get(1002L)?.fullId)
+        assertTrue(coordinator.loadManifest(shrunk)!!.prims.containsKey(2L))
+    }
+
+    @Test
+    fun deleteRemoteDoesNotDeleteReusedLocalIdAfterDelink() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_reused_after_delink",
+        )
+        val root = testLocalPrim(1L, "Root")
+        val removed = testLocalPrim(2L, "Removed", parentId = 1L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-reused-after-delink", projectName = "Guard"),
+            prims = listOf(root, removed),
+        )
+        assertTrue(coordinator.rezOrReconcileProject(project) is StudioPlanRezOutcome.Completed)
+        val live = session.scene.get(1002L)!!
+        session.emitSimObject(localId = live.localId, fullId = live.fullId!!, parent = 1001L)
+        val replacement = UUID.randomUUID()
+        session.onDelink = {
+            val killPayload = java.nio.ByteBuffer.allocate(5).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .put(1.toByte()).putInt(1002).array()
+            val _ = session.scene.process(Received(Msg.KillObject, killPayload))
+            session.emitSimObject(localId = 1002L, fullId = replacement)
+        }
+        session.sentDelinkCalls.clear()
+        session.sentDeleteCalls.clear()
+        val shrunk = project.copy(prims = listOf(root))
+        val result = coordinator.rezOrReconcileProject(shrunk, deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE)
+        assertTrue("Expected Completed, got $result", result is StudioPlanRezOutcome.Completed)
+        assertEquals(0, (result as StudioPlanRezOutcome.Completed).deletedCount)
+        assertEquals(listOf(listOf(1002L)), session.sentDelinkCalls)
+        assertTrue(session.sentDeleteCalls.isEmpty())
+        assertEquals(replacement, session.scene.get(1002L)?.fullId)
+        assertTrue(coordinator.loadManifest(shrunk)!!.prims.containsKey(2L))
     }
 
     @Test
