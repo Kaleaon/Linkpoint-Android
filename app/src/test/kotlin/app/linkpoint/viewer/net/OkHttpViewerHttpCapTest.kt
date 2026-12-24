@@ -3,9 +3,10 @@ package app.linkpoint.viewer.net
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.readBoundedBytes
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -174,12 +175,12 @@ class OkHttpViewerHttpCapTest {
     @Test
     fun okHttpViewerHttpPostWithQueuedHookFiresAfterEnqueueAndOnPreEnqueueError() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        val serverReceived = java.util.concurrent.CountDownLatch(1)
+        val serverReceived = CompletableDeferred<Unit>()
         val releaseResponse = java.util.concurrent.CountDownLatch(1)
         try {
             server.createContext("/eq") { ex ->
                 val _ = ex.requestBody.use { it.readBytes() }
-                serverReceived.countDown()
+                val _ = serverReceived.complete(Unit)
                 val _ = releaseResponse.await(5, java.util.concurrent.TimeUnit.SECONDS)
                 val body = "ok".toByteArray()
                 ex.sendResponseHeaders(200, body.size.toLong())
@@ -189,27 +190,24 @@ class OkHttpViewerHttpCapTest {
 
             val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val queuedCount = java.util.concurrent.atomic.AtomicInteger(0)
-            val queuedLatch = java.util.concurrent.CountDownLatch(1)
-            val postDeferred = async(Dispatchers.Default) {
+            val queued = CompletableDeferred<Unit>()
+            val postDeferred = async {
                 http.postWithQueuedHook(
                     url = "http://127.0.0.1:${server.address.port}/eq",
                     body = "<llsd><map/></llsd>".toByteArray(),
                     contentType = "application/llsd+xml",
                     onQueued = {
                         val _ = queuedCount.incrementAndGet()
-                        queuedLatch.countDown()
+                        val _ = queued.complete(Unit)
                     },
                 )
             }
 
-            assertTrue(
-                "Expected onQueued to fire as soon as OkHttp enqueues the request",
-                queuedLatch.await(3, java.util.concurrent.TimeUnit.SECONDS),
-            )
-            assertTrue(
-                "Expected HTTP server to receive the enqueued POST while response is still held",
-                serverReceived.await(3, java.util.concurrent.TimeUnit.SECONDS),
-            )
+            // Suspend the test rather than block its event loop while the real server
+            // deliberately waits for release. Neither event requires a caller-side worker.
+            withTimeout(3_000L) { queued.await() }
+            withTimeout(3_000L) { serverReceived.await() }
+            assertTrue("POST must still be pending until the response is released", !postDeferred.isCompleted)
             assertEquals(1, queuedCount.get())
 
             releaseResponse.countDown()
