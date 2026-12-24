@@ -107,10 +107,19 @@ internal fun GroupsRolesSubView(
         applyShellOverlayBottomPadding = true,
     ) {
         item(key = "roles_back_header") {
+            val look = LocalLinkpointLook.current
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (look.cardStackSpacing == 0.dp) {
+                            Modifier.padding(bottom = look.listSpacing)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onBackToGroups,
@@ -143,9 +152,17 @@ internal fun GroupsRolesSubView(
         }
         if (rolesPickerGroups.size > 1) {
             item(key = "roles_group_picker") {
+                val look = LocalLinkpointLook.current
                 ThemedFlowActionRow(
                     modifier = Modifier
                         .selectableGroup()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("roles_group_picker"),
                     horizontalSpacing = 6.dp,
                 ) {

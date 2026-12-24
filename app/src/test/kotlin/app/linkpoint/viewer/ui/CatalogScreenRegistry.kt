@@ -1297,6 +1297,7 @@ object CatalogScreenRegistry {
                                     posture = posture,
                                 ),
                                 isCompactHeight = config.viewportHeightDp.dp < SHELL_COMPACT_HEIGHT_BREAKPOINT,
+                                isUltraCompactWidth = config.viewportWidthDp.dp < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT,
                                 snack = remember { SnackbarHostState() },
                                 host = host,
                                 onOpenBalance = {},
@@ -1307,6 +1308,7 @@ object CatalogScreenRegistry {
                                 onSelectDestination = {},
                                 layout = layout,
                                 look = look,
+                                viewportWidthDp = config.viewportWidthDp.dp,
                             ),
                         ) {
                             screenBody()
