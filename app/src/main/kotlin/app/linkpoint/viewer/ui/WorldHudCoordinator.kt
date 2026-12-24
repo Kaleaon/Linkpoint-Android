@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
@@ -52,8 +53,48 @@ internal val HUD_BOTTOM_CLUSTER_EDGE_PADDING: Dp = 12.dp
 internal val HUD_SHORT_JOYSTICK_DIAMETER: Dp = 88.dp
 internal val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 96.dp
 internal val HUD_STANDARD_JOYSTICK_DIAMETER: Dp = 136.dp
-internal val DEFAULT_TOP_START_CHIP_WIDTHS_DP: List<Float> = listOf(68f, 62f, 62f)
-internal val DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP: List<Float> = listOf(62f) + DEFAULT_TOP_START_CHIP_WIDTHS_DP
+
+/**
+ * Canonical registry for default (idle) chips rendered in Slot 1 (`WorldHudTopEssentialsChips`).
+ *
+ * Both [WorldHudTopEssentialsChips] and [WorldHudSlotLayout] derive their idle top-start bar
+ * definitions from [defaultTopEssentialsChips] so rendered chips and chrome-budget / slot-geometry
+ * math stay in lockstep.
+ */
+internal enum class DefaultTopEssentialsChip(
+    val testTag: String,
+    val estimatedWidthDp: Float,
+    val tabletOnly: Boolean = false,
+) {
+    AUDIO_MUTE(
+        testTag = "world_audio_mute_chip",
+        estimatedWidthDp = 62f,
+        tabletOnly = true,
+    ),
+    VOICE(
+        testTag = "voice_cockpit_pill",
+        estimatedWidthDp = 68f,
+    ),
+    QUICK_PREFS(
+        testTag = "world_quick_prefs_chip",
+        estimatedWidthDp = 62f,
+    ),
+    TOOLS_MENU(
+        testTag = "world_tools_menu_chip",
+        estimatedWidthDp = 62f,
+    ),
+}
+
+internal fun defaultTopEssentialsChips(isTabletViewport: Boolean): List<DefaultTopEssentialsChip> = if (isTabletViewport) {
+    DefaultTopEssentialsChip.entries
+} else {
+    DefaultTopEssentialsChip.entries.filterNot { it.tabletOnly }
+}
+
+internal val DEFAULT_TOP_START_CHIP_WIDTHS_DP: List<Float> =
+    defaultTopEssentialsChips(isTabletViewport = false).map { it.estimatedWidthDp }
+internal val DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP: List<Float> =
+    defaultTopEssentialsChips(isTabletViewport = true).map { it.estimatedWidthDp }
 internal val HUD_PERF_OVERLAY_MIN_WIDTH: Dp = 148.dp
 internal const val ONE_HANDED_LOWER_HUD_TOP_PADDING: Float = HudLayout.MAX_EDGE_PADDING
 internal val HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH: Dp = 112.dp
@@ -1095,6 +1136,7 @@ internal fun computeMinimapAndBannerClearance(
     measuredDesktopCameraHudHeight: Dp = 0.dp,
     extraBottomInsetDp: Dp = 0.dp,
     bottomEndClusterAtBottomEnd: Boolean = true,
+    hasDesktopTaskbar: Boolean = false,
     measuredUtilityRailHeight: Dp = 0.dp,
     oneHandedUtilityRailVisible: Boolean = shouldShowOneHandedUtilityRail(
         isOneHandedActive = effectiveOneHandedMode.isActive,
@@ -1162,7 +1204,11 @@ internal fun computeMinimapAndBannerClearance(
     }
     val effectiveBaseBottomReserved = maxOf(baseBottomReserved, utilityRailBottomReserved)
     val bottomReservedForMinimap = if (desktopCameraHudActive) {
-        val aboveTaskbarBottom = 6.dp + extraBottomInsetDp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
+        val aboveTaskbarBottom = if (hasDesktopTaskbar) {
+            6.dp + extraBottomInsetDp
+        } else {
+            6.dp + extraBottomInsetDp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
+        }
         val panelBaseBottom = if (bottomEndClusterAtBottomEnd) {
             maxOf(effectiveBaseBottomReserved, aboveTaskbarBottom)
         } else {
@@ -1299,6 +1345,8 @@ internal fun computeOneHandedThumbDockBannerBottomPadding(
     measuredUtilityRailHeight: Dp,
     zenMode: Boolean,
     imeVisible: Boolean,
+    oneHandedLayout: WorldHudOneHandedLayoutGeometry? = null,
+    measuredBannerHeight: Dp = HUD_MIN_TOP_BANNER_HEIGHT,
 ): Dp {
     val oneHandedOuterStackHeightDp = if (!zenMode && !imeVisible) {
         when {
@@ -1316,13 +1364,21 @@ internal fun computeOneHandedThumbDockBannerBottomPadding(
         0.dp
     }
     val dockClearance = maxOf(oneHandedOuterStackHeightDp, effectiveUtilityRailHeightDp)
-    val unclampedPadding = if (dockClearance > 0.dp) {
+    val measuredPadding = if (dockClearance > 0.dp) {
         hudBottomClearance + dockClearance + HUD_SLOT_VERTICAL_GUTTER
     } else {
         hudBottomClearance
     }
+    val solvedPadding = if (!imeVisible && oneHandedLayout != null) {
+        (maxHeightDp - oneHandedLayout.thumbDockTopY.dp + HUD_SLOT_VERTICAL_GUTTER)
+            .coerceAtLeast(hudBottomClearance)
+    } else {
+        hudBottomClearance
+    }
+    val unclampedPadding = maxOf(measuredPadding, solvedPadding)
+    val effectiveBannerHeight = measuredBannerHeight.coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT)
     val maxThumbDockBottomPadding = (
-        maxHeightDp - hudTopClearance - HUD_MIN_TOP_BANNER_HEIGHT - HUD_SLOT_VERTICAL_GUTTER
+        maxHeightDp - hudTopClearance - effectiveBannerHeight - HUD_SLOT_VERTICAL_GUTTER
         ).coerceAtLeast(hudBottomClearance)
     return unclampedPadding.coerceAtMost(maxThumbDockBottomPadding)
 }
@@ -1874,6 +1930,7 @@ data class WorldHudOneHandedLayoutGeometry(
     val chatBarBounds: HudRect?,
     val outerStackWidthDp: Float,
     val thumbDockTopY: Float,
+    val maxUtilityRailHeightDp: Float = utilityRailBounds.height,
 )
 
 /** Resolved bottom-corner alignments for the movement pad and Cam/Fly cluster. */
@@ -1884,6 +1941,10 @@ data class WorldHudBottomSlots(
     val camFlyHorizontalAlignment: Alignment.Horizontal,
     val autoHideWhenIdle: Boolean,
     val oneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+    val physicalMovementPadAlignment: Alignment = movementPadAlignment,
+    val physicalMovementPadHorizontalAlignment: Alignment.Horizontal = movementPadHorizontalAlignment,
+    val physicalCamFlyAlignment: Alignment = camFlyAlignment,
+    val physicalCamFlyHorizontalAlignment: Alignment.Horizontal = camFlyHorizontalAlignment,
 ) {
     val isOneHandedActive: Boolean
         get() = oneHandedMode.isActive
@@ -1902,6 +1963,10 @@ object WorldHudSlotLayout {
             camFlyHorizontalAlignment = Alignment.Start,
             autoHideWhenIdle = false,
             oneHandedMode = OneHandedHudMode.LEFT_THUMB,
+            physicalMovementPadAlignment = AbsoluteAlignment.BottomLeft,
+            physicalMovementPadHorizontalAlignment = AbsoluteAlignment.Left,
+            physicalCamFlyAlignment = AbsoluteAlignment.BottomLeft,
+            physicalCamFlyHorizontalAlignment = AbsoluteAlignment.Left,
         )
 
         OneHandedHudMode.RIGHT_THUMB -> WorldHudBottomSlots(
@@ -1911,6 +1976,10 @@ object WorldHudSlotLayout {
             camFlyHorizontalAlignment = Alignment.End,
             autoHideWhenIdle = false,
             oneHandedMode = OneHandedHudMode.RIGHT_THUMB,
+            physicalMovementPadAlignment = AbsoluteAlignment.BottomRight,
+            physicalMovementPadHorizontalAlignment = AbsoluteAlignment.Right,
+            physicalCamFlyAlignment = AbsoluteAlignment.BottomRight,
+            physicalCamFlyHorizontalAlignment = AbsoluteAlignment.Right,
         )
 
         OneHandedHudMode.OFF -> when (placement) {
@@ -2461,7 +2530,8 @@ object WorldHudSlotLayout {
 
         val availableHorizontalSpan = (viewportWidthDp - edgePadding * 2f)
             .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value * 2f)
-        val compactActionRows = viewportWidthDp < HUD_NARROW_ACTION_STACK_MAX_WIDTH.value
+        val compactToolbar = viewportWidthDp < HUD_NARROW_ACTION_STACK_MAX_WIDTH.value
+        val compactActionRows = true
 
         val joystickDiameter = computeJoystickDiameter(
             viewportWidthDp = viewportWidthDp.dp,
@@ -2479,7 +2549,7 @@ object WorldHudSlotLayout {
         ).value
         val dpadSpan = dpadButtonSize * 3f + 8f
         val (toolbarWidth, toolbarHeight) = computeMovementToolbarSizeDp(
-            isNarrowToolbar = compactActionRows,
+            isNarrowToolbar = compactToolbar,
             useDpad = useDpad,
             autoHideWhenIdle = false,
             isTabletViewport = false,
@@ -2523,6 +2593,11 @@ object WorldHudSlotLayout {
         val actionWidth = rawActionWidth.coerceAtMost(maxOuterWidth)
         val outerStackWidth = maxOf(padWidth, actionWidth)
 
+        val effectiveBannerReserve = if (bannerActive) {
+            bannerHeightDp.coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT.value)
+        } else {
+            HUD_MIN_TOP_BANNER_HEIGHT.value
+        }
         val utilityRailItemHeight = computeScaledTouchTargetDp(scale = normalizedLayout.topEssentialsScale).value
         val utilityRailSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = normalizedLayout.topEssentialsScale).value
         val utilityItemCount = computeOneHandedUtilityRailItemCount(
@@ -2533,12 +2608,12 @@ object WorldHudSlotLayout {
         )
         val utilityRailWidth = HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH.value
             .coerceAtMost((availableHorizontalSpan - outerStackWidth - HUD_SLOT_HORIZONTAL_GUTTER.value).coerceAtLeast(HUD_ONE_HANDED_UTILITY_RAIL_MIN_WIDTH.value))
-        val maxRailHeight = (dockBottomY - safeTopInset - HUD_MIN_TOP_BANNER_HEIGHT.value - HUD_SLOT_VERTICAL_GUTTER.value * 2f)
+        val maxRailHeight = (dockBottomY - safeTopInset - effectiveBannerReserve - HUD_SLOT_VERTICAL_GUTTER.value * 2f)
             .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
         val utilityRailHeight = (utilityItemCount * utilityRailItemHeight + (utilityItemCount - 1).coerceAtLeast(0) * utilityRailSpacing)
             .coerceAtMost(maxRailHeight)
 
-        val maxStackHeight = (dockBottomY - safeTopInset - HUD_SLOT_VERTICAL_GUTTER.value)
+        val maxStackHeight = (dockBottomY - safeTopInset - effectiveBannerReserve - HUD_SLOT_VERTICAL_GUTTER.value * 2f)
             .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value * 2f)
         val padHeight = rawPadHeight.coerceAtMost(maxStackHeight * 0.65f)
         val actionHeight = rawActionHeight.coerceAtMost((maxStackHeight - padHeight - HUD_SLOT_VERTICAL_GUTTER.value).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value))
@@ -2627,6 +2702,7 @@ object WorldHudSlotLayout {
             chatBarBounds = chatBarBounds,
             outerStackWidthDp = outerStackWidth,
             thumbDockTopY = thumbDockTopY,
+            maxUtilityRailHeightDp = maxRailHeight,
         )
     }
 

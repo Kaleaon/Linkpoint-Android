@@ -896,7 +896,7 @@ internal fun PbrPackUploadSummaryCard(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
         border = look.borderStroke(
-            color = cs.outlineVariant.copy(alpha = 0.65f),
+            color = cs.outlineVariant,
             width = look.controlBorderWidth.coerceAtLeast(1.dp),
         ),
         modifier = Modifier

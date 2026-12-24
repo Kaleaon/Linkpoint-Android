@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
@@ -44,10 +45,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -59,6 +62,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
@@ -78,6 +82,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -1142,10 +1149,146 @@ class DesktopFloatersHostTest {
     }
 
     @Test
+    fun desktopFloatersMode_keepsVoiceSheetOpenAndAvoidsDockedSplitRoutingForVoiceAreaSearchAndQuickMenu() {
+        val splitMode = resolveSplitCockpitMode(
+            availWidthDp = 1600f,
+            posture = WindowPostureState.FLAT,
+            availHeightDp = 900f,
+            desktopFloatersEnabled = true,
+        )
+        assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
+        val isSplitCockpitDocked = splitMode.isDockedSplitCockpit
+        assertFalse(
+            "DESKTOP_FLOATERS mode must not mark docked split cockpit active",
+            isSplitCockpitDocked,
+        )
+
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
+        val dockedPaneRequests = mutableListOf<SplitCockpitPane>()
+        val moreDestinations = mutableListOf<String>()
+        lateinit var worldState: WorldScreenState
+
+        val voiceStateField = VoiceController::class.java.getDeclaredField("_state").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val voiceStateFlow = voiceStateField.get(host.session.voice) as MutableStateFlow<VoiceSessionState>
+        voiceStateFlow.value = VoiceSessionState.FAILED
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    worldState = rememberDesktopTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                        isSplitCockpitDocked = isSplitCockpitDocked,
+                        onOpenDockedPane = { pane -> dockedPaneRequests += pane },
+                        onOpenMoreDestination = { dest -> moreDestinations += dest },
+                    )
+                    val metrics = remember { createDesktopTestWorldHudMetrics() }
+                    Box(Modifier.fillMaxSize()) {
+                        with(worldState) {
+                            WorldToolAndSessionEffects()
+                            WorldInputHandlerEffects()
+                            WorldHudTopEssentialsChips(metrics = metrics)
+                            WorldModalToolSheetHost(boxScope = this@Box, metrics = metrics)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // 1. VoiceCockpitPill mixer button opens VOICE_MIXER and VoiceControlsSheet stays open without docked routing.
+            val _ = composeRule.onNodeWithTag("voice_mixer_open").performClick()
+            composeRule.waitForIdle()
+            assertEquals(ActiveWorldTool.VOICE_MIXER, worldState.activeTool)
+            assertTrue("VoiceCockpitPill must not route to docked split pane", dockedPaneRequests.isEmpty())
+            val _ = composeRule.onNodeWithTag("voice_join_button").assertIsDisplayed()
+
+            // 2. Dismiss Voice sheet and trigger WorldAction.OPEN_QUICK_MENU via gamepad Start button.
+            composeRule.runOnIdle {
+                worldState.activeTool = ActiveWorldTool.NONE
+                host.worldInput.worldActive = true
+                host.worldInput.viewportFocused = true
+                host.worldInput.overlayOpen = false
+                host.worldInput.textInputFocused = false
+                val handled = host.worldInput.onKeyEvent(
+                    KeyEvent(
+                        0L,
+                        0L,
+                        KeyEvent.ACTION_DOWN,
+                        KeyEvent.KEYCODE_BUTTON_START,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        InputDevice.SOURCE_GAMEPAD,
+                    ),
+                )
+                assertTrue("Gamepad Start key must dispatch OPEN_QUICK_MENU", handled)
+            }
+            composeRule.waitForIdle()
+            assertEquals(ActiveWorldTool.TOOLS_MENU, worldState.activeTool)
+            assertTrue("OPEN_QUICK_MENU must not route to docked split pane", dockedPaneRequests.isEmpty())
+
+            // 3. Clicking HUD Area Search routes to MORE AREA_SEARCH instead of docked SplitCockpitPane.OBJECTS.
+            val _ = composeRule.onNodeWithTag("world_area_search_chip")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
+            assertEquals(listOf("AREA_SEARCH"), moreDestinations)
+            assertTrue("HUD Area Search must not route to docked split pane", dockedPaneRequests.isEmpty())
+        } finally {
+            voiceStateFlow.value = VoiceSessionState.IDLE
+        }
+    }
+
+    @Test
+    fun mainInDesktopFloatersMode_mountsDesktopFloatersHostWithoutDockedSplitCockpit() {
+        host.setDesktopFloatersEnabled(true)
+        val _ = host.requestAppNavigation(tab = "WORLD")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    Main(
+                        host = host,
+                        state = ConnectionState.CONNECTED,
+                        worldViewportOverride = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stub_world_viewport").assertIsDisplayed()
+        composeRule.onNodeWithTag("split_cockpit_pane").assertDoesNotExist()
+    }
+
+    @Test
     fun desktopFloaters_moreMenuActionsAndStartButtonUseModalOverlayAndRecoverWorld() {
         var currentDestination by mutableStateOf(NavDestination.WORLD)
         var moreModalOpen by mutableStateOf(false)
         val dismissedPendingIds = mutableListOf<Long>()
+        val recordedAudio = mutableListOf<UiInteractionSound>()
+        val recordedHaptics = mutableListOf<HapticEffect>()
 
         val dismissMoreModal: () -> Unit = {
             moreModalOpen = false
@@ -1177,9 +1320,10 @@ class DesktopFloatersHostTest {
         val selectDestination: (NavDestination) -> Unit = { tapped ->
             handleDesktopFloatersDestinationSelection(
                 tapped = tapped,
+                currentDestination = currentDestination,
                 isMoreModalOpen = moreModalOpen,
-                performUiAudio = {},
-                performHaptic = {},
+                performUiAudio = { recordedAudio += it },
+                performHaptic = { recordedHaptics += it },
                 onPinWorldDestination = { currentDestination = NavDestination.WORLD },
                 onOpenFloater = openFloater,
                 onOpenMoreHubModal = { openMoreModal(null) },
@@ -1192,43 +1336,60 @@ class DesktopFloatersHostTest {
                 palette = Palettes.byKey("ink"),
                 layout = LayoutPacks.byKey("polished"),
             ) {
-                if (currentDestination == NavDestination.WORLD) {
-                    DesktopFloatersHost(
-                        host = host,
-                        mountWorldViewport = true,
-                        toggleZen = {},
-                        worldViewport = { _, _, _, _ ->
-                            Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
-                        },
-                        activeModalTitle = if (moreModalOpen) "More" else null,
-                        onDismissModal = if (moreModalOpen) dismissMoreModal else null,
-                        modalContent = if (moreModalOpen) {
-                            {
-                                MoreScreen(
-                                    host = host,
-                                    returnDestination = NavDestination.WORLD,
-                                    onReturnToDestination = { dismissMoreModal() },
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        panelContentOverride = { panelId ->
-                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
-                        },
-                    )
+                CompositionLocalProvider(LocalUiAudioFeedback provides { recordedAudio += it }) {
+                    if (currentDestination == NavDestination.WORLD) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                            },
+                            activeModalTitle = if (moreModalOpen) "More" else null,
+                            onDismissModal = if (moreModalOpen) dismissMoreModal else null,
+                            modalContent = if (moreModalOpen) {
+                                {
+                                    MoreScreen(
+                                        host = host,
+                                        returnDestination = NavDestination.WORLD,
+                                        onReturnToDestination = { dismissMoreModal() },
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            panelContentOverride = { panelId ->
+                                Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                            },
+                        )
+                    }
                 }
             }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
 
-        // 1. Start button (NavDestination.MORE) opens the More hub modal while keeping WORLD active.
+        // 0. Tapping WORLD while already on WORLD with no modal open is a silent no-op.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.WORLD) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertFalse(moreModalOpen)
+        assertEquals(emptyList<UiInteractionSound>(), recordedAudio)
+        assertEquals(emptyList<HapticEffect>(), recordedHaptics)
+
+        // 1. Start button (NavDestination.MORE) opens the More hub modal while keeping WORLD active,
+        //    emitting SELECTION_TICK from Root and DRAWER_OPEN once from ThemedDialog (no TAB_SWITCH).
+        recordedAudio.clear()
+        recordedHaptics.clear()
         composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
         composeRule.waitForIdle()
         assertEquals(NavDestination.WORLD, currentDestination)
         assertTrue(moreModalOpen)
         assertNull(host.pendingTabNavigation.value)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
         composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
         composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
         assertNull(host.activeMoreSubscreen.value)
@@ -1305,23 +1466,76 @@ class DesktopFloatersHostTest {
         assertNull(host.pendingMoreNavigation.value)
         assertTrue(dismissedPendingIds.isNotEmpty())
 
-        // 4. Start button toggles the modal closed when clicked a second time.
+        // 4. Start button toggles the modal closed when clicked a second time with DRAWER_CLOSE.
+        recordedAudio.clear()
+        recordedHaptics.clear()
         composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
         composeRule.waitForIdle()
         assertTrue(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        recordedAudio.clear()
+        recordedHaptics.clear()
         composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
         composeRule.waitForIdle()
         assertFalse(moreModalOpen)
         assertEquals(NavDestination.WORLD, currentDestination)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        // 4b. Tapping WORLD while More modal is open closes the modal with DRAWER_CLOSE + SELECTION_TICK.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
+        composeRule.waitForIdle()
+        assertTrue(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.WORLD) }
+        composeRule.waitForIdle()
+        assertFalse(moreModalOpen)
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        // 4c. Tapping WORLD from a non-WORLD destination with no modal open recovers WORLD with TAB_SWITCH.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle {
+            currentDestination = NavDestination.MAP
+            selectDestination(NavDestination.WORLD)
+        }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertFalse(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        // 4d. Tapping a floater destination with no modal open emits TAB_SWITCH + SELECTION_TICK once.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.CHAT) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertFalse(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
 
         // 5. handleDesktopFloatersDestinationSelection recovers to WORLD from non-WORLD destinations
-        //    and dismisses any open More modal when opening a floater.
+        //    and dismisses any open More modal when opening a floater, emitting TAB_SWITCH + SELECTION_TICK.
         val recoveryCases = listOf(
             Triple(NavDestination.MORE, NavDestination.OUTFITS, "outfits"),
             Triple(NavDestination.MAP, NavDestination.MAP, "map"),
             Triple(NavDestination.PARCEL, NavDestination.PARCEL, "parcel"),
         )
         for ((strandedFrom, tapped, expectedFloaterId) in recoveryCases) {
+            recordedAudio.clear()
+            recordedHaptics.clear()
             composeRule.runOnIdle {
                 currentDestination = strandedFrom
                 moreModalOpen = true
@@ -1330,6 +1544,8 @@ class DesktopFloatersHostTest {
             composeRule.waitForIdle()
             assertEquals("Selecting $tapped from $strandedFrom must recover WORLD", NavDestination.WORLD, currentDestination)
             assertFalse("Selecting $tapped must close desktop More modal", moreModalOpen)
+            assertEquals("Selecting $tapped must emit TAB_SWITCH once", listOf(UiInteractionSound.TAB_SWITCH), recordedAudio)
+            assertEquals("Selecting $tapped must emit SELECTION_TICK once", listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
             composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
             composeRule.onNodeWithTag("desktop_floater_$expectedFloaterId").assertIsDisplayed()
         }
@@ -1903,6 +2119,83 @@ class DesktopFloatersHostTest {
         state.onOpenDockedPane = onOpenDockedPane
         state.onOpenMoreDestination = onOpenMoreDestination
         return state
+    }
+
+    private fun createDesktopTestWorldHudMetrics(): WorldHudLayoutMetrics {
+        val viewportWidth = 1280.dp
+        val viewportHeight = 800.dp
+        val bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT)
+        val dockedHostLayout = computeDockedToolHostLayout(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearance = 56.dp,
+        )
+        val minimapClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = viewportWidth,
+            viewportMaxHeightDp = viewportHeight,
+            hudTopClearance = 56.dp,
+            hudBottomClearance = 96.dp,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = false,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 96.dp,
+            measuredMovementPadHeight = 112.dp,
+            isNarrowActionStack = false,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = 112.dp,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = false,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+        )
+        return WorldHudLayoutMetrics(
+            maxWidth = viewportWidth,
+            maxHeight = viewportHeight,
+            isCompactPhone = false,
+            isCompactHeight = false,
+            isTabletViewport = true,
+            isNarrowActionStack = false,
+            isCompactMinimap = false,
+            isCompactChatBar = false,
+            viewportMaxHeight = viewportHeight,
+            joystickDiameter = 112.dp,
+            dpadButtonSize = 48.dp,
+            movementButtonSize = 48.dp,
+            movementSpacing = 6.dp,
+            topEssentialsChipMinHeight = 48.dp,
+            topEssentialsSpacing = 6.dp,
+            actionChipMinHeight = 48.dp,
+            actionSpacing = 6.dp,
+            chatBarMaxWidth = 420.dp,
+            chatBarMinHeight = 48.dp,
+            minimapScale = 1f,
+            bottomSlots = bottomSlots,
+            pick = null,
+            banner = null,
+            extraHudPadH = 0.dp,
+            extraHudPadTop = 0.dp,
+            extraHudPadBottom = 0.dp,
+            dockedViewportHostActive = false,
+            dockedHostLayout = dockedHostLayout,
+            dockedTrailingDrawerActive = false,
+            trailingDrawerClearance = 0.dp,
+            topStartAvailableWidth = 480.dp,
+            chatBarVisible = true,
+            hudBottomClearance = 96.dp,
+            bottomCenterClearance = 96.dp,
+            anyBottomSheetExpanded = false,
+            protectedTopEndBounds = HudRect(0f, 0f, 0f, 0f),
+            imeBottomInsetDp = 0.dp,
+            minimapClearance = minimapClearance,
+            resolved2dClusterPlacements = emptyMap(),
+        )
     }
 
     private fun createDesktopTestWorldHudLayoutMetrics(): WorldHudLayoutMetrics = WorldHudLayoutMetrics(

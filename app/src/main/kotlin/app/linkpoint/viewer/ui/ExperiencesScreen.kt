@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -114,9 +115,9 @@ internal fun filterExperienceItems(
 /**
  * Dedicated **Experiences** management screen under `More -> World & Social`.
  *
- * Lazily syncs `AgentExperiences` on open, enriches entries via the shared session-scoped
+ * Lazily syncs `GetExperiences` on open, enriches entries via the shared session-scoped
  * `GetExperienceInfo` cache, and supports searching, inspecting details, and running
- * `Forget`, `Block`, or `Allow` actions against `UpdateAgentExperiences`.
+ * `Forget`, `Block`, or `Allow` actions against `ExperiencePreferences`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -253,11 +254,13 @@ internal fun ExperiencesScreen(
                     val allowedCd = pluralStringResource(R.plurals.experiences_filter_allowed_cd, allowedItems.size, allowedItems.size)
                     val blockedCd = pluralStringResource(R.plurals.experiences_filter_blocked_cd, blockedItems.size, blockedItems.size)
                     val refreshCd = stringResource(R.string.experiences_refresh_cd)
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier
                             .weight(1f)
                             .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        horizontalSpacing = density.listSpacing,
+                        verticalSpacing = density.listSpacing,
+                        fillMaxWidth = false,
                     ) {
                         ThemedChip(
                             selected = activeFilter == ExperienceListFilter.ALLOWED,

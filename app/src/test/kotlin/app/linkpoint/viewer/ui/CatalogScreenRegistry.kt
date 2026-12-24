@@ -1227,7 +1227,6 @@ object CatalogScreenRegistry {
                                 isWide = config.viewportWidthDp >= 600f,
                                 isCompactHeight = config.viewportHeightDp.dp < SHELL_COMPACT_HEIGHT_BREAKPOINT,
                                 isUltraCompactWidth = config.viewportWidthDp.dp < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT,
-                                viewportWidthDp = config.viewportWidthDp.dp,
                                 snack = remember { SnackbarHostState() },
                                 host = host,
                                 onOpenBalance = {},
@@ -1238,6 +1237,7 @@ object CatalogScreenRegistry {
                                 onSelectDestination = {},
                                 layout = layout,
                                 look = look,
+                                viewportWidthDp = config.viewportWidthDp.dp,
                             ),
                         ) {
                             val overlayInsets = LocalShellOverlayInsets.current
