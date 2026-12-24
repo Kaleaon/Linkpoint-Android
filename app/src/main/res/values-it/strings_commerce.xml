@@ -479,7 +479,6 @@
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s copiato negli appunti.</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH codificato → SL .anim v1.0 (%1$s, priorità %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">Codificato in JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
-    <string name="commerce_upload_notice_memory_trimmed">La risorsa preparata è stata rimossa per liberare memoria. Seleziona di nuovo il file per continuare.</string>
     <string name="commerce_upload_notice_ogg_ready">Audio Ogg Vorbis pronto (%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="one">LLMesh Multi-LOD impacchettato (%1$d triangolo alto, %2$d vertici involucro).</item>

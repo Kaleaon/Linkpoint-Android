@@ -468,7 +468,6 @@
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s in die Zwischenablage kopiert.</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH → SL .anim v1.0 kodiert (%1$s, Priorität %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">In JPEG2000 .j2c kodiert (%1$d×%2$d, %3$s).</string>
-    <string name="commerce_upload_notice_memory_trimmed">Die vorbereitete Datei wurde freigegeben, um Speicher zu sparen. Wähle die Datei erneut aus, um fortzufahren.</string>
     <string name="commerce_upload_notice_ogg_ready">Ogg-Vorbis-Audio bereit (%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="one">Multi-LOD-LLMesh gepackt (%1$d High-Tri, %2$d Hüllen-Vertices).</item>
