@@ -41,8 +41,9 @@
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
 #  11. Verifies all actions/cache* references across .github/workflows/*.yml and
 #      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
-#  12. Verifies XML well-formedness for app/src/main/AndroidManifest.xml,
-#      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
+#  12. Verifies XML well-formedness for all module AndroidManifest.xml files
+#      (<module>/src/<variant>/AndroidManifest.xml), all variant resource XML files
+#      (<module>/src/<variant>/res/**/*.xml), and gradle/verification-metadata.xml
 #      using Python's xml.etree.ElementTree, and validates AAPT2 string escaping
 #      and per-locale duplicate keys across app/ and wear/ resource catalogs via
 #      tools/ci/check_android_string_escapes.py and
@@ -111,6 +112,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_unused_kotlin_imports.py"
+    "tools/ci/check_xml_localization_guardrails.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/prune_merged_branches.py"
@@ -222,13 +224,13 @@ fi
 
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
-# Verify XML well-formedness for AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml, Wear XML when wear/build.gradle.kts exists, and Macrobenchmark manifest XML when macrobenchmark/build.gradle.kts exists.
+# Verify XML well-formedness for required app/wear/macrobenchmark XML paths, gradle/verification-metadata.xml, and all discovered Android module manifests (<module>/src/<variant>/AndroidManifest.xml) and variant resource XML files (<module>/src/<variant>/res/**/*.xml).
 if ! command -v python3 >/dev/null 2>&1; then
     echo "check_repo_guardrails error: python3 is required to validate XML files but was not found on PATH." >&2
     exit 1
 fi
-if ! python3 -c 'import sys, xml.etree.ElementTree as ET
-from pathlib import Path
+if ! python3 -c 'import os, subprocess, sys, xml.etree.ElementTree as ET
+from pathlib import Path, PurePosixPath
 
 repo_root = Path(sys.argv[1])
 has_wear = (repo_root / "wear/build.gradle.kts").is_file()
@@ -244,15 +246,37 @@ if has_wear:
 if has_macrobenchmark:
     required_files.append("macrobenchmark/src/main/AndroidManifest.xml")
 
+skip_dirs = {".git", ".gradle", "build", ".idea"}
+
+
+def is_android_xml_path(rel: str) -> bool:
+    parts = PurePosixPath(rel).parts
+    if any(part in skip_dirs for part in parts):
+        return False
+    for idx, part in enumerate(parts):
+        if part != "src":
+            continue
+        if idx == 0:
+            return False
+        remaining = parts[idx + 1 :]
+        if len(remaining) == 2 and remaining[1] == "AndroidManifest.xml":
+            return True
+        if len(remaining) >= 3 and remaining[1] == "res" and remaining[-1].endswith(".xml"):
+            return True
+        return False
+    return False
+
+
 errors: list[str] = []
-xml_files: list[Path] = []
+xml_files_by_rel: dict[str, Path] = {}
+required_file_set = set(required_files)
 
 for rel in required_files:
     path = repo_root / rel
     if not path.is_file():
         errors.append(f"check_repo_guardrails error: required file '\''{rel}'\'' is missing.")
     else:
-        xml_files.append(path)
+        xml_files_by_rel[rel] = path
 
 for res_rel in res_dirs:
     res_dir = repo_root / res_rel
@@ -266,9 +290,46 @@ for res_rel in res_dirs:
         if not res_xml:
             errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' contains no XML files.")
         else:
-            xml_files.extend(res_xml)
+            for p in res_xml:
+                xml_files_by_rel[p.relative_to(repo_root).as_posix()] = p
 
-xml_files.sort(key=lambda p: p.relative_to(repo_root).as_posix())
+discovered_rel: list[str] = []
+if (repo_root / ".git").exists():
+    proc = subprocess.run(
+        ["git", "ls-files", "-z", "--", "*.xml"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        errors.append(
+            f"check_repo_guardrails error: failed to list tracked XML files via git ls-files (exit {proc.returncode}): {proc.stderr.strip()}"
+        )
+    else:
+        for entry in proc.stdout.split("\0"):
+            rel = entry.strip().replace("\\", "/")
+            while rel.startswith("./"):
+                rel = rel[2:]
+            if rel and is_android_xml_path(rel):
+                discovered_rel.append(rel)
+else:
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+        for name in sorted(filenames):
+            if name.endswith(".xml"):
+                rel = (Path(dirpath) / name).relative_to(repo_root).as_posix()
+                if is_android_xml_path(rel):
+                    discovered_rel.append(rel)
+
+for rel in sorted(set(discovered_rel)):
+    if rel in xml_files_by_rel or rel in required_file_set:
+        continue
+    path = repo_root / rel
+    if path.is_file():
+        xml_files_by_rel[rel] = path
+
+xml_files = [xml_files_by_rel[rel] for rel in sorted(xml_files_by_rel)]
 
 for xml_path in xml_files:
     rel = xml_path.relative_to(repo_root).as_posix()
@@ -291,17 +352,10 @@ if errors:
     sys.exit(1)
 
 scope_parts = [
-    "app/src/main/AndroidManifest.xml",
-    "app/src/main/res/**/*.xml",
+    "<module>/src/<variant>/AndroidManifest.xml",
+    "<module>/src/<variant>/res/**/*.xml",
+    "gradle/verification-metadata.xml",
 ]
-if has_wear:
-    scope_parts.extend([
-        "wear/src/main/AndroidManifest.xml",
-        "wear/src/main/res/**/*.xml",
-    ])
-if has_macrobenchmark:
-    scope_parts.append("macrobenchmark/src/main/AndroidManifest.xml")
-scope_parts.append("gradle/verification-metadata.xml")
 checked_scope = ", ".join(scope_parts)
 print(
     f"[check_repo_guardrails] OK: {len(xml_files)} XML files are well-formed ({checked_scope})."
@@ -638,6 +692,7 @@ PY
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
+./tools/ci/check_xml_localization_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/benchmark_baseline.json \
   --require-commit \
@@ -650,6 +705,10 @@ python3 ./tools/ci/report_benchmarks.py \
   --require-commit \
   --require-max-spread \
   --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
+python3 ./tools/ci/report_benchmarks.py \
+  --validate-baseline tools/ci/macrobenchmark_baseline_physical.json \
+  --require-commit \
+  --require-max-spread
 python3 ./tools/ci/report_pss_soak.py \
   --validate-baseline tools/ci/pss_soak_baseline.json \
   --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
@@ -2196,11 +2255,12 @@ if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s-
   errors << ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags"
 end
 
-required_verification_tasks = %w[
-  :core:settingsTest
+required_common_verification_tasks = %w[
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
   resolveVerificationDependencies
+  :viewer-contracts:compileDebugUnitTestKotlin
+  :viewer-contracts:compileReleaseKotlin
   :world:compileDebugUnitTestKotlin
   :world:compileDebugTestFixturesKotlin
   :world:compileReleaseKotlin
@@ -2220,6 +2280,8 @@ required_verification_tasks = %w[
   :wear:compileReleaseKotlin
   :macrobenchmark:compileBenchmarkKotlin
 ]
+required_write_verification_tasks = [":core:compileSettingsTestKotlin"] + required_common_verification_tasks
+required_strict_verification_tasks = [":core:settingsTest"] + required_common_verification_tasks
 
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
@@ -2233,7 +2295,11 @@ required_verification_tasks = %w[
   if write_cmd_matches.empty?
     errors << "#{rel_path}: missing local ./gradlew --write-verification-metadata command"
   else
-    required_verification_tasks.each do |task|
+    settings_test_re = /(?:^|\s):core:settingsTest(?:\s|$)/
+    if write_cmd_matches.any? { |cmd| cmd.match?(settings_test_re) }
+      errors << "#{rel_path}: local --write-verification-metadata command must use :core:compileSettingsTestKotlin instead of :core:settingsTest"
+    end
+    required_write_verification_tasks.each do |task|
       task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
       if write_cmd_matches.any? { |cmd| !cmd.match?(task_re) }
         errors << "#{rel_path}: local --write-verification-metadata command must include #{task}"
@@ -2706,14 +2772,44 @@ else
     end
   end
 
-  required_verification_tasks.each do |task|
+  settings_test_re = /(?:^|\s):core:settingsTest(?:\s|$)/
+  if write_cmds.any? { |cmd| cmd.match?(settings_test_re) }
+    errors << "refresh-verification-metadata.yml (job compute-refresh): write-verification-metadata step must use :core:compileSettingsTestKotlin instead of :core:settingsTest"
+  end
+
+  required_write_verification_tasks.each do |task|
     task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
     if write_cmds.none? { |cmd| cmd.match?(task_re) }
       errors << "refresh-verification-metadata.yml (job compute-refresh): write-verification-metadata step must include #{task}"
     end
+  end
 
+  required_strict_verification_tasks.each do |task|
+    task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
     if strict_cmds.none? { |cmd| cmd.match?(task_re) }
       errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification step must include #{task}"
+    end
+  end
+
+  settings_gradle_path = File.join(repo_root, "settings.gradle.kts")
+  if !File.exist?(settings_gradle_path)
+    errors << "settings.gradle.kts: required file is missing"
+  else
+    settings_included_modules = File.read(settings_gradle_path, encoding: "UTF-8")
+                                    .lines
+                                    .reject { |line| line.lstrip.start_with?("//") }
+                                    .join
+                                    .scan(/\binclude\(\s*"(:[A-Za-z0-9_-]+)"\s*\)/)
+                                    .flatten
+                                    .uniq
+    settings_included_modules.each do |mod|
+      mod_task_re = /(?:^|\s)#{Regexp.escape(mod)}:[A-Za-z0-9_:-]+(?:\s|$)/
+      if write_cmds.none? { |cmd| cmd.match?(mod_task_re) }
+        errors << "refresh-verification-metadata.yml (job compute-refresh): write-verification-metadata step must include a task for settings.gradle.kts module #{mod}"
+      end
+      if strict_cmds.none? { |cmd| cmd.match?(mod_task_re) }
+        errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification step must include a task for settings.gradle.kts module #{mod}"
+      end
     end
   end
 end
@@ -2777,6 +2873,47 @@ else
   end
   unless has_head_ref_check
     errors << "refresh-verification-metadata.yml (job commit-and-comment): must verify PR head ref against needs.compute-refresh.outputs.head_ref"
+  end
+end
+
+# 7b. Ensure pr-audit.yml pins actions/checkout to the default branch with persist-credentials: false and guards workflow_dispatch to the default branch.
+pr_audit_wf_path = File.join(repo_root, ".github", "workflows", "pr-audit.yml")
+pr_audit_wf = YAML.safe_load(File.read(pr_audit_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+pr_audit_jobs = pr_audit_wf.is_a?(Hash) && pr_audit_wf["jobs"].is_a?(Hash) ? pr_audit_wf["jobs"] : {}
+pr_audit_job = pr_audit_jobs["audit-open-prs"]
+if !pr_audit_job.is_a?(Hash) || !pr_audit_job["steps"].is_a?(Array)
+  errors << "pr-audit.yml: missing audit-open-prs job steps"
+else
+  audit_if_normalized = pr_audit_job["if"].to_s.gsub(/\s+/, " ").strip
+  expected_dispatch_guard = "github.event_name == \x27workflow_dispatch\x27 && github.ref == format(\x27refs/heads/{0}\x27, github.event.repository.default_branch)"
+  if !audit_if_normalized.include?(expected_dispatch_guard) ||
+     audit_if_normalized.match?(/github\.event_name\s*==\s*[\x27"]workflow_dispatch[\x27"]\s*(?:\|\||\z)/)
+    errors << "pr-audit.yml (job audit-open-prs): if condition must guard workflow_dispatch to the default branch (#{expected_dispatch_guard})"
+  end
+
+  has_pr_audit_checkout = false
+  pr_audit_job["steps"].each_with_index do |step, idx|
+    next unless step.is_a?(Hash)
+
+    step_label = step["name"] || "step ##{idx + 1}"
+    uses = step["uses"].to_s.strip
+    next unless uses.start_with?("actions/checkout@")
+
+    has_pr_audit_checkout = true
+    with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+    checkout_ref = with_cfg["ref"].to_s.strip
+    unless checkout_ref == "${{ github.event.repository.default_branch }}"
+      errors << "pr-audit.yml (job audit-open-prs, #{step_label.inspect}): actions/checkout must pin ref to ${{ github.event.repository.default_branch }} (got #{with_cfg["ref"].inspect})"
+    end
+
+    persist = with_cfg["persist-credentials"]
+    unless persist == false || persist.to_s.strip.downcase == "false"
+      errors << "pr-audit.yml (job audit-open-prs, #{step_label.inspect}): actions/checkout must set persist-credentials: false (got #{persist.inspect})"
+    end
+  end
+
+  unless has_pr_audit_checkout
+    errors << "pr-audit.yml (job audit-open-prs): missing actions/checkout step"
   end
 end
 
@@ -2860,7 +2997,7 @@ workflow_paths.each do |file_path|
         has_restore_config_cache_action = true if step["id"].to_s.strip == "restore-config-cache"
         scope = with_cfg["scope"].to_s.strip
         key_version = with_cfg["key-version"].to_s.strip
-        key_version = "v2" if key_version.empty?
+        key_version = "v3" if key_version.empty?
         if scope.empty?
           errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty scope"
         else
@@ -3187,6 +3324,250 @@ else
         end
         unless invokes_post_verify
           errors << "ruleset-sync.yml (job apply-rulesets): must invoke tools/ci/apply_main_ruleset.sh with --verify after apply"
+        end
+      end
+    end
+  end
+end
+
+# 12. Enforce physical-device-lab.yml build-vs-FTL-dispatch isolation, environment, main-only gate, input validation, and OIDC credential shredding.
+unless ruleset_only
+  pdl_wf_path = File.join(repo_root, ".github", "workflows", "physical-device-lab.yml")
+  if !File.file?(pdl_wf_path)
+    errors << "physical-device-lab.yml: missing workflow file"
+  else
+    pdl_wf = YAML.safe_load(File.read(pdl_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+    if !pdl_wf.is_a?(Hash)
+      errors << "physical-device-lab.yml: invalid YAML mapping"
+    else
+      pdl_raw_triggers = pdl_wf.key?("on") ? pdl_wf["on"] : pdl_wf[true]
+      pdl_trigger_names = case pdl_raw_triggers
+                          when Hash then pdl_raw_triggers.keys.map(&:to_s)
+                          when Array then pdl_raw_triggers.map(&:to_s)
+                          when String then [pdl_raw_triggers]
+                          else []
+                          end
+      %w[schedule workflow_dispatch].each do |req_trigger|
+        unless pdl_trigger_names.include?(req_trigger)
+          errors << "physical-device-lab.yml: must declare #{req_trigger} trigger (got #{pdl_trigger_names.inspect})"
+        end
+      end
+      %w[pull_request pull_request_target].each do |forbidden_trigger|
+        if pdl_trigger_names.include?(forbidden_trigger)
+          errors << "physical-device-lab.yml: must not declare #{forbidden_trigger} trigger"
+        end
+      end
+
+      pdl_top_perms = pdl_wf["permissions"]
+      unless pdl_top_perms.is_a?(Hash) && pdl_top_perms == { "contents" => "read" }
+        errors << "physical-device-lab.yml: top-level permissions must be strictly {contents: read} (got #{pdl_top_perms.inspect})"
+      end
+
+      pdl_jobs = pdl_wf["jobs"]
+      if !pdl_jobs.is_a?(Hash) || pdl_jobs.empty?
+        errors << "physical-device-lab.yml: missing jobs mapping"
+      else
+        expected_build_jobs = {
+          "build-instrumentation-apks" => "-Plinkpoint.debugAbis=arm64-v8a",
+          "build-benchmark-apks" => "-Plinkpoint.benchmarkAbis=arm64-v8a"
+        }
+        expected_ftl_jobs = {
+          "ftl-instrumentation" => "build-instrumentation-apks",
+          "ftl-macrobenchmark" => "build-benchmark-apks",
+          "ftl-baseline-profile" => "build-benchmark-apks"
+        }
+        expected_report_jobs = {
+          "report-instrumentation" => "ftl-instrumentation",
+          "report-macrobenchmark" => "ftl-macrobenchmark"
+        }
+
+        (expected_build_jobs.keys + expected_ftl_jobs.keys + expected_report_jobs.keys).each do |req_job|
+          unless pdl_jobs[req_job].is_a?(Hash)
+            errors << "physical-device-lab.yml: missing required job #{req_job}"
+          end
+        end
+
+        check_pdl_no_secrets = lambda do |node, path_label|
+          case node
+          when Hash
+            node.each { |k, v| check_pdl_no_secrets.call(v, "#{path_label}.#{k}") }
+          when Array
+            node.each_with_index { |item, idx| check_pdl_no_secrets.call(item, "#{path_label}[#{idx}]") }
+          when String
+            if node.match?(/\bsecrets\s*(?:\.|\[)/)
+              errors << "physical-device-lab.yml (#{path_label}): unprivileged job must not reference secrets.*"
+            end
+          end
+        end
+
+        pdl_jobs.each do |job_id, job|
+          next unless job.is_a?(Hash)
+
+          job_id_s = job_id.to_s
+          job_perms = job["permissions"]
+          grants_id_token = job_perms.is_a?(Hash) && job_perms["id-token"].to_s.strip == "write"
+          is_ftl_job = grants_id_token || expected_ftl_jobs.key?(job_id_s)
+          job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
+
+          if is_ftl_job
+            unless job_perms.is_a?(Hash) && job_perms == { "contents" => "read", "id-token" => "write" }
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch permissions must be strictly {contents: read, id-token: write} (got #{job_perms.inspect})"
+            end
+
+            raw_env = job["environment"]
+            env_name = raw_env.is_a?(Hash) ? raw_env["name"].to_s.strip : raw_env.to_s.strip
+            unless env_name == "physical-device-lab"
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must target environment: physical-device-lab (got #{raw_env.inspect})"
+            end
+
+            job_if = job["if"].to_s.strip
+            unless job_if.include?("github.repository == '\''Kaleaon/Linkpoint-Android'\''") &&
+                   job_if.include?("github.ref == '\''refs/heads/main'\''")
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must guard with github.repository == '\''Kaleaon/Linkpoint-Android'\'' and github.ref == '\''refs/heads/main'\'' (got #{job["if"].inspect})"
+            end
+            if job_if.match?(/workflow_dispatch[^\n&]*\|\|[^\n&]*refs\/heads\/main|refs\/heads\/main[^\n&]*\|\|[^\n&]*workflow_dispatch/)
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must not allow workflow_dispatch to bypass refs/heads/main (got #{job["if"].inspect})"
+            end
+
+            if expected_ftl_jobs.key?(job_id_s)
+              raw_needs = job["needs"]
+              needs_list = case raw_needs
+                           when Array then raw_needs.map(&:to_s)
+                           when String then [raw_needs]
+                           else []
+                           end
+              req_build = expected_ftl_jobs[job_id_s]
+              unless needs_list.include?(req_build)
+                errors << "physical-device-lab.yml (job #{job_id_s}): must declare needs including #{req_build} (got #{raw_needs.inspect})"
+              end
+            end
+
+            if job_id_s == "ftl-baseline-profile" && !job_if.include?("needs.build-benchmark-apks.outputs.run_baseline_profile == '\''true'\''")
+              errors << "physical-device-lab.yml (job #{job_id_s}): must enforce weekly Sunday schedule gate via needs.build-benchmark-apks.outputs.run_baseline_profile == '\''true'\''"
+            end
+
+            has_pinned_download = false
+            has_model_validation = false
+            has_os_validation = false
+            has_timeout_validation = false
+            has_umask_before_oidc = false
+            has_always_shred = false
+
+            job_steps.each_with_index do |step, idx|
+              next unless step.is_a?(Hash)
+
+              step_label = step["name"] || "step ##{idx + 1}"
+              uses = step["uses"].to_s.strip
+              run_script = step["run"].to_s
+              uncommented_run = run_script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+
+              if uses.start_with?("actions/checkout@")
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): id-token: write job must not run actions/checkout"
+              end
+              if uncommented_run.match?(/(?:^|\s)\.\/gradlew(?:\s|$)/)
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): id-token: write job must not invoke ./gradlew"
+              end
+              if uncommented_run.match?(/tools\/ci\/[A-Za-z0-9_.-]+\.py/)
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): id-token: write job must not execute repository Python scripts"
+              end
+
+              if uses.start_with?("actions/download-artifact@")
+                if uses =~ /\Aactions\/download-artifact@[0-9a-f]{40}\z/
+                  has_pinned_download = true
+                else
+                  errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): actions/download-artifact must be pinned to a 40-character commit SHA (got #{uses.inspect})"
+                end
+              end
+
+              non_echo_run = uncommented_run.lines.reject { |line| line.lstrip.start_with?("echo ") }.join
+              if non_echo_run.match?(/DEVICE_MODEL[^\n]*=~\s*\^\[a-zA-Z0-9\._-\]\{1,64\}\$/)
+                has_model_validation = true
+              end
+              if non_echo_run.match?(/DEVICE_OS_VERSION[^\n]*=~\s*\^\[0-9\]\{2,3\}\$/)
+                has_os_validation = true
+              end
+              if non_echo_run.match?(/DEVICE_TIMEOUT[^\n]*=~\s*\^\(\[1-9\]\|\[1-3\]\[0-9\]\|4\[0-5\]\)m\$/)
+                has_timeout_validation = true
+              end
+
+              if uncommented_run.include?("github-oidc-token.txt") && uncommented_run.include?("gcp-wif-cred.json")
+                umask_idx = uncommented_run.index("umask 077")
+                token_idx = uncommented_run.index("github-oidc-token.txt")
+                if umask_idx && token_idx && umask_idx < token_idx
+                  has_umask_before_oidc = true
+                end
+              end
+
+              step_if = step["if"].to_s.strip
+              if step_if.match?(/\A(?:\$\{\{\s*)?always\(\)(?:\s*\}\})?\z/) &&
+                 uncommented_run.include?("github-oidc-token.txt") &&
+                 uncommented_run.include?("gcp-wif-cred.json") &&
+                 uncommented_run.include?("shred -u -z -n 3") &&
+                 uncommented_run.include?("rm -f")
+                has_always_shred = true
+              end
+            end
+
+            unless has_pinned_download
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must download APK artifacts via SHA-pinned actions/download-artifact"
+            end
+            unless has_model_validation && has_os_validation && has_timeout_validation
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must validate DEVICE_MODEL, DEVICE_OS_VERSION, and DEVICE_TIMEOUT before invoking gcloud"
+            end
+            unless has_umask_before_oidc
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must set umask 077 before creating temporary OIDC/WIF credential files"
+            end
+            unless has_always_shred
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must shred github-oidc-token.txt and gcp-wif-cred.json in an if: always() step with shred -u -z -n 3 and rm -f fallback"
+            end
+          else
+            unless job_perms.is_a?(Hash) && job_perms == { "contents" => "read" }
+              errors << "physical-device-lab.yml (job #{job_id_s}): unprivileged job permissions must be strictly {contents: read} (got #{job_perms.inspect})"
+            end
+            if job.key?("environment")
+              errors << "physical-device-lab.yml (job #{job_id_s}): unprivileged job must not target an environment (got #{job["environment"].inspect})"
+            end
+            check_pdl_no_secrets.call(job, "job #{job_id_s}")
+
+            if expected_build_jobs.key?(job_id_s)
+              expected_abi_flag = expected_build_jobs[job_id_s]
+              build_scripts = job_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+              unless build_scripts.include?(expected_abi_flag) && build_scripts.include?("--dependency-verification=strict")
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must invoke Gradle with #{expected_abi_flag} and --dependency-verification=strict"
+              end
+              apk_uploads = job_steps.select { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@") }
+              if apk_uploads.empty?
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must upload compiled APKs via actions/upload-artifact"
+              else
+                apk_uploads.each do |up|
+                  with_cfg = up["with"].is_a?(Hash) ? up["with"] : {}
+                  overwrite = with_cfg["overwrite"]
+                  unless overwrite == true || overwrite.to_s.strip.downcase == "true"
+                    errors << "physical-device-lab.yml (job #{job_id_s}): APK actions/upload-artifact must set overwrite: true"
+                  end
+                  if with_cfg["name"].to_s.include?("github.run_attempt")
+                    errors << "physical-device-lab.yml (job #{job_id_s}): cross-job APK artifact name must be run-scoped without github.run_attempt"
+                  end
+                end
+              end
+            end
+
+            if expected_report_jobs.key?(job_id_s)
+              req_ftl = expected_report_jobs[job_id_s]
+              raw_needs = job["needs"]
+              needs_list = case raw_needs
+                           when Array then raw_needs.map(&:to_s)
+                           when String then [raw_needs]
+                           else []
+                           end
+              unless needs_list.include?(req_ftl)
+                errors << "physical-device-lab.yml (job #{job_id_s}): report job must declare needs including #{req_ftl} (got #{raw_needs.inspect})"
+              end
+              unless job_steps.any? { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/download-artifact@") }
+                errors << "physical-device-lab.yml (job #{job_id_s}): report job must download raw FTL results via actions/download-artifact"
+              end
+            end
+          end
         end
       end
     end
@@ -3563,7 +3944,7 @@ print(
 )
 ' "$REPO_ROOT"
 
-# Verify wear/build.gradle.kts, world/build.gradle.kts, viewer-data/build.gradle.kts, and media-audio/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
+# Verify wear/build.gradle.kts, world/build.gradle.kts, viewer-contracts/build.gradle.kts, viewer-data/build.gradle.kts, and media-audio/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
 python3 -c 'import re, sys
 from pathlib import Path
 
@@ -3593,6 +3974,19 @@ module_specs = (
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.worldTestMaxParallelForks", "-Plinkpoint.worldTestMaxParallelForks support"),
             ("linkpoint.worldTestMaxHeapSize", "-Plinkpoint.worldTestMaxHeapSize support"),
+        ),
+    ),
+    (
+        ":viewer-contracts",
+        "viewer-contracts/build.gradle.kts",
+        "linkpoint.viewerContractsTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.viewerContractsTestMaxParallelForks", "-Plinkpoint.viewerContractsTestMaxParallelForks support"),
+            ("linkpoint.viewerContractsTestMaxHeapSize", "-Plinkpoint.viewerContractsTestMaxHeapSize support"),
         ),
     ),
     (

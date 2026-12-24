@@ -47,6 +47,14 @@ class OfflineOutboxStagingTest {
 
         assertTrue(aliceFile.isFile)
         assertTrue(bobFile.isFile)
+        assertEquals(
+            File(File(File(filesDir, "offline_outbox"), "agni_alice"), "builds").canonicalPath,
+            aliceFile.parentFile?.canonicalPath,
+        )
+        assertEquals(
+            File(File(File(filesDir, "offline_outbox"), "agni_bob"), "builds").canonicalPath,
+            bobFile.parentFile?.canonicalPath,
+        )
         assertNotEquals(aliceFile.canonicalPath, bobFile.canonicalPath)
         assertNotEquals(aliceFile.parentFile?.canonicalPath, bobFile.parentFile?.canonicalPath)
         assertFalse(File(aliceFile.parentFile, "${aliceFile.name}.tmp").exists())

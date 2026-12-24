@@ -1,0 +1,10 @@
+# Verified SHA-256 checksums for official static Linux x86_64 ccache release
+# archives (https://github.com/ccache/ccache/releases).
+#
+# When upgrading the pinned static ccache binary used by
+# .github/actions/setup-ccache, download
+# ccache-<version>-linux-x86_64-musl-static.tar.gz from
+# https://github.com/ccache/ccache/releases/tag/v<version>, record its
+# verified SHA-256 digest below, and update CCACHE_STATIC_VERSION in
+# tools/ci/install_ccache.sh.
+0bc8e7d2f7f23a9c31d824955d51e6b61eb4ffbe32ae2615696769d87c3a07a2  ccache-4.14.4-linux-x86_64-musl-static.tar.gz
