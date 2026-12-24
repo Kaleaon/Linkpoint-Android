@@ -5747,7 +5747,7 @@ class LookTokenAndControlContractTest {
 
             val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
                 desktopAdaptation = look.desktopAdaptation,
-                isBevel = false,
+                isSharpBevel = false,
                 flatOverlayChrome = look.flatOverlayChrome,
             )
             assertEquals("METRO/${palette.key} cameraHud panelRadius must be 0.dp", 0.dp, hudChrome.panelRadius)
