@@ -988,12 +988,12 @@ internal fun resolveDesktopTaskbarControlBorderColors(
         )
     }
     val borderAnchor = if (
-        ColorContrast.contrastRatio(Color.White, opaqueBackdrop) >=
-        ColorContrast.contrastRatio(Color.Black, opaqueBackdrop)
+        ColorContrast.contrastRatio(Color.White, opaqueBackdrop) >= // guardrail-allow-hardcoded-color: WCAG contrast anchor
+        ColorContrast.contrastRatio(Color.Black, opaqueBackdrop) // guardrail-allow-hardcoded-color: WCAG contrast anchor
     ) {
-        Color.White
+        Color.White // guardrail-allow-hardcoded-color: WCAG contrast anchor
     } else {
-        Color.Black
+        Color.Black // guardrail-allow-hardcoded-color: WCAG contrast anchor
     }
     val adjustedContainer = ColorContrast.ensureMinContrast(
         fg = opaqueContainer,

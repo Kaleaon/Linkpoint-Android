@@ -4930,7 +4930,7 @@ private fun LcarsSplitFrameShell(
                             overflowFadeColor = cs.background,
                         ) {
                             val railScope = this
-                            val fontScale = LocalDensity.current.fontScale
+                            val fontScale = currentEffectiveFontScale()
                             val isSlimRail = spineWidth <= LCARS_SLIM_RAIL_MAX_WIDTH
                             val itemHorizontalPadding = if (isSlimRail) 4.dp else 6.dp
                             val itemIconSize = if (isSlimRail) 13.dp else 15.dp
