@@ -226,6 +226,182 @@ class RunHelperTestsTest(unittest.TestCase):
         self.assertTrue(all(r.passed for r in results))
         self.assertEqual((root / "sp.env").read_text(encoding="utf-8"), "4")
 
+    def test_discover_detects_parallel_unittest_helper_as_self_parallel(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(
+            root / "tools/ci/test_plain.py",
+            "import unittest\nclass P(unittest.TestCase):\n    def test_ok(self): self.assertTrue(True)\n",
+        )
+        self._write_module(
+            root / "tools/ci/test_shared_par.py",
+            (
+                "import unittest\n"
+                "import parallel_unittest\n"
+                "class SP(unittest.TestCase):\n"
+                "    def test_ok(self): self.assertTrue(True)\n"
+            ),
+        )
+        modules = run_helper_tests.discover_test_modules(root, ("tools/ci",))
+        by_name = {mod.file_path.name: mod for mod in modules}
+        self.assertFalse(by_name["test_plain.py"].self_parallel)
+        self.assertTrue(by_name["test_shared_par.py"].self_parallel)
+
+    def test_self_parallel_runs_concurrently_with_standard_modules(self) -> None:
+        import threading
+        import time
+        from unittest import mock
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        std_mod = run_helper_tests.DiscoveredModule(
+            suite_dir=root / "tools/ci",
+            file_path=root / "tools/ci/test_standard.py",
+            rel_path="tools/ci/test_standard.py",
+            size_bytes=200,
+            self_parallel=False,
+        )
+        par_mod = run_helper_tests.DiscoveredModule(
+            suite_dir=root / "tools/ci",
+            file_path=root / "tools/ci/test_self_par.py",
+            rel_path="tools/ci/test_self_par.py",
+            size_bytes=150,
+            self_parallel=True,
+        )
+
+        both_started = threading.Barrier(2, timeout=5.0)
+        observed_overlap = False
+        lock = threading.Lock()
+        active_names: set[str] = set()
+        recorded_inner: dict[str, int] = {}
+
+        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable):
+            nonlocal observed_overlap
+            with lock:
+                active_names.add(mod.rel_path)
+                recorded_inner[mod.rel_path] = inner_workers
+                if len(active_names) == 2:
+                    observed_overlap = True
+            both_started.wait()
+            time.sleep(0.02)
+            with lock:
+                active_names.discard(mod.rel_path)
+            return run_helper_tests.ModuleResult(
+                module=mod,
+                returncode=0,
+                duration_seconds=0.02,
+                tests_run=1,
+                stdout="",
+                stderr="Ran 1 test in 0.02s\n\nOK\n",
+            )
+
+        with mock.patch.object(run_helper_tests, "run_module", side_effect=fake_run_module):
+            results = run_helper_tests.run_all_modules(
+                [std_mod, par_mod],
+                repo_root=root,
+                workers=4,
+                inner_workers=1,
+                self_parallel_inner_workers=2,
+            )
+
+        self.assertTrue(all(r.passed for r in results))
+        self.assertTrue(observed_overlap, "Expected self_parallel and standard modules to overlap concurrently")
+        self.assertEqual(recorded_inner["tools/ci/test_standard.py"], 1)
+        self.assertEqual(recorded_inner["tools/ci/test_self_par.py"], 2)
+
+    def test_slot_budget_caps_concurrent_slots_across_mixed_modules(self) -> None:
+        import threading
+        import time
+        from unittest import mock
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        modules = [
+            run_helper_tests.DiscoveredModule(
+                suite_dir=root / "tools/ci",
+                file_path=root / f"tools/ci/test_par_{idx}.py",
+                rel_path=f"tools/ci/test_par_{idx}.py",
+                size_bytes=500 - idx,
+                self_parallel=True,
+            )
+            for idx in range(2)
+        ] + [
+            run_helper_tests.DiscoveredModule(
+                suite_dir=root / "tools/ci",
+                file_path=root / f"tools/ci/test_std_{idx}.py",
+                rel_path=f"tools/ci/test_std_{idx}.py",
+                size_bytes=200 - idx,
+                self_parallel=False,
+            )
+            for idx in range(4)
+        ]
+
+        workers = 4
+        self_parallel_inner = 2
+        lock = threading.Lock()
+        active_slots = 0
+        peak_slots = 0
+
+        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable):
+            nonlocal active_slots, peak_slots
+            cost = min(workers, self_parallel_inner) if mod.self_parallel else 1
+            with lock:
+                active_slots += cost
+                peak_slots = max(peak_slots, active_slots)
+            time.sleep(0.05)
+            with lock:
+                active_slots -= cost
+            return run_helper_tests.ModuleResult(
+                module=mod,
+                returncode=0,
+                duration_seconds=0.05,
+                tests_run=1,
+                stdout="",
+                stderr="Ran 1 test in 0.05s\n\nOK\n",
+            )
+
+        with mock.patch.object(run_helper_tests, "run_module", side_effect=fake_run_module):
+            results = run_helper_tests.run_all_modules(
+                modules,
+                repo_root=root,
+                workers=workers,
+                inner_workers=1,
+                self_parallel_inner_workers=self_parallel_inner,
+            )
+
+        self.assertEqual(len(results), len(modules))
+        self.assertTrue(all(r.passed for r in results))
+        self.assertLessEqual(peak_slots, workers)
+        self.assertEqual(peak_slots, workers)
+
+    def test_forwards_workflow_commands_with_mixed_self_parallel_and_standard_modules(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(
+            root / "tools/ci/test_par_leak.py",
+            (
+                "import os, sys, unittest\n"
+                "# LINKPOINT_HELPER_TEST_INNER_WORKERS\n"
+                "class ParLeak(unittest.TestCase):\n"
+                "    def test_emit(self):\n"
+                "        print('::notice::self-parallel stdout command')\n"
+                "        print('::error::self-parallel stderr command', file=sys.stderr)\n"
+                "        self.assertTrue(True)\n"
+            ),
+        )
+        self._write_module(
+            root / "tools/opensim/test_std_leak.py",
+            (
+                "import unittest\n"
+                "class StdLeak(unittest.TestCase):\n"
+                "    def test_emit(self):\n"
+                "        print('::warning::standard stdout command')\n"
+                "        self.assertTrue(True)\n"
+            ),
+        )
+
+        result = self._run_cli(root, "--workers", "4")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("::notice::self-parallel stdout command", result.stdout)
+        self.assertIn("::warning::standard stdout command", result.stdout)
+        self.assertIn("::error::self-parallel stderr command", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
