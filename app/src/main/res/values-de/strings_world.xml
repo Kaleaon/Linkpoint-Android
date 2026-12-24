@@ -88,6 +88,7 @@
     <string name="automation_match_parcel_label">Parzellenfilter (leer für alle)</string>
     <string name="automation_match_region_label">Regionsfilter (leer für alle)</string>
     <string name="automation_maturity_adult">Erwachsene</string>
+    <string name="automation_maturity_any">Beliebige Altersstufe</string>
     <string name="automation_maturity_general">Allgemein</string>
     <string name="automation_maturity_moderate">Moderat</string>
     <string name="automation_maturity_tiers_label">Regions-Einstufungen</string>
@@ -1413,6 +1414,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Verbinde dich erneut mit einer Region, bevor du einen Studio-Plan rezzt.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Dieser Studio-Plan enthält keine Prims zum Rezzen.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Die Prim-Anzahl des Linksets (%1$d) überschreitet das zulässige Maximum (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">Warte vor dem Rezzen auf deine Position in der Region.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Warte auf aktive Parzellendaten vom Simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Das Rezzen von Objekten ist derzeit durch RLVa eingeschränkt.</string>
     <string name="world_build_rez_studio_plan_budget_label">Zielbudget: %1$d LI (%2$d frei)</string>

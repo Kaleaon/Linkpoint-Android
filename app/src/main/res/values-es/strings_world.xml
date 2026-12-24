@@ -89,6 +89,7 @@
     <string name="automation_match_parcel_label">Filtro de parcela (vacío para cualquiera)</string>
     <string name="automation_match_region_label">Filtro de región (vacío para cualquiera)</string>
     <string name="automation_maturity_adult">Adulto</string>
+    <string name="automation_maturity_any">Cualquier madurez</string>
     <string name="automation_maturity_general">General</string>
     <string name="automation_maturity_moderate">Moderado</string>
     <string name="automation_maturity_tiers_label">Niveles de clasificación</string>
@@ -1468,6 +1469,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconéctate a una región antes de crear un plan de estudio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plan de estudio no contiene prims para crear.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">El número de prims del conjunto enlazado (%1$d) supera el máximo permitido (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">Esperando tu posición en la región antes de materializar.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Esperando los datos de la parcela activa del simulador.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La creación de objetos está restringida actualmente por RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Presupuesto objetivo: %1$d LI (%2$d restantes)</string>

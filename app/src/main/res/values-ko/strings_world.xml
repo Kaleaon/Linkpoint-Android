@@ -87,6 +87,7 @@
     <string name="automation_match_parcel_label">구획 이름 필터(비워두면 모두)</string>
     <string name="automation_match_region_label">리전 이름 필터(비워두면 모두)</string>
     <string name="automation_maturity_adult">성인</string>
+    <string name="automation_maturity_any">모든 등급</string>
     <string name="automation_maturity_general">일반</string>
     <string name="automation_maturity_moderate">중간</string>
     <string name="automation_maturity_tiers_label">지역 등급 선택</string>
@@ -1358,6 +1359,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">스튜디오 플랜을 레즈하기 전에 리전에 다시 연결하세요.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">이 스튜디오 플랜에는 레즈할 프림이 없습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">링크셋 프림 수(%1$d)가 허용된 최대치(%2$d)를 초과했습니다.</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">레즈하기 전에 지역 내 현재 위치를 기다리는 중입니다.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">시뮬레이터에서 현재 구획 정보를 기다리는 중입니다.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">현재 RLVa 제한으로 오브젝트 레즈가 차단되었습니다.</string>
     <string name="world_build_rez_studio_plan_budget_label">목표 예산: %1$d LI (%2$d 남음)</string>

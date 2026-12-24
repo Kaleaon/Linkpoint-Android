@@ -89,6 +89,7 @@
     <string name="automation_match_parcel_label">Filtro terreno (vuoto per tutti)</string>
     <string name="automation_match_region_label">Filtro regione (vuoto per tutte)</string>
     <string name="automation_maturity_adult">Adulti</string>
+    <string name="automation_maturity_any">Qualsiasi classificazione</string>
     <string name="automation_maturity_general">Generale</string>
     <string name="automation_maturity_moderate">Moderato</string>
     <string name="automation_maturity_tiers_label">Livelli di classificazione</string>
@@ -1468,6 +1469,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Riconnettiti a una regione prima di rezzare un piano studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Questo piano studio non contiene prim da rezzare.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Il numero di prim del linkset (%1$d) supera il massimo consentito (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">In attesa della tua posizione nella regione prima di rezzare.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">In attesa dei dettagli della parcella attiva dal simulatore.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La creazione di oggetti è attualmente limitata da RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Budget target: %1$d LI (%2$d rimanenti)</string>
