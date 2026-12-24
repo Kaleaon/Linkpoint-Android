@@ -27,8 +27,14 @@
     <string name="auto_media_commute_briefing_reading_im">قراءة ملخص الرسائل الفورية غير المقروءة</string>
     <string name="auto_media_commute_briefing_reading_local">قراءة ملخص المحادثة المحلية غير المقروءة</string>
     <string name="auto_media_commute_briefing_reading_redacted">درع الخصوصية نشط · موجز منقّح</string>
-    <string name="auto_media_commute_briefing_ready_many">%1$d ملخصات غير مقروءة جاهزة</string>
-    <string name="auto_media_commute_briefing_ready_one">ملخص واحد غير مقروء جاهز</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="zero">لا توجد ملخصات غير مقروءة جاهزة (%1$d)</item>
+        <item quantity="one">ملخص واحد غير مقروء جاهز (%1$d)</item>
+        <item quantity="two">ملخصان غير مقروءين جاهزان (%1$d)</item>
+        <item quantity="few">%1$d ملخصات غير مقروءة جاهزة</item>
+        <item quantity="many">%1$d ملخصًا غير مقروء جاهز</item>
+        <item quantity="other">%1$d ملخص غير مقروء جاهز</item>
+    </plurals>
     <string name="auto_media_current_parcel">القطعة الحالية</string>
     <string name="auto_media_custom_stream">بث مخصص</string>
     <string name="auto_media_custom_stream_empty">لم يتم تعيين بث مخصص</string>
