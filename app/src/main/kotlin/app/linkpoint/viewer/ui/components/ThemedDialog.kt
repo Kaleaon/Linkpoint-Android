@@ -41,6 +41,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -504,11 +505,12 @@ fun ThemedModalDialog(
         SyncDialogWindowDimBehind(dimBehind = dimBehind)
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
+                val dialogView = LocalView.current
                 val renderSoftKeyBar = showSoftKeyBar &&
                     LocalKeypadMode.current.isKeypadActive &&
                     !rememberImeVisible()
                 val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
                         true
                     } else if (
                         isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -845,6 +847,7 @@ internal fun ThemedDialog(
                         maxHeight
                     }
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
+                    val dialogView = LocalView.current
                     val baseModifier = modifier
                         .safeAreaChromePadding()
                         .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
@@ -868,7 +871,7 @@ internal fun ThemedDialog(
                         )
                         .accessibleOverlayPane(paneTitleText)
                         .onPreviewKeyEvent { keyEvent ->
-                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
                                 true
                             } else if (
                                 isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&

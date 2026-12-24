@@ -154,6 +154,10 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
+import app.linkpoint.viewer.ui.RegisterSoftKeys
+import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.SoftKeyHost
 import java.util.Locale
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
@@ -798,6 +802,7 @@ private fun ThemedTextFieldShell(
         errorMessage = errorMessage,
     )
     val resolvedModifier = modifier
+        .autoWorldTextInputFocus()
         .linkpointFieldLabel(accessibilityLabel)
         .linkpointFieldError(errorMessage)
         .themedTextFieldChromeModifier(
@@ -3891,6 +3896,69 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
 }
 
 /**
+ * Shared `onPreviewKeyEvent` handler for popup/dropdown windows ([ThemedDropdownMenu],
+ * [ThemedPopup], and [ThemedExposedDropdownMenu]) that forwards hardware soft keys to
+ * [SoftKeyHost] before exiting active D-pad capture or handling Escape/Back dismissal.
+ */
+private fun Modifier.popupOverlayPreviewKeyEvent(
+    softKeyRegistry: SoftKeyHost?,
+    focusedView: android.view.View,
+    dpadCaptureCoordinator: DpadCaptureCoordinator,
+    canDismiss: Boolean,
+    onDismiss: () -> Unit,
+): Modifier = onPreviewKeyEvent { keyEvent ->
+    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = focusedView) == true) {
+        true
+    } else if (
+        isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
+        dpadCaptureCoordinator.tryExitActiveCapture()
+    ) {
+        true
+    } else if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss)) {
+        onDismiss()
+        true
+    } else {
+        false
+    }
+}
+
+/**
+ * Shared soft-key registration and [LocalDpadCaptureCoordinator] provider for popup windows so
+ * hardware soft keys close only the active popup and restore the parent bar on dismissal.
+ */
+@Composable
+private fun PopupOverlaySoftKeyHost(
+    enabled: Boolean,
+    canDismiss: Boolean,
+    dpadCaptureCoordinator: DpadCaptureCoordinator,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = selectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = if (canDismiss) {
+            SoftKeyAction(
+                label = closeSoftKeyLabel,
+                sound = null,
+                onInvoke = onDismiss,
+            )
+        } else {
+            null
+        },
+        enabled = enabled,
+    )
+    CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
+        content()
+    }
+}
+
+/**
  * Look-driven wrapper around Material 3 [DropdownMenu].
  *
  * Defaults [shape], [containerColor], [border], [tonalElevation], and [shadowElevation] from
@@ -3943,19 +4011,24 @@ fun ThemedDropdownMenu(
         transitionAudio.emitCloseOnce()
         currentOnDismissRequest()
     }
+    val softKeyRegistry = LocalSoftKeyRegistry.current
+    val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     DropdownMenu(
         expanded = expanded,
-        onDismissRequest = handleDismissRequest,
+        onDismissRequest = {
+            if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
+                handleDismissRequest()
+            }
+        },
         modifier = modifier
             .then(surfaceModifier)
-            .onPreviewKeyEvent { keyEvent ->
-                if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, properties.dismissOnBackPress)) {
-                    handleDismissRequest()
-                    true
-                } else {
-                    false
-                }
-            },
+            .popupOverlayPreviewKeyEvent(
+                softKeyRegistry = softKeyRegistry,
+                focusedView = LocalView.current,
+                dpadCaptureCoordinator = dpadCaptureCoordinator,
+                canDismiss = properties.dismissOnBackPress,
+                onDismiss = handleDismissRequest,
+            ),
         offset = offset,
         scrollState = scrollState,
         properties = properties,
@@ -3964,8 +4037,17 @@ fun ThemedDropdownMenu(
         tonalElevation = surfacePolicy.tonalElevation,
         shadowElevation = surfacePolicy.shadowElevation,
         border = surfacePolicy.surfaceBorder,
-        content = content,
-    )
+    ) {
+        val columnScope = this
+        PopupOverlaySoftKeyHost(
+            enabled = expanded,
+            canDismiss = properties.dismissOnBackPress,
+            dpadCaptureCoordinator = dpadCaptureCoordinator,
+            onDismiss = handleDismissRequest,
+        ) {
+            columnScope.content()
+        }
+    }
 }
 
 /**
@@ -4019,24 +4101,37 @@ fun ThemedPopup(
             }
         }
     }
+    val softKeyRegistry = LocalSoftKeyRegistry.current
+    val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     Popup(
         alignment = alignment,
         offset = offset,
-        onDismissRequest = handleDismissRequest,
+        onDismissRequest = {
+            if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
+                handleDismissRequest()
+            }
+        },
         properties = properties,
     ) {
-        Box(
-            modifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, properties.dismissOnBackPress)) {
-                    handleDismissRequest()
-                    true
-                } else {
-                    false
-                }
-            },
+        val popupView = LocalView.current
+        PopupOverlaySoftKeyHost(
+            enabled = true,
+            canDismiss = properties.dismissOnBackPress,
+            dpadCaptureCoordinator = dpadCaptureCoordinator,
+            onDismiss = handleDismissRequest,
         ) {
-            ProvideModalTransitionAudioScope(transitionAudio) {
-                popupScope.content()
+            Box(
+                modifier = Modifier.popupOverlayPreviewKeyEvent(
+                    softKeyRegistry = softKeyRegistry,
+                    focusedView = popupView,
+                    dpadCaptureCoordinator = dpadCaptureCoordinator,
+                    canDismiss = properties.dismissOnBackPress,
+                    onDismiss = handleDismissRequest,
+                ),
+            ) {
+                ProvideModalTransitionAudioScope(transitionAudio) {
+                    popupScope.content()
+                }
             }
         }
     }
@@ -4094,20 +4189,25 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         transitionAudio.emitCloseOnce()
         currentOnDismissRequest()
     }
+    val softKeyRegistry = LocalSoftKeyRegistry.current
+    val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     ExposedDropdownMenu(
         expanded = expanded,
-        onDismissRequest = handleDismissRequest,
+        onDismissRequest = {
+            if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
+                handleDismissRequest()
+            }
+        },
         modifier = modifier
             .semantics { testTagsAsResourceId = true }
             .then(surfaceModifier)
-            .onPreviewKeyEvent { keyEvent ->
-                if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
-                    handleDismissRequest()
-                    true
-                } else {
-                    false
-                }
-            },
+            .popupOverlayPreviewKeyEvent(
+                softKeyRegistry = softKeyRegistry,
+                focusedView = LocalView.current,
+                dpadCaptureCoordinator = dpadCaptureCoordinator,
+                canDismiss = true,
+                onDismiss = handleDismissRequest,
+            ),
         scrollState = scrollState,
         matchTextFieldWidth = matchTextFieldWidth,
         shape = shape,
@@ -4115,8 +4215,17 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         tonalElevation = surfacePolicy.tonalElevation,
         shadowElevation = surfacePolicy.shadowElevation,
         border = surfacePolicy.surfaceBorder,
-        content = content,
-    )
+    ) {
+        val columnScope = this
+        PopupOverlaySoftKeyHost(
+            enabled = expanded,
+            canDismiss = true,
+            dpadCaptureCoordinator = dpadCaptureCoordinator,
+            onDismiss = handleDismissRequest,
+        ) {
+            columnScope.content()
+        }
+    }
 }
 
 /**

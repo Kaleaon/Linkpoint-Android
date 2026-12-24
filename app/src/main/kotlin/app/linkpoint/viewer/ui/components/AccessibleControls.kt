@@ -2024,12 +2024,89 @@ internal class WorldTextInputFocusHandle(
 }
 
 /**
+ * CompositionLocal exposing the active [WorldInputController] so text inputs (such as
+ * `ThemedTextField` and raw `BasicTextField` inputs) automatically guard hardware soft keys
+ * and 3D movement hotkeys while focused without threading `host.worldInput` manually.
+ */
+val LocalWorldInputController = staticCompositionLocalOf<WorldInputController?> { null }
+
+/**
  * Tracks focus on a Compose text input and updates [WorldInputController.textInputFocused] so
  * typing never triggers 3D movement keys (WASD / Space / E / C), while guaranteeing cleanup via
  * [Modifier.Node.onDetach] if the field leaves composition while focused and guarding multi-field
  * focus handoffs with a reference counter.
  */
 fun Modifier.worldTextInputFocus(worldInput: WorldInputController): Modifier = this then WorldTextInputFocusElement(worldInput = worldInput)
+
+/**
+ * Automatically tracks focus on a Compose text input against [LocalWorldInputController] and
+ * [app.linkpoint.viewer.ui.LocalSoftKeyRegistry] so soft-key interception and 3D movement keys
+ * are blocked whenever the field holds focus.
+ */
+@Composable
+fun Modifier.autoWorldTextInputFocus(): Modifier {
+    val worldInput = LocalWorldInputController.current
+    val softKeyHost = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
+    var resolved = this
+    if (worldInput != null) {
+        resolved = resolved.worldTextInputFocus(worldInput)
+    }
+    if (softKeyHost != null) {
+        resolved = resolved then SoftKeyTextInputFocusElement(softKeyHost = softKeyHost)
+    }
+    return resolved
+}
+
+private data class SoftKeyTextInputFocusElement(
+    val softKeyHost: app.linkpoint.viewer.ui.SoftKeyHost,
+) : ModifierNodeElement<SoftKeyTextInputFocusNode>() {
+
+    override fun create(): SoftKeyTextInputFocusNode = SoftKeyTextInputFocusNode(softKeyHost = softKeyHost)
+
+    override fun update(node: SoftKeyTextInputFocusNode) {
+        node.update(softKeyHost = softKeyHost)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "softKeyTextInputFocus"
+        properties["softKeyHost"] = softKeyHost
+    }
+}
+
+private class SoftKeyTextInputFocusNode(
+    private var softKeyHost: app.linkpoint.viewer.ui.SoftKeyHost,
+) : Modifier.Node(),
+    FocusEventModifierNode {
+
+    private var focused: Boolean = false
+
+    fun update(softKeyHost: app.linkpoint.viewer.ui.SoftKeyHost) {
+        if (this.softKeyHost !== softKeyHost) {
+            if (focused) {
+                this.softKeyHost.releaseTextInputFocus()
+                softKeyHost.acquireTextInputFocus()
+            }
+            this.softKeyHost = softKeyHost
+        }
+    }
+
+    override fun onFocusEvent(focusState: FocusState) {
+        val nextFocused = focusState.isFocused
+        if (nextFocused == focused) return
+        focused = nextFocused
+        if (nextFocused) {
+            softKeyHost.acquireTextInputFocus()
+        } else {
+            softKeyHost.releaseTextInputFocus()
+        }
+    }
+
+    override fun onDetach() {
+        if (!focused) return
+        focused = false
+        softKeyHost.releaseTextInputFocus()
+    }
+}
 
 private data class WorldTextInputFocusElement(
     val worldInput: WorldInputController,

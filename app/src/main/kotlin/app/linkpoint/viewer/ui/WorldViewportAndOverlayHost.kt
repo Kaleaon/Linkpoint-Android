@@ -119,8 +119,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         },
         center = SoftKeyAction(
             label = worldSoftKeySelectLabel,
-            enabled = false,
-            onInvoke = {},
+            legendOnly = true,
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
@@ -132,11 +131,51 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         enabled = shouldEnableWorldSoftKeys(
             isActive = isActive,
             isInPip = isInPip,
+            zenMode = zenMode,
             theaterCockpitActive = theaterCockpitActive,
             anyOverlayOpen = anyOverlayOpen,
             textInputFocused = textInputFocused,
             imeVisible = imeVisible,
         ),
+    )
+
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = worldSoftKeySelectLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = worldSoftKeyBackLabel,
+            onInvoke = { chatMiniFeedExpanded = false },
+        ),
+        enabled = isActive && !isInPip && !zenMode && chatMiniFeedExpanded,
+    )
+
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = worldSoftKeySelectLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = worldSoftKeyBackLabel,
+            onInvoke = { hudEditLayoutMode = false },
+        ),
+        enabled = isActive && !isInPip && !zenMode && hudEditLayoutMode,
+    )
+
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = worldSoftKeySelectLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = worldSoftKeyBackLabel,
+            onInvoke = { exitHud2dEditLayoutMode() },
+        ),
+        enabled = isActive && !isInPip && !zenMode && hud2dEditLayoutMode,
     )
 
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
