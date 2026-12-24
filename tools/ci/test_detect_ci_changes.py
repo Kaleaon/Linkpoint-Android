@@ -774,6 +774,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ".github/workflows/macrobenchmark-baseline-refresh.yml",
             ".github/workflows/baseline-profile-refresh.yml",
             ".github/workflows/pss-soak-baseline-refresh.yml",
+            ".github/workflows/physical-device-lab.yml",
         )
         for path in (
             "macrobenchmark/build.gradle.kts",
@@ -781,9 +782,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/BaselineProfileGenerator.kt",
             "app/src/benchmark/res/xml/network_security_config.xml",
             "tools/ci/macrobenchmark_baseline.json",
+            "tools/ci/macrobenchmark_baseline_physical.json",
             "tools/ci/pss_soak_baseline.json",
+            "tools/ci/pss_soak_baseline_physical.json",
             "tools/ci/report_pss_soak.py",
             "tools/ci/thermal_stability_baseline.json",
+            "tools/ci/thermal_stability_baseline_physical.json",
             "tools/ci/verify_thermal_stability_report.py",
             *refresh_workflows,
             "tools/ci/report_benchmarks.py",
@@ -2742,7 +2746,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_live_workflow_consolidated_single_job_and_draft_guard(self) -> None:
         wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, closed]", wf_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", wf_text)
         self.assertIn(
             "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
             wf_text,
@@ -3058,7 +3062,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_ci_and_pr_audit_workflow_contracts(self) -> None:
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", ci_text)
         self.assertIn(
             "group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
             ci_text,
@@ -3073,7 +3077,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr'))",
             ci_text,
         )
         self.assertIn("assemble_apks: ${{ github.event_name != 'pull_request' }}", ci_text)

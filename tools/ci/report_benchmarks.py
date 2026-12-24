@@ -1191,8 +1191,15 @@ _WORKFLOW_ENV_FALLBACK_RE = re.compile(
 )
 
 
-def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str], dict[str, str]]:
-    """Extract workflow_dispatch input defaults and refresh-baseline env fallbacks using stdlib only."""
+def parse_refresh_workflow_defaults(
+    workflow_path: str,
+    *,
+    job_names: tuple[str, ...] = (
+        "refresh-baseline",
+        "refresh-macrobenchmark-baseline",
+    ),
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Extract workflow_dispatch input defaults and refresh job env fallbacks using stdlib only."""
     if not os.path.isfile(workflow_path):
         raise FileNotFoundError(f"Refresh workflow file not found: {workflow_path}")
     with open(workflow_path, encoding="utf-8") as fh:
@@ -1206,7 +1213,7 @@ def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str],
     current_input: str | None = None
 
     in_jobs = False
-    in_refresh_baseline = False
+    in_target_job = False
 
     for raw_line in lines:
         line = raw_line.rstrip("\r\n")
@@ -1220,7 +1227,7 @@ def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str],
             in_inputs = False
             current_input = None
             in_jobs = stripped == "jobs:"
-            in_refresh_baseline = False
+            in_target_job = False
             continue
 
         if not in_jobs:
@@ -1240,11 +1247,8 @@ def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str],
         else:
             if indent == 2 and stripped.endswith(":"):
                 job_name = stripped[:-1].strip()
-                in_refresh_baseline = job_name in (
-                    "refresh-baseline",
-                    "refresh-macrobenchmark-baseline",
-                )
-            elif in_refresh_baseline:
+                in_target_job = job_name in job_names
+            elif in_target_job:
                 match = _WORKFLOW_ENV_FALLBACK_RE.match(line)
                 if match:
                     env_name, _input_name, fallback_val = match.groups()
@@ -1264,15 +1268,38 @@ def validate_baseline_workflow_alignment(
     if not isinstance(defaults, dict):
         raise ValueError(f"Baseline file {baseline_source!r} must contain a 'defaults' JSON object")
 
-    input_defaults, env_fallbacks = parse_refresh_workflow_defaults(workflow_path)
-    required_mappings: tuple[tuple[str, str, str, type], ...] = (
-        ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
-        ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
-        ("p95HardThresholdPct", "p95_hard_threshold_pct", "P95_HARD_THRESHOLD_PCT", float),
-    )
-    optional_mappings: tuple[tuple[str, str, str, type], ...] = (
-        ("p95SoftThresholdPct", "p95_soft_threshold_pct", "P95_SOFT_THRESHOLD_PCT", float),
-        ("minSamples", "min_samples", "MIN_SAMPLES", int),
+    is_opensim_baseline = "opensim" in os.path.basename(baseline_source).lower()
+    if is_opensim_baseline:
+        job_names: tuple[str, ...] = ("refresh-opensim-baseline",)
+        job_label = "jobs.refresh-opensim-baseline"
+        required_mappings: tuple[tuple[str, str, str, type], ...] = (
+            ("softThresholdPct", "opensim_soft_threshold_pct", "OPENSIM_SOFT_THRESHOLD_PCT", float),
+            ("hardThresholdPct", "opensim_hard_threshold_pct", "OPENSIM_HARD_THRESHOLD_PCT", float),
+            ("p95HardThresholdPct", "opensim_p95_hard_threshold_pct", "OPENSIM_P95_HARD_THRESHOLD_PCT", float),
+        )
+        optional_mappings: tuple[tuple[str, str, str, type], ...] = (
+            ("minSamples", "opensim_samples", "OPENSIM_SAMPLES", int),
+        )
+    else:
+        if os.path.basename(workflow_path) == "physical-device-lab.yml":
+            job_names = ("report-macrobenchmark",)
+            job_label = "jobs.report-macrobenchmark"
+        else:
+            job_names = ("refresh-baseline", "refresh-macrobenchmark-baseline")
+            job_label = "jobs.refresh-baseline"
+        required_mappings = (
+            ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
+            ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
+            ("p95HardThresholdPct", "p95_hard_threshold_pct", "P95_HARD_THRESHOLD_PCT", float),
+        )
+        optional_mappings = (
+            ("p95SoftThresholdPct", "p95_soft_threshold_pct", "P95_SOFT_THRESHOLD_PCT", float),
+            ("minSamples", "min_samples", "MIN_SAMPLES", int),
+        )
+
+    input_defaults, env_fallbacks = parse_refresh_workflow_defaults(
+        workflow_path,
+        job_names=job_names,
     )
     expected_mappings = list(required_mappings)
     for mapping in optional_mappings:
@@ -1306,19 +1333,19 @@ def validate_baseline_workflow_alignment(
 
         raw_env_val = env_fallbacks.get(env_key)
         if raw_env_val is None:
-            mismatches.append(f"{workflow_path} jobs.refresh-baseline env.{env_key} fallback is missing")
+            mismatches.append(f"{workflow_path} {job_label} env.{env_key} fallback is missing")
         else:
             try:
                 parsed_env_val = caster(raw_env_val)
             except ValueError:
                 mismatches.append(
-                    f"{workflow_path} jobs.refresh-baseline env.{env_key} fallback={raw_env_val!r} is not a valid {caster.__name__}"
+                    f"{workflow_path} {job_label} env.{env_key} fallback={raw_env_val!r} is not a valid {caster.__name__}"
                 )
             else:
                 if parsed_env_val != baseline_val:
                     mismatches.append(
                         f"defaults.{baseline_key}={baseline_val} != "
-                        f"jobs.refresh-baseline env.{env_key} fallback={parsed_env_val}"
+                        f"{job_label} env.{env_key} fallback={parsed_env_val}"
                     )
 
     if mismatches:
