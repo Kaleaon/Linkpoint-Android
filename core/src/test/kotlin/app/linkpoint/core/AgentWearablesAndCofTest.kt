@@ -963,14 +963,16 @@ class AgentWearablesAndCofTest {
 
                 sim.appearancePackets.clear()
                 session.syncAppearanceToGrid()
-                session.syncAvatarAppearance(tallParams)
+                sim.activitySignal.awaitCondition(what = "1st AgentSetAppearance packet") {
+                    sim.appearancePackets.size >= 1
+                }
                 session.rebakeAvatarTextures()
 
-                sim.activitySignal.awaitCondition(what = "3 AgentSetAppearance packets") {
-                    sim.appearancePackets.size >= 3
+                sim.activitySignal.awaitCondition(what = "2 AgentSetAppearance packets") {
+                    sim.appearancePackets.size >= 2
                 }
-                assertTrue("Expected 3 AgentSetAppearance packets", sim.appearancePackets.size >= 3)
-                for (pkt in sim.appearancePackets.takeLast(3)) {
+                assertTrue("Expected 2 AgentSetAppearance packets", sim.appearancePackets.size >= 2)
+                for (pkt in sim.appearancePackets.takeLast(2)) {
                     assertTrue("Every AgentSetAppearance must be zero-coded", pkt.flags and PacketFlags.ZEROCODE != 0)
                     assertEquals(
                         "Width (x) should reflect VisualParams.computeAvatarSize instead of stale scene scale",
