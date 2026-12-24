@@ -488,6 +488,7 @@ internal class ViewerSessionAutopilotMovementHandler(
     ) {
         with(session) {
             val _ = teardownDepth.incrementAndGet()
+            val _ = groupNoticeDigestConnectionGeneration.incrementAndGet()
             try {
                 val wasEstablished = _state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING
                 if (preserveReconnectState) {

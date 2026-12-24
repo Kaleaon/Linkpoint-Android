@@ -2677,7 +2677,7 @@ class ViewerHost(
         val agent = session.selfId ?: return@synchronized null
         val grid = activeSessionGridKey.trim()
         val name = activeSessionResidentName.trim()
-        if (grid.isEmpty() || name.isEmpty()) return@synchronized null
+        if (grid.isEmpty() || name.isEmpty() || session.groupNoticeDigestConnectionToken() != token) return@synchronized null
         DigestConnectionScope(prefs.canonicalAccountScope(grid, name), agent, token, digestScopeGeneration)
     }
     val lindenLedgerStore = LindenLedgerStore(
@@ -8985,6 +8985,11 @@ class ViewerHost(
             }
     }
 
+    internal fun isDigestAttachmentActionAllowed(notice: GroupNotice): Boolean = synchronized(digestScopeLock) {
+        isDigestNoticeActionAllowed(notice.groupId, notice.id) &&
+            session.groupNotices.value.any { it === notice && it.attachmentState == NoticeAttachmentState.AVAILABLE }
+    }
+
     fun markDigestNoticeRead(noticeId: UUID) {
         synchronized(digestScopeLock) {
             val accountScope = currentDigestConnectionScope()?.account ?: return
@@ -9458,8 +9463,8 @@ class ViewerHost(
                 val _ = trackJournalStore.clearGrid(activeKey)
                 cancelPendingInventorySnapshotWritesForGrid(activeKey)
                 offlineInventorySnapshotStore.clearGrid(activeKey)
-                val _ = groupNoticeDigestCacheStore.clearGrid(activeKey)
                 clearInMemoryGroupNoticeDigest()
+                val _ = groupNoticeDigestCacheStore.clearGrid(activeKey)
                 parcelAudio.clearInMemoryTrackJournalIfGridMatches(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
                 clearInMemoryRecentPeopleForPurgedStorage()
@@ -9504,8 +9509,8 @@ class ViewerHost(
                         val _ = trackJournalStore.clearAllGrids()
                         cancelAllPendingInventorySnapshotWrites()
                         offlineInventorySnapshotStore.clearAllGrids()
-                        val _ = groupNoticeDigestCacheStore.clearAllGrids()
                         clearInMemoryGroupNoticeDigest()
+                        val _ = groupNoticeDigestCacheStore.clearAllGrids()
                         parcelAudio.clearInMemoryTrackJournal()
                         prefs.clearAllGridSessionCaches()
                         clearInMemoryRecentPeopleForPurgedStorage()
@@ -9596,6 +9601,11 @@ class ViewerHost(
             val _ = trackJournalStore.clearGrid(targetKey)
             cancelPendingInventorySnapshotWritesForGrid(targetKey)
             offlineInventorySnapshotStore.clearGrid(targetKey)
+            if ((currentDigestConnectionScope()?.account ?: loadedDigestAccountScope)?.let {
+                    OfflineInventorySnapshotStore.matchesGrid(it, targetKey)
+                } == true) {
+                clearInMemoryGroupNoticeDigest()
+            }
             val _ = groupNoticeDigestCacheStore.clearGrid(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
@@ -15354,6 +15364,9 @@ class ViewerHost(
                                     studioBuildSyncManifestStore.clearAccount(accountScope)
                                     cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                     offlineInventorySnapshotStore.clearAccount(accountScope)
+                                    if (loadedDigestAccountScope == accountScope || currentDigestConnectionScope()?.account == accountScope) {
+                                        clearInMemoryGroupNoticeDigest()
+                                    }
                                     val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
@@ -15416,11 +15429,19 @@ class ViewerHost(
                                 }
                                 cancelPendingInventorySnapshotWritesForGrid(removedCacheKey)
                                 offlineInventorySnapshotStore.clearGrid(removedCacheKey)
+                                if ((currentDigestConnectionScope()?.account ?: loadedDigestAccountScope)?.let {
+                                        OfflineInventorySnapshotStore.matchesGrid(it, removedCacheKey)
+                                    } == true) {
+                                    clearInMemoryGroupNoticeDigest()
+                                }
                                 val _ = groupNoticeDigestCacheStore.clearGrid(removedCacheKey)
                                 for (accountScope in exclusiveScopesToPurge) {
                                     if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, removedCacheKey)) {
                                         cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                         offlineInventorySnapshotStore.clearAccount(accountScope)
+                                        if (loadedDigestAccountScope == accountScope || currentDigestConnectionScope()?.account == accountScope) {
+                                            clearInMemoryGroupNoticeDigest()
+                                        }
                                         val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
                                     }
                                 }
@@ -18035,10 +18056,10 @@ class ViewerHost(
         studioBuildSyncManifestStore.clearAccount(removedScope)
         cancelPendingInventorySnapshotWritesForAccount(removedScope)
         offlineInventorySnapshotStore.clearAccount(removedScope)
-        val _ = groupNoticeDigestCacheStore.clearAccount(removedScope)
-        if (loadedDigestAccountScope == removedScope) {
+        if (loadedDigestAccountScope == removedScope || currentDigestConnectionScope()?.account == removedScope) {
             clearInMemoryGroupNoticeDigest()
         }
+        val _ = groupNoticeDigestCacheStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)

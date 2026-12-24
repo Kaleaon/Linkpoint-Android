@@ -197,7 +197,7 @@ internal fun GroupNoticeCard(
                                                 val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
                                             },
                                         ) {
-                                            if (!digestScoped || host.isDigestNoticeActionAllowed(notice.groupId, notice.id)) {
+                                            if (!digestScoped || host.isDigestAttachmentActionAllowed(notice)) {
                                                 host.session.acceptGroupNoticeAttachment(notice)
                                                 host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.ACCEPTED)
                                             }
@@ -219,7 +219,7 @@ internal fun GroupNoticeCard(
                                                 val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
                                             },
                                         ) {
-                                            if (!digestScoped || host.isDigestNoticeActionAllowed(notice.groupId, notice.id)) {
+                                            if (!digestScoped || host.isDigestAttachmentActionAllowed(notice)) {
                                                 host.session.declineGroupNoticeAttachment(notice)
                                                 host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.DECLINED)
                                             }

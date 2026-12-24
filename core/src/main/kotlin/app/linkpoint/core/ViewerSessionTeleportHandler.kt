@@ -34,6 +34,7 @@ internal class ViewerSessionTeleportHandler(
     suspend fun connect(result: LoginResult, grid: Grid? = null, isAutoReconnect: Boolean = false) {
         with(session) {
             check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
+            val _ = groupNoticeDigestConnectionGeneration.incrementAndGet()
             lastDisconnectWasKickBacking = false
             _state.value = ConnectionState.CONNECTING
             lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
