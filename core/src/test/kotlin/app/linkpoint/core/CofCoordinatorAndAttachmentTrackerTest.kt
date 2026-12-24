@@ -527,7 +527,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 assertTrue("takeOffWearable must fetch unloaded COF before deleting link: ${sim.events}", takeOffFetchIdx in 0 until takeOffDelIdx)
                 assertTrue("takeOffWearable must run syncAppearanceToGrid after COF delete: ${sim.events}", takeOffDelIdx in 0 until takeOffAppearIdx)
 
-                // 3) takeOffWearableItem on unloaded COF -> fetches COF, deletes link, THEN syncs appearance.
+                // 3) takeOffWearableItemResult on unloaded COF -> fetches COF, deletes link, THEN syncs appearance.
                 val appearanceCountBeforePants = sim.events.count { it.startsWith("UDP:APPEARANCE:") }
                 sim.inject(
                     simAgentWearablesUpdate(
@@ -546,15 +546,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 }
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
-                assertTrue(session.takeOffWearableItem(pantsItem.id))
-                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after takeOffWearableItem") {
+                assertTrue(session.takeOffWearableItemResult(pantsItem.id).isSuccess)
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after takeOffWearableItemResult") {
                     sim.events.any { it.startsWith("UDP:APPEARANCE:") }
                 }
                 val itemFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
                 val itemDelIdx = sim.events.indexOf("HTTP:AIS_DELETE:$pantsLinkId")
                 val itemAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
-                assertTrue("takeOffWearableItem must fetch unloaded COF before deleting link: ${sim.events}", itemFetchIdx in 0 until itemDelIdx)
-                assertTrue("takeOffWearableItem must run syncAppearanceToGrid after COF delete: ${sim.events}", itemDelIdx in 0 until itemAppearIdx)
+                assertTrue("takeOffWearableItemResult must fetch unloaded COF before deleting link: ${sim.events}", itemFetchIdx in 0 until itemDelIdx)
+                assertTrue("takeOffWearableItemResult must run syncAppearanceToGrid after COF delete: ${sim.events}", itemDelIdx in 0 until itemAppearIdx)
 
                 // 4) detachInventoryItem on unloaded COF -> fetches COF, deletes attachment link, THEN syncs appearance.
                 markFolderUnloaded(session, cofId)
@@ -569,19 +569,21 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 assertTrue("detachInventoryItem must fetch unloaded COF before deleting link: ${sim.events}", detachFetchIdx in 0 until detachDelIdx)
                 assertTrue("detachInventoryItem must run syncAppearanceToGrid after COF delete: ${sim.events}", detachDelIdx in 0 until detachAppearIdx)
 
-                // 5) wearFolderOutfitItems on unloaded COF -> fetches COF, creates link, THEN syncs appearance.
+                // 5) wearFolderOutfitItemsResult on unloaded COF -> fetches COF, creates link, THEN syncs appearance.
                 seedFolderItems(session, outfitId, listOf(socksItem), markLoaded = true)
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
-                assertEquals(1, session.wearFolderOutfitItems(outfitId))
-                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after wearFolderOutfitItems") {
+                val folderRes = session.wearFolderOutfitItemsResult(outfitId)
+                assertTrue("Expected Success wearing folder items, got $folderRes", folderRes is app.linkpoint.core.model.OutfitActionResult.Success)
+                assertEquals(1, (folderRes as app.linkpoint.core.model.OutfitActionResult.Success).itemCount)
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after wearFolderOutfitItemsResult") {
                     sim.events.any { it.startsWith("UDP:APPEARANCE:") }
                 }
                 val folderFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
                 val folderCreateIdx = sim.events.indexOf("HTTP:AIS_CREATE:$socksLinkId")
                 val folderAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
-                assertTrue("wearFolderOutfitItems must fetch unloaded COF before creating link: ${sim.events}", folderFetchIdx in 0 until folderCreateIdx)
-                assertTrue("wearFolderOutfitItems must run syncAppearanceToGrid after COF write: ${sim.events}", folderCreateIdx in 0 until folderAppearIdx)
+                assertTrue("wearFolderOutfitItemsResult must fetch unloaded COF before creating link: ${sim.events}", folderFetchIdx in 0 until folderCreateIdx)
+                assertTrue("wearFolderOutfitItemsResult must run syncAppearanceToGrid after COF write: ${sim.events}", folderCreateIdx in 0 until folderAppearIdx)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -796,8 +798,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("https://sim.test/ais/category/") ->
-                        HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
+                        val parsed = body?.let { runCatching { Llsd.parseXml(it) as? Map<*, *> }.getOrNull() }
+                        val count = ((parsed?.get("links") as? List<*>)?.size ?: 1).coerceAtLeast(1)
+                        val linksJson = (1..count).joinToString(",") { """{"item_id":"${UUID.randomUUID()}"}""" }
+                        HttpResponse(200, """{"_embedded":{"links":[$linksJson]}}""".toByteArray(Charsets.UTF_8))
+                    }
+
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") ->
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
 
                     method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         deletedIds += url.substringAfterLast('/')
@@ -1437,7 +1446,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         val ok = coordinator.syncAddItems(
             itemsToLink = listOf(shirtItem),
-            baseOutfitFolder = cofFolder,
+            baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(cofFolder),
         )
         assertTrue(ok)
         assertTrue(
@@ -1452,9 +1461,10 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 assetType == ViewerSession.AT_LINK && targetId == shirtItem.id.toString()
             },
         )
-        assertTrue(
-            "syncAddItems must not delete existing base outfit folder link when baseOutfitFolder is cofId",
-            deletedIds.isEmpty(),
+        assertEquals(
+            "Invalid Replace(cofFolder) must behave as Clear and delete existing base outfit folder link",
+            listOf(existingFolderLinkId.toString()),
+            deletedIds.toList(),
         )
         assertTrue(
             "Local COF must never contain an AT_LINK_FOLDER targeting cofId",
@@ -3102,7 +3112,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsOnAttachmentOnlyFolderTriggersAppearanceSyncAfterCofMutation(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultOnAttachmentOnlyFolderTriggersAppearanceSyncAfterCofMutation(): Unit = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val myOutfitsId = UUID.randomUUID()
@@ -3160,7 +3170,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 seedFolderItems(session, outfitId, listOf(braceletItem), markLoaded = true)
                 sim.events.clear()
 
-                assertEquals(1, session.wearFolderOutfitItems(outfitId))
+                val folderRes = session.wearFolderOutfitItemsResult(outfitId)
+                assertTrue("Expected Success wearing attachment-only folder, got $folderRes", folderRes is app.linkpoint.core.model.OutfitActionResult.Success)
+                assertEquals(1, (folderRes as app.linkpoint.core.model.OutfitActionResult.Success).itemCount)
                 sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after attachment-only folder wear") {
                     sim.events.any { it.startsWith("UDP:APPEARANCE:") }
                 }
@@ -4295,6 +4307,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         }
                     }
 
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") ->
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
+
                     method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         deletedIds += url.substringAfterLast('/')
                         HttpResponse(200, ByteArray(0))
@@ -4482,8 +4497,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         }
                     }
 
-                    method == "POST" && url.startsWith("https://sim.test/ais/category/") ->
-                        HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
+                        val parsed = body?.let { runCatching { Llsd.parseXml(it) as? Map<*, *> }.getOrNull() }
+                        val count = ((parsed?.get("links") as? List<*>)?.size ?: 1).coerceAtLeast(1)
+                        val linksJson = (1..count).joinToString(",") { """{"item_id":"${UUID.randomUUID()}"}""" }
+                        HttpResponse(200, """{"_embedded":{"links":[$linksJson]}}""".toByteArray(Charsets.UTF_8))
+                    }
+
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") ->
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
 
                     method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                         deletedIds += url.substringAfterLast('/')
@@ -4589,6 +4611,219 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun syncAddItemsBaseOutfitUpdateHandlesPreserveClearReplaceInvalidAndDeleteFailure(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val oldOutfitId = UUID.randomUUID()
+        val newOutfitId = UUID.randomUUID()
+        val trashedOutfitId = UUID.randomUUID()
+
+        val oldOutfitFolder = InventoryFolder(oldOutfitId, myOutfitsId, "Old Outfit", 47, 1)
+        val newOutfitFolder = InventoryFolder(newOutfitId, myOutfitsId, "New Outfit", 47, 1)
+        val trashedOutfitFolder = InventoryFolder(trashedOutfitId, trashId, "Trashed Outfit", 47, 1)
+        val shirtItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = rootId,
+            name = "Casual Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = WearableType.SHIRT.code,
+        )
+        val oldFolderLinkId = UUID.randomUUID()
+        val oldFolderLink = InventoryItem(
+            id = oldFolderLinkId,
+            parentId = cofId,
+            name = oldOutfitFolder.name,
+            assetType = ViewerSession.AT_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = oldOutfitId,
+        )
+        val extraFolderLinkId = UUID.randomUUID()
+        val extraFolderLink = InventoryItem(
+            id = extraFolderLinkId,
+            parentId = cofId,
+            name = "Duplicate Folder Link",
+            assetType = ViewerSession.AT_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = oldOutfitId,
+        )
+
+        val createdRequests = CopyOnWriteArrayList<Pair<Int, String>>()
+        val deletedIds = CopyOnWriteArrayList<String>()
+        val failDelete = AtomicBoolean(false)
+        val failures = CopyOnWriteArrayList<String>()
+
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun purgeFolder(folderId: String): Boolean = false
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean {
+                deletedIds += itemId
+                return !failDelete.get()
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(
+                folderId: String,
+                targetId: String,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String {
+                createdRequests += assetType to targetId
+                return UUID.randomUUID().toString()
+            }
+            override suspend fun createLinks(
+                folderId: String,
+                links: List<app.linkpoint.core.inventory.AisLinkRequest>,
+            ): List<String?> = links.map { req ->
+                createLink(folderId, req.targetId, req.assetType, req.invType, req.name, req.description)
+            }
+        }
+        val repo = InventoryRepository(ais, UdpInventoryDataSource())
+        val baseFolders = mapOf(
+            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+            myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+            trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            oldOutfitId to oldOutfitFolder,
+            newOutfitId to newOutfitFolder,
+            trashedOutfitId to trashedOutfitFolder,
+        )
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                rootId = rootId,
+                folders = baseFolders,
+                items = mapOf(
+                    cofId to listOf(oldFolderLink),
+                    rootId to listOf(shirtItem),
+                ),
+                loaded = setOf(rootId, cofId),
+            ),
+        )
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = { error("COF already loaded") },
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, _ -> failures += msg },
+        )
+
+        // 1) Preserve (default) keeps existing AT_LINK_FOLDER intact while adding normal items.
+        assertTrue(
+            coordinator.syncAddItems(
+                itemsToLink = listOf(shirtItem),
+                baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Preserve,
+            ),
+        )
+        assertTrue("Preserve must not delete AT_LINK_FOLDER", deletedIds.isEmpty())
+        assertEquals(
+            listOf(oldOutfitId),
+            invFlow.value.items[cofId].orEmpty()
+                .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
+                .map { it.assetId },
+        )
+
+        // 2) Replace(validFolder) removes existing AT_LINK_FOLDER and creates the new one.
+        createdRequests.clear()
+        deletedIds.clear()
+        assertTrue(
+            coordinator.syncAddItems(
+                itemsToLink = emptyList(),
+                baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(newOutfitFolder),
+            ),
+        )
+        assertEquals(listOf(oldFolderLinkId.toString()), deletedIds.toList())
+        assertEquals(listOf(ViewerSession.AT_LINK_FOLDER to newOutfitId.toString()), createdRequests.toList())
+        assertEquals(
+            listOf(newOutfitId),
+            invFlow.value.items[cofId].orEmpty()
+                .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
+                .map { it.assetId },
+        )
+
+        // 3) Clear with empty itemsToLink removes ALL existing AT_LINK_FOLDER entries and triggers onCofMutated.
+        invFlow.value = invFlow.value.copy(
+            items = invFlow.value.items + (cofId to listOf(oldFolderLink, extraFolderLink)),
+            loaded = setOf(rootId, cofId),
+        )
+        createdRequests.clear()
+        deletedIds.clear()
+        var mutatedCount = 0
+        assertTrue(
+            coordinator.syncAddItems(
+                itemsToLink = emptyList(),
+                baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Clear,
+                onCofMutated = { mutatedCount++ },
+            ),
+        )
+        assertEquals(
+            setOf(oldFolderLinkId.toString(), extraFolderLinkId.toString()),
+            deletedIds.toSet(),
+        )
+        assertTrue("Clear must not create any new links", createdRequests.isEmpty())
+        assertTrue(
+            "Clear must remove all AT_LINK_FOLDER entries from local COF",
+            invFlow.value.items[cofId].orEmpty().none { it.assetType == ViewerSession.AT_LINK_FOLDER },
+        )
+        assertEquals("Clear removing AT_LINK_FOLDER must invoke onCofMutated", 1, mutatedCount)
+
+        // 4) Replace(trashedFolder) treats invalid target as Clear (deletes existing, creates none).
+        invFlow.value = invFlow.value.copy(
+            items = invFlow.value.items + (cofId to listOf(oldFolderLink)),
+            loaded = setOf(rootId, cofId),
+        )
+        createdRequests.clear()
+        deletedIds.clear()
+        assertTrue(
+            coordinator.syncAddItems(
+                itemsToLink = emptyList(),
+                baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(trashedOutfitFolder),
+            ),
+        )
+        assertEquals(listOf(oldFolderLinkId.toString()), deletedIds.toList())
+        assertTrue("Replace(trashedFolder) must not create AT_LINK_FOLDER", createdRequests.isEmpty())
+        assertTrue(
+            invFlow.value.items[cofId].orEmpty().none { it.assetType == ViewerSession.AT_LINK_FOLDER },
+        )
+
+        // 5) Server failure deleting AT_LINK_FOLDER under Clear marks COF stale, preserves local COF, and returns false.
+        invFlow.value = invFlow.value.copy(
+            items = invFlow.value.items + (cofId to listOf(oldFolderLink)),
+            loaded = setOf(rootId, cofId),
+        )
+        failDelete.set(true)
+        failures.clear()
+        deletedIds.clear()
+        assertFalse(
+            coordinator.syncAddItems(
+                itemsToLink = emptyList(),
+                baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Clear,
+            ),
+        )
+        assertFalse("COF must be marked stale on AT_LINK_FOLDER delete failure", cofId in invFlow.value.loaded)
+        assertEquals(
+            "Local COF must retain AT_LINK_FOLDER when server delete fails",
+            listOf(oldFolderLinkId),
+            invFlow.value.items[cofId].orEmpty().map { it.id },
+        )
+        assertTrue("Delete failure must report via onSyncFailure", failures.isNotEmpty())
     }
 
     private companion object {

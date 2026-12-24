@@ -126,9 +126,9 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -149,6 +149,8 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
@@ -1336,11 +1338,18 @@ internal class NearbyChatToastQueue(
                 (item.entry.fromId != null && item.entry.fromId in mutedIds)
         }
 
-        for (entry in entries) {
+        var firstNewIndex = entries.size
+        for (idx in entries.lastIndex downTo 0) {
+            if (entries[idx].id <= lastSeenId) break
+            firstNewIndex = idx
+        }
+
+        for (idx in firstNewIndex until entries.size) {
+            val entry = entries[idx]
             if (entry.id <= lastSeenId) continue
             lastSeenId = entry.id
             if (suppress) continue
-            if (entry.kind != ChatKind.LOCAL && entry.kind != ChatKind.OBJECT_IM && entry.kind != ChatKind.SYSTEM) {
+            if (!isWorldChatLocalKind(entry.kind)) {
                 continue
             }
             if (entry.outgoing) continue
@@ -1379,6 +1388,35 @@ internal class NearbyChatToastQueue(
         const val DEFAULT_MAX_VISIBLE = 3
         const val DEFAULT_TIMEOUT_MS = 8_000L
     }
+}
+
+internal const val WORLD_CHAT_MINI_FEED_LIMIT = 12
+
+internal fun isWorldChatLocalKind(kind: ChatKind): Boolean = kind == ChatKind.LOCAL || kind == ChatKind.OBJECT_IM || kind == ChatKind.SYSTEM
+
+/**
+ * Collects up to [limit] most recent unmuted local/object/system chat entries in chronological
+ * order by scanning backward from the tail of [allChat], avoiding a full-history filtered copy.
+ */
+internal fun collectRecentLocalLines(
+    allChat: List<ChatEntry>,
+    mutedIds: Set<UUID>,
+    limit: Int = WORLD_CHAT_MINI_FEED_LIMIT,
+): List<ChatEntry> {
+    if (limit <= 0 || allChat.isEmpty()) return emptyList()
+    val recent = ArrayList<ChatEntry>(minOf(limit, allChat.size))
+    var idx = allChat.lastIndex
+    while (idx >= 0 && recent.size < limit) {
+        val entry = allChat[idx]
+        if (isWorldChatLocalKind(entry.kind) && (entry.fromId == null || entry.fromId !in mutedIds)) {
+            recent += entry
+        }
+        idx--
+    }
+    if (recent.size > 1) {
+        recent.reverse()
+    }
+    return recent
 }
 
 /**
@@ -1454,13 +1492,19 @@ fun WorldChatBar(
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val chatScreenVisible by host.chatScreenVisible.collectAsStateWithLifecycle()
-    val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
+    val unreadLocalCount by host.session.unreadLocalChat.collectAsStateWithLifecycle()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
     val localAutoTranslate by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
     val targetLanguage by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
-    val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
-    val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+    val detectedLocalLanguageFlow = remember(host.chatTranslationController) {
+        host.chatTranslationController.conversationDetectedLanguages
+            .map { it[ChatTranslationController.LOCAL_CONVERSATION_ID] }
+            .distinctUntilChanged()
+    }
+    val detectedLocalLanguage by detectedLocalLanguageFlow.collectAsStateWithLifecycle(
+        initialValue = host.chatTranslationController.conversationDetectedLanguages.value[ChatTranslationController.LOCAL_CONVERSATION_ID],
+    )
     val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()
 
     val speechRecognitionAvailable = remember(context) {
@@ -1469,14 +1513,9 @@ fun WorldChatBar(
     val dictationController = rememberWorldChatDictationController(host)
     val dictationState by dictationController.state.collectAsStateWithLifecycle()
 
-    val localLines = remember(allChat, mutedIds) {
-        allChat
-            .asSequence()
-            .filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM }
-            .filter { entry -> entry.fromId == null || entry.fromId !in mutedIds }
-            .toList()
+    val recentLocalLines = remember(allChat, mutedIds) {
+        collectRecentLocalLines(allChat, mutedIds)
     }
-    val recentLocalLines = remember(localLines) { localLines.takeLast(12) }
 
     LaunchedEffect(localAutoTranslate, targetLanguage, recentLocalLines) {
         if (localAutoTranslate) {
@@ -1496,7 +1535,6 @@ fun WorldChatBar(
 
     var text by rememberSaveable { mutableStateOf("") }
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
-    val detectedLocalLanguage = detectedLanguages[ChatTranslationController.LOCAL_CONVERSATION_ID]
     var replyTranslateEnabled by rememberSaveable { mutableStateOf(false) }
     var selectedReplyLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     var showReplyLanguagePicker by remember { mutableStateOf(false) }
@@ -1575,9 +1613,9 @@ fun WorldChatBar(
         host.session.markLocalChatRead()
     }
 
-    LaunchedEffect(localLines, mutedIds, showFeed, chatScreenVisible) {
+    LaunchedEffect(allChat, mutedIds, showFeed, chatScreenVisible) {
         activeToasts = toastQueue.ingest(
-            entries = localLines,
+            entries = allChat,
             mutedIds = mutedIds,
             nowMs = System.currentTimeMillis(),
             suppress = showFeed || chatScreenVisible,
@@ -1599,14 +1637,21 @@ fun WorldChatBar(
         }
     }
 
-    LaunchedEffect(showFeed, localLines) {
-        if (showFeed) {
+    LaunchedEffect(showFeed, unreadLocalCount) {
+        if (showFeed && unreadLocalCount > 0) {
             host.session.markLocalChatRead()
         }
     }
 
-    LaunchedEffect(localLines, mutedIds, suppressChatSpeech) {
-        if (coalescer.ingest(localLines, mutedIds, suppress = suppressChatSpeech)) {
+    LaunchedEffect(allChat, mutedIds, suppressChatSpeech) {
+        if (
+            coalescer.ingest(
+                entries = allChat,
+                mutedIds = mutedIds,
+                suppress = suppressChatSpeech,
+                entryFilter = { isWorldChatLocalKind(it.kind) },
+            )
+        ) {
             val now = System.currentTimeMillis()
             val immediate = coalescer.flush(now)
             if (immediate != null) {
@@ -1844,6 +1889,7 @@ fun WorldChatBar(
             enter = overlayEnter,
             exit = overlayExit,
         ) {
+            val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
             NearbyChatOverlayStrip(
                 toasts = activeToasts,
                 translationStates = translationStates,
@@ -1862,6 +1908,7 @@ fun WorldChatBar(
             enter = overlayEnter,
             exit = overlayExit,
         ) {
+            val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
             WorldChatMiniFeed(
                 lines = recentLocalLines,
                 translationStates = translationStates,
@@ -1982,11 +2029,6 @@ fun WorldChatBar(
                         drawRim = false,
                     )
 
-            NavChrome.MAC_AQUA ->
-                Modifier
-                    .fillMaxWidth()
-                    .macAquaGel(tint = cs.surfaceContainerHigh, cornerRadius = pack.cornerSmall.coerceAtLeast(10.dp))
-
             NavChrome.PIP_BOY ->
                 Modifier
                     .fillMaxWidth()
@@ -2047,7 +2089,6 @@ fun WorldChatBar(
             tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
             shadowElevation = when (pack.navChrome) {
                 NavChrome.SKEUOMORPH -> look.cardElevation
-                NavChrome.MAC_AQUA -> 0.dp
                 else -> null
             },
             applySurfaceTreatment = chatBarSurfaceConfig.applySurfaceTreatment,
@@ -2061,7 +2102,6 @@ fun WorldChatBar(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 // Toggle recent local chat mini-feed overlay with unread local badge
-                val unreadLocalCount = chatUnread.localCount
                 val unreadBadgeLabel = worldChatUnreadBadgeLabel(
                     localUnreadCount = unreadLocalCount,
                     showFeed = showFeed,
@@ -2411,6 +2451,7 @@ private fun WorldChatTrailingActions(
     onOverflowOpenHaptic: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val historyPrevLabel = stringResource(R.string.social_chat_history_prev_cd)
 
     if (compactLayout) {
@@ -2558,7 +2599,7 @@ private fun WorldChatTrailingActions(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
-                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .clip(look.buttonShape)
                         .combinedClickable(
                             role = Role.Button,
                             onClick = onDictateClick,
@@ -2699,6 +2740,7 @@ private fun NearbyChatOverlayStrip(
                 pack = pack,
                 look = look,
                 borderAlpha = borderAlpha,
+                surfaceBackground = pillContainerColor,
             )
             val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
             val pillChromeModifier = when (pack.navChrome) {
@@ -2837,20 +2879,32 @@ private fun WorldChatMiniFeed(
         items = scrollItems,
         animateScroll = false,
     )
-    val frameModifier = if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
-        val tactical = stargateTacticalColors(
-            colorScheme = cs,
-            accentColor = cs.primary,
-            surfaceBackground = containerColor,
-        )
-        Modifier.stargateTacticalFrame(
-            borderColor = tactical.border,
-            chevronColor = tactical.chevronActive,
-            chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
-            showChevronNotches = false,
-        )
-    } else {
-        Modifier
+    val frameModifier = when (pack.navChrome) {
+        NavChrome.STARGATE_COMMAND -> {
+            val tactical = stargateTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.primary,
+                surfaceBackground = containerColor,
+            )
+            Modifier.stargateTacticalFrame(
+                borderColor = tactical.border,
+                chevronColor = tactical.chevronActive,
+                chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                showChevronNotches = false,
+            )
+        }
+
+        NavChrome.CYBERPUNK -> {
+            Modifier.cyberpunkTacticalFrameForSurface(
+                accentColor = cs.primary,
+                containerColor = containerColor,
+                colorScheme = cs,
+                cutSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                showTopEdgeTicks = false,
+            )
+        }
+
+        else -> Modifier
     }
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,

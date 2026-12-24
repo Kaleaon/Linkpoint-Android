@@ -376,4 +376,44 @@ class GriefGuardCoordinatorTest {
         assertFalse(coordinator.isSessionExempt(djEmitter))
         assertTrue(coordinator.state.value.incidents.isEmpty())
     }
+
+    @Test
+    fun revokeSessionExemptClearsExemptionAndAllowsReQuarantine() {
+        var nowMs = 40_000L
+        val emitterId = UUID.randomUUID()
+        val store = AssetBlacklistStore()
+        val coordinator = GriefGuardCoordinator(
+            blacklistStore = store,
+            clock = { nowMs },
+            regionNameProvider = { "Event Arena" },
+        )
+
+        // Quarantine emitter via sustained particle flood.
+        assertNull(coordinator.recordParticleEmission(emitterId, null, spriteCount = 320, maxParticles = 400))
+        nowMs += 1_200L
+        assertNotNull(coordinator.recordParticleEmission(emitterId, null, spriteCount = 320, maxParticles = 400))
+        assertTrue(store.state.value.isTemporary(emitterId))
+
+        // Manual removal marks target session-exempt and marks incident restored.
+        assertTrue(store.remove(emitterId))
+        coordinator.markSessionExempt(emitterId)
+        assertTrue(coordinator.isSessionExempt(emitterId))
+        assertTrue(emitterId in coordinator.state.value.sessionExemptIds)
+        assertTrue(coordinator.state.value.incidents.first().restored)
+
+        // Revoking the exemption removes it from exemptIds, clears restored, and returns false on repeat.
+        assertTrue(coordinator.revokeSessionExempt(emitterId))
+        assertFalse(coordinator.isSessionExempt(emitterId))
+        assertFalse(emitterId in coordinator.state.value.sessionExemptIds)
+        assertFalse(coordinator.state.value.incidents.first().restored)
+        assertFalse(coordinator.revokeSessionExempt(emitterId))
+
+        // Continued abusive emission can now be quarantined again during the same session.
+        nowMs += 500L
+        assertNull(coordinator.recordParticleEmission(emitterId, null, spriteCount = 340, maxParticles = 400))
+        nowMs += 1_200L
+        val reQuarantined = coordinator.recordParticleEmission(emitterId, null, spriteCount = 340, maxParticles = 400)
+        assertNotNull(reQuarantined)
+        assertTrue(store.state.value.isTemporary(emitterId))
+    }
 }

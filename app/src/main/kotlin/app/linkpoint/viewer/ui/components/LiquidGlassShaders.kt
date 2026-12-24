@@ -454,9 +454,19 @@ internal class LiquidGlassDrawCache {
         highlight: Color,
         isLight: Boolean,
         refractionStrength: Float,
-        computeContrast: () -> Color = {
-            ColorContrast.ensureMinContrastAgainstAll(
-                fg = outlineVariant,
+        computeContrast: (() -> Color)? = null,
+    ): Color {
+        val targetBorderColor = explicitBorderColor ?: outlineVariant
+        if (!hasCachedGlassBorderContrast ||
+            cachedGlassOutlineVariant != targetBorderColor ||
+            cachedGlassOpaqueSurface != opaqueSurfaceColor ||
+            cachedGlassTint != tint ||
+            cachedGlassHighlight != highlight ||
+            cachedGlassIsLight != isLight ||
+            cachedGlassRefractionStrength != refractionStrength
+        ) {
+            cachedGlassBorderColor = computeContrast?.invoke() ?: ColorContrast.ensureMinContrastAgainstAll(
+                fg = targetBorderColor,
                 backgrounds = listOf(opaqueSurfaceColor, tint.copy(alpha = 1f)) +
                     ColorContrast.liquidGlassCompositeEnvelope(
                         tint = tint,
@@ -466,19 +476,7 @@ internal class LiquidGlassDrawCache {
                     ),
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
-        },
-    ): Color {
-        if (explicitBorderColor != null) return explicitBorderColor
-        if (!hasCachedGlassBorderContrast ||
-            cachedGlassOutlineVariant != outlineVariant ||
-            cachedGlassOpaqueSurface != opaqueSurfaceColor ||
-            cachedGlassTint != tint ||
-            cachedGlassHighlight != highlight ||
-            cachedGlassIsLight != isLight ||
-            cachedGlassRefractionStrength != refractionStrength
-        ) {
-            cachedGlassBorderColor = computeContrast()
-            cachedGlassOutlineVariant = outlineVariant
+            cachedGlassOutlineVariant = targetBorderColor
             cachedGlassOpaqueSurface = opaqueSurfaceColor
             cachedGlassTint = tint
             cachedGlassHighlight = highlight
@@ -2309,6 +2307,50 @@ internal fun resolveBevel3DColors(
     )
 }
 
+internal fun DrawScope.drawMiteredBevelRing(
+    width: Float,
+    height: Float,
+    inset: Float,
+    thickness: Float,
+    topLeftColor: Color,
+    bottomRightColor: Color,
+    topLeftPath: Path,
+    bottomRightPath: Path,
+) {
+    val left = inset
+    val top = inset
+    val right = width - inset
+    val bottom = height - inset
+    val innerLeft = left + thickness
+    val innerTop = top + thickness
+    val innerRight = right - thickness
+    val innerBottom = bottom - thickness
+
+    // Unified top + left mitered bevel polygon: seamless top-left corner,
+    // 45-degree mitered joins at top-right and bottom-left corners.
+    topLeftPath.rewind()
+    topLeftPath.moveTo(left, bottom)
+    topLeftPath.lineTo(left, top)
+    topLeftPath.lineTo(right, top)
+    topLeftPath.lineTo(innerRight, innerTop)
+    topLeftPath.lineTo(innerLeft, innerTop)
+    topLeftPath.lineTo(innerLeft, innerBottom)
+    topLeftPath.close()
+    drawPath(path = topLeftPath, color = topLeftColor)
+
+    // Unified bottom + right mitered bevel polygon: seamless bottom-right corner,
+    // 45-degree mitered joins meeting top-left at top-right and bottom-left corners.
+    bottomRightPath.rewind()
+    bottomRightPath.moveTo(right, top)
+    bottomRightPath.lineTo(right, bottom)
+    bottomRightPath.lineTo(left, bottom)
+    bottomRightPath.lineTo(innerLeft, innerBottom)
+    bottomRightPath.lineTo(innerRight, innerBottom)
+    bottomRightPath.lineTo(innerRight, innerTop)
+    bottomRightPath.close()
+    drawPath(path = bottomRightPath, color = bottomRightColor)
+}
+
 internal class Bevel3DFrameNode(
     private var sunken: Boolean,
     private var lightEdge: Color?,
@@ -2443,50 +2485,6 @@ internal class Bevel3DFrameNode(
                 )
             }
         }
-    }
-
-    private fun DrawScope.drawMiteredBevelRing(
-        width: Float,
-        height: Float,
-        inset: Float,
-        thickness: Float,
-        topLeftColor: Color,
-        bottomRightColor: Color,
-        topLeftPath: Path,
-        bottomRightPath: Path,
-    ) {
-        val left = inset
-        val top = inset
-        val right = width - inset
-        val bottom = height - inset
-        val innerLeft = left + thickness
-        val innerTop = top + thickness
-        val innerRight = right - thickness
-        val innerBottom = bottom - thickness
-
-        // Unified top + left mitered bevel polygon: seamless top-left corner,
-        // 45-degree mitered joins at top-right and bottom-left corners.
-        topLeftPath.rewind()
-        topLeftPath.moveTo(left, bottom)
-        topLeftPath.lineTo(left, top)
-        topLeftPath.lineTo(right, top)
-        topLeftPath.lineTo(innerRight, innerTop)
-        topLeftPath.lineTo(innerLeft, innerTop)
-        topLeftPath.lineTo(innerLeft, innerBottom)
-        topLeftPath.close()
-        drawPath(path = topLeftPath, color = topLeftColor)
-
-        // Unified bottom + right mitered bevel polygon: seamless bottom-right corner,
-        // 45-degree mitered joins meeting top-left at top-right and bottom-left corners.
-        bottomRightPath.rewind()
-        bottomRightPath.moveTo(right, top)
-        bottomRightPath.lineTo(right, bottom)
-        bottomRightPath.lineTo(left, bottom)
-        bottomRightPath.lineTo(innerLeft, innerBottom)
-        bottomRightPath.lineTo(innerRight, innerBottom)
-        bottomRightPath.lineTo(innerRight, innerTop)
-        bottomRightPath.close()
-        drawPath(path = bottomRightPath, color = bottomRightColor)
     }
 
     private fun DrawScope.drawRoundedBevelRing(
@@ -3360,12 +3358,15 @@ fun Modifier.pipBoyCornerBrackets(
 
 /**
  * Draws Cyberpunk chamfered corner neon accent ticks around a panel, sheet, or dialog.
+ * Top-left and top-right ticks use [topColor] (defaulting to [color]) so windows with a distinct
+ * titlebar surface can maintain independent contrast across top and bottom zones.
  */
 fun Modifier.cyberpunkCornerTicks(
     color: Color,
     cutSize: Dp = 8.dp,
     armLength: Dp = 10.dp,
     strokeWidth: Dp = 2.dp,
+    topColor: Color = color,
 ): Modifier = drawWithContent {
     drawContent()
     val minDim = minOf(size.width, size.height)
@@ -3376,13 +3377,13 @@ fun Modifier.cyberpunkCornerTicks(
     val w = size.width
     val h = size.height
     // Top-left chamfer + ticks
-    drawLine(color, Offset(half, cut), Offset(cut, half), sw)
-    drawLine(color, Offset(cut, half), Offset(cut + len, half), sw)
-    drawLine(color, Offset(half, cut), Offset(half, cut + len), sw)
+    drawLine(topColor, Offset(half, cut), Offset(cut, half), sw)
+    drawLine(topColor, Offset(cut, half), Offset(cut + len, half), sw)
+    drawLine(topColor, Offset(half, cut), Offset(half, cut + len), sw)
     // Top-right chamfer + ticks
-    drawLine(color, Offset(w - cut, half), Offset(w - half, cut), sw)
-    drawLine(color, Offset(w - cut - len, half), Offset(w - cut, half), sw)
-    drawLine(color, Offset(w - half, cut), Offset(w - half, cut + len), sw)
+    drawLine(topColor, Offset(w - cut, half), Offset(w - half, cut), sw)
+    drawLine(topColor, Offset(w - cut - len, half), Offset(w - cut, half), sw)
+    drawLine(topColor, Offset(w - half, cut), Offset(w - half, cut + len), sw)
     // Bottom-left chamfer + ticks
     drawLine(color, Offset(half, h - cut), Offset(cut, h - half), sw)
     drawLine(color, Offset(cut, h - half), Offset(cut + len, h - half), sw)
@@ -3943,6 +3944,96 @@ internal fun resolveThemedOutlinedButtonBorderPolicy(
     )
 }
 
+internal data class FrostedSurfaceTreatmentSpec(
+    val tint: Color,
+    val highlight: Color,
+    val isLight: Boolean,
+    val compositeEnvelope: List<Color>,
+    val rimBorderColor: Color,
+    val contentColor: Color,
+    val onSurface: Color,
+    val onSurfaceVariant: Color,
+    val primary: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for frosted [Modifier.themedSurfaceTreatment] containers.
+ * Derives polarity from [resolvedContainer] via [ColorContrast.isLightSurface], applies palette
+ * overlays before [ColorContrast.resolveLiquidGlassTint], and calibrates rim, primary content,
+ * `onSurface`, `onSurfaceVariant`, and `primary` colors against the full frosted composite
+ * envelope.
+ */
+internal fun resolveFrostedSurfaceTreatment(
+    resolvedContainer: Color,
+    isLight: Boolean,
+    colorScheme: ColorScheme,
+    frostedRimBorderColor: Color = colorScheme.outlineVariant,
+    rawContentColor: Color = colorScheme.onSurface,
+    overlayColor: Color = Color.Unspecified,
+    overlayOpacity: Float = 0f,
+    overlayBlendMode: String? = null,
+    alpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+    refractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+): FrostedSurfaceTreatmentSpec {
+    val opaqueContainer = resolvedContainer.copy(alpha = 1f)
+    val isLightBackdrop = if (resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent) {
+        isLight
+    } else {
+        ColorContrast.isLightSurface(opaqueContainer)
+    }
+    val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
+    val overlaidContainer = applyLiquidGlassOverlayTint(
+        tint = opaqueContainer,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+    val calibratedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = overlaidContainer,
+        alpha = alpha,
+        highlight = highlight,
+        isLight = isLightBackdrop,
+        refractionStrength = refractionStrength,
+    )
+    val envelope = listOf(opaqueContainer) + ColorContrast.liquidGlassCompositeEnvelope(
+        tint = calibratedTint,
+        highlight = highlight,
+        isLight = isLightBackdrop,
+        refractionStrength = refractionStrength,
+    )
+    return FrostedSurfaceTreatmentSpec(
+        tint = calibratedTint,
+        highlight = highlight,
+        isLight = isLightBackdrop,
+        compositeEnvelope = envelope,
+        rimBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = frostedRimBorderColor,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+        contentColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawContentColor,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        ),
+        onSurface = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurface,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        ),
+        onSurfaceVariant = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurfaceVariant,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        ),
+        primary = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.primary,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        ),
+    )
+}
+
 internal fun Modifier.themedSurfaceTreatment(
     surfaceTreatment: SurfaceTreatment,
     resolvedContainer: Color,
@@ -3964,10 +4055,10 @@ internal fun Modifier.themedSurfaceTreatment(
     doubleBevel: Boolean = bevelThickness >= 2.dp,
     bevelRaised: Boolean = true,
 ): Modifier {
-    val isLightBackdrop = if (resolvedContainer == Color.Unspecified) {
+    val isLightBackdrop = if (resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent) {
         isLight
     } else {
-        ColorContrast.relativeLuminance(resolvedContainer.copy(alpha = 1f)) >= 0.35
+        ColorContrast.isLightSurface(resolvedContainer)
     }
     val highlightColor = if (isLightBackdrop) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     return when {
@@ -4037,29 +4128,27 @@ internal fun Modifier.themedSurfaceTreatment(
         )
 
         surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> {
-            val frostedHighlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
-            val frostedTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = resolvedContainer,
-                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                highlight = frostedHighlight,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            liquidGlassSurface(
-                tint = frostedTint,
-                accent = colorScheme.primary,
-                highlight = frostedHighlight,
-                cornerRadius = cornerRadius,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                glassEnabled = true,
-                borderColor = frostedRimBorderColor,
-                bottomCornerRadius = bottomCornerRadius,
-                rimWidth = frostedRimBorderWidth,
-                drawRim = drawRim,
+            val frostedSpec = resolveFrostedSurfaceTreatment(
+                resolvedContainer = resolvedContainer,
+                isLight = isLight,
+                colorScheme = colorScheme,
+                frostedRimBorderColor = frostedRimBorderColor,
                 overlayColor = overlayColor,
                 overlayOpacity = overlayOpacity,
                 overlayBlendMode = overlayBlendMode,
+            )
+            liquidGlassSurface(
+                tint = frostedSpec.tint,
+                accent = colorScheme.primary,
+                highlight = frostedSpec.highlight,
+                cornerRadius = cornerRadius,
+                isLight = frostedSpec.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                glassEnabled = true,
+                borderColor = frostedSpec.rimBorderColor,
+                bottomCornerRadius = bottomCornerRadius,
+                rimWidth = frostedRimBorderWidth,
+                drawRim = drawRim,
                 cornerRadii = cornerRadii,
             )
         }

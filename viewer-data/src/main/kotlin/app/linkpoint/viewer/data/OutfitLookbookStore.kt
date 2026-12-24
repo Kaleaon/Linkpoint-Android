@@ -114,11 +114,15 @@ data class CachedOutfitMetadata(
     val name: String,
     val itemCount: Int? = null,
     val tags: List<OutfitTag> = emptyList(),
+    val dominantColors: List<Int> = emptyList(),
+    val wearCount: Int = 0,
+    val lastWornAtMs: Long? = null,
 )
 
 /**
  * Read-only offline lookbook entry combining cached outfit metadata, pinned status, semantic tags,
- * and local WebP thumbnail availability for a single account scope.
+ * dominant color swatches, wear history, and local WebP thumbnail availability for a single
+ * account scope.
  */
 data class OfflineOutfitEntry(
     val folderId: UUID,
@@ -128,6 +132,9 @@ data class OfflineOutfitEntry(
     val hasThumbnail: Boolean,
     val hasAppearanceSnapshot: Boolean = false,
     val tags: List<OutfitTag> = emptyList(),
+    val dominantColors: List<Int> = emptyList(),
+    val wearCount: Int = 0,
+    val lastWornAtMs: Long? = null,
 )
 
 /**
@@ -229,10 +236,24 @@ object CachedOutfitMetadataCodec {
         .joinToString("\n") { entry ->
             val countStr = entry.itemCount?.coerceAtLeast(0)?.toString().orEmpty()
             val tagsStr = encodeTags(entry.tags)
-            if (tagsStr.isEmpty()) {
-                "${entry.folderId}|${esc(entry.name)}|$countStr"
-            } else {
-                "${entry.folderId}|${esc(entry.name)}|$countStr|$tagsStr"
+            val colorsStr = OutfitColorPalette.encodeHexList(entry.dominantColors)
+            val wearCountStr = entry.wearCount.takeIf { it > 0 }?.toString().orEmpty()
+            val lastWornStr = entry.lastWornAtMs?.takeIf { it > 0L }?.toString().orEmpty()
+            when {
+                lastWornStr.isNotEmpty() ->
+                    "${entry.folderId}|${esc(entry.name)}|$countStr|$tagsStr|$colorsStr|$wearCountStr|$lastWornStr"
+
+                wearCountStr.isNotEmpty() ->
+                    "${entry.folderId}|${esc(entry.name)}|$countStr|$tagsStr|$colorsStr|$wearCountStr"
+
+                colorsStr.isNotEmpty() ->
+                    "${entry.folderId}|${esc(entry.name)}|$countStr|$tagsStr|$colorsStr"
+
+                tagsStr.isNotEmpty() ->
+                    "${entry.folderId}|${esc(entry.name)}|$countStr|$tagsStr"
+
+                else ->
+                    "${entry.folderId}|${esc(entry.name)}|$countStr"
             }
         }
 
@@ -248,12 +269,18 @@ object CachedOutfitMetadataCodec {
             val name = unesc(parts[1]).trim()
             val itemCount = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }?.toIntOrNull()?.coerceAtLeast(0)
             val tags = decodeTags(parts.getOrNull(3))
+            val dominantColors = OutfitColorPalette.decodeHexList(parts.getOrNull(4))
+            val wearCount = parts.getOrNull(5)?.trim()?.takeIf { it.isNotEmpty() }?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+            val lastWornAtMs = parts.getOrNull(6)?.trim()?.takeIf { it.isNotEmpty() }?.toLongOrNull()?.takeIf { it > 0L }
             val sanitized = sanitize(
                 CachedOutfitMetadata(
                     folderId = folderId,
                     name = name,
                     itemCount = itemCount,
                     tags = tags,
+                    dominantColors = dominantColors,
+                    wearCount = wearCount,
+                    lastWornAtMs = lastWornAtMs,
                 ),
             ) ?: continue
             if (seen.add(sanitized.folderId)) {
@@ -272,6 +299,9 @@ object CachedOutfitMetadataCodec {
             name = cleanName,
             itemCount = entry.itemCount?.coerceAtLeast(0),
             tags = OutfitTag.normalizeList(entry.tags),
+            dominantColors = OutfitColorPalette.normalizeSwatches(entry.dominantColors),
+            wearCount = entry.wearCount.coerceAtLeast(0),
+            lastWornAtMs = entry.lastWornAtMs?.takeIf { it > 0L },
         )
     }
 }
@@ -291,7 +321,39 @@ class OutfitLookbookStore(
     maxTotalBytes: Long = DeviceTierDefaults.DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
     maxFilesPerAccount: Int = DeviceTierDefaults.DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
 ) {
+    /**
+     * Snapshot of clear-epoch counters captured before an asynchronous write is dispatched.
+     * Passing this token back to [saveAppearanceSnapshot] or [syncOutfitMetadataPreservingTags]
+     * ensures a queued write never recreates directories or metadata deleted by [clearAccount],
+     * [clearGrid], or [clearAllGrids].
+     */
+    data class WriteEpoch(
+        val globalEpoch: Long,
+        val gridEpoch: Long,
+        val accountEpoch: Long,
+    )
+
+    private data class ScopeKey(
+        val accountKey: String,
+        val gridKey: String,
+    )
+
     private val lock = Any()
+    private var globalClearEpoch: Long = 0L
+    private val gridClearEpochs = HashMap<String, Long>()
+    private val accountClearEpochs = HashMap<String, Long>()
+
+    /** Capture the current clear-epoch token for [accountScope] before dispatching async IO. */
+    fun currentWriteEpoch(accountScope: String): WriteEpoch {
+        val key = resolveScopeKey(accountScope)
+        return synchronized(lock) {
+            WriteEpoch(
+                globalEpoch = globalClearEpoch,
+                gridEpoch = gridClearEpochs[key.gridKey] ?: 0L,
+                accountEpoch = accountClearEpochs[key.accountKey] ?: 0L,
+            )
+        }
+    }
 
     @Volatile
     private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
@@ -391,16 +453,20 @@ class OutfitLookbookStore(
 
     /**
      * Atomically persists [snapshot] under [accountScope] and enforces per-account and global
-     * lookbook storage caps.
+     * lookbook storage caps. Rejects stale writes whose [expectedEpoch] predates a
+     * [clearAccount], [clearGrid], or [clearAllGrids] call.
      */
     fun saveAppearanceSnapshot(
         accountScope: String,
         snapshot: OutfitAppearanceSnapshot,
+        expectedEpoch: WriteEpoch? = null,
     ): Boolean {
         val encoded = OutfitAppearanceSnapshotCodec.encode(snapshot).toByteArray(Charsets.UTF_8)
         if (encoded.isEmpty()) return false
+        val key = resolveScopeKey(accountScope)
         return synchronized(lock) {
-            val dir = accountDirectory(accountScope)
+            if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return@synchronized false
+            val dir = File(rootDir, key.accountKey)
             if (!dir.exists() && !dir.mkdirs()) return@synchronized false
             val target = File(dir, "${snapshot.folderId}$APPEARANCE_SNAPSHOT_SUFFIX")
             val tmp = File(dir, "${snapshot.folderId}$APPEARANCE_SNAPSHOT_SUFFIX.tmp")
@@ -495,39 +561,54 @@ class OutfitLookbookStore(
         folderId: UUID,
         source: Bitmap,
         overriddenRemoteAssetId: UUID? = null,
+        fallbackName: String? = null,
     ): Boolean {
-        val ok = saveEncodedThumbnail(accountScope, folderId, source)
-        if (ok) {
-            val normalizedRemoteId = overriddenRemoteAssetId?.takeUnless { it == Messages.NULL_UUID }
-            writeProvenanceSidecar(
+        val extractedColors = saveEncodedThumbnailExtractingColors(accountScope, folderId, source) ?: return false
+        val normalizedRemoteId = overriddenRemoteAssetId?.takeUnless { it == Messages.NULL_UUID }
+        writeProvenanceSidecar(
+            accountScope = accountScope,
+            folderId = folderId,
+            provenance = OutfitThumbnailProvenance.LocalOverride(normalizedRemoteId),
+        )
+        if (extractedColors.isNotEmpty()) {
+            val _ = saveOutfitDominantColors(
                 accountScope = accountScope,
                 folderId = folderId,
-                provenance = OutfitThumbnailProvenance.LocalOverride(normalizedRemoteId),
+                colors = extractedColors,
+                fallbackName = fallbackName,
             )
         }
-        return ok
+        return true
     }
 
     /**
      * Downscales [source] to at most [MAX_THUMB_WIDTH] x [MAX_THUMB_HEIGHT] pixels, encodes as
-     * WebP, and records [assetId] so future loads can reuse the local WebP cache offline and
-     * automatically refresh when the server's `thumbnail.asset_id` changes.
+     * WebP, extracts up to five dominant sRGB swatches, and records [assetId] so future loads can
+     * reuse the local WebP cache offline and automatically refresh when the server's
+     * `thumbnail.asset_id` changes.
      */
     fun saveSyncedThumbnail(
         accountScope: String,
         folderId: UUID,
         assetId: UUID,
         source: Bitmap,
+        fallbackName: String? = null,
     ): Boolean {
-        val ok = saveEncodedThumbnail(accountScope, folderId, source)
-        if (ok) {
-            writeProvenanceSidecar(
+        val extractedColors = saveEncodedThumbnailExtractingColors(accountScope, folderId, source) ?: return false
+        writeProvenanceSidecar(
+            accountScope = accountScope,
+            folderId = folderId,
+            provenance = OutfitThumbnailProvenance.Synced(assetId),
+        )
+        if (extractedColors.isNotEmpty()) {
+            val _ = saveOutfitDominantColors(
                 accountScope = accountScope,
                 folderId = folderId,
-                provenance = OutfitThumbnailProvenance.Synced(assetId),
+                colors = extractedColors,
+                fallbackName = fallbackName,
             )
         }
-        return ok
+        return true
     }
 
     private fun writeProvenanceSidecar(
@@ -552,22 +633,28 @@ class OutfitLookbookStore(
         }
     }
 
-    private fun saveEncodedThumbnail(
+    private fun saveEncodedThumbnailExtractingColors(
         accountScope: String,
         folderId: UUID,
         source: Bitmap,
-    ): Boolean {
-        if (source.isRecycled || source.width <= 0 || source.height <= 0) return false
+    ): List<Int>? {
+        if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
         val scaled = downscaleThumbnail(source)
-        val encoded = try {
-            encodeWebp(scaled)
+        val (encoded, colors) = try {
+            val webp = encodeWebp(scaled)
+            val swatches = if (webp.isNotEmpty()) {
+                OutfitColorPalette.extractDominantSwatches(scaled)
+            } else {
+                emptyList()
+            }
+            webp to swatches
         } finally {
             if (scaled !== source && !scaled.isRecycled) {
                 scaled.recycle()
             }
         }
-        if (encoded.isEmpty()) return false
-        return saveThumbnailBytes(accountScope, folderId, encoded)
+        if (encoded.isEmpty()) return null
+        return if (saveThumbnailBytes(accountScope, folderId, encoded)) colors else null
     }
 
     fun saveThumbnailBytes(
@@ -681,25 +768,173 @@ class OutfitLookbookStore(
 
     /**
      * Synchronizes live inventory outfit [entries] into [Prefs] while preserving any existing
-     * user-authored [OutfitTag]s stored for matching outfit folder IDs.
+     * user-authored [OutfitTag]s, dominant color palettes, and wear history stored for matching
+     * outfit folder IDs.
+     *
+     * Rejects stale writes whose [expectedEpoch] predates a [clearAccount], [clearGrid], or
+     * [clearAllGrids] call without mutating [Prefs].
      */
     fun syncOutfitMetadataPreservingTags(
         accountScope: String,
         entries: List<CachedOutfitMetadata>,
-    ): List<CachedOutfitMetadata> {
-        val scope = sanitizeScope(accountScope)
-        val existingTagsById = prefs.loadCachedOutfitMetadata(scope)
-            .associate { it.folderId to it.tags }
-        val merged = entries.map { entry ->
-            val tags = if (entry.tags.isNotEmpty()) {
-                OutfitTag.normalizeList(entry.tags)
-            } else {
-                existingTagsById[entry.folderId].orEmpty()
+        expectedEpoch: WriteEpoch? = null,
+    ): List<CachedOutfitMetadata> = syncOutfitMetadataPreservingTagsOrNull(
+        accountScope = accountScope,
+        entries = entries,
+        expectedEpoch = expectedEpoch,
+    ).orEmpty()
+
+    /**
+     * Synchronizes live inventory outfit [entries] into [Prefs] while preserving any existing
+     * user-authored [OutfitTag]s, dominant color palettes, and wear history stored for matching
+     * outfit folder IDs.
+     *
+     * Returns `null` without mutating [Prefs] when [expectedEpoch] predates a [clearAccount],
+     * [clearGrid], or [clearAllGrids] call.
+     */
+    fun syncOutfitMetadataPreservingTagsOrNull(
+        accountScope: String,
+        entries: List<CachedOutfitMetadata>,
+        expectedEpoch: WriteEpoch? = null,
+    ): List<CachedOutfitMetadata>? {
+        val key = resolveScopeKey(accountScope)
+        return synchronized(lock) {
+            if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return@synchronized null
+            val existingById = prefs.loadCachedOutfitMetadata(key.accountKey)
+                .associateBy { it.folderId }
+            val merged = entries.map { entry ->
+                val prev = existingById[entry.folderId]
+                val tags = if (entry.tags.isNotEmpty()) {
+                    OutfitTag.normalizeList(entry.tags)
+                } else {
+                    prev?.tags.orEmpty()
+                }
+                val colors = if (entry.dominantColors.isNotEmpty()) {
+                    OutfitColorPalette.normalizeSwatches(entry.dominantColors)
+                } else {
+                    prev?.dominantColors.orEmpty()
+                }
+                val wearCount = maxOf(entry.wearCount.coerceAtLeast(0), prev?.wearCount ?: 0)
+                val lastWornAtMs = listOfNotNull(entry.lastWornAtMs, prev?.lastWornAtMs)
+                    .filter { it > 0L }
+                    .maxOrNull()
+                entry.copy(
+                    tags = tags,
+                    dominantColors = colors,
+                    wearCount = wearCount,
+                    lastWornAtMs = lastWornAtMs,
+                )
             }
-            entry.copy(tags = tags)
+            prefs.saveCachedOutfitMetadata(key.accountKey, merged)
+            merged
         }
-        prefs.saveCachedOutfitMetadata(scope, merged)
-        return merged
+    }
+
+    /** Loads all persisted outfit dominant color palettes keyed by outfit folder UUID for [accountScope]. */
+    fun loadOutfitDominantColors(accountScope: String): Map<UUID, List<Int>> {
+        val scope = sanitizeScope(accountScope)
+        val out = LinkedHashMap<UUID, List<Int>>()
+        for (meta in prefs.loadCachedOutfitMetadata(scope)) {
+            if (meta.dominantColors.isNotEmpty()) {
+                out[meta.folderId] = meta.dominantColors
+            }
+        }
+        return out
+    }
+
+    /**
+     * Persists up to [OutfitColorPalette.MAX_SWATCHES] dominant ARGB swatches for [folderId] under
+     * [accountScope], preserving its cached name, item count, tags, and wear history.
+     */
+    fun saveOutfitDominantColors(
+        accountScope: String,
+        folderId: UUID,
+        colors: List<Int>,
+        fallbackName: String? = null,
+    ): List<Int> {
+        val scope = sanitizeScope(accountScope)
+        val normalized = OutfitColorPalette.normalizeSwatches(colors)
+        synchronized(lock) {
+            val existing = prefs.loadCachedOutfitMetadata(scope).toMutableList()
+            val idx = existing.indexOfFirst { it.folderId == folderId }
+            if (idx >= 0) {
+                existing[idx] = existing[idx].copy(dominantColors = normalized)
+                prefs.saveCachedOutfitMetadata(scope, existing)
+            } else {
+                val cleanName = fallbackName?.trim().orEmpty()
+                if (cleanName.isNotEmpty() && normalized.isNotEmpty()) {
+                    existing.add(
+                        CachedOutfitMetadata(
+                            folderId = folderId,
+                            name = cleanName,
+                            itemCount = null,
+                            dominantColors = normalized,
+                        ),
+                    )
+                    prefs.saveCachedOutfitMetadata(scope, existing)
+                }
+            }
+        }
+        return normalized
+    }
+
+    /** Loads all persisted outfit wear history entries keyed by outfit folder UUID for [accountScope]. */
+    fun loadOutfitWearHistory(accountScope: String): Map<UUID, OutfitWearHistory> {
+        val scope = sanitizeScope(accountScope)
+        val out = LinkedHashMap<UUID, OutfitWearHistory>()
+        for (meta in prefs.loadCachedOutfitMetadata(scope)) {
+            if (meta.wearCount > 0 || (meta.lastWornAtMs != null && meta.lastWornAtMs > 0L)) {
+                out[meta.folderId] = OutfitWearHistory(
+                    wearCount = meta.wearCount,
+                    lastWornAtMs = meta.lastWornAtMs,
+                )
+            }
+        }
+        return out
+    }
+
+    /**
+     * Increments the persisted wear count and updates `lastWornAtMs` for [folderId] under
+     * [accountScope], preserving existing tags and dominant color palettes.
+     */
+    fun recordOutfitWear(
+        accountScope: String,
+        folderId: UUID,
+        fallbackName: String? = null,
+        wornAtMs: Long = System.currentTimeMillis(),
+    ): OutfitWearHistory {
+        val scope = sanitizeScope(accountScope)
+        val timestamp = wornAtMs.coerceAtLeast(1L)
+        return synchronized(lock) {
+            val existing = prefs.loadCachedOutfitMetadata(scope).toMutableList()
+            val idx = existing.indexOfFirst { it.folderId == folderId }
+            if (idx >= 0) {
+                val current = existing[idx]
+                val updatedCount = (current.wearCount.coerceAtLeast(0) + 1)
+                val updatedLastWorn = maxOf(current.lastWornAtMs ?: 0L, timestamp)
+                existing[idx] = current.copy(
+                    wearCount = updatedCount,
+                    lastWornAtMs = updatedLastWorn,
+                )
+                prefs.saveCachedOutfitMetadata(scope, existing)
+                OutfitWearHistory(wearCount = updatedCount, lastWornAtMs = updatedLastWorn)
+            } else {
+                val cleanName = fallbackName?.trim().orEmpty()
+                if (cleanName.isNotEmpty()) {
+                    existing.add(
+                        CachedOutfitMetadata(
+                            folderId = folderId,
+                            name = cleanName,
+                            itemCount = null,
+                            wearCount = 1,
+                            lastWornAtMs = timestamp,
+                        ),
+                    )
+                    prefs.saveCachedOutfitMetadata(scope, existing)
+                }
+                OutfitWearHistory(wearCount = 1, lastWornAtMs = timestamp)
+            }
+        }
     }
 
     /** Loads all persisted outfit tags keyed by outfit folder UUID for [accountScope]. */
@@ -805,6 +1040,9 @@ class OutfitLookbookStore(
                 hasThumbnail = id in thumbnailIds,
                 hasAppearanceSnapshot = id in snapshotIds,
                 tags = meta?.tags.orEmpty(),
+                dominantColors = meta?.dominantColors.orEmpty(),
+                wearCount = meta?.wearCount ?: 0,
+                lastWornAtMs = meta?.lastWornAtMs,
             )
         }
         return sortOfflineOutfitsWithPinnedFirst(entries, locale = locale)
@@ -827,11 +1065,14 @@ class OutfitLookbookStore(
 
     /** Deletes all thumbnail files, pinned favorite keys, and cached metadata for [accountScope]. */
     fun clearAccount(accountScope: String): Boolean {
-        val scope = sanitizeScope(accountScope)
-        prefs.clearPinnedOutfitIds(scope)
-        prefs.clearCachedOutfitMetadata(scope)
-        val dir = File(rootDir, scope)
-        return if (dir.exists()) dir.deleteRecursively() else false
+        val key = resolveScopeKey(accountScope)
+        return synchronized(lock) {
+            accountClearEpochs[key.accountKey] = (accountClearEpochs[key.accountKey] ?: 0L) + 1L
+            prefs.clearPinnedOutfitIds(key.accountKey)
+            prefs.clearCachedOutfitMetadata(key.accountKey)
+            val dir = File(rootDir, key.accountKey)
+            if (dir.exists()) dir.deleteRecursively() else false
+        }
     }
 
     /**
@@ -840,21 +1081,14 @@ class OutfitLookbookStore(
      */
     fun clearGrid(gridScope: String): Int {
         if (gridScope.isBlank()) return 0
+        val canonicalGrid = GridCacheKey.sanitize(gridScope)
         return synchronized(lock) {
+            gridClearEpochs[canonicalGrid] = (gridClearEpochs[canonicalGrid] ?: 0L) + 1L
             if (!rootDir.isDirectory) return@synchronized 0
-            val safeGrid = sanitizeScope(gridScope)
-            val canonicalGrid = GridCacheKey.sanitize(gridScope)
-            val prefix = "${safeGrid}_"
             var deleted = 0
             rootDir.listFiles()?.forEach { child ->
                 if (!child.isDirectory) return@forEach
-                val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(child.name)
-                val matches = if (parsedCanonical != null) {
-                    parsedCanonical.first == canonicalGrid
-                } else {
-                    child.name == safeGrid || child.name.startsWith(prefix) || GridCacheKey.sanitize(child.name) == canonicalGrid
-                }
-                if (matches && child.deleteRecursively()) {
+                if (matchesGrid(child.name, gridScope) && child.deleteRecursively()) {
                     deleted++
                 }
             }
@@ -867,6 +1101,7 @@ class OutfitLookbookStore(
      * Returns the number of account directories removed.
      */
     fun clearAllGrids(): Int = synchronized(lock) {
+        globalClearEpoch += 1L
         if (!rootDir.isDirectory) return@synchronized 0
         var deleted = 0
         rootDir.listFiles()?.forEach { child ->
@@ -875,6 +1110,25 @@ class OutfitLookbookStore(
             }
         }
         deleted
+    }
+
+    private fun resolveScopeKey(accountScope: String): ScopeKey {
+        val scope = sanitizeScope(accountScope)
+        val gridKey = ChatLogStore.parseCanonicalAccountScope(accountScope.trim())?.first
+            ?: gridKeyForAccountDirName(scope)
+        return ScopeKey(accountKey = scope, gridKey = gridKey)
+    }
+
+    private fun isWriteEpochCurrentLocked(
+        key: ScopeKey,
+        expectedEpoch: WriteEpoch?,
+    ): Boolean {
+        if (expectedEpoch == null) return true
+        if (expectedEpoch.globalEpoch != globalClearEpoch) return false
+        val currentGridEpoch = gridClearEpochs[key.gridKey] ?: 0L
+        if (expectedEpoch.gridEpoch != currentGridEpoch) return false
+        val currentAccountEpoch = accountClearEpochs[key.accountKey] ?: 0L
+        return expectedEpoch.accountEpoch == currentAccountEpoch
     }
 
     private fun gridKeyForAccountDirName(dirName: String): String = ChatLogStore.parseCanonicalAccountScope(dirName)?.first
@@ -1048,6 +1302,21 @@ class OutfitLookbookStore(
             .thenBy { it.file.absolutePath }
 
         fun sanitizeScope(accountScope: String): String = ChatLogStore.sanitizeKey(accountScope)
+
+        /** True when [accountScope] belongs to [gridCacheKey]. */
+        fun matchesGrid(accountScope: String, gridCacheKey: String): Boolean {
+            if (accountScope.isBlank() || gridCacheKey.isBlank()) return false
+            val scope = sanitizeScope(accountScope)
+            val safeGrid = sanitizeScope(gridCacheKey)
+            val canonicalGrid = GridCacheKey.sanitize(gridCacheKey)
+            val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(accountScope.trim())
+                ?: ChatLogStore.parseCanonicalAccountScope(scope)
+            return if (parsedCanonical != null) {
+                parsedCanonical.first == canonicalGrid
+            } else {
+                scope == safeGrid || scope.startsWith("${safeGrid}_") || GridCacheKey.sanitize(scope) == canonicalGrid
+            }
+        }
 
         /**
          * Sorts [folders] so that pinned outfits appear first while preserving relative order

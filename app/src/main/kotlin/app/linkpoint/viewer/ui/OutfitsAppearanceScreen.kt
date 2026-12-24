@@ -168,6 +168,12 @@ internal interface OutfitsRecompositionObserver {
     fun onHeroHeaderComposed() {}
     fun onWornSubViewComposed() {}
     fun onSavedSubViewComposed() {}
+    fun onAvatarHealthSheetComposed() {}
+    fun onBomLayerManagerTabComposed() {}
+    fun onBomWearablesStatusCardComposed() {}
+    fun onTryOnSandboxBannerHostComposed() {}
+    fun onTryOnDiffRefreshed() {}
+    fun onWorldWornHudSheetComposed() {}
 }
 
 internal val LocalOutfitsRecompositionObserver =
@@ -574,6 +580,7 @@ private fun OutfitsHeroHeaderSection(
     val wornAttachments =
         remember(
             outfitsSnapshot.cofItems,
+            outfitsSnapshot.linkTargetRevision,
             wornWearableItemIds,
             wornAttachmentIds,
             selfSceneObjects,
@@ -665,11 +672,14 @@ private fun OutfitsSavedSubView(
     val pinnedIds by host.pinnedOutfitIds.collectAsStateWithLifecycle()
     val thumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
+    val outfitColorsByFolder by host.outfitColorsByFolder.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val splitSelection = LocalNonWorldSplitSelection.current
     var selectedTag by remember { mutableStateOf<OutfitTag?>(null) }
+    var selectedColorArgb by rememberSaveable { mutableStateOf<Int?>(null) }
+    var showColorMatcher by remember { mutableStateOf(false) }
     var changeThumbnailTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
     val loadContentsFailedMsg = stringResource(R.string.outfits_load_contents_failed)
@@ -692,19 +702,25 @@ private fun OutfitsSavedSubView(
             pinnedIds,
             outfitTagsByFolder,
             effectiveSelectedTag,
+            outfitColorsByFolder,
+            selectedColorArgb,
         ) {
-            OutfitLookbookStore.sortOutfitsWithPinnedFirst(
-                InventoryActionLogic.filterSavedOutfits(
-                    folders = outfitFolders,
-                    state = host.session.inventory.value,
-                    query = searchQuery,
-                    tagsByFolderId = outfitTagsByFolder,
-                    selectedTag = effectiveSelectedTag,
-                ),
-                pinnedIds,
+            val matched = InventoryActionLogic.filterSavedOutfits(
+                folders = outfitFolders,
+                state = host.session.inventory.value,
+                query = searchQuery,
+                tagsByFolderId = outfitTagsByFolder,
+                selectedTag = effectiveSelectedTag,
+                dominantColorsByFolderId = outfitColorsByFolder,
+                targetColorArgb = selectedColorArgb,
             )
+            if (selectedColorArgb != null) {
+                matched
+            } else {
+                OutfitLookbookStore.sortOutfitsWithPinnedFirst(matched, pinnedIds)
+            }
         }
-    val isSearchActive = searchQuery.isNotBlank() || effectiveSelectedTag != null
+    val isSearchActive = searchQuery.isNotBlank() || effectiveSelectedTag != null || selectedColorArgb != null
 
     val onWearSavedOutfitItem: (InventoryItem, Boolean) -> Unit = { contentItem, replace ->
         if (!isOutfitMutationBusy && isConnected) {
@@ -835,7 +851,11 @@ private fun OutfitsSavedSubView(
                     actionScope.launch {
                         onStatus(
                             ctx.executeOutfitWearAction(folder.name, replace = true) {
-                                host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                val res = host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                if (res.isSuccess) {
+                                    host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                }
+                                res
                             },
                         )
                     }
@@ -845,7 +865,11 @@ private fun OutfitsSavedSubView(
                     actionScope.launch {
                         onStatus(
                             ctx.executeOutfitWearAction(folder.name, replace = false) {
-                                host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                val res = host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                if (res.isSuccess) {
+                                    host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                }
+                                res
                             },
                         )
                     }
@@ -867,6 +891,8 @@ private fun OutfitsSavedSubView(
                 onRename = { onRename(folder) },
                 onEditTags = { onEditTags(folder) },
                 tags = outfitTagsByFolder[folder.id].orEmpty(),
+                dominantColors = outfitColorsByFolder[folder.id].orEmpty(),
+                targetColorArgb = selectedColorArgb,
                 onDelete = { onDelete(folder) },
                 onFindOriginalItem = { contentItem ->
                     val resolvedName = host.session.inventory.value.resolveItem(contentItem).name.ifBlank { contentItem.name }
@@ -938,6 +964,14 @@ private fun OutfitsSavedSubView(
                     )
                 }
             }
+            item(key = "saved_outfit_color_filters", span = { GridItemSpan(maxLineSpan) }) {
+                OutfitColorSwatchFilterBar(
+                    selectedColorArgb = selectedColorArgb,
+                    onSelectColorArgb = { selectedColorArgb = it },
+                    testTagPrefix = "outfits",
+                    onMatchColorClick = { showColorMatcher = true },
+                )
+            }
             if (availableOutfitTags.isNotEmpty()) {
                 item(key = "saved_outfit_tag_filters", span = { GridItemSpan(maxLineSpan) }) {
                     OutfitTagFilterChipsRow(
@@ -976,6 +1010,17 @@ private fun OutfitsSavedSubView(
             }
         }
     }
+
+    OutfitCameraColorMatcherHost(
+        host = host,
+        visible = showColorMatcher,
+        selectedColorArgb = selectedColorArgb,
+        onColorSelected = { argb ->
+            selectedColorArgb = argb
+            showColorMatcher = false
+        },
+        onDismiss = { showColorMatcher = false },
+    )
 
     val pendingThumbnail = changeThumbnailTarget
     if (pendingThumbnail != null) {
@@ -1021,6 +1066,8 @@ private fun OutfitsSavedLookbookCardItem(
     onRename: () -> Unit,
     onEditTags: () -> Unit,
     tags: List<OutfitTag>,
+    dominantColors: List<Int> = emptyList(),
+    targetColorArgb: Int? = null,
     onDelete: () -> Unit,
     onFindOriginalItem: (InventoryItem) -> Unit,
     onEditWearableItem: (WornWearable) -> Unit,
@@ -1066,6 +1113,8 @@ private fun OutfitsSavedLookbookCardItem(
         onRename = onRename,
         onEditTags = onEditTags,
         tags = tags,
+        dominantColors = dominantColors,
+        targetColorArgb = targetColorArgb,
         onDelete = onDelete,
         onFindOriginalItem = onFindOriginalItem,
         onEditWearableItem = onEditWearableItem,
@@ -1139,6 +1188,7 @@ private fun OutfitsWornSubView(
     val wornAttachments =
         remember(
             wornItems,
+            outfitsSnapshot.linkTargetRevision,
             wornWearableItemIds,
             wornAttachmentIds,
             selfSceneObjects,
