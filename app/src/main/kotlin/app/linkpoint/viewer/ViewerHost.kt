@@ -13599,10 +13599,21 @@ class ViewerHost(
         }
     }
 
-    internal fun queryVersionedChannelCanBypassDnd(versionedChannelId: String): Boolean = runCatching {
-        val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return@runCatching false
-        nm.getNotificationChannel(versionedChannelId)?.canBypassDnd() == true
-    }.getOrDefault(false)
+    internal fun queryVersionedChannelCanBypassDnd(versionedChannelId: String): Boolean = NotificationChannelRotationCoordinator.priorChannelCanBypassDnd(
+        context = app,
+        versionedChannelId = versionedChannelId,
+    )
+
+    internal fun recordDndOverrideLostChannelIds(newlyLostChannelIds: Set<String>) {
+        if (newlyLostChannelIds.isEmpty()) return
+        synchronized(toneRotationLock) {
+            val merged = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
+                prefs = prefs,
+                newlyLostChannelIds = newlyLostChannelIds,
+            )
+            dndOverrideLostChannelIds.value = merged
+        }
+    }
 
     /**
      * Returns whether the active OS `NotificationChannel` for [channel] currently has Android's
@@ -13698,24 +13709,36 @@ class ViewerHost(
 
     /** Reloads persisted DND-override-lost channels and clears any whose OS override was re-enabled. */
     fun refreshDndOverrideLostChannels() {
-        val persisted = prefs.dndOverrideLostChannelIds()
-        if (persisted.isEmpty()) {
-            dndOverrideLostChannelIds.value = emptySet()
+        val initialPersisted = synchronized(toneRotationLock) { prefs.dndOverrideLostChannelIds() }
+        if (initialPersisted.isEmpty()) {
+            synchronized(toneRotationLock) {
+                dndOverrideLostChannelIds.value = emptySet()
+            }
             return
         }
-        val remaining = persisted.filterNotTo(LinkedHashSet()) { channelKey ->
+        val reEnabled = initialPersisted.filterTo(LinkedHashSet()) { channelKey ->
             activeSpecificChannelKeyCanBypassDnd(channelKey)
         }
-        if (remaining != persisted) {
-            prefs.setDndOverrideLostChannelIds(remaining)
+        synchronized(toneRotationLock) {
+            val currentPersisted = prefs.dndOverrideLostChannelIds()
+            val remaining = if (reEnabled.isEmpty()) {
+                currentPersisted
+            } else {
+                currentPersisted.filterNotTo(LinkedHashSet()) { it in reEnabled }
+            }
+            if (remaining != currentPersisted) {
+                prefs.setDndOverrideLostChannelIds(remaining)
+            }
+            dndOverrideLostChannelIds.value = remaining
         }
-        dndOverrideLostChannelIds.value = remaining
     }
 
     /** Dismisses the persisted Do Not Disturb override re-enable prompt. */
     fun dismissDndOverrideLostNotice() {
-        prefs.setDndOverrideLostChannelIds(emptySet())
-        dndOverrideLostChannelIds.value = emptySet()
+        synchronized(toneRotationLock) {
+            prefs.setDndOverrideLostChannelIds(emptySet())
+            dndOverrideLostChannelIds.value = emptySet()
+        }
     }
 
     /**
@@ -13762,21 +13785,22 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
-            val nextRevision = previousRevision + 1
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.setNotificationToneUri(channel.channelId, cleanUri)
                     notificationToneUris.update { it + (channel to cleanUri) }
                 }
             }
-            backgroundNotifications.rotateChannelTone(
+            val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
+                context = app,
+                prefs = prefs,
                 channel = channel,
                 previousRevision = previousRevision,
-                newRevision = nextRevision,
                 toneUri = cleanUri,
+                rotateChannel = backgroundNotifications::rotateChannelTone,
+                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
-            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-            notificationChannelRevisions.update { it + (channel to nextRevision) }
+            notificationChannelRevisions.update { it + (channel to result.newRevision) }
         }
     }
 
@@ -13821,21 +13845,20 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
-            val nextRevision = previousRevision + 1
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.incomingVoiceCallRingtoneUri = cleanUri
                     incomingVoiceCallRingtoneUri.value = cleanUri
                 }
             }
-            val _ = VoiceCallNotifications.rotateIncomingCallChannel(
+            val result = NotificationChannelRotationCoordinator.rotateIncomingVoiceCallChannel(
                 context = app,
+                prefs = prefs,
                 previousRevision = previousRevision,
-                newRevision = nextRevision,
                 toneUri = cleanUri,
+                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
-            prefs.incomingVoiceCallChannelRevision = nextRevision
-            incomingVoiceCallChannelRevision.value = nextRevision
+            incomingVoiceCallChannelRevision.value = result.newRevision
         }
     }
 
@@ -13880,21 +13903,20 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
-            val nextRevision = previousRevision + 1
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.missedVoiceCallToneUri = cleanUri
                     missedVoiceCallToneUri.value = cleanUri
                 }
             }
-            val _ = VoiceCallNotifications.rotateMissedCallChannel(
+            val result = NotificationChannelRotationCoordinator.rotateMissedVoiceCallChannel(
                 context = app,
+                prefs = prefs,
                 previousRevision = previousRevision,
-                newRevision = nextRevision,
                 toneUri = cleanUri,
+                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
-            prefs.missedVoiceCallChannelRevision = nextRevision
-            missedVoiceCallChannelRevision.value = nextRevision
+            missedVoiceCallChannelRevision.value = result.newRevision
         }
     }
 
@@ -13939,21 +13961,20 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
-            val nextRevision = previousRevision + 1
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.appUpdatesToneUri = cleanUri
                     appUpdatesToneUri.value = cleanUri
                 }
             }
-            val _ = UpdateNotifications.rotateChannel(
+            val result = NotificationChannelRotationCoordinator.rotateAppUpdatesChannel(
                 context = app,
+                prefs = prefs,
                 previousRevision = previousRevision,
-                newRevision = nextRevision,
                 toneUri = cleanUri,
+                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
-            prefs.appUpdatesChannelRevision = nextRevision
-            appUpdatesChannelRevision.value = nextRevision
+            appUpdatesChannelRevision.value = result.newRevision
         }
     }
 
