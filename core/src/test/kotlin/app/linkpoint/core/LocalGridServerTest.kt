@@ -61,6 +61,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 class LocalGridServerTest {
@@ -5592,6 +5593,103 @@ class LocalGridServerTest {
                 )
             }
         } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rotatedLinksetChildColliderResolvesTeleportLandingWithoutIntersection() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-rotated-linkset-tp").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val terrain = LocalGridServer.TERRAIN_HEIGHT
+            // Root rotated 90 deg around Z; child wall sits at local (+3, 0, 0) -> world (130, 131)
+            // with child local rotation 45 deg around Z -> world rotation 135 deg around Z.
+            val rootRot = Quat.aroundZ((PI / 2.0).toFloat())
+            val childRot = Quat.aroundZ((PI / 4.0).toFloat())
+            val rootPrim = LocalScenePrim(
+                localId = 90L,
+                name = "Linkset Root",
+                x = 130f,
+                y = 128f,
+                z = terrain + 1.5f,
+                sx = 1f,
+                sy = 1f,
+                sz = 3f,
+                fullId = UUID(0x9999, 90L),
+                rotation = rootRot,
+            )
+            val childPrim = LocalScenePrim(
+                localId = 91L,
+                name = "Rotated Child Wall",
+                x = 3f,
+                y = 0f,
+                z = 0f,
+                sx = 6f,
+                sy = 0.5f,
+                sz = 3f,
+                fullId = UUID(0x9999, 91L),
+                parentId = 90L,
+                rotation = childRot,
+            )
+            server.replaceSceneObjects(listOf(rootPrim, childPrim))
+
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "linkset-obb-tp"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            // Teleport directly into the rotated child wall center at world (130, 131, terrain + 1).
+            val childWorldPos = Vec3(rootPrim.x, rootPrim.y, rootPrim.z) + rootRot.rotate(Vec3(childPrim.x, childPrim.y, childPrim.z))
+            val childWorldRot = (rootRot * childRot).normalized()
+            val expectedChildCollider = LocalSimPhysics.PrimCollider(
+                localId = childPrim.localId,
+                x = childWorldPos.x,
+                y = childWorldPos.y,
+                z = childWorldPos.z,
+                sx = childPrim.sx,
+                sy = childPrim.sy,
+                sz = childPrim.sz,
+                rotation = childWorldRot,
+            )
+
+            session.teleport(
+                LocalGridServer.REGION_NAME,
+                childWorldPos.x,
+                childWorldPos.y,
+                terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            )
+            val landed = session.scene.awaitSceneValue(what = "avatar landed clear of rotated child wall") { scene ->
+                val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
+                if (hypot(me.position.x - LocalGridServer.SPAWN_X, me.position.y - LocalGridServer.SPAWN_Y) > 0.5f) {
+                    me.position
+                } else {
+                    null
+                }
+            }
+            assertFalse(
+                "Teleport landing must not intersect the rotated linkset child OBB",
+                LocalSimPhysics.intersectsAnyCollider(
+                    landed.x,
+                    landed.y,
+                    landed.z,
+                    LocalSimPhysics.STANDING_HALF_HEIGHT,
+                    listOf(expectedChildCollider),
+                ),
+            )
+            val distFromRequested = hypot(landed.x - childWorldPos.x, landed.y - childWorldPos.y)
+            assertTrue(
+                "Horizontal OBB push-out should land close to the thin rotated wall (dist=$distFromRequested)",
+                distFromRequested < 1.5f,
+            )
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
             server.close()
             val _ = dir.deleteRecursively()
         }
