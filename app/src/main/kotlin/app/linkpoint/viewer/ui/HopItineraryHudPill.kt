@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
@@ -41,6 +40,7 @@ import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.CrossGridHopStopPrompt
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -97,11 +97,16 @@ fun HopItineraryHudPill(
         shape = look.panelShape,
         containerColor = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha),
         contentColor = cs.onSurface,
-        border = look.borderStroke(
-            color = cs.primary.copy(alpha = look.hudOverlayBorderAlpha),
-            width = look.controlBorderWidth,
-        ),
+        border = if (look.look.card == CardStyle.TONAL) {
+            null
+        } else {
+            look.borderStroke(
+                color = cs.primary.copy(alpha = look.hudOverlayBorderAlpha),
+                width = look.controlBorderWidth,
+            )
+        },
     ) {
+        val densityTokens = look.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -110,7 +115,7 @@ fun HopItineraryHudPill(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 ThemedIconButton(
                     onClick = onToggleCollapsed,
@@ -182,7 +187,7 @@ fun HopItineraryHudPill(
                         .testTag("hop_hud_next_stop"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Explore,
+                        imageVector = LinkpointIcons.World.Compass,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

@@ -227,7 +227,7 @@ internal class InventoryUndoCoordinator(
      */
     fun pruneStale(inv: InventoryState) {
         _state.update { current ->
-            val prunedUndo = current.undoStack.filter { hasAnyLiveTarget(it, inv) }
+            val prunedUndo = current.undoStack.filter { isLiveOnUndoStack(it, inv) }
             val prunedRedo = current.redoStack.filter { hasAnyLiveTarget(it, inv) }
             if (prunedUndo == current.undoStack && prunedRedo == current.redoStack) {
                 current
@@ -279,6 +279,16 @@ internal class InventoryUndoCoordinator(
             outcome
         } catch (e: CancellationException) {
             throw e
+        } catch (e: IllegalArgumentException) {
+            _state.update { current ->
+                val nextUndo = if (current.undoStack.lastOrNull() == command) {
+                    current.undoStack.dropLast(1)
+                } else {
+                    current.undoStack
+                }
+                current.copy(undoStack = nextUndo)
+            }
+            InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
         } catch (e: Exception) {
             InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
         }
@@ -322,6 +332,16 @@ internal class InventoryUndoCoordinator(
             outcome
         } catch (e: CancellationException) {
             throw e
+        } catch (e: IllegalArgumentException) {
+            _state.update { current ->
+                val nextRedo = if (current.redoStack.lastOrNull() == command) {
+                    current.redoStack.dropLast(1)
+                } else {
+                    current.redoStack
+                }
+                current.copy(redoStack = nextRedo)
+            }
+            InventoryUndoOutcome.Failed(command = command, isRedo = true, cause = e)
         } catch (e: Exception) {
             InventoryUndoOutcome.Failed(command = command, isRedo = true, cause = e)
         }
@@ -387,18 +407,14 @@ internal class InventoryUndoCoordinator(
         }
 
         is InventoryUndoCommand.Trash -> {
-            val liveEntries = command.entries.filter { targetExists(inv, it.id, it.isFolder) }
+            val liveEntries = command.entries.filter { isTargetInTrash(inv, it.id, it.isFolder) }
             if (liveEntries.isEmpty()) {
                 InventoryUndoOutcome.StaleTarget(command = command, isRedo = false)
             } else {
-                val trashId = inv.trashFolderId()
                 val directRestore = ArrayList<InventoryUndoCommand.TrashedEntry>()
                 val fallbackRestore = ArrayList<InventoryUndoCommand.TrashedEntry>()
                 for (entry in liveEntries) {
-                    val parentExists = entry.previousParentId in inv.folders
-                    val parentInTrash = trashId != null && inv.isInSubtree(entry.previousParentId, trashId)
-                    val safeMove = parentExists && !parentInTrash &&
-                        canMoveIntoDestination(inv, entry.id, entry.isFolder, entry.previousParentId)
+                    val safeMove = canMoveIntoDestination(inv, entry.id, entry.isFolder, entry.previousParentId)
                     if (safeMove) {
                         directRestore.add(entry)
                     } else {
@@ -600,17 +616,36 @@ internal class InventoryUndoCoordinator(
             isFolder: Boolean,
         ): Boolean = if (isFolder) id in inv.folders else inv.findItem(id) != null
 
+        private fun isTargetInTrash(
+            inv: InventoryState,
+            id: UUID,
+            isFolder: Boolean,
+        ): Boolean = if (isFolder) {
+            id in inv.folders && inv.isFolderInTrash(id)
+        } else {
+            inv.findItem(id)?.let { inv.isItemInTrash(it) } == true
+        }
+
         private fun canMoveIntoDestination(
             inv: InventoryState,
             targetId: UUID,
             isFolder: Boolean,
             destinationFolderId: UUID,
-        ): Boolean {
-            if (destinationFolderId !in inv.folders) return false
-            if (isFolder && (destinationFolderId == targetId || inv.isInSubtree(destinationFolderId, targetId))) {
-                return false
-            }
-            return true
+        ): Boolean = inv.isValidDestinationFolder(
+            destinationFolderId = destinationFolderId,
+            movingFolderId = if (isFolder) targetId else null,
+            allowTrash = false,
+        )
+
+        private fun isLiveOnUndoStack(
+            command: InventoryUndoCommand,
+            inv: InventoryState,
+        ): Boolean = when (command) {
+            is InventoryUndoCommand.Trash -> command.entries.any { isTargetInTrash(inv, it.id, it.isFolder) }
+
+            is InventoryUndoCommand.Rename,
+            is InventoryUndoCommand.Move,
+            -> hasAnyLiveTarget(command, inv)
         }
 
         private fun hasAnyLiveTarget(

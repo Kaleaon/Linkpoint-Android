@@ -16,8 +16,12 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.sim.IarImportSummary
+import app.linkpoint.core.sim.IarInspectResult
+import app.linkpoint.core.sim.IarReadLimits
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridAccountStore
+import app.linkpoint.core.sim.LocalGridIarCodec
 import app.linkpoint.core.sim.LocalGridOarCodec
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalGridServerConfig
@@ -77,6 +81,14 @@ sealed interface LocalGridStatus {
             is Failed -> "Failed"
         }
 }
+
+/**
+ * Thrown when an operation requires a running [LocalGridServer] (such as importing a parsed
+ * `.iar` archive into the live local grid inventory and asset store) while no server is active.
+ */
+class LocalGridServerNotRunningException(
+    message: String = "Local grid server is not running.",
+) : IllegalStateException(message)
 
 object LocalGridRuntime {
     private val mutableStatus = MutableStateFlow<LocalGridStatus>(LocalGridStatus.Stopped)
@@ -151,6 +163,19 @@ object LocalGridRuntime {
         } else {
             LocalGridOarCodec.importOar(input, limits)
         }
+    }
+
+    fun inspectIar(
+        input: InputStream,
+        limits: IarReadLimits = IarReadLimits(),
+    ): IarInspectResult = LocalGridIarCodec.inspectIar(input, limits)
+
+    fun importParsedIar(
+        parsed: IarInspectResult,
+        selectedFolderIds: Set<java.util.UUID>? = null,
+    ): IarImportSummary {
+        val running = activeServer ?: throw LocalGridServerNotRunningException()
+        return running.importParsedIar(parsed, selectedFolderIds = selectedFolderIds)
     }
 
     fun trimMemory(tier: MemoryTrimTier) {

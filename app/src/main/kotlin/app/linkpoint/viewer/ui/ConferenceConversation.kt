@@ -261,7 +261,7 @@ internal fun ConferenceConversationView(
         Row(
             modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             ThemedIconButton(
                 onClick = onBack,
@@ -598,6 +598,7 @@ internal fun ConferenceConversationView(
                 participants.size,
             ),
             onClose = { showRoster = false },
+            scrollableBody = false,
             modifier = Modifier.testTag("conference_roster_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
             footer = {
