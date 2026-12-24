@@ -362,14 +362,16 @@ class UiEffectsPolicyTest {
     @Test
     fun appearanceLiveDesignPreviewUsesStaticXmbSilkWaveBackdrop() {
         val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
-        val previewStart = picker.indexOf("fun LiveDesignPreviewCard(")
-        val previewEnd = picker.indexOf("\n}", previewStart)
-        assertTrue("Expected LiveDesignPreviewCard function body", previewStart in 0 until previewEnd)
-        val previewBody = picker.substring(previewStart, previewEnd)
-        val waveStart = previewBody.indexOf("XmbSilkWaveBackdrop(")
-        val waveEnd = previewBody.indexOf("if (topRuleWidth", waveStart)
-        assertTrue("Expected XMB backdrop before preview top rule", waveStart in 0 until waveEnd)
-        val previewSection = previewBody.substring(waveStart, waveEnd)
+        // Preserve the existing preview-only contract; the function is now internal.
+        val previewParts = picker.split("fun LiveDesignPreviewCard(", limit = 2)
+        assertEquals("Expected LiveDesignPreviewCard declaration", 2, previewParts.size)
+        val bodyParts = previewParts[1].split("\n}", limit = 2)
+        assertEquals("Expected LiveDesignPreviewCard function body", 2, bodyParts.size)
+        val waveParts = bodyParts[0].split("XmbSilkWaveBackdrop(", limit = 2)
+        assertEquals("Expected XMB backdrop in preview body", 2, waveParts.size)
+        val ruleParts = waveParts[1].split("if (topRuleWidth", limit = 2)
+        assertEquals("Expected XMB backdrop before preview top rule", 2, ruleParts.size)
+        val previewSection = ruleParts[0]
         assertTrue(
             "LiveDesignPreviewCard in AppearancePicker.kt must pass animate = false to XmbSilkWaveBackdrop",
             "animate = false" in previewSection,
