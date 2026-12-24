@@ -935,7 +935,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_progress_banner"),

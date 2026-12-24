@@ -1927,6 +1927,92 @@ object Messages {
         )
     }
 
+    /**
+     * Restore an inventory object to its last recorded in-world position and rotation
+     * (RezRestoreToWorld, Low 425, NotTrusted, Unencoded, UDPDeprecated in message_template.msg).
+     *
+     * Encodes `AgentData` (`AgentID`, `SessionID`) and the 21-field `InventoryData` block
+     * without `AgentData.GroupID` or a `RezData` block, with `zeroCoded = false`.
+     */
+    fun rezRestoreToWorld(
+        agentId: UUID,
+        sessionId: UUID,
+        itemId: UUID,
+        folderId: UUID,
+        assetId: UUID = NULL_UUID,
+        invType: Int = 6,
+        assetType: Int = 6,
+        name: String,
+        description: String = "",
+        itemGroupId: UUID = NULL_UUID,
+        creatorId: UUID = agentId,
+        ownerId: UUID = agentId,
+        lastOwnerId: UUID = NULL_UUID,
+        baseMask: Long = 0x7FFFFFFFL,
+        ownerMask: Long = 0x7FFFFFFFL,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        nextOwnerMask: Long = 0x7FFFFFFFL,
+        groupOwned: Boolean = false,
+        flags: Int = 0,
+        saleType: Int = 0,
+        salePrice: Int = 0,
+        creationDate: Int = 0,
+        transactionId: UUID = UUID.randomUUID(),
+    ): Outgoing {
+        val effectiveCreatorId = if (creatorId == NULL_UUID) agentId else creatorId
+        val effectiveOwnerId = if (ownerId == NULL_UUID) agentId else ownerId
+        val effectiveCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = folderId,
+            creatorId = effectiveCreatorId,
+            ownerId = effectiveOwnerId,
+            lastOwnerId = lastOwnerId,
+            groupId = itemGroupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            everyoneMask = everyoneMask,
+            groupMask = groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = assetId,
+            assetType = assetType,
+            invType = invType,
+            flags = flags,
+            salePrice = salePrice,
+            saleType = saleType,
+            creationDate = creationDate,
+        )
+        return Outgoing(
+            id = Msg.RezRestoreToWorld,
+            body = agentData(agentId, sessionId)
+                // InventoryData (21 fields)
+                .uuid(itemId)
+                .uuid(folderId)
+                .uuid(effectiveCreatorId) // CreatorID
+                .uuid(effectiveOwnerId) // OwnerID
+                .uuid(itemGroupId) // GroupID
+                .u32(baseMask and 0xFFFFFFFFL) // BaseMask
+                .u32(ownerMask and 0xFFFFFFFFL) // OwnerMask
+                .u32(groupMask and 0xFFFFFFFFL) // GroupMask
+                .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
+                .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
+                .bool(groupOwned) // GroupOwned
+                .uuid(transactionId) // TransactionID
+                .u8(assetType and 0xFF) // Type
+                .u8(invType and 0xFF) // InvType
+                .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
+                .u8(saleType and 0xFF) // SaleType
+                .s32(salePrice) // SalePrice
+                .str1(truncateUtf8Bytes(name, 254))
+                .str1(truncateUtf8Bytes(description, 254))
+                .s32(creationDate) // CreationDate
+                .u32(effectiveCrc) // CRC
+                .toByteArray(),
+            reliable = true,
+            zeroCoded = false,
+        )
+    }
+
     /** Reply to a ScriptQuestion permission prompt (ScriptAnswerYes, Low 132). */
     fun scriptAnswerYes(
         agentId: UUID,
@@ -3980,6 +4066,42 @@ object Messages {
         }
         return Outgoing(Msg.EstateOwnerMessage, w.toByteArray(), true)
     }
+
+    /**
+     * EjectUser (Low 167, NotTrusted, Unencoded, `message_template.msg` L3851-L3867).
+     * `Flags = 0` ejects the resident from the parcel; `Flags = 1` ejects and bans them from the parcel.
+     */
+    fun ejectUser(
+        agentId: UUID,
+        sessionId: UUID,
+        targetId: UUID,
+        banFromParcel: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.EjectUser,
+        agentData(agentId, sessionId)
+            .uuid(targetId)
+            .u32(if (banFromParcel) 1L else 0L)
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * FreezeUser (Low 168, NotTrusted, Unencoded, `message_template.msg` L3869-L3884).
+     * `Flags = 0` freezes the resident on the parcel; `Flags = 1` unfreezes them.
+     */
+    fun freezeUser(
+        agentId: UUID,
+        sessionId: UUID,
+        targetId: UUID,
+        unfreeze: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.FreezeUser,
+        agentData(agentId, sessionId)
+            .uuid(targetId)
+            .u32(if (unfreeze) 1L else 0L)
+            .toByteArray(),
+        true,
+    )
 
     // ---- Groups (Active Tag, Profile, Notices, Leave) ----
 
