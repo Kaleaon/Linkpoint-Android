@@ -380,7 +380,8 @@ internal fun AddCustomGridDialog(
                                 onClick = {
                                     uriText = grid.loginUrl
                                     nicknameText = grid.displayName
-                                    tlsFingerprintSha256 = grid.tlsFingerprintSha256
+                                    // NSD is unauthenticated. Trust a self-signed pin only from confirmed pairing.
+                                    tlsFingerprintSha256 = null
                                     errorMessage = null
                                 },
                                 enabled = !probing,

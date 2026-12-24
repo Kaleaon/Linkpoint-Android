@@ -607,7 +607,7 @@ class LocalGridNsdTest {
     }
 
     @Test
-    fun addCustomGridDialogCapturesDiscoveredTlsFingerprintWithoutCleartextOrInsecureOptIn() {
+    fun addCustomGridDialogDoesNotTrustUnauthenticatedDiscoveredTlsFingerprint() {
         val sampleFp = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
         val discovered = listOf(
             DiscoveredLanGrid(
@@ -662,7 +662,7 @@ class LocalGridNsdTest {
         assertEquals("https://192.168.1.42:9000/login", capturedUri)
         assertEquals(false, capturedAllowCleartext)
         assertEquals(false, capturedAllowInsecureTls)
-        assertEquals(sampleFp, capturedFingerprint)
+        assertNull(capturedFingerprint)
     }
 
     @Test

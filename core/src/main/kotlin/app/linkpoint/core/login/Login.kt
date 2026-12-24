@@ -88,7 +88,7 @@ data class Grid(
     /**
      * Optional pinned leaf certificate SHA-256 fingerprint for self-signed LAN
      * local grids (uppercase colon-separated hex). Populated from scanned QR
-     * pairing codes or mDNS discovery; always null for presets.
+     * pairing codes confirmed by the user; always null for presets.
      */
     val tlsFingerprintSha256: String? = null,
 ) {

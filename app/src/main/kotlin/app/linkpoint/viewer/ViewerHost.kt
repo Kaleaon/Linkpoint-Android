@@ -15180,6 +15180,17 @@ class ViewerHost(
         val normalized = LoginClient.normalizeLoginUri(rawUri)
         val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
         val normalizedTlsFp = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256)
+        require(tlsFingerprintSha256 == null || normalizedTlsFp != null) { "Invalid TLS fingerprint." }
+        require(normalizedTlsFp == null || (
+            EndpointPolicy.isExplicitLocalUrl(normalized) && normalized.startsWith("https://", ignoreCase = true) &&
+                !allowCleartextCaps && !allowInsecureTls
+            )) { "Pinned grids require a local HTTPS endpoint and verified transport." }
+        val savedPin = prefs.loadCustomGrids().firstOrNull {
+            it.loginUrl.equals(normalized, ignoreCase = true)
+        }?.tlsFingerprintSha256
+        require(savedPin == null || savedPin == normalizedTlsFp) {
+            "Saved grid TLS fingerprint differs. Remove the grid and pair again using a trusted QR code."
+        }
         val probePolicy = EndpointPolicy.forGrid(
             allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
             allowCleartextCaps = allowCleartextCaps,
@@ -15224,6 +15235,9 @@ class ViewerHost(
         val preservedTlsFp = existingGrid.tlsFingerprintSha256.takeIf {
             normalized.equals(existingGrid.loginUrl, ignoreCase = true)
         }
+        require(existingGrid.tlsFingerprintSha256 == null || (
+            preservedTlsFp != null && !allowCleartextCaps && !allowInsecureTls
+            )) { "Remove the pinned grid and pair again to change its endpoint or transport." }
         val probePolicy = EndpointPolicy.forGrid(
             allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
             allowCleartextCaps = allowCleartextCaps,
@@ -15330,6 +15344,9 @@ class ViewerHost(
         val preservedTlsFp = existingGrid.tlsFingerprintSha256.takeIf {
             normalized.equals(existingGrid.loginUrl, ignoreCase = true)
         }
+        require(existingGrid.tlsFingerprintSha256 == null || (
+            preservedTlsFp != null && !effectiveCleartext && !effectiveInsecureTls
+            )) { "Remove the pinned grid and pair again to change its endpoint or transport." }
         val probePolicy = EndpointPolicy.forGrid(
             allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || effectiveCleartext,
             allowCleartextCaps = effectiveCleartext,
