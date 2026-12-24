@@ -2795,11 +2795,13 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">\"%2$s\" 포함 중 최대 #include 깊이(%1$d)를 초과했습니다</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">\"%2$s\" 포함 중 전체 #include 확장 횟수 한도(%1$d)를 초과했습니다</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">%2$s 확장 중 최대 매크로 확장 횟수(%1$d)를 초과했습니다</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">전처리된 스크립트 크기(%1$d바이트)가 업로드 제한 %2$d바이트(64 KiB)를 초과합니다</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="other">전처리된 스크립트 크기(%1$d바이트)가 업로드 제한 %2$d바이트(64 KiB)를 초과합니다</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">switch(%1$s)에 중복된 default: 레이블이 있습니다</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">switch(%1$s) 뒤에 \'{\'가 필요합니다</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">종료되지 않은 switch 블록입니다(\'}\' 누락)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">종료되지 않은 switch(...) 식입니다</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">종료되지 않은 switch(…) 식입니다</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">일치하는 #if가 없는 예기치 않은 #elif입니다</string>
     <string name="world_lsl_preproc_diag_unexpected_else">일치하는 #if가 없는 예기치 않은 #else입니다</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">일치하는 #if가 없는 예기치 않은 #endif입니다</string>

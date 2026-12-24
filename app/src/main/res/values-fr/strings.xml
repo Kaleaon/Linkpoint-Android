@@ -873,11 +873,19 @@
     <string name="group_preferences_subtitle">Notifications de contrôle et listage de profils pour ce groupe</string>
     <string name="group_preferences_title">Préférences</string>
     <string name="group_role_abilities_clear">Effacer</string>
-    <string name="group_role_abilities_count">%1$d sur %2$d activées</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d sur %2$d activée</item>
+        <item quantity="many">%1$d sur %2$d activées</item>
+        <item quantity="other">%1$d sur %2$d activées</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Activées uniquement</string>
     <string name="group_role_abilities_heading">Autorisations</string>
     <string name="group_role_abilities_no_matches">Aucune autorisation ne correspond au filtre.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d de plus</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d de plus</item>
+        <item quantity="many">+%1$d de plus</item>
+        <item quantity="other">+%1$d de plus</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Effacer la recherche d\'autorisations</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Rechercher parmi %1$d autorisation…</item>
@@ -1974,20 +1982,60 @@
     <string name="outfits_hygiene_button_cd">Ouvrir le bilan de la garde-robe</string>
     <string name="outfits_hygiene_cancel">Annuler</string>
     <string name="outfits_hygiene_clean_badge">Tout est en ordre</string>
-    <string name="outfits_hygiene_cleaned_broken">Liens rompus supprimés : %1$d.</string>
-    <string name="outfits_hygiene_cleaned_combined">Liens rompus supprimés : %1$d ; dossiers vides supprimés : %2$d.</string>
-    <string name="outfits_hygiene_cleaned_empty">Dossiers de tenues vides supprimés : %1$d.</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">%1$d lien brisé a été supprimé.</item>
+        <item quantity="many">%1$d liens brisés ont été supprimés.</item>
+        <item quantity="other">%1$d liens brisés ont été supprimés.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">%1$d lien brisé a été supprimé</item>
+        <item quantity="many">%1$d liens brisés ont été supprimés</item>
+        <item quantity="other">%1$d liens brisés ont été supprimés</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s et %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">%1$d dossier de tenue vide a été supprimé.</item>
+        <item quantity="many">%1$d dossiers de tenues vides ont été supprimés.</item>
+        <item quantity="other">%1$d dossiers de tenues vides ont été supprimés.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">%1$d dossier de tenue vide a été supprimé</item>
+        <item quantity="many">%1$d dossiers de tenues vides ont été supprimés</item>
+        <item quantity="other">%1$d dossiers de tenues vides ont été supprimés</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">Nettoyage de la garde-robe…</string>
     <string name="outfits_hygiene_cleanup_failed">Certaines opérations de nettoyage de la garde-robe n’ont pas pu être effectuées.</string>
     <string name="outfits_hygiene_close_cd">Fermer le bilan de la garde-robe</string>
     <string name="outfits_hygiene_confirm_action">Nettoyer maintenant</string>
-    <string name="outfits_hygiene_confirm_broken_body">Supprimer les liens rompus de Mes tenues (%1$d) ? Les liens actifs de la tenue actuelle et de la bibliothèque ne sont jamais modifiés.</string>
-    <string name="outfits_hygiene_confirm_combined_body">Supprimer les liens rompus (%1$d) et déplacer les dossiers de tenues vides vers la corbeille (%2$d) ?</string>
-    <string name="outfits_hygiene_confirm_empty_body">Déplacer les dossiers de tenues vides vers la corbeille (%1$d) ?</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Supprimer %1$d lien brisé de Mes tenues ? Les liens de la tenue actuelle active et de la bibliothèque ne sont jamais modifiés.</item>
+        <item quantity="many">Supprimer %1$d liens brisés de Mes tenues ? Les liens de la tenue actuelle active et de la bibliothèque ne sont jamais modifiés.</item>
+        <item quantity="other">Supprimer %1$d liens brisés de Mes tenues ? Les liens de la tenue actuelle active et de la bibliothèque ne sont jamais modifiés.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Supprimer %1$d lien brisé</item>
+        <item quantity="many">Supprimer %1$d liens brisés</item>
+        <item quantity="other">Supprimer %1$d liens brisés</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s et %2$s ?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Déplacer %1$d dossier de tenue vide vers la corbeille ?</item>
+        <item quantity="many">Déplacer %1$d dossiers de tenues vides vers la corbeille ?</item>
+        <item quantity="other">Déplacer %1$d dossiers de tenues vides vers la corbeille ?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">déplacer %1$d dossier de tenue vide vers la corbeille</item>
+        <item quantity="many">déplacer %1$d dossiers de tenues vides vers la corbeille</item>
+        <item quantity="other">déplacer %1$d dossiers de tenues vides vers la corbeille</item>
+    </plurals>
     <string name="outfits_hygiene_confirm_title">Confirmer le nettoyage de la garde-robe</string>
     <string name="outfits_hygiene_crawl_incomplete">La synchronisation de l’inventaire est en cours. Le contrôle des liens rompus attend le chargement de tous les dossiers pour éviter les faux positifs.</string>
     <string name="outfits_hygiene_delete_empty_folders">Supprimer les dossiers vides</string>
-    <string name="outfits_hygiene_duplicate_summary">Éléments correspondants : %1$d</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d élément correspondant</item>
+        <item quantity="many">%1$d éléments correspondants</item>
+        <item quantity="other">%1$d éléments correspondants</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">Doublons (%1$d)</string>
     <string name="outfits_hygiene_empty_category">Aucun problème trouvé dans cette catégorie.</string>
     <string name="outfits_hygiene_empty_folders_row">Dossiers vides (%1$d)</string>
