@@ -985,18 +985,18 @@ class CyberpunkChromeContrastGuardrailTest {
                     label = "LindenSpendGuardrailBanner(tertiary)",
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.tertiaryContainer,
-                    border = resolved.borderStroke(color = cs.tertiary.copy(alpha = 0.7f)),
+                    border = resolved.borderStroke(color = cs.tertiary.copy(alpha = 0.7f), containerColor = cs.tertiaryContainer),
                 )
                 verifySurfaceBorder(
                     label = "LindenSpendGuardrailBanner(error)",
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.errorContainer,
-                    border = resolved.borderStroke(color = cs.error.copy(alpha = 0.7f)),
+                    border = resolved.borderStroke(color = cs.error.copy(alpha = 0.7f), containerColor = cs.errorContainer),
                 )
                 verifyCardPolicyBorder(
                     label = "ThemedCard(pre-built tertiary border)",
                     containerColor = cs.tertiaryContainer,
-                    border = resolved.borderStroke(color = cs.tertiary.copy(alpha = 0.7f)),
+                    border = resolved.borderStroke(color = cs.tertiary.copy(alpha = 0.7f), containerColor = cs.tertiaryContainer),
                 )
 
                 // 5. PocketModeCommuterDeck.kt: opaque outlineVariant on secondaryContainer (BADGE)
@@ -1012,7 +1012,11 @@ class CyberpunkChromeContrastGuardrailTest {
                     label = "BuildStudioAlignUi(AlignModeChip)",
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                    border = resolved.borderStroke(color = cs.primaryContainer, width = 1.dp),
+                    border = resolved.borderStroke(
+                        color = cs.primaryContainer,
+                        width = 1.dp,
+                        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                    ),
                 )
 
                 // 7. PhototoolsDrawer.kt: opaque primaryContainer border on subtleContainerTint(PRIMARY, 0.20f) (TILE)
@@ -1085,6 +1089,29 @@ class CyberpunkChromeContrastGuardrailTest {
             cs.outlineVariant,
             (defaultSurfacePolicy.surfaceBorder?.brush as? SolidColor)?.value,
         )
+
+        // Explicit caller opt-outs must survive both shared surface paths.
+        val disabledBorder = resolved.borderStroke(
+            color = cs.outlineVariant.copy(alpha = 0.25f),
+            enforceContrast = false,
+        )
+        val (_, disabledSurfacePolicy) = resolveThemedSurfacePolicy(
+            look = resolved,
+            colorScheme = cs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerLow,
+            border = disabledBorder,
+        )
+        assertEquals(disabledBorder, disabledSurfacePolicy.surfaceBorder)
+        val disabledCardPolicy = resolveThemedCardSurfacePolicy(
+            look = resolved,
+            colorScheme = cs,
+            glassEnabled = false,
+            containerColor = cs.surfaceContainerLow,
+            border = disabledBorder,
+        )
+        assertEquals(disabledBorder, disabledCardPolicy.surfaceBorder)
 
         // Non-SolidColor gradient Brush BorderStroke is never altered
         val gradientBorder = BorderStroke(
