@@ -124,6 +124,7 @@ string:try_on_arc_delta_unknown
 string:try_on_bar_subtitle
 string:try_on_complexity_percent_negative
 string:try_on_complexity_percent_positive
+string:try_on_notice_partial_revert_pair
 string:world_soft_key_hud
 string:settings_settings_theme_style_v
 string:settings_theme_combo_frutiger_aero_glass_label
@@ -1261,6 +1262,7 @@ plurals:commerce_upload_materials_count[one]
 string:world_command_palette_category_navigation
 string:world_target_picker_type_avatar
 string:cmd_palette_slot_apply_avatar_pose_preset_label
+string:world_build_studio_filter_limit_distance_on_chip
 [values-it]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
