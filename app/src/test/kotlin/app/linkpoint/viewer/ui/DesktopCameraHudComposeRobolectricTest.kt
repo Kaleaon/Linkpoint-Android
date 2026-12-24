@@ -545,10 +545,11 @@ class DesktopCameraHudComposeRobolectricTest {
             "Chamfer layout must preserve CutCornerShape for Camera HUD buttons",
             stargateShape is CutCornerShape,
         )
-        // LookResolver.resolveDesktopCameraHudChrome currently resolves panelShape via
-        // resolveDesktopCornerShape (RoundedCornerShape(6.dp)) rather than CutCornerShape.
+        // LookResolver.resolveDesktopCameraHudChrome resolves panelShape and buttonShape to
+        // CutCornerShape when isChamfer = true, while defaulting to RoundedCornerShape when omitted.
         val stargateHudChrome = LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = LayoutPacks.STARGATE.desktopAdaptation,
+            isChamfer = true,
         )
         assertEquals(
             "Stargate Camera HUD panelRadius must resolve to 6.dp",
@@ -556,9 +557,22 @@ class DesktopCameraHudComposeRobolectricTest {
             stargateHudChrome.panelRadius,
         )
         assertEquals(
-            "Stargate Camera HUD panelShape must resolve via resolveDesktopCornerShape(6.dp)",
-            RoundedCornerShape(6.dp),
+            "Stargate Camera HUD panelShape must resolve to CutCornerShape(6.dp) for chamfer packs",
+            CutCornerShape(6.dp),
             stargateHudChrome.panelShape,
+        )
+        assertEquals(
+            "Stargate Camera HUD buttonShape must resolve to CutCornerShape(4.dp) for chamfer packs",
+            CutCornerShape(4.dp),
+            stargateHudChrome.buttonShape,
+        )
+        val defaultNonChamferHudChrome = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = LayoutPacks.STARGATE.desktopAdaptation,
+        )
+        assertEquals(
+            "Default non-chamfer resolveDesktopCameraHudChrome must retain RoundedCornerShape(6.dp)",
+            RoundedCornerShape(6.dp),
+            defaultNonChamferHudChrome.panelShape,
         )
 
         val palettesToRender = listOf(
@@ -790,5 +804,79 @@ class DesktopCameraHudComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("test_themed_hud_icon_button").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun cyberpunkAndStargateCameraHudResolveMatchingChamferPanelAndButtonShapes() {
+        val chamferConfigs = listOf(
+            LayoutPacks.CYBERPUNK to Palettes.byKey("vaporwave"),
+            LayoutPacks.STARGATE to Palettes.byKey("stargate_sg1"),
+        )
+        var currentIndex by mutableStateOf(0)
+        var capturedLook: ResolvedLook? = null
+        val receivedActions = mutableListOf<DesktopCameraHudAction>()
+        var toggleClicks = 0
+
+        composeRule.setContent {
+            val (pack, palette) = chamferConfigs[currentIndex]
+            LinkpointTheme(palette = palette, layout = pack) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.fillMaxSize()) {
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = { receivedActions += it },
+                        onClose = {},
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                    DesktopCameraHudTaskbarToggle(
+                        visible = true,
+                        onToggle = { toggleClicks++ },
+                        modifier = Modifier.align(Alignment.BottomStart),
+                    )
+                }
+            }
+        }
+
+        chamferConfigs.forEachIndexed { index, (pack, _) ->
+            composeRule.runOnIdle { currentIndex = index }
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = look.desktopAdaptation,
+                isBevel = false,
+                flatOverlayChrome = look.flatOverlayChrome,
+                isChamfer = look.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
+            )
+            assertEquals("${pack.key} Camera HUD panelRadius must be 6.dp", 6.dp, hudChrome.panelRadius)
+            assertEquals("${pack.key} Camera HUD buttonRadius must be 4.dp", 4.dp, hudChrome.buttonRadius)
+            assertEquals("${pack.key} Camera HUD panelShape must be CutCornerShape(6.dp)", CutCornerShape(6.dp), hudChrome.panelShape)
+            assertEquals("${pack.key} Camera HUD buttonShape must be CutCornerShape(4.dp)", CutCornerShape(4.dp), hudChrome.buttonShape)
+            assertEquals(
+                "${pack.key} resolveDesktopCameraHudButtonShape must match hudChrome.buttonShape",
+                hudChrome.buttonShape,
+                resolveDesktopCameraHudButtonShape(pack, look.desktopAdaptation.cameraHud),
+            )
+
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_reset")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+        }
+
+        assertEquals(
+            listOf(DesktopCameraHudAction.RESET, DesktopCameraHudAction.RESET),
+            receivedActions,
+        )
+        assertEquals(2, toggleClicks)
     }
 }
