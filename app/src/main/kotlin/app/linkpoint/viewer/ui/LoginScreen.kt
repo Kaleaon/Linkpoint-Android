@@ -281,6 +281,7 @@ fun LoginScreen(host: ViewerHost) {
     var pendingDeleteGrid by remember { mutableStateOf<Grid?>(null) }
     var scannedCustomGridUri by rememberSaveable { mutableStateOf("") }
     var scannedCustomGridLabel by rememberSaveable { mutableStateOf("") }
+    var scannedCustomGridTlsFingerprint by rememberSaveable { mutableStateOf<String?>(null) }
     var startMenu by remember { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
@@ -661,6 +662,7 @@ fun LoginScreen(host: ViewerHost) {
         onConfirmScannedLocalRegion = { scanned ->
             scannedCustomGridUri = scanned.loginUrl
             scannedCustomGridLabel = scanned.label ?: context.getString(R.string.shell_local_region_default_name)
+            scannedCustomGridTlsFingerprint = scanned.tlsFingerprintSha256
             password = scanned.inviteCode
             passwordEditedManually = true
             showAddGridDialog = true
@@ -726,6 +728,7 @@ fun LoginScreen(host: ViewerHost) {
         showLanguagePicker = showLanguagePicker, onDismissLanguagePicker = { showLanguagePicker = false },
         showAddGridDialog = showAddGridDialog, scannedCustomGridUri = scannedCustomGridUri,
         scannedCustomGridLabel = scannedCustomGridLabel,
+        scannedCustomGridTlsFingerprint = scannedCustomGridTlsFingerprint,
         onApplyScannedInviteCode = { code ->
             password = code
             passwordEditedManually = true
@@ -734,6 +737,7 @@ fun LoginScreen(host: ViewerHost) {
             showAddGridDialog = false
             scannedCustomGridUri = ""
             scannedCustomGridLabel = ""
+            scannedCustomGridTlsFingerprint = null
         },
         onAddGrid = { rawUri, nickname ->
             val added = host.addCustomGrid(rawUri, nickname)
@@ -743,6 +747,7 @@ fun LoginScreen(host: ViewerHost) {
             showAddGridDialog = false
             scannedCustomGridUri = ""
             scannedCustomGridLabel = ""
+            scannedCustomGridTlsFingerprint = null
         },
         onAddGridWithTransport = { rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
             val added = host.addCustomGrid(
@@ -757,6 +762,23 @@ fun LoginScreen(host: ViewerHost) {
             showAddGridDialog = false
             scannedCustomGridUri = ""
             scannedCustomGridLabel = ""
+            scannedCustomGridTlsFingerprint = null
+        },
+        onAddGridWithTlsPin = { rawUri, nickname, allowCleartextCaps, allowInsecureTls, tlsFingerprintSha256 ->
+            val added = host.addCustomGrid(
+                rawUri,
+                nickname,
+                allowCleartextCaps = allowCleartextCaps,
+                allowInsecureTls = allowInsecureTls,
+                tlsFingerprintSha256 = tlsFingerprintSha256,
+            )
+            gridKey = added.key
+            selectedDest = null
+            if (start.startsWith("uri:")) start = "last"
+            showAddGridDialog = false
+            scannedCustomGridUri = ""
+            scannedCustomGridLabel = ""
+            scannedCustomGridTlsFingerprint = null
         },
         editingCustomGrid = editingCustomGrid,
         onDismissEditGrid = { editingCustomGrid = null },
@@ -3463,30 +3485,64 @@ private fun LoginResponsiveLayout(
                         movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                     } else {
                         // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
-                        Row(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .widthIn(max = compactContentMaxWidth)
                                 .fillMaxWidth()
                                 .selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                         ) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.shell_login_tab_sign_in),
-                                icon = LinkpointIcons.System.Login,
-                                selected = compactPane == CompactLoginPane.SIGN_IN,
-                                role = Role.Tab,
-                                onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
-                                modifier = Modifier.weight(1f).testTag("login_pane_signin"),
-                            )
-                            ThemedHudChip(
-                                label = stringResource(R.string.shell_login_tab_splash_destinations),
-                                icon = LinkpointIcons.World.Compass,
-                                selected = compactPane == CompactLoginPane.SPLASH,
-                                role = Role.Tab,
-                                accent = cs.secondary,
-                                onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
-                                modifier = Modifier.weight(1f).testTag("login_pane_splash"),
-                            )
+                            val wrapLoginTabs =
+                                maxWidth < 340.dp || currentEffectiveFontScale() >= 1.5f
+                            val signInIcon = LinkpointIcons.System.Login
+                            val splashIcon = LinkpointIcons.World.Compass
+                            if (wrapLoginTabs) {
+                                ThemedFlowActionRow(
+                                    horizontalSpacing = 8.dp,
+                                    verticalSpacing = 8.dp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_sign_in),
+                                        icon = signInIcon,
+                                        selected = compactPane == CompactLoginPane.SIGN_IN,
+                                        role = Role.Tab,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
+                                        modifier = Modifier.testTag("login_pane_signin"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        icon = splashIcon,
+                                        selected = compactPane == CompactLoginPane.SPLASH,
+                                        role = Role.Tab,
+                                        accent = cs.secondary,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
+                                        modifier = Modifier.testTag("login_pane_splash"),
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                                ) {
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_sign_in),
+                                        icon = signInIcon,
+                                        selected = compactPane == CompactLoginPane.SIGN_IN,
+                                        role = Role.Tab,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
+                                        modifier = Modifier.weight(0.68f).testTag("login_pane_signin"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        icon = splashIcon,
+                                        selected = compactPane == CompactLoginPane.SPLASH,
+                                        role = Role.Tab,
+                                        accent = cs.secondary,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
+                                        modifier = Modifier.weight(1.32f).testTag("login_pane_splash"),
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
 

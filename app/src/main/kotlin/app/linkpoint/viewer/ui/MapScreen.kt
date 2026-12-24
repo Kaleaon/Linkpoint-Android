@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -352,6 +353,36 @@ internal class MapUiState(
     var userTypedSearchQuery by mutableStateOf<String?>(null)
 }
 
+internal data class ReactiveMapTierCacheState<V>(
+    val deviceTier: DeviceTier,
+    val tierDefaults: DeviceTierDefaults,
+    val tileBitmapCache: MapTileBitmapLruCache<V>,
+)
+
+@Composable
+internal fun <V> rememberReactiveMapTierCacheState(
+    activeGridCacheKeyFlow: StateFlow<String>,
+    deviceTierFlow: StateFlow<DeviceTier>,
+    trimSignalFlow: StateFlow<Long>,
+): ReactiveMapTierCacheState<V> {
+    val activeGridCacheKey by activeGridCacheKeyFlow.collectAsStateWithLifecycle()
+    val deviceTier by deviceTierFlow.collectAsStateWithLifecycle()
+    val tierDefaults = remember(deviceTier) { DeviceTierDefaults.forTier(deviceTier) }
+    val tileBitmapCache = remember(activeGridCacheKey, tierDefaults.worldMapTileBitmapCacheEntries) {
+        MapTileBitmapLruCache<V>(maxEntries = tierDefaults.worldMapTileBitmapCacheEntries)
+    }
+    LaunchedEffect(trimSignalFlow, tileBitmapCache) {
+        trimSignalFlow.drop(1).collect {
+            tileBitmapCache.clear()
+        }
+    }
+    return ReactiveMapTierCacheState(
+        deviceTier = deviceTier,
+        tierDefaults = tierDefaults,
+        tileBitmapCache = tileBitmapCache,
+    )
+}
+
 @Composable
 fun MapScreen(host: ViewerHost) {
     val context = LocalContext.current
@@ -425,17 +456,13 @@ fun MapScreen(host: ViewerHost) {
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeMapSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_MAP] ?: "world"
     val isMiniMap = activeMapSubView == "mini"
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
-    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
-    val tierDefaults = remember(deviceTier) { DeviceTierDefaults.forTier(deviceTier) }
-    val tileBitmapCache = remember(activeGridCacheKey, tierDefaults.worldMapTileBitmapCacheEntries) {
-        MapTileBitmapLruCache<ImageBitmap>(maxEntries = tierDefaults.worldMapTileBitmapCacheEntries)
-    }
-    LaunchedEffect(host, tileBitmapCache) {
-        host.mapTileCacheTrimSignal.drop(1).collect {
-            tileBitmapCache.clear()
-        }
-    }
+    val mapTierCacheState = rememberReactiveMapTierCacheState<ImageBitmap>(
+        activeGridCacheKeyFlow = host.activeGridCacheKey,
+        deviceTierFlow = host.deviceTierState,
+        trimSignalFlow = host.mapTileCacheTrimSignal,
+    )
+    val tierDefaults = mapTierCacheState.tierDefaults
+    val tileBitmapCache = mapTierCacheState.tileBitmapCache
 
     val uiState = remember(r.handle, host.prefs) {
         MapUiState(

@@ -327,7 +327,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             val showInlineGfxReadoutStrip = canShowWorldInlineGfxReadoutStrip(
                 availableVerticalClearanceDp = availableInlineVerticalClearance,
             )
-            if (shouldShowWorldInlineSubViewOverlay(
+            if (!(maxWidth < 340.dp && maxHeight < 420.dp) &&
+                shouldShowWorldInlineSubViewOverlay(
                     showInlineCamGfxOverlay = hudVisibility.showInlineCamGfxOverlay,
                     zenMode = zenMode,
                     isInPip = isInPip,
