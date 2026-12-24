@@ -2309,6 +2309,94 @@ class OfflineBuildStudioRendererTest {
     }
 
     @Test
+    fun finishBuildStudioTextureLoadBatchFiltersStaleDecodedAndMissedIdsBeforeUploadOnConstrainedTier() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val queue = BuildStudioTextureLoadQueue()
+
+        fun tex16(): TextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        // Start a batch with 16 old textures + 1 stale cache miss on DeviceTier.CONSTRAINED (16 slots).
+        val staleIds = List(16) { UUID.randomUUID() }
+        val staleMissId = UUID.randomUUID()
+        val replacementIds = List(4) { UUID.randomUUID() }
+
+        assertTrue(queue.enqueue(staleIds + staleMissId))
+        val batch1 = queue.startNextBatch()!!
+        val initialMaxSlots = controller.maxTextureCount(DeviceTier.CONSTRAINED)
+        val initialMaxBytes = controller.maxDecodedBytes(DeviceTier.CONSTRAINED)
+        assertEquals(16, initialMaxSlots)
+
+        // While batch 1 is decoding, user replaces all 16 prim textures with 4 replacement textures.
+        val activeRequiredColorSpaces = replacementIds.associateWith { setOf(TextureColorSpace.SRGB) }
+        queue.pruneUnreferenced(activeRequiredColorSpaces.keys)
+        assertTrue(queue.enqueue(replacementIds))
+
+        val decodedStale = staleIds.associateWith { tex16() }
+        var createCalls = 0
+        val result1 = finishBuildStudioTextureLoadBatch(
+            batch = batch1,
+            decodedMap = decodedStale,
+            missedIds = listOf(staleMissId),
+            activeRequiredColorSpaces = activeRequiredColorSpaces,
+            initialMaxSlots = initialMaxSlots,
+            initialMaxBytes = initialMaxBytes,
+            currentDeviceTier = DeviceTier.CONSTRAINED,
+            textureBudgetController = controller,
+            textureLoadQueue = queue,
+        ) { _, format ->
+            createCalls++
+            "tex-${format.name}-$createCalls"
+        }
+
+        // Stale decoded textures must not be uploaded or consume CONSTRAINED slots, and stale miss must not be marked attempted.
+        assertEquals(0, createCalls)
+        assertEquals(0, result1.uploadedCount)
+        assertEquals(16, result1.skippedStaleDecodedCount)
+        assertTrue(result1.completedIds.isEmpty())
+        assertEquals(0, controller.residentCount)
+        assertEquals(16, controller.remainingTextureSlots(DeviceTier.CONSTRAINED))
+        assertFalse(staleMissId in controller.attemptedTextureIds)
+        assertFalse(staleMissId in queue.attemptedTextureIds)
+
+        // Queued replacement textures remain pending and immediately trigger batch 2.
+        assertTrue(result1.shouldLaunchNextBatch)
+        assertEquals(replacementIds.toSet(), queue.pendingTextureIds)
+
+        val batch2 = queue.startNextBatch()!!
+        assertEquals(replacementIds, batch2.ids)
+        val decodedReplacements = replacementIds.associateWith { tex16() }
+        val result2 = finishBuildStudioTextureLoadBatch(
+            batch = batch2,
+            decodedMap = decodedReplacements,
+            missedIds = emptyList(),
+            activeRequiredColorSpaces = activeRequiredColorSpaces,
+            initialMaxSlots = initialMaxSlots,
+            initialMaxBytes = initialMaxBytes,
+            currentDeviceTier = DeviceTier.CONSTRAINED,
+            textureBudgetController = controller,
+            textureLoadQueue = queue,
+        ) { _, format ->
+            createCalls++
+            "tex-${format.name}-$createCalls"
+        }
+
+        assertEquals(4, result2.uploadedCount)
+        assertEquals(4, controller.residentCount)
+        assertFalse(result2.shouldLaunchNextBatch)
+        for (id in replacementIds) {
+            assertNotNull("Replacement texture $id must be uploaded", controller.colorTexture(id))
+        }
+    }
+
+    @Test
     fun buildOfflineStudioPrimFacesBuildsMeshSculptFallbackAndStaticFlexibleRestPose() {
         val meshId = UUID.randomUUID()
         val sculptId = UUID.randomUUID()
@@ -2509,5 +2597,115 @@ class OfflineBuildStudioRendererTest {
         val sculptHit = session.pickAtPixels(400f, 300f, 800, 600, sculptCamera)
         assertNotNull("Expected ray-pick hit on bundled SCULPT prim", sculptHit)
         assertEquals(502L, sculptHit!!.obj.localId)
+    }
+
+    @Test
+    fun finishBuildStudioTextureLoadBatchRequeuesSkippedIdsAfterMidBatchDeviceTierUpgrade() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val queue = BuildStudioTextureLoadQueue()
+
+        fun tex16(): TextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        // 20 active textures queued under CONSTRAINED (16 slots): batch 1 decodes only the first 16.
+        val allIds = List(20) { UUID.randomUUID() }
+        val activeRequiredColorSpaces = allIds.associateWith { setOf(TextureColorSpace.SRGB) }
+        assertTrue(queue.enqueue(allIds))
+        val batch1 = queue.startNextBatch()!!
+        val initialMaxSlots = controller.maxTextureCount(DeviceTier.CONSTRAINED)
+        val initialMaxBytes = controller.maxDecodedBytes(DeviceTier.CONSTRAINED)
+        assertEquals(16, initialMaxSlots)
+
+        // Mid-batch tier upgrade CONSTRAINED -> STANDARD (32 slots): enqueue skips all 20 in-flight IDs.
+        assertFalse(queue.enqueue(allIds))
+        assertTrue(queue.pendingTextureIds.isEmpty())
+
+        val decodedFirst16 = allIds.take(16).associateWith { tex16() }
+        var createCalls = 0
+        val result1 = finishBuildStudioTextureLoadBatch(
+            batch = batch1,
+            decodedMap = decodedFirst16,
+            missedIds = emptyList(),
+            activeRequiredColorSpaces = activeRequiredColorSpaces,
+            initialMaxSlots = initialMaxSlots,
+            initialMaxBytes = initialMaxBytes,
+            currentDeviceTier = DeviceTier.STANDARD,
+            textureBudgetController = controller,
+            textureLoadQueue = queue,
+        ) { _, format ->
+            createCalls++
+            "tex-${format.name}-$createCalls"
+        }
+
+        // First 16 uploaded; remaining 4 active IDs must be re-queued automatically for batch 2.
+        assertEquals(16, result1.uploadedCount)
+        assertEquals(16, controller.residentCount)
+        assertTrue(result1.shouldLaunchNextBatch)
+        assertEquals(allIds.drop(16).toSet(), queue.pendingTextureIds)
+
+        val batch2 = queue.startNextBatch()!!
+        assertEquals(allIds.drop(16), batch2.ids)
+        val decodedRemaining4 = allIds.drop(16).associateWith { tex16() }
+        val result2 = finishBuildStudioTextureLoadBatch(
+            batch = batch2,
+            decodedMap = decodedRemaining4,
+            missedIds = emptyList(),
+            activeRequiredColorSpaces = activeRequiredColorSpaces,
+            initialMaxSlots = controller.maxTextureCount(DeviceTier.STANDARD),
+            initialMaxBytes = controller.maxDecodedBytes(DeviceTier.STANDARD),
+            currentDeviceTier = DeviceTier.STANDARD,
+            textureBudgetController = controller,
+            textureLoadQueue = queue,
+        ) { _, format ->
+            createCalls++
+            "tex-${format.name}-$createCalls"
+        }
+
+        assertEquals(4, result2.uploadedCount)
+        assertEquals(20, controller.residentCount)
+        assertFalse(result2.shouldLaunchNextBatch)
+        assertFalse(queue.hasPending)
+        for (id in allIds) {
+            assertNotNull("Texture $id must be uploaded after tier upgrade", controller.colorTexture(id))
+        }
+    }
+
+    @Test
+    fun finishBuildStudioTextureLoadBatchDoesNotLoopOnOversizedTextureWithoutProgressOrBudgetExpansion() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val queue = BuildStudioTextureLoadQueue()
+        val oversizedId = UUID.randomUUID()
+        val activeRequiredColorSpaces = mapOf(oversizedId to setOf(TextureColorSpace.SRGB))
+
+        assertTrue(queue.enqueue(listOf(oversizedId)))
+        val batch = queue.startNextBatch()!!
+        val initialMaxSlots = controller.maxTextureCount(DeviceTier.CONSTRAINED)
+        val initialMaxBytes = controller.maxDecodedBytes(DeviceTier.CONSTRAINED)
+
+        // Simulate decode loop skipping oversizedId due to byte cap (empty decodedMap, no misses, no tier upgrade).
+        val result = finishBuildStudioTextureLoadBatch(
+            batch = batch,
+            decodedMap = emptyMap(),
+            missedIds = emptyList(),
+            activeRequiredColorSpaces = activeRequiredColorSpaces,
+            initialMaxSlots = initialMaxSlots,
+            initialMaxBytes = initialMaxBytes,
+            currentDeviceTier = DeviceTier.CONSTRAINED,
+            textureBudgetController = controller,
+            textureLoadQueue = queue,
+        ) { _, _ -> "unused" }
+
+        assertEquals(0, result.uploadedCount)
+        assertFalse(result.shouldLaunchNextBatch)
+        assertFalse(queue.hasPending)
+        assertFalse(oversizedId in queue.attemptedTextureIds)
     }
 }
