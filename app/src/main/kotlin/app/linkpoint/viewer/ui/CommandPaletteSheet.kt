@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -126,11 +127,11 @@ internal data class CommandPaletteFeedback(
 @Composable
 internal fun WorldCommandPaletteSheet(
     host: ViewerHost,
+    modifier: Modifier = Modifier,
     startVoiceOnOpen: Boolean = false,
     playTransitionSound: Boolean = true,
     onDismiss: () -> Unit,
     onDispatchShortcutAction: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -239,6 +240,7 @@ internal fun CommandPaletteSheetContent(
     recentIds: List<String>,
     canUndo: Boolean,
     dictationController: ChatVoiceDictationController?,
+    modifier: Modifier = Modifier,
     speechRecognitionAvailable: Boolean = true,
     startVoiceOnOpen: Boolean = false,
     onRequestVoiceListening: ((onGranted: () -> Unit) -> Unit)? = null,
@@ -249,7 +251,6 @@ internal fun CommandPaletteSheetContent(
     onResolveApproval: (requestId: String, choice: McpApprovalChoice) -> Unit,
     onUndo: () -> Unit,
     onDismissSheet: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -457,7 +458,12 @@ internal fun CommandPaletteSheetContent(
     val announcementText = if (matches.isEmpty()) {
         stringResource(R.string.world_command_palette_no_matches_announcement)
     } else {
-        stringResource(R.string.world_command_palette_matches_announcement, matches.size, matches.first().entry.title)
+        pluralStringResource(
+            R.plurals.world_command_palette_matches_announcement,
+            matches.size,
+            matches.size,
+            matches.first().entry.title,
+        )
     }
 
     ViewportBoundedSheetBody(

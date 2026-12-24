@@ -70,8 +70,7 @@ class DisplayNameCache(
     }
 
     /** Return the cached [AvatarName] even if expired (for stale-while-revalidate UI display). */
-    fun getEvenIfExpired(agentId: UUID): AvatarName? =
-        if (agentId == Messages.NULL_UUID) null else entries[agentId]
+    fun getEvenIfExpired(agentId: UUID): AvatarName? = if (agentId == Messages.NULL_UUID) null else entries[agentId]
 
     /** Snapshot of all cached [AvatarName] entries (including non-expired and seeded legacy entries). */
     fun snapshot(): Map<UUID, AvatarName> = entries.filterKeys { it != Messages.NULL_UUID }

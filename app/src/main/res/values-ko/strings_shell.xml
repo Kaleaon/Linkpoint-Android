@@ -498,19 +498,14 @@
     <string name="offline_build_shape_prism">프리즘</string>
     <string name="offline_build_shape_sphere">구</string>
     <string name="offline_build_shape_torus">토러스</string>
-    <string name="offline_build_studio_alpha">알파</string>
-    <string name="offline_build_studio_blank_texture">빈 텍스처</string>
-    <string name="offline_build_studio_clear_texture">지우기</string>
     <string name="offline_build_studio_create_prim">프림 생성</string>
     <string name="offline_build_studio_delete">삭제</string>
     <string name="offline_build_studio_empty_scene">로컬 씬에 프림이 없습니다. 프림 생성을 눌러 시작하세요.</string>
-    <string name="offline_build_studio_position_section">위치 (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="other">%1$d개 프림 · %2$d개 선택됨</item>
     </plurals>
     <string name="offline_build_studio_select_all">모두 선택</string>
     <string name="offline_build_studio_subtitle">로컬 프림 작업 공간 · 계정 또는 네트워크 불필요</string>
-    <string name="offline_build_studio_texture_label">텍스처: %1$s</string>
     <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
     <string name="offline_build_studio_viewport_cd">오프라인 빌드 스튜디오 3D 뷰포트</string>
     <string name="offline_build_studio_viewport_fallback_body">이 기기에서 3D 미리보기가 일시 중지되었거나 사용할 수 없습니다. 오브젝트, 텍스처 및 정렬 수치 제어는 계속 완전히 활성화됩니다.</string>

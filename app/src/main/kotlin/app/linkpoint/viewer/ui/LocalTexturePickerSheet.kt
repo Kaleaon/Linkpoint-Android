@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CameraAlt
@@ -279,6 +281,7 @@ internal fun LocalTexturePickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
                 .testTag("local_texture_picker_sheet"),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -463,7 +466,6 @@ internal fun LocalTexturePickerSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
                         .heightIn(max = 380.dp),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {

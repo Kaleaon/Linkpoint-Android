@@ -457,6 +457,7 @@
     <string name="diagnostics_copy_system_info">システム情報をコピー</string>
     <string name="diagnostics_copy_telemetry">テレメトリスナップショットをコピー</string>
     <string name="diagnostics_frame_time_label">フレーム時間</string>
+    <string name="diagnostics_http_asset_inbound_label">受信 HTTP アセット</string>
     <string name="diagnostics_live_telemetry_title">シミュレーターリアルタイムテレメトリ</string>
     <string name="diagnostics_network_panel_subtitle">UDP 帯域とシミュレーターホスト</string>
     <string name="diagnostics_network_panel_title">ネットワークとプロトコルスタック</string>
@@ -836,13 +837,19 @@
     <string name="group_preferences_subtitle">このグループに対する通知とプロファイルのリストの制御</string>
     <string name="group_preferences_title">リファレンス</string>
     <string name="group_role_abilities_clear">クリア</string>
-    <string name="group_role_abilities_count">%1$d / %2$d 件が有効</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="other">%1$d / %2$d 件が有効</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">有効のみ</string>
     <string name="group_role_abilities_heading">権限</string>
     <string name="group_role_abilities_no_matches">条件に一致する権限がありません。</string>
-    <string name="group_role_abilities_overflow_chip">他 %1$d 件</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="other">他 %1$d 件</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">権限検索をクリア</string>
-    <string name="group_role_abilities_search_placeholder">%1$d 件の権限を検索…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="other">%1$d 件の権限を検索…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">すべて選択</string>
     <string name="group_role_action_delete">削除</string>
     <string name="group_role_action_edit">編集</string>
@@ -1798,6 +1805,22 @@
     <string name="outfits_arc_unlimited">無制限</string>
     <string name="outfits_arc_within_limit">上限 %1$s 以内</string>
     <string name="outfits_collapse_contents_cd">アウトフィットの内容を非表示</string>
+    <string name="outfits_color_dominant_dots_cd">アウトフィットの主要色</string>
+    <string name="outfits_color_filter_empty">この色見本に一致する保存済みアウトフィットはありません。</string>
+    <string name="outfits_color_manual_picker_subtitle">色見本を選び、知覚的な色の近さでアウトフィットを絞り込みます。</string>
+    <string name="outfits_color_manual_picker_title">色見本を選択</string>
+    <string name="outfits_color_manual_swatch_fallback">色見本を手動で選択</string>
+    <string name="outfits_color_match_button">色を照合</string>
+    <string name="outfits_color_match_button_cd">カメラで現実の色を取得し、一致するアウトフィットを探す</string>
+    <string name="outfits_color_match_percent">一致度 %1$d%%</string>
+    <string name="outfits_color_swatch_charcoal">チャコール</string>
+    <string name="outfits_color_swatch_clear_cd">色フィルターを解除</string>
+    <string name="outfits_color_swatch_cobalt">コバルト</string>
+    <string name="outfits_color_swatch_crimson">クリムゾン</string>
+    <string name="outfits_color_swatch_emerald">ディープエメラルド</string>
+    <string name="outfits_color_swatch_gold">ゴールド</string>
+    <string name="outfits_color_swatch_ivory">アイボリー</string>
+    <string name="outfits_color_swatch_sampled">取得した色：%1$s</string>
     <string name="outfits_detach_all">すべて取り外す</string>
     <string name="outfits_detach_all_confirm_body">装着中のボディアタッチメントをまとめて取り外します。HUD と RLVa でロックされたアタッチメントは残ります。</string>
     <string name="outfits_detach_all_confirm_body_with_huds">装着中のボディアタッチメントと HUD をまとめて取り外します。RLVa でロックされたアタッチメントは残ります。</string>
@@ -1810,6 +1833,60 @@
     <string name="outfits_diagnostics_section_title">外観診断</string>
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
+    <string name="outfits_hygiene_broken_links_row">リンク切れ（%1$d）</string>
+    <string name="outfits_hygiene_button">整理</string>
+    <string name="outfits_hygiene_button_cd">ワードローブの整理チェックを開く</string>
+    <string name="outfits_hygiene_cancel">キャンセル</string>
+    <string name="outfits_hygiene_clean_badge">問題なし</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="other">壊れたリンク %1$d 件を削除しました。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="other">壊れたリンク %1$d 件を削除しました</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s。%2$s。</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="other">空の衣装フォルダー %1$d 件を削除しました。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="other">空の衣装フォルダー %1$d 件を削除しました</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">ワードローブを整理中…</string>
+    <string name="outfits_hygiene_cleanup_failed">一部のワードローブ整理操作を完了できませんでした。</string>
+    <string name="outfits_hygiene_close_cd">ワードローブの整理チェックを閉じる</string>
+    <string name="outfits_hygiene_confirm_action">今すぐ整理</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="other">マイ衣装から壊れたリンク %1$d 件を削除しますか？現在着用中の衣装とライブラリのリンクは変更されません。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="other">壊れたリンク %1$d 件を削除し</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s、%2$s？</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="other">空の衣装フォルダー %1$d 件をゴミ箱に移動しますか？</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="other">空の衣装フォルダー %1$d 件をゴミ箱に移動しますか</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">ワードローブの整理を確認</string>
+    <string name="outfits_hygiene_crawl_incomplete">インベントリの同期が進行中です。誤検出を防ぐため、すべてのフォルダーの読み込みが完了してからリンク切れを確認します。</string>
+    <string name="outfits_hygiene_delete_empty_folders">空のフォルダーを削除</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="other">一致するアイテム %1$d 件</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">重複（%1$d）</string>
+    <string name="outfits_hygiene_empty_category">このカテゴリに問題はありません。</string>
+    <string name="outfits_hygiene_empty_folders_row">空のフォルダー（%1$d）</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="other">問題 %1$d 件</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">リンク切れや空のフォルダーを整理するには、グリッドに接続してください。</string>
+    <string name="outfits_hygiene_remove_broken_links">リンク切れを削除</string>
+    <string name="outfits_hygiene_review_clean">確認して整理</string>
+    <string name="outfits_hygiene_title">ワードローブの整理</string>
+    <string name="outfits_hygiene_unworn_days">最後の着用：%1$d 日前</string>
+    <string name="outfits_hygiene_unworn_never">未着用</string>
+    <string name="outfits_hygiene_unworn_row">90日以上未着用（%1$d）</string>
     <string name="outfits_item_added">%1$s を追加しました</string>
     <string name="outfits_item_badge_in_trash">ゴミ箱内</string>
     <string name="outfits_item_detached">%1$s を取り外しました</string>
