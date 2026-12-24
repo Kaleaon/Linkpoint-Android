@@ -2757,6 +2757,57 @@ fun ThemedExpandableRow(
 }
 
 /**
+ * Unlabeled, look-adapted slider wrapping [SkinSlider] with centralized [SliderHapticTracker],
+ * [HapticEffect.SLIDER_STEP], and [UiInteractionSound.SLIDER_DETENT] detent feedback.
+ *
+ * Use this for inline bars, scrubbers, and custom-labeled rows where [ThemedLabeledSlider]'s
+ * built-in header chrome is provided by the surrounding layout.
+ */
+@Composable
+fun ThemedSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    playInteractionSound: Boolean = true,
+    playHapticFeedback: Boolean = true,
+) {
+    val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
+    val hapticTracker = remember(valueRange, steps) {
+        SliderHapticTracker(initialValue = value, valueRange = valueRange, steps = steps)
+    }
+    SideEffect {
+        hapticTracker.sync(value, valueRange, steps)
+    }
+    SkinSlider(
+        value = value,
+        onValueChange = { next ->
+            if (!enabled) return@SkinSlider
+            if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
+                if (playHapticFeedback) {
+                    performHaptic(HapticEffect.SLIDER_STEP)
+                }
+                if (playInteractionSound) {
+                    performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                }
+            }
+            onValueChange(next)
+        },
+        modifier = modifier,
+        valueRange = valueRange,
+        steps = steps,
+        enabled = enabled,
+        onValueChangeFinished = onValueChangeFinished,
+        interactionSource = interactionSource,
+    )
+}
+
+/**
  * Accessible labeled [Slider] exposing `contentDescription = label` and domain-formatted
  * `stateDescription` (`%`, `°`, `MB`, `mm`, `m`, `x`) so TalkBack announces both the control's
  * name and real-world value instead of raw normalized floats (WCAG 2.2 SC 4.1.2, ARIA6).
