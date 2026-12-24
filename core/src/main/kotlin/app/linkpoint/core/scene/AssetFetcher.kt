@@ -187,9 +187,16 @@ class MeshFetcher(
     private fun normalizeLod(preferredLod: String?): String = preferredLod ?: DEFAULT_LOD
 
     // The null UUID names no mesh (CapabilityAssetCache and SoundFetcher
-    // already fail closed on it): never fetch ?mesh_id=<null uuid>, cache
-    // a decode/failure/metadata entry for it, or serve a poisoned one.
-    private fun isNullUuid(id: UUID): Boolean = id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
+    // already fail closed on it), and neither do the blank/invisible/BoM
+    // texture sentinels MaterialFetcher refuses: a mesh slot carrying one
+    // (corrupt or hand-edited prim data) has no mesh asset to fetch. Never
+    // fetch ?mesh_id=<sentinel>, cache a decode/failure/metadata entry for
+    // it, or serve a poisoned one.
+    private fun isNullUuid(id: UUID): Boolean =
+        (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
+            id == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            AvatarTextureSlots.isBomSentinel(id)
 
     private fun isCustomDecoder(): Boolean = meshDecoder !== defaultMeshDecoder
 
@@ -955,8 +962,24 @@ class MaterialFetcher(
     /** Snapshot of material cache hits, misses, HTTP errors, active HTTP requests, and decode latency. */
     fun telemetrySnapshot(): AssetFetcherTelemetry = cache.telemetrySnapshot()
 
+    /**
+     * True for ids that can never name a glTF material asset: the null/blank
+     * UUIDs, built-in invisible textures, and Bakes on Mesh sentinels. A face
+     * or terrain layer carrying one in its material slot has no material to
+     * fetch; requesting it would enqueue a doomed capability download (and a
+     * failure tombstone) for a sentinel. Extended-PBR and transmission/
+     * thickness texture ids ride the same material, so refusing the sentinel
+     * material id here covers every slot at once.
+     */
+    private fun isSentinelMaterialId(id: UUID): Boolean =
+        id == FaceAppearance.NULL_ID ||
+            id == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            AvatarTextureSlots.isBomSentinel(id)
+
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID): GltfMaterial? {
+        if (isSentinelMaterialId(id)) return null
         if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) {
             return localMaterialResolver?.invoke(id)
         }
@@ -965,13 +988,14 @@ class MaterialFetcher(
 
     /** Start (or join) the download. Call every frame for visible material faces; it is cheap once started. */
     fun request(id: UUID, forceRetry: Boolean = false): Deferred<Result<GltfMaterial>>? {
+        if (isSentinelMaterialId(id)) return null
         if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) {
             return null
         }
         return cache.request(id, forceRetry = forceRetry)
     }
 
-    fun failure(id: UUID): Throwable? = cache.failure(id)
+    fun failure(id: UUID): Throwable? = if (isSentinelMaterialId(id)) null else cache.failure(id)
 
     /** Current in-memory material cache ceiling in bytes. */
     val maxCachedBytes: Long get() = cache.maxCachedBytes
@@ -993,7 +1017,8 @@ class MaterialFetcher(
 
     /**
      * Evict a single server PBR material [id] from RAM, failure caches, and glTF disk cache.
-     * Skips [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic local preview IDs.
+     * Skips sentinel IDs ([FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], invisible textures,
+     * BoM sentinels) and synthetic local preview IDs.
      */
     fun evict(id: UUID): Boolean = evict(listOf(id)) > 0
 
@@ -1001,15 +1026,15 @@ class MaterialFetcher(
      * Evict targeted server PBR material [ids] from RAM, failure caches, and glTF disk cache
      * so subsequent frames re-fetch fresh material assets.
      *
-     * Skips [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic
-     * [app.linkpoint.core.image.LocalTextureRegistry] UUIDs. Returns the number of unique
-     * material entries evicted from RAM or failure caches.
+     * Skips sentinel IDs ([FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], invisible textures,
+     * BoM sentinels) and synthetic [app.linkpoint.core.image.LocalTextureRegistry] UUIDs. Returns the
+     * number of unique material entries evicted from RAM or failure caches.
      */
     fun evict(ids: Collection<UUID>): Int {
         if (ids.isEmpty()) return 0
         val sanitized = ArrayList<UUID>(ids.size)
         for (id in ids) {
-            if (id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) continue
+            if (isSentinelMaterialId(id)) continue
             if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) continue
             val _ = sanitized.add(id)
         }
@@ -1124,11 +1149,20 @@ class SculptFetcher(
     /** Snapshot of sculpt cache hits, misses, HTTP errors, active HTTP requests, and decode latency. */
     fun telemetrySnapshot(): AssetFetcherTelemetry = cache.telemetrySnapshot()
 
-    fun peek(id: UUID): J2kImage? = cache.peek(id)
+    // Built-in invisible textures and Bakes on Mesh sentinels can never be
+    // a sculpt map: fetching one would decode an alpha/bake texture into
+    // garbage geometry and tombstone the failure. The null UUID is already
+    // refused by CapabilityAssetCache; the blank texture stays fetchable
+    // because it is a real texture asset.
+    private fun isSentinelSculptId(id: UUID): Boolean =
+        AvatarTextureSlots.isInvisibleTexture(id) || AvatarTextureSlots.isBomSentinel(id)
 
-    fun failure(id: UUID): Throwable? = cache.failure(id)
+    fun peek(id: UUID): J2kImage? = if (isSentinelSculptId(id)) null else cache.peek(id)
 
-    fun request(id: UUID, forceRetry: Boolean = false): Boolean = cache.request(id, forceRetry = forceRetry) != null
+    fun failure(id: UUID): Throwable? = if (isSentinelSculptId(id)) null else cache.failure(id)
+
+    fun request(id: UUID, forceRetry: Boolean = false): Boolean =
+        !isSentinelSculptId(id) && cache.request(id, forceRetry = forceRetry) != null
 
     /** Snapshot of all currently decoded sculpt map images in memory, keyed by sculpt texture UUID. */
     fun loadedSculpts(): Map<UUID, J2kImage> = cache.completedEntries()

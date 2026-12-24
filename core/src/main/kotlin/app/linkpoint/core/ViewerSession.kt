@@ -16291,8 +16291,20 @@ class ViewerSession(
         }
     }
 
+    // The null UUID and the blank/invisible/BoM texture sentinels can never
+    // name a notecard, landmark, or LSL text asset: a slot carrying one
+    // (corrupt or hand-edited data) has no asset to fetch, so never serve a
+    // poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
+    // for it. Same sentinel set the mesh/material/anim/settings/sound
+    // fetchers refuse.
+    private fun isSentinelTextAssetId(assetId: UUID): Boolean =
+        assetId == Messages.NULL_UUID ||
+            assetId == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(assetId) ||
+            AvatarTextureSlots.isBomSentinel(assetId)
+
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
@@ -26296,7 +26308,7 @@ class ViewerSession(
 
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> {
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
@@ -33604,10 +33616,10 @@ class ViewerSession(
      * via the region's `ViewerAsset` capability (with disk cache support).
      */
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
-        if (assetType == 7) return readNotecard(assetId).first
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This asset has no readable asset ID.")
         }
+        if (assetType == 7) return readNotecard(assetId).first
         if (assetType == FT_LANDMARK) {
             return String(fetchLandmarkAssetBytes(assetId, timeoutMs = 20_000), Charsets.UTF_8)
         }
@@ -33857,6 +33869,9 @@ class ViewerSession(
      * and in-flight request deduplication across Favorites and World Map resolution.
      */
     private suspend fun fetchLandmarkAssetBytes(assetId: UUID, timeoutMs: Int): ByteArray {
+        if (isSentinelTextAssetId(assetId)) {
+            throw java.io.IOException("This landmark has no readable asset ID.")
+        }
         val canonicalKey = "landmark_id_$assetId"
         val legacyKey = "landmark_$assetId"
         val cached = withContext(Dispatchers.IO) {
