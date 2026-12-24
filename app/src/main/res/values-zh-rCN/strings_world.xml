@@ -87,6 +87,7 @@
     <string name="automation_match_parcel_label">地块名称过滤（留空匹配任意）</string>
     <string name="automation_match_region_label">区域名称过滤（留空匹配任意）</string>
     <string name="automation_maturity_adult">成人</string>
+    <string name="automation_maturity_any">任意分级</string>
     <string name="automation_maturity_general">通用</string>
     <string name="automation_maturity_moderate">适中</string>
     <string name="automation_maturity_tiers_label">区域分级</string>
