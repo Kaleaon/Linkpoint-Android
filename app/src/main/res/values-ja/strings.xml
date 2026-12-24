@@ -12693,6 +12693,20 @@
         <item quantity="other">%1$d 件のスクリプトをリセットしました</item>
     </plurals>
     <string name="world_inspector_uuid_label">オブジェクト UUID</string>
+    <string name="world_inventory_restore_no_copy_blocked">コピー不可アイテム「%1$s」の元の位置への復元は、永久消失を防ぐためSecond Lifeではブロックされています。代わりに「世界にレズ」を使用してください。</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="other">Second Lifeでコピー不可オブジェクトを元の位置に復元すると、リージョンが配置を拒否した場合に永久に失われる可能性があります。選択した%1$d件はコピー不可です（%2$s）。</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Second Lifeでコピー不可オブジェクトを元の位置に復元すると、リージョンが配置を拒否した場合に永久に失われる可能性があります。%1$sはコピー不可です。</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Second Lifeでコピー不可アイテムを保護</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="other">コピー可能な%1$d件を復元</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">代わりに世界にレズ</string>
+    <string name="world_inventory_restore_to_last_position">元の位置に復元</string>
+    <string name="world_inventory_restore_to_last_position_desc">オブジェクトを以前のリージョン座標と回転に戻す</string>
+    <string name="world_inventory_restore_to_world">世界に復元</string>
+    <string name="world_inventory_restored_to_last_position">%1$sを元の位置に復元しました</string>
     <string name="world_inventory_rez_in_world">世界のレズ</string>
     <string name="world_inventory_rez_in_world_desc">アバターの前にオブジェクトを配置する</string>
     <string name="world_joystick_mode_strafe">シュトラフ</string>

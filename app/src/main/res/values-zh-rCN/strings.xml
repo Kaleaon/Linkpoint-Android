@@ -12693,6 +12693,20 @@
         <item quantity="other">已重置 %1$d 个脚本</item>
     </plurals>
     <string name="world_inspector_uuid_label">对象 UUID</string>
+    <string name="world_inventory_restore_no_copy_blocked">为防止永久丢失，Second Life 已阻止将不可复制物品“%1$s”恢复到上次位置。请改用“在世界中放置”。</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="other">在 Second Life 中将不可复制对象恢复到上次位置时，如果区域拒绝放置，可能会导致永久丢失。已选择的 %1$d 个物品不可复制（%2$s）。</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">在 Second Life 中将不可复制对象恢复到上次位置时，如果区域拒绝放置，可能会导致永久丢失。%1$s 不可复制。</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">已在 Second Life 上保护不可复制物品</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="other">恢复 %1$d 个可复制物品</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">改用世界中放置</string>
+    <string name="world_inventory_restore_to_last_position">恢复到上次位置</string>
+    <string name="world_inventory_restore_to_last_position_desc">将对象放回之前的区域坐标和旋转角度</string>
+    <string name="world_inventory_restore_to_world">恢复到世界</string>
+    <string name="world_inventory_restored_to_last_position">已将 %1$s 恢复到上次位置</string>
     <string name="world_inventory_rez_in_world">世界的雷兹</string>
     <string name="world_inventory_rez_in_world_desc">将对象放置在您的外观前</string>
     <string name="world_joystick_mode_strafe">斯特拉夫语Name</string>
