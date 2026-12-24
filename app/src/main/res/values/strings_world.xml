@@ -1490,7 +1490,10 @@
     <string name="world_build_rez_studio_plan_error_open_file">Unable to open the selected file.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Studio plan file exceeds the %1$d MB limit.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Rezzing prim \"%1$s\" was blocked by the viewer session.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Rez stopped before any upload or prim: %1$d referenced bundled asset payloads are missing. Re-export the plan with its assets, or turn off bundled-asset upload.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">Rez stopped before any upload or prim: %1$d referenced bundled asset payload is missing. Re-export the plan with its assets, or turn off bundled-asset upload.</item>
+        <item quantity="other">Rez stopped before any upload or prim: %1$d referenced bundled asset payloads are missing. Re-export the plan with its assets, or turn off bundled-asset upload.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timed out waiting for simulator ObjectUpdate for \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez failed (%2$s). %1$d prim was already rezzed in-world.</item>
@@ -1605,7 +1608,6 @@
     <string name="world_build_studio_alpha_mode_mask">Alpha Masking</string>
     <string name="world_build_studio_alpha_mode_none">None</string>
     <string name="world_build_studio_apply_shape_parameters">Apply Shape Parameters</string>
-    <string name="world_build_studio_apply_texture_color">Apply Texture &amp; Color</string>
     <string name="world_build_studio_apply_texture_material">Apply Texture &amp; Material</string>
     <string name="world_build_studio_apply_transform">Apply Transform</string>
     <string name="world_build_studio_base_material_load_failed">Failed to load base material asset.</string>
@@ -2311,7 +2313,6 @@
     <string name="world_command_palette_category_routines">Routines</string>
     <string name="world_command_palette_category_settings">Settings</string>
     <string name="world_command_palette_category_social">Social</string>
-    <string name="world_command_palette_chip_cd">Open Command Palette</string>
     <string name="world_command_palette_chip_label">Commands</string>
     <string name="world_command_palette_clear_cd">Clear search</string>
     <string name="world_command_palette_confirm_title">Confirmation required: %1$s</string>
@@ -2320,7 +2321,10 @@
     <string name="world_command_palette_kill_switch_banner">Emergency Kill Switch is engaged. All command execution is disabled until re-armed in Agent Control Center.</string>
     <string name="world_command_palette_listening">Listening… speak a command</string>
     <string name="world_command_palette_listening_muted_voice">Listening… spatial voice temporarily muted</string>
-    <string name="world_command_palette_matches_announcement">%1$d matches. Top match: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d match. Top match: %2$s</item>
+        <item quantity="other">%1$d matches. Top match: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">No matching commands</string>
     <string name="world_command_palette_routine_started">Started routine: %1$s</string>
     <string name="world_command_palette_run">Run</string>
@@ -3435,7 +3439,15 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Unsupported asset type for .oxp export</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Export stopped: %1$s exceeds this device\'s %2$d MB per-asset limit.</string>
     <string name="world_oxp_backup_export_button">Export .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">Missing %1$d assets and %2$d content items that failed to download.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">%1$d asset failed to download</item>
+        <item quantity="other">%1$d assets failed to download</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">%1$d content item failed to download</item>
+        <item quantity="other">%1$d content items failed to download</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary" tools:ignore="PluralsCandidate">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Bundle permitted scripts, notecards, sounds, and animations</string>
     <string name="world_oxp_backup_include_contents_title">Include object contents</string>

@@ -648,6 +648,17 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
             showDivider = false,
         )
     }
+    if (look.look.seg == SegStyle.TEXT) {
+        return ThemedTabRowStyle(
+            containerColor = Color.Transparent,
+            contentColor = look.segActiveContent,
+            unselectedContentColor = look.segInactiveContent,
+            dividerColor = look.headerDividerColor.copy(alpha = look.segmentedDividerAlpha),
+            dividerThickness = look.controlBorderWidth,
+            indicatorShape = RectangleShape,
+            showDivider = true,
+        )
+    }
     val containerColor = look.sectionSurface
     val dividerStyle = resolveThemedDividerStyle(
         look = look,
