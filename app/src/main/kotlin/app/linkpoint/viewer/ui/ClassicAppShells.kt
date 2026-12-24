@@ -1545,7 +1545,7 @@ internal fun FrutigerAeroShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .safeBottomBarPadding()
-                        .padding(horizontal = panelGap, vertical = 2.dp)
+                        .padding(horizontal = panelGap, vertical = 1.dp)
                         .heightIn(min = dockBarHeight)
                         .shadow(chromeElevation, railContainerShape)
                         .clip(railContainerShape)
@@ -1565,7 +1565,7 @@ internal fun FrutigerAeroShell(
                         // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = 2.dp,
+                            vertical = 1.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
@@ -2193,7 +2193,6 @@ internal fun MacAquaShell(
                             .padding(vertical = if (isCompressed) 2.dp else 5.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}")
                         if (isCompressed) {
-                            val badgeCount = state.badgeCount(dest)
                             Row(
                                 modifier = itemModifier,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2210,7 +2209,7 @@ internal fun MacAquaShell(
                                 }
                                 ShellBadgedTabIcon(
                                     destination = dest,
-                                    badgeCount = 0,
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
@@ -2225,13 +2224,6 @@ internal fun MacAquaShell(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
-                                if (badgeCount > 0) {
-                                    ShellTabBadge(
-                                        count = badgeCount,
-                                        destination = dest,
-                                        active = active,
-                                    )
-                                }
                             }
                         } else {
                             Column(
@@ -2330,7 +2322,6 @@ internal fun MacAquaShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
-                            overflowFadeColor = cs.surfaceContainerHigh,
                             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),

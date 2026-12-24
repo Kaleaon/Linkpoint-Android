@@ -1210,7 +1210,7 @@ private fun CommandRoutineRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
             .audioClickable(enabled = !disabled, role = Role.Button, onClick = onRun)
-            .semantics(mergeDescendants = true) { contentDescription = runCd }
+            .semantics(mergeDescendants = false) { contentDescription = runCd }
             .padding(
                 start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
                 end = 6.dp,
@@ -1253,6 +1253,7 @@ private fun CommandRoutineRow(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(look.buttonShape)
+                .audioClickable(enabled = !disabled, role = Role.Button, onClick = onRun)
                 .testTag("command_palette_run_${entry.id}"),
         ) {
             val stateTokens = rememberThemedControlStateTokens()
