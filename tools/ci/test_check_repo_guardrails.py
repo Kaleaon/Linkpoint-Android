@@ -567,6 +567,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
 
+    def test_fails_when_pr_audit_workflow_drops_default_branch_checkout_pin(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/pr-audit.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "          ref: ${{ github.event.repository.default_branch }}\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pr-audit.yml", result.stderr)
+        self.assertIn("must pin ref to ${{ github.event.repository.default_branch }}", result.stderr)
+
+    def test_fails_when_pr_audit_workflow_drops_persist_credentials_false(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/pr-audit.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "          persist-credentials: false\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pr-audit.yml", result.stderr)
+        self.assertIn("must set persist-credentials: false", result.stderr)
+
+    def test_fails_when_pr_audit_workflow_unguards_workflow_dispatch(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/pr-audit.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "      (github.event_name == 'workflow_dispatch' &&\n"
+            "       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||\n"
+        )
+        replacement = "      github.event_name == 'workflow_dispatch' ||\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pr-audit.yml", result.stderr)
+        self.assertIn("must guard workflow_dispatch to the default branch", result.stderr)
+
     def test_fails_when_refresh_workflow_adds_issue_comment_trigger(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"

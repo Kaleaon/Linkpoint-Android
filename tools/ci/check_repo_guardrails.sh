@@ -2819,6 +2819,47 @@ else
   end
 end
 
+# 7b. Ensure pr-audit.yml pins actions/checkout to the default branch with persist-credentials: false and guards workflow_dispatch to the default branch.
+pr_audit_wf_path = File.join(repo_root, ".github", "workflows", "pr-audit.yml")
+pr_audit_wf = YAML.safe_load(File.read(pr_audit_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+pr_audit_jobs = pr_audit_wf.is_a?(Hash) && pr_audit_wf["jobs"].is_a?(Hash) ? pr_audit_wf["jobs"] : {}
+pr_audit_job = pr_audit_jobs["audit-open-prs"]
+if !pr_audit_job.is_a?(Hash) || !pr_audit_job["steps"].is_a?(Array)
+  errors << "pr-audit.yml: missing audit-open-prs job steps"
+else
+  audit_if_normalized = pr_audit_job["if"].to_s.gsub(/\s+/, " ").strip
+  expected_dispatch_guard = "github.event_name == \x27workflow_dispatch\x27 && github.ref == format(\x27refs/heads/{0}\x27, github.event.repository.default_branch)"
+  if !audit_if_normalized.include?(expected_dispatch_guard) ||
+     audit_if_normalized.match?(/github\.event_name\s*==\s*[\x27"]workflow_dispatch[\x27"]\s*(?:\|\||\z)/)
+    errors << "pr-audit.yml (job audit-open-prs): if condition must guard workflow_dispatch to the default branch (#{expected_dispatch_guard})"
+  end
+
+  has_pr_audit_checkout = false
+  pr_audit_job["steps"].each_with_index do |step, idx|
+    next unless step.is_a?(Hash)
+
+    step_label = step["name"] || "step ##{idx + 1}"
+    uses = step["uses"].to_s.strip
+    next unless uses.start_with?("actions/checkout@")
+
+    has_pr_audit_checkout = true
+    with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+    checkout_ref = with_cfg["ref"].to_s.strip
+    unless checkout_ref == "${{ github.event.repository.default_branch }}"
+      errors << "pr-audit.yml (job audit-open-prs, #{step_label.inspect}): actions/checkout must pin ref to ${{ github.event.repository.default_branch }} (got #{with_cfg["ref"].inspect})"
+    end
+
+    persist = with_cfg["persist-credentials"]
+    unless persist == false || persist.to_s.strip.downcase == "false"
+      errors << "pr-audit.yml (job audit-open-prs, #{step_label.inspect}): actions/checkout must set persist-credentials: false (got #{persist.inspect})"
+    end
+  end
+
+  unless has_pr_audit_checkout
+    errors << "pr-audit.yml (job audit-open-prs): missing actions/checkout step"
+  end
+end
+
 # 8. Enforce one uniform 40-character commit SHA across all actions/cache* references.
 cache_shas = Hash.new { |h, k| h[k] = [] }
 action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "*", "action.yml")).sort
