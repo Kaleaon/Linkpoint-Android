@@ -38,7 +38,10 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
@@ -689,26 +692,99 @@ class ResponsiveLayoutsComposeRobolectricTest {
             radarBounds.bottom.value <= mapBounds.top.value + 1f,
         )
 
-        val modeChip = composeRule.onNodeWithTag("persistent_pane_mode_chip")
-        val _ = modeChip.assertWidthIsAtLeast(48.dp)
-        val _ = modeChip.assertHeightIsAtLeast(48.dp)
+        val bothChip = composeRule.onNodeWithTag("persistent_pane_mode_chip")
+        val radarChip = composeRule.onNodeWithTag("persistent_pane_mode_radar")
+        val mapChip = composeRule.onNodeWithTag("persistent_pane_mode_map")
+        val _ = bothChip.assertWidthIsAtLeast(48.dp)
+        val _ = bothChip.assertHeightIsAtLeast(48.dp)
+        val _ = bothChip.assertTextEquals("Radar · Map")
+        val _ = bothChip.assertIsSelected()
+        val _ = radarChip.assertIsNotSelected()
+        val _ = mapChip.assertIsNotSelected()
 
-        // Cycle BOTH -> RADAR
-        val _ = modeChip.performClick()
+        // Direct select BOTH -> RADAR
+        val _ = radarChip.performClick()
         repeat(4) {
             androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
         }
         assertEquals(PersistentSidePaneMode.RADAR, observedMode)
         val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
+        val _ = radarChip.assertIsSelected()
+        val _ = bothChip.assertIsNotSelected()
+        val _ = mapChip.assertIsNotSelected()
+        val _ = bothChip.assertTextEquals("Radar · Map")
 
-        // Cycle RADAR -> MAP
-        val _ = modeChip.performClick()
+        // Direct select RADAR -> MAP
+        val _ = mapChip.performClick()
         repeat(4) {
             androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
         }
         assertEquals(PersistentSidePaneMode.MAP, observedMode)
+        val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
+        val _ = mapChip.assertIsSelected()
+        val _ = bothChip.assertIsNotSelected()
+        val _ = radarChip.assertIsNotSelected()
+        val _ = bothChip.assertTextEquals("Radar · Map")
+
+        // Direct select MAP -> BOTH
+        val _ = bothChip.performClick()
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(PersistentSidePaneMode.BOTH, observedMode)
+        val _ = bothChip.assertIsSelected()
+        val _ = radarChip.assertIsNotSelected()
+        val _ = mapChip.assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
+        val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun persistentRadarMapPanePreservesMinimumRadarHeightOnNarrowShortTabletopBothPane() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 310, right = 420, bottom = 330),
+            isSeparating = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 420.dp, height = 640.dp)) {
+                        NonWorldSplitHost(
+                            host = app.host,
+                            destination = NavDestination.FRIENDS,
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            posture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 420f,
+                            containerHeightPx = 640f,
+                            paneMode = PersistentSidePaneMode.BOTH,
+                            onCyclePaneMode = {},
+                            onSelectPaneMode = {},
+                        ) {
+                            Text("Friends Primary Narrow Short Tabletop")
+                        }
+                    }
+                }
+            }
+        }
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+        val radarBounds = composeRule.onNodeWithTag("persistent_pane_radar_section").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected RadarScope section to preserve >= ${PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP}dp height on narrow short tabletop BOTH pane, got ${radarBounds.height.value}dp",
+            radarBounds.height.value >= PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP - 1f,
+        )
         val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
     }
 
