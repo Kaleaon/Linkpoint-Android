@@ -1654,9 +1654,12 @@ internal fun Main(
                     val isDesktopShellActive = isWide &&
                         shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
                         desktopChrome.enabled
-                    val hostMoreHeaderInShell = effectiveNavChrome == NavChrome.BOTTOM_DOCK &&
-                        !isDesktopShellActive &&
-                        !zenMode
+                    val hostMoreHeaderInShell = shouldHostMoreHeaderInShell(
+                        effectiveNavChrome = effectiveNavChrome,
+                        isDesktopShellActive = isDesktopShellActive,
+                        zenMode = zenMode,
+                        compactPolicy = compactPolicy,
+                    )
                     val chromeState =
                         ShellChromeState(
                             title = formattedTitle,
@@ -1724,13 +1727,17 @@ internal fun Main(
                             null
                         },
                     )
+                    val moreSubscreenHeaderHost: ((ShellSubscreenHeader?) -> Unit)? =
+                        remember(hostMoreHeaderInShell) {
+                            if (hostMoreHeaderInShell) {
+                                { header -> moreSubscreenHeader = header }
+                            } else {
+                                null
+                            }
+                        }
                     CompositionLocalProvider(
                         LocalShellTopOverlayInsetReporter provides { shellTopOverlayInsetDp = it },
-                        LocalMoreSubscreenHeaderHost provides if (hostMoreHeaderInShell) {
-                            { header -> moreSubscreenHeader = header }
-                        } else {
-                            null
-                        },
+                        LocalMoreSubscreenHeaderHost provides moreSubscreenHeaderHost,
                     ) {
                         LinkpointNavChromeShell(
                             navChrome = layout.navChrome,

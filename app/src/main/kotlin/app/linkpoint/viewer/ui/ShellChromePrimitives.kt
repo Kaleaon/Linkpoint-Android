@@ -1131,6 +1131,25 @@ internal fun shouldCollectShellTelemetry(
     }
 }
 
+/**
+ * Resolves whether the Polished bottom-dock shell should lift [MoreScreen] subscreen
+ * navigation into its top app bar instead of letting [MoreScreen] render an inline header.
+ *
+ * When [ShellCompactHeightPolicy.mergeHeaderIntoRail] is true (wide compact-height viewports
+ * such as landscape phones), the shell omits its top bar in favor of compact rail actions, so
+ * shell hosting must be disabled to keep the inline More back button, title, and return chip
+ * visible.
+ */
+internal fun shouldHostMoreHeaderInShell(
+    effectiveNavChrome: NavChrome,
+    isDesktopShellActive: Boolean,
+    zenMode: Boolean,
+    compactPolicy: ShellCompactHeightPolicy,
+): Boolean = effectiveNavChrome == NavChrome.BOTTOM_DOCK &&
+    !isDesktopShellActive &&
+    !zenMode &&
+    !compactPolicy.mergeHeaderIntoRail
+
 @Composable
 internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
     val resolvedWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
@@ -2867,18 +2886,16 @@ internal fun ShellCompactMergedHeaderContent(
     merged: Boolean,
     content: @Composable () -> Unit,
 ) {
-    if (merged) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+    Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+        if (merged) {
             ShellTopBarFrame(
                 host = host,
                 applyStatusBarsPadding = false,
             ) {}
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                content()
-            }
         }
-    } else {
-        content()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            content()
+        }
     }
 }
 
