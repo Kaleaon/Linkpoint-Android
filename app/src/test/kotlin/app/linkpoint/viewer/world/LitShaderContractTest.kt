@@ -619,6 +619,8 @@ class LitShaderContractTest {
             "prim_lit_ext_mask",
             "prim_lit_ext_blend",
             "prim_lit_refract",
+            "avatar_skin_sss",
+            "avatar_skin_sss_mask",
             "prim_mirror",
             "terrain",
             "terrain_low",
@@ -1126,6 +1128,8 @@ class LitShaderContractTest {
             "prim_lit_mask.mat",
             "prim_lit_low.mat",
             "prim_lit_mask_low.mat",
+            "avatar_skin_sss.mat",
+            "avatar_skin_sss_mask.mat",
             "terrain.mat",
             "terrain_low.mat",
             "prim_mirror.mat",
@@ -1184,6 +1188,70 @@ class LitShaderContractTest {
                 0,
                 filterMask and Material.UserVariantFilterBit.VSM,
             )
+        }
+    }
+
+    @Test
+    fun avatarSkinSubsurfaceMaterialsSatisfyShadingModelVariantFilterPrepareOrderAndSamplerBudget() {
+        val specs = listOf(
+            Triple("avatar_skin_sss.mat", "opaque", false),
+            Triple("avatar_skin_sss_mask.mat", "masked", true),
+        )
+        val normalAssignPattern = Regex("""\bmaterial\.normal\s*=""")
+        val doubleSidedFalsePattern = Regex("""\bdoubleSided\s*:\s*false\b""")
+        val doubleSidedTruePattern = Regex("""\bdoubleSided\s*:\s*true\b""")
+        val vertexDomainObjectPattern = Regex("""\bvertexDomain\s*:\s*object\b""")
+
+        for ((fileName, expectedBlending, expectAlphaToCoverage) in specs) {
+            val raw = File(materialsDir(), fileName).readText()
+            val header = extractMaterialHeaderBlock(raw)
+            val expanded = mat(fileName)
+            val parsed = MatFileParser.parse(expanded)
+
+            assertEquals("$fileName must declare shadingModel : subsurface", "subsurface", parsed.shadingModel)
+            assertEquals("$fileName must declare blending : $expectedBlending", expectedBlending, parsed.blending)
+            assertEquals("$fileName must declare vertexDomain : object", "object", parsed.vertexDomain)
+            assertTrue("$fileName header must explicitly declare vertexDomain : object", vertexDomainObjectPattern.containsMatchIn(header))
+            assertTrue("$fileName header must explicitly declare doubleSided : false", doubleSidedFalsePattern.containsMatchIn(header))
+            assertFalse("$fileName header must not declare doubleSided : true", doubleSidedTruePattern.containsMatchIn(header))
+            assertFalse("$fileName parsed doubleSided must be false", parsed.doubleSided)
+            assertEquals("$fileName alphaToCoverage mismatch", expectAlphaToCoverage, parsed.alphaToCoverage)
+
+            assertTrue("$fileName must filter stereo variant", parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) })
+            assertTrue("$fileName must filter fog variant", parsed.variantFilter.any { it.equals("fog", ignoreCase = true) })
+            assertFalse("$fileName must NEVER filter ssr variant", parsed.variantFilter.any { it.equals("ssr", ignoreCase = true) })
+            assertFalse("$fileName must NEVER filter vsm variant", parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) })
+            val filterMask = MobileMaterialCompiler.mapVariantFilterMask(parsed.variantFilter)
+            assertEquals("$fileName variantFilter mask must not set SSR", 0, filterMask and Material.UserVariantFilterBit.SSR)
+            assertEquals("$fileName variantFilter mask must not set VSM", 0, filterMask and Material.UserVariantFilterBit.VSM)
+
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertEquals("$fileName must stay at exactly 9 user samplers (zero extra samplers)", 9, samplerCount)
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            assertEquals("$fileName must declare uSubsurfaceThickness as float", "float", paramsByName["uSubsurfaceThickness"]?.type)
+            assertEquals("$fileName must declare uSubsurfacePower as float", "float", paramsByName["uSubsurfacePower"]?.type)
+            assertEquals("$fileName must declare uSubsurfaceColor as float3", "float3", paramsByName["uSubsurfaceColor"]?.type)
+
+            val materialFnStart = expanded.indexOf("void material(inout MaterialInputs material)")
+            assertTrue("$fileName: material() entry point must exist", materialFnStart >= 0)
+            val body = expanded.substring(materialFnStart)
+            val gateIndex = body.indexOf("if (materialParams.uUseNormalMap > 0.5)")
+            val prepareIndex = body.indexOf("prepareMaterial(material);")
+            val normalMatch = normalAssignPattern.find(body)
+            assertTrue("$fileName: normal map gate must exist", gateIndex >= 0)
+            assertTrue("$fileName: prepareMaterial(material) must exist", prepareIndex >= 0)
+            assertNotNull("$fileName: material.normal assignment must exist", normalMatch)
+            assertTrue("$fileName: normal map gate must precede material.normal", gateIndex < normalMatch!!.range.first)
+            assertTrue("$fileName: material.normal must precede prepareMaterial(material)", normalMatch.range.first < prepareIndex)
+            assertFalse(
+                "$fileName: material.normal must not be assigned after prepareMaterial(material)",
+                normalAssignPattern.containsMatchIn(body.substring(prepareIndex)),
+            )
+
+            assertTrue("$fileName must define PBR_LIT_SUBSURFACE", body.contains("#define PBR_LIT_SUBSURFACE 1"))
+            assertTrue("$fileName must assign material.thickness", body.contains("material.thickness = clamp(materialParams.uSubsurfaceThickness, 0.0, 1.0);"))
+            assertTrue("$fileName must assign material.subsurfacePower", body.contains("material.subsurfacePower = max(materialParams.uSubsurfacePower, 0.001);"))
+            assertTrue("$fileName must assign material.subsurfaceColor", body.contains("material.subsurfaceColor = max(materialParams.uSubsurfaceColor, vec3(0.0));"))
         }
     }
 }

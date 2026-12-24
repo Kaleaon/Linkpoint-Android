@@ -392,4 +392,38 @@ class AvatarSilhouetteLifecycleTest {
         assertEquals(Long.MIN_VALUE, zeroBoneRev)
         assertEquals(listOf("copy_transform"), zeroBoneEvents)
     }
+
+    @Test
+    fun `syncOverlayMorphWeights uploads initial and changed weights only for a bound overlay`() {
+        var uploads = 0
+        var revision = Long.MIN_VALUE
+        fun sync(hasMorphBuffer: Boolean, drawnRevision: Long) {
+            revision = AvatarSilhouetteLifecycle.syncOverlayMorphWeights(
+                hasMorphBuffer = hasMorphBuffer,
+                overlayMorphRevision = revision,
+                drawnMorphRevision = drawnRevision,
+                uploadWeights = { uploads++ },
+            )
+        }
+
+        // CPU fallback has no morph buffer even when the body morphs.
+        sync(false, 0L)
+        assertEquals(Long.MIN_VALUE, revision)
+        assertEquals(0, uploads)
+
+        sync(true, 0L)
+        assertEquals(0L, revision)
+        assertEquals(1, uploads)
+        sync(true, 0L)
+        assertEquals(1, uploads)
+        sync(true, 1L)
+        assertEquals(1L, revision)
+        assertEquals(2, uploads)
+
+        // A recreated overlay is a new instance and needs the already-applied body weights.
+        revision = Long.MIN_VALUE
+        sync(true, 1L)
+        assertEquals(1L, revision)
+        assertEquals(3, uploads)
+    }
 }
