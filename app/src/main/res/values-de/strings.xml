@@ -1240,6 +1240,18 @@
     <string name="inventory_quick_recents_collapse_cd">Kürzliche Objekte einklappen</string>
     <string name="inventory_quick_recents_expand_cd">Kürzliche Objekte ausklappen</string>
     <string name="inventory_redo_applied">%1$s wiederholt</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="one">%1$s für %2$d Objekt wiederholt (%3$d fehlgeschlagen).</item>
+        <item quantity="other">%1$s für %2$d Objekte wiederholt (%3$d fehlgeschlagen).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="one">%1$s für %2$d Objekt wiederholt (%3$d fehlgeschlagen, %4$d fehlend).</item>
+        <item quantity="other">%1$s für %2$d Objekte wiederholt (%3$d fehlgeschlagen, %4$d fehlend).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="one">%1$s für %2$d Objekt wiederholt (%3$d fehlend).</item>
+        <item quantity="other">%1$s für %2$d Objekte wiederholt (%3$d fehlend).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">Wiederholen nicht möglich: Objekt oder Ordner existiert nicht mehr.</string>
     <string name="inventory_search_placeholder">Suchen Sie alle Inventar …</string>
     <string name="inventory_section_library">Bibliothek</string>
@@ -1323,6 +1335,18 @@
     <string name="inventory_undo_action_rename">Umbenennen</string>
     <string name="inventory_undo_action_trash">In den Papierkorb verschieben</string>
     <string name="inventory_undo_applied">%1$s rückgängig gemacht</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="one">%1$s für %2$d Objekt rückgängig gemacht (%3$d fehlgeschlagen).</item>
+        <item quantity="other">%1$s für %2$d Objekte rückgängig gemacht (%3$d fehlgeschlagen).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="one">%1$s für %2$d Objekt rückgängig gemacht (%3$d fehlgeschlagen, %4$d fehlend).</item>
+        <item quantity="other">%1$s für %2$d Objekte rückgängig gemacht (%3$d fehlgeschlagen, %4$d fehlend).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="one">%1$s für %2$d Objekt rückgängig gemacht (%3$d fehlend).</item>
+        <item quantity="other">%1$s für %2$d Objekte rückgängig gemacht (%3$d fehlend).</item>
+    </plurals>
     <string name="inventory_undo_moved">%1$s verschoben</string>
     <string name="inventory_undo_renamed">Umbenannt in %1$s</string>
     <string name="inventory_undo_target_missing">Rückgängig nicht möglich: Objekt oder Ordner existiert nicht mehr.</string>

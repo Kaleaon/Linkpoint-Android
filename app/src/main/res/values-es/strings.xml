@@ -1285,6 +1285,21 @@
     <string name="inventory_quick_recents_collapse_cd">Contraer elementos recientes</string>
     <string name="inventory_quick_recents_expand_cd">Expandir elementos recientes</string>
     <string name="inventory_redo_applied">Se rehizo %1$s</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="one">Se rehizo %1$s en %2$d elemento (%3$d con error).</item>
+        <item quantity="many">Se rehizo %1$s en %2$d elementos (%3$d con error).</item>
+        <item quantity="other">Se rehizo %1$s en %2$d elementos (%3$d con error).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="one">Se rehizo %1$s en %2$d elemento (%3$d con error, %4$d ausentes).</item>
+        <item quantity="many">Se rehizo %1$s en %2$d elementos (%3$d con error, %4$d ausentes).</item>
+        <item quantity="other">Se rehizo %1$s en %2$d elementos (%3$d con error, %4$d ausentes).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="one">Se rehizo %1$s en %2$d elemento (%3$d ausentes).</item>
+        <item quantity="many">Se rehizo %1$s en %2$d elementos (%3$d ausentes).</item>
+        <item quantity="other">Se rehizo %1$s en %2$d elementos (%3$d ausentes).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">No se puede rehacer: el elemento o la carpeta ya no existe.</string>
     <string name="inventory_search_placeholder">Buscar todo el inventario…</string>
     <string name="inventory_section_library">Biblioteca</string>
@@ -1368,6 +1383,21 @@
     <string name="inventory_undo_action_rename">el cambio de nombre</string>
     <string name="inventory_undo_action_trash">el envío a la Papelera</string>
     <string name="inventory_undo_applied">Se deshizo %1$s</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="one">Se deshizo %1$s en %2$d elemento (%3$d con error).</item>
+        <item quantity="many">Se deshizo %1$s en %2$d elementos (%3$d con error).</item>
+        <item quantity="other">Se deshizo %1$s en %2$d elementos (%3$d con error).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="one">Se deshizo %1$s en %2$d elemento (%3$d con error, %4$d ausentes).</item>
+        <item quantity="many">Se deshizo %1$s en %2$d elementos (%3$d con error, %4$d ausentes).</item>
+        <item quantity="other">Se deshizo %1$s en %2$d elementos (%3$d con error, %4$d ausentes).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="one">Se deshizo %1$s en %2$d elemento (%3$d ausentes).</item>
+        <item quantity="many">Se deshizo %1$s en %2$d elementos (%3$d ausentes).</item>
+        <item quantity="other">Se deshizo %1$s en %2$d elementos (%3$d ausentes).</item>
+    </plurals>
     <string name="inventory_undo_moved">Se movió %1$s</string>
     <string name="inventory_undo_renamed">Renombrado a %1$s</string>
     <string name="inventory_undo_target_missing">No se puede deshacer: el elemento o la carpeta ya no existe.</string>
