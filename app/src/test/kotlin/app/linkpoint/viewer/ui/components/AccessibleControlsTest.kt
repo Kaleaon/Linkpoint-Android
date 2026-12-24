@@ -1129,6 +1129,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateFolderDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesMoveLandmarkDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedInlineStatusBanner.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
@@ -3259,9 +3260,12 @@ class AccessibleControlsTest {
             ),
         )
 
-        // Verify AccessibleModalOverlayHost wiring in AccessibleModalOverlayHost.kt
-        val hostFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt")
-            .readText()
+        // Verify AccessibleModalOverlayHost wiring in AccessibleControls.kt
+        val controlsSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt",
+        ).joinToString("") { resolveAppFile(it).readText() }
+        val hostFn = controlsSrc
             .substringAfter("fun AccessibleModalOverlayHost(")
         assertTrue("AccessibleModalOverlayHost must use Dialog", hostFn.contains("Dialog("))
         assertTrue(

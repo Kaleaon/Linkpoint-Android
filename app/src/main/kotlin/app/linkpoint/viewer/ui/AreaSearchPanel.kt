@@ -1241,11 +1241,15 @@ fun AreaSearchPanel(
                             },
                             buyEnabled = isConnected,
                             isSeatedOnItem = isSeated && seatedObjectLocalId != null && seatedObjectLocalId == item.localId,
-                            onSit = {
-                                item.fullId?.let { id ->
-                                    val ok = session.sitOn(id)
-                                    sitStandStatus = if (ok) null else sitBlockedRlvaMessage
+                            onSit = if (!item.isAvatar && !item.isAttachment && (session.scene.get(item.localId)?.let { session.scene.canSitOn(it) } ?: true)) {
+                                {
+                                    item.fullId?.let { id ->
+                                        val ok = session.sitOn(id)
+                                        sitStandStatus = if (ok) null else sitBlockedRlvaMessage
+                                    }
                                 }
+                            } else {
+                                null
                             },
                             onStand = {
                                 val ok = session.standUp()
@@ -3157,7 +3161,7 @@ private fun AreaSearchResultRow(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("area_search_stand_${item.localId}"),
                     )
-                } else if (!item.isAvatar && onSit != null) {
+                } else if (!item.isAvatar && !item.isAttachment && onSit != null) {
                     ThemedHudChip(
                         label = sitLabel,
                         icon = Icons.Filled.EventSeat,
