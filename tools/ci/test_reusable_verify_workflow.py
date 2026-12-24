@@ -1289,11 +1289,26 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("instrumentation", override["description"].lower())
         self.assertIn("macrobenchmark", override["description"].lower())
 
-        verify_with = publish["jobs"]["verify"]["with"]
+        verify_full = publish["jobs"]["verify-full"]
         self.assertEqual(
-            verify_with["instrumentation_non_blocking"],
+            verify_full.get("uses"),
+            "./.github/workflows/reusable-verify.yml",
+        )
+        verify_full_with = verify_full["with"]
+        self.assertEqual(
+            verify_full_with["instrumentation_non_blocking"],
             "${{ github.event_name == 'workflow_dispatch' && "
             "inputs.override_instrumentation_failure }}",
+        )
+
+        verify_outputs = publish["jobs"]["verify"].get("outputs", {})
+        self.assertEqual(
+            verify_outputs.get("instrumentation_outcome"),
+            "${{ needs.verify-full.outputs.instrumentation_outcome }}",
+        )
+        self.assertEqual(
+            verify_outputs.get("macrobenchmark_outcome"),
+            "${{ needs.verify-full.outputs.macrobenchmark_outcome }}",
         )
 
         reusable = _load_workflow(REUSABLE_VERIFY_YML)
