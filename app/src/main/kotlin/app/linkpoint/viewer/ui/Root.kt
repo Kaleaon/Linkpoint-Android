@@ -2623,7 +2623,11 @@ private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
             host.dismissLocalRegionPairing()
             scope.launch {
                 try {
-                    val _ = host.addCustomGrid(payload.loginUrl, payload.label ?: defaultLocalRegionName)
+                    val _ = host.addCustomGrid(
+                        rawUri = payload.loginUrl,
+                        customLabel = payload.label ?: defaultLocalRegionName,
+                        tlsFingerprintSha256 = payload.tlsFingerprintSha256,
+                    )
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {

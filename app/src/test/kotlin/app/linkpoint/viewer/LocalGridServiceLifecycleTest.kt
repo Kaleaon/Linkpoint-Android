@@ -112,6 +112,7 @@ class LocalGridServiceLifecycleTest {
             serviceName: String,
             port: Int,
             regionName: String,
+            tlsFingerprintSha256: String?,
         ) {
             registeredNsdAds += Triple(serviceName, port, regionName)
         }

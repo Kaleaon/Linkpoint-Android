@@ -1624,6 +1624,11 @@ class ViewerHost(
             allowsLocal = allowsLocal,
             allowCleartextCaps = grid.allowCleartextCaps,
             allowInsecureTls = grid.allowInsecureTls,
+            tlsFingerprintSha256 = if (grid.isCustom) {
+                EndpointPolicy.normalizeTlsFingerprint(grid.tlsFingerprintSha256)
+            } else {
+                null
+            },
         )
     }
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
@@ -10892,6 +10897,7 @@ class ViewerHost(
                     loginUrl = payload.loginUrl,
                     inviteCode = payload.inviteCode,
                     label = payload.label,
+                    tlsFingerprintSha256 = payload.tlsFingerprintSha256,
                 )
 
             is PairingPayload.McpClient -> null
@@ -11020,7 +11026,7 @@ class ViewerHost(
 
     fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean = localTextureController.promoteLocalTextureToUpload(localTextureId)
 
-    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): Int = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
+    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): app.linkpoint.core.image.PromotionDispatchStatus = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
 
     fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean = localTextureController.promoteLocalPbrMaterialToUpload(localMaterialId)
 
@@ -15169,13 +15175,16 @@ class ViewerHost(
         customLabel: String = "",
         allowCleartextCaps: Boolean = false,
         allowInsecureTls: Boolean = false,
+        tlsFingerprintSha256: String? = null,
     ): Grid = withContext(Dispatchers.IO) {
         val normalized = LoginClient.normalizeLoginUri(rawUri)
         val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
+        val normalizedTlsFp = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256)
         val probePolicy = EndpointPolicy.forGrid(
             allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
             allowCleartextCaps = allowCleartextCaps,
             allowInsecureTls = allowInsecureTls,
+            tlsFingerprintSha256 = normalizedTlsFp,
         )
         val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
         val grid = LoginClient.resolveCustomGrid(
@@ -15185,6 +15194,7 @@ class ViewerHost(
             allowCleartextCaps = allowCleartextCaps,
             allowInsecureTls = allowInsecureTls,
             endpointPolicy = probePolicy,
+            tlsFingerprintSha256 = normalizedTlsFp,
         )
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
@@ -15211,10 +15221,14 @@ class ViewerHost(
 
         val normalized = LoginClient.normalizeLoginUri(rawUri)
         val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
+        val preservedTlsFp = existingGrid.tlsFingerprintSha256.takeIf {
+            normalized.equals(existingGrid.loginUrl, ignoreCase = true)
+        }
         val probePolicy = EndpointPolicy.forGrid(
             allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
             allowCleartextCaps = allowCleartextCaps,
             allowInsecureTls = allowInsecureTls,
+            tlsFingerprintSha256 = preservedTlsFp,
         )
         val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
         val resolved = LoginClient.resolveCustomGrid(
@@ -15223,6 +15237,8 @@ class ViewerHost(
             customLabel,
             allowCleartextCaps = allowCleartextCaps,
             allowInsecureTls = allowInsecureTls,
+            endpointPolicy = probePolicy,
+            tlsFingerprintSha256 = preservedTlsFp,
         )
         val sameLoginUrl = resolved.loginUrl.equals(existingGrid.loginUrl, ignoreCase = true)
         val probedMetadataAvailable = resolved.gridInfoUrl.isNotEmpty()
@@ -15273,6 +15289,7 @@ class ViewerHost(
             },
             allowCleartextCaps = allowCleartextCaps,
             allowInsecureTls = allowInsecureTls,
+            tlsFingerprintSha256 = if (sameLoginUrl) existingGrid.tlsFingerprintSha256 else null,
         )
         val updatedList = prefs.updateCustomGrid(existingGrid.key, updatedGrid)
         customGrids.value = updatedList
@@ -15310,10 +15327,14 @@ class ViewerHost(
 
         val normalized = LoginClient.normalizeLoginUri(effectiveUri)
         val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = effectiveCleartext)
+        val preservedTlsFp = existingGrid.tlsFingerprintSha256.takeIf {
+            normalized.equals(existingGrid.loginUrl, ignoreCase = true)
+        }
         val probePolicy = EndpointPolicy.forGrid(
             allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || effectiveCleartext,
             allowCleartextCaps = effectiveCleartext,
             allowInsecureTls = effectiveInsecureTls,
+            tlsFingerprintSha256 = preservedTlsFp,
         )
         val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
         val resolved = LoginClient.resolveCustomGrid(
@@ -15322,6 +15343,8 @@ class ViewerHost(
             effectiveLabel,
             allowCleartextCaps = effectiveCleartext,
             allowInsecureTls = effectiveInsecureTls,
+            endpointPolicy = probePolicy,
+            tlsFingerprintSha256 = preservedTlsFp,
         )
         if (resolved.gridInfoUrl.isEmpty()) {
             throw IllegalStateException("Could not fetch /get_grid_info from $normalized")
@@ -15337,6 +15360,11 @@ class ViewerHost(
             helpUrl = resolved.helpUrl,
             allowCleartextCaps = effectiveCleartext,
             allowInsecureTls = effectiveInsecureTls,
+            tlsFingerprintSha256 = if (resolved.loginUrl.equals(existingGrid.loginUrl, ignoreCase = true)) {
+                existingGrid.tlsFingerprintSha256
+            } else {
+                null
+            },
         )
         val updatedList = prefs.updateCustomGrid(existingGrid.key, refreshedGrid)
         customGrids.value = updatedList

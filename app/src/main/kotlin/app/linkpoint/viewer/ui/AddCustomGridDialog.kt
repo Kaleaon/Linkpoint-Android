@@ -80,8 +80,18 @@ internal fun AddCustomGridDialog(
             allowInsecureTls: Boolean,
         ) -> Unit
     )? = null,
+    onAddGridWithTlsPin: (
+        suspend (
+            rawUri: String,
+            nickname: String,
+            allowCleartextCaps: Boolean,
+            allowInsecureTls: Boolean,
+            tlsFingerprintSha256: String?,
+        ) -> Unit
+    )? = null,
     initialUri: String = "",
     initialLabel: String = "",
+    initialTlsFingerprintSha256: String? = null,
     onApplyScannedInviteCode: (String) -> Unit = {},
     discoveryClientFactory: ((Context) -> LanGridDiscoveryClient)? = null,
     editingGrid: Grid? = null,
@@ -125,6 +135,9 @@ internal fun AddCustomGridDialog(
     }
     var allowInsecureTls by rememberSaveable(editingGrid?.key) {
         mutableStateOf(editingGrid?.allowInsecureTls ?: false)
+    }
+    var tlsFingerprintSha256 by rememberSaveable(editingGrid?.key, initialTlsFingerprintSha256) {
+        mutableStateOf(editingGrid?.tlsFingerprintSha256 ?: initialTlsFingerprintSha256)
     }
     var resolvedGrid by remember(editingGrid?.key) { mutableStateOf(editingGrid) }
     var pendingLocalRegionConfirm by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
@@ -187,6 +200,7 @@ internal fun AddCustomGridDialog(
             onConfirm = {
                 uriText = scanned.loginUrl
                 nicknameText = scanned.label ?: context.getString(R.string.shell_local_region_default_name)
+                tlsFingerprintSha256 = scanned.tlsFingerprintSha256
                 onApplyScannedInviteCode(scanned.inviteCode)
                 errorMessage = null
                 pendingLocalRegionConfirm = null
@@ -251,11 +265,25 @@ internal fun AddCustomGridDialog(
                                     allowInsecureTls,
                                 )
                             } else {
+                                val tlsPinAdd = onAddGridWithTlsPin
                                 val transportAdd = onAddGridWithTransport
-                                if (transportAdd != null) {
-                                    transportAdd(uriText, nicknameText, allowCleartextCaps, allowInsecureTls)
-                                } else {
-                                    onAddGrid(uriText, nicknameText)
+                                when {
+                                    tlsPinAdd != null -> tlsPinAdd(
+                                        uriText,
+                                        nicknameText,
+                                        allowCleartextCaps,
+                                        allowInsecureTls,
+                                        tlsFingerprintSha256,
+                                    )
+
+                                    transportAdd != null -> transportAdd(
+                                        uriText,
+                                        nicknameText,
+                                        allowCleartextCaps,
+                                        allowInsecureTls,
+                                    )
+
+                                    else -> onAddGrid(uriText, nicknameText)
                                 }
                             }
                         } catch (e: CancellationException) {
@@ -352,6 +380,7 @@ internal fun AddCustomGridDialog(
                                 onClick = {
                                     uriText = grid.loginUrl
                                     nicknameText = grid.displayName
+                                    tlsFingerprintSha256 = grid.tlsFingerprintSha256
                                     errorMessage = null
                                 },
                                 enabled = !probing,
@@ -409,6 +438,9 @@ internal fun AddCustomGridDialog(
         ThemedTextField(
             value = uriText,
             onValueChange = {
+                if (it != uriText) {
+                    tlsFingerprintSha256 = null
+                }
                 uriText = it
                 errorMessage = null
                 refreshStatusMessage = null
