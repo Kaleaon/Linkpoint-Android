@@ -52,6 +52,7 @@ import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -133,6 +134,10 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             complexityXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
+        val singleRowTopEssentials = maxWidth < 360.dp ||
+            maxHeight < 520.dp ||
+            density.fontScale > 1.3f ||
+            (maxWidth < 420.dp && currentEffectiveFontScale() >= 1.75f)
         val chipsContent: @Composable () -> Unit = {
             if (!isTabletViewport && audioSettings.masterMuted) {
                 AudioMuteHudChip(
@@ -494,7 +499,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             ) {
                 chipsContent()
             }
-        } else if (maxWidth < 360.dp || maxHeight < 520.dp || density.fontScale > 1.3f) {
+        } else if (singleRowTopEssentials) {
             LinkpointHorizontalScrollStrip(
                 modifier = Modifier.testTag("world_top_essentials_bar"),
                 horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),

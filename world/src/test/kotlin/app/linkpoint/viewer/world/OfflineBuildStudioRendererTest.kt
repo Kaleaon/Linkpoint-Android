@@ -3,6 +3,9 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
@@ -12,10 +15,16 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
@@ -33,6 +42,10 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import com.google.android.filament.Texture
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -43,6 +56,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 class OfflineBuildStudioRendererTest {
@@ -2107,6 +2121,235 @@ class OfflineBuildStudioRendererTest {
     }
 
     @Test
+    fun collectActiveBuildStudioTextureColorSpacesOmitsUnusedSpecularSlot() {
+        assertNull(buildStudioColorSpaceForPbrSlot(TextureSlot.SPECULAR))
+        assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.BASE_COLOR))
+        assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.EMISSIVE))
+        assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.NORMAL))
+        assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.METALLIC_ROUGHNESS))
+        assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.OCCLUSION))
+
+        val baseColorTex = UUID.randomUUID()
+        val normalTex = UUID.randomUUID()
+        val mrTex = UUID.randomUUID()
+        val emissiveTex = UUID.randomUUID()
+        val occlusionTex = UUID.randomUUID()
+        val specularTex = UUID.randomUUID()
+        val baseMatId = UUID.randomUUID()
+
+        val scene = SceneStore()
+        scene.putObject(
+            SimObject(
+                localId = 77L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                params = PrimParams(),
+                materialIds = listOf(baseMatId),
+            ),
+        )
+        val baseMaterials = mapOf(
+            baseMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseColorTex,
+                    TextureSlot.NORMAL to normalTex,
+                    TextureSlot.METALLIC_ROUGHNESS to mrTex,
+                    TextureSlot.EMISSIVE to emissiveTex,
+                    TextureSlot.OCCLUSION to occlusionTex,
+                    TextureSlot.SPECULAR to specularTex,
+                ),
+            ),
+        )
+
+        val colorSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = scene.snapshot(),
+            overridesForObject = scene::overridesFor,
+            baseMaterialLookup = baseMaterials::get,
+        )
+        assertFalse("Unused SPECULAR texture must be excluded from GPU upload scheduling", specularTex in colorSpaces)
+        assertEquals(
+            setOf(baseColorTex, normalTex, mrTex, emissiveTex, occlusionTex),
+            colorSpaces.keys,
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverPrioritizesProjectMaterialsAndDecodesOffMainThread() = runTest {
+        val cacheDir = Files.createTempDirectory("build-studio-async-resolver-test").toFile()
+        try {
+            val cacheManager = AssetCacheManager(cacheDir)
+            val grid = GridCacheKey.DEFAULT
+            val sharedMatId = UUID.randomUUID()
+            val diskOnlyMatId = UUID.randomUUID()
+            val meshId = UUID.randomUUID()
+            val sculptId = UUID.randomUUID()
+
+            val projectMat = GltfMaterial(metallicFactor = 0.9f, roughnessFactor = 0.1f)
+            val diskShadowedMat = GltfMaterial(metallicFactor = 0.2f, roughnessFactor = 0.8f)
+            val diskOnlyMat = GltfMaterial(metallicFactor = 0.5f, roughnessFactor = 0.4f)
+            fun gltfAssetEnvelope(mat: GltfMaterial): ByteArray = app.linkpoint.core.llsd.LlsdBinary.encode(
+                mapOf(
+                    "version" to "1.0",
+                    "type" to GltfMaterial.ASSET_TYPE,
+                    "data" to mat.toGltfJson(),
+                ),
+            )
+            cacheManager.gltfAssets.put(
+                "mat_$sharedMatId",
+                gltfAssetEnvelope(diskShadowedMat),
+            )
+            cacheManager.gltfAssets.put(
+                "mat_$diskOnlyMatId",
+                gltfAssetEnvelope(diskOnlyMat),
+            )
+
+            val fakeMeshBytes = byteArrayOf(1, 2, 3, 4)
+            val fakeSculptBytes = byteArrayOf(5, 6, 7, 8)
+            val decodedMesh = LlMesh.Decoded(
+                lod = "high_lod",
+                faces = PrimVolume.build(PrimParams()).faces,
+                hasSkin = false,
+            )
+            val decodedSculpt = J2kImage(
+                width = 4,
+                height = 4,
+                components = 3,
+                data = ByteArray(4 * 4 * 3) { 128.toByte() },
+            )
+
+            val ioDispatcher = StandardTestDispatcher(testScheduler)
+            val mainDispatcher = StandardTestDispatcher(testScheduler)
+            val meshDecodeCalls = AtomicInteger(0)
+            val sculptDecodeCalls = AtomicInteger(0)
+            val matParseCalls = AtomicInteger(0)
+
+            val resolver = BuildStudioAsyncAssetResolver(
+                projectBaseMaterialProvider = { id -> if (id == sharedMatId) projectMat else null },
+                projectMeshBytesProvider = { id -> if (id == meshId) fakeMeshBytes else null },
+                projectSculptBytesProvider = { id -> if (id == sculptId) fakeSculptBytes else null },
+                assetCacheManager = cacheManager,
+                effectiveGridKeyProvider = { grid },
+                deviceTierProvider = { DeviceTier.CONSTRAINED },
+                ioDispatcher = ioDispatcher,
+                mainDispatcher = mainDispatcher,
+                materialParser = { bytes ->
+                    val _ = matParseCalls.incrementAndGet()
+                    GltfMaterial.parseAsset(bytes)
+                },
+                meshDecoder = { bytes, _, maxInflated ->
+                    val _ = meshDecodeCalls.incrementAndGet()
+                    assertEquals(LlMesh.CONSTRAINED_MAX_INFLATED_BYTES, maxInflated)
+                    if (bytes.contentEquals(fakeMeshBytes)) decodedMesh else null
+                },
+                sculptDecoder = { bytes, _ ->
+                    val _ = sculptDecodeCalls.incrementAndGet()
+                    if (bytes.contentEquals(fakeSculptBytes)) decodedSculpt else null
+                },
+            )
+
+            // .pfs material takes immediate precedence over grid disk cache without parsing disk bytes.
+            assertEquals(projectMat, resolver.peekBaseMaterial(sharedMatId))
+            // Unresolved disk material, mesh, and sculpt return null synchronously with zero I/O or decode.
+            assertNull(resolver.peekBaseMaterial(diskOnlyMatId))
+            assertNull(resolver.peekMesh(meshId))
+            assertNull(resolver.peekSculpt(sculptId))
+            assertEquals(0, matParseCalls.get())
+            assertEquals(0, meshDecodeCalls.get())
+            assertEquals(0, sculptDecodeCalls.get())
+
+            val objects = listOf(
+                SimObject(
+                    localId = 1L,
+                    pcode = PCode.PRIM,
+                    materialIds = listOf(sharedMatId, diskOnlyMatId),
+                    sculpt = SculptInfo(assetId = meshId, type = 5),
+                ),
+                SimObject(
+                    localId = 2L,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(assetId = sculptId, type = 1),
+                ),
+            )
+
+            var resolvedSummary: BuildStudioResolvedAssetsSummary? = null
+            val job = resolver.scheduleResolution(
+                scope = this,
+                objects = objects,
+                onResolved = { summary -> resolvedSummary = summary },
+            )
+            assertNotNull(job)
+            // Before IO dispatcher runs, nothing has been parsed/decoded on caller thread.
+            assertEquals(0, matParseCalls.get())
+            assertEquals(0, meshDecodeCalls.get())
+            assertEquals(0, sculptDecodeCalls.get())
+
+            advanceUntilIdle()
+
+            assertEquals(
+                BuildStudioResolvedAssetsSummary(
+                    materialsResolved = 1,
+                    meshesResolved = 1,
+                    sculptsResolved = 1,
+                ),
+                resolvedSummary,
+            )
+            assertEquals(projectMat, resolver.peekBaseMaterial(sharedMatId))
+            assertEquals(diskOnlyMat.metallicFactor, resolver.peekBaseMaterial(diskOnlyMatId)?.metallicFactor)
+            assertSame(decodedMesh, resolver.peekMesh(meshId))
+            assertSame(decodedSculpt, resolver.peekSculpt(sculptId))
+            assertEquals(1, matParseCalls.get())
+            assertEquals(1, meshDecodeCalls.get())
+            assertEquals(1, sculptDecodeCalls.get())
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun asyncAssetResolverSkipsSentinelMaterialMeshAndSculptIds() {
+        // BoM/invisible sentinels name no material, mesh, or sculpt map:
+        // peek must not consult project providers and collectPendingAssets
+        // must not queue them for disk/cache resolution.
+        val bom = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+        val realMatId = UUID.randomUUID()
+        val resolver = BuildStudioAsyncAssetResolver(
+            projectBaseMaterialProvider = { id ->
+                if (id == bom || id == invisible) GltfMaterial(metallicFactor = 0.9f) else null
+            },
+            projectMeshBytesProvider = { byteArrayOf(1, 2, 3) },
+            projectSculptBytesProvider = { byteArrayOf(4, 5, 6) },
+        )
+        assertNull(resolver.peekBaseMaterial(bom))
+        assertNull(resolver.peekBaseMaterial(invisible))
+        assertNull(resolver.peekMesh(bom))
+        assertNull(resolver.peekMesh(invisible))
+        assertNull(resolver.peekSculpt(bom))
+        assertNull(resolver.peekSculpt(invisible))
+        val pending = resolver.collectPendingAssets(
+            listOf(
+                SimObject(
+                    localId = 1L,
+                    pcode = PCode.PRIM,
+                    materialIds = listOf(bom, invisible, realMatId),
+                    sculpt = SculptInfo(assetId = bom, type = 5),
+                ),
+                SimObject(
+                    localId = 2L,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(assetId = invisible, type = 1),
+                ),
+            ),
+        )
+        assertEquals(listOf(realMatId), pending.materialIds)
+        assertEquals(emptyList<UUID>(), pending.meshIds)
+        assertEquals(emptyList<UUID>(), pending.sculptIds)
+    }
+
+    @Test
     fun finishBuildStudioTextureLoadBatchFiltersStaleDecodedAndMissedIdsBeforeUploadOnConstrainedTier() {
         val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
         val controller = BuildStudioTextureBudgetController(cache)
@@ -2192,6 +2435,209 @@ class OfflineBuildStudioRendererTest {
         for (id in replacementIds) {
             assertNotNull("Replacement texture $id must be uploaded", controller.colorTexture(id))
         }
+    }
+
+    @Test
+    fun buildOfflineStudioPrimFacesBuildsMeshSculptFallbackAndStaticFlexibleRestPose() {
+        val meshId = UUID.randomUUID()
+        val sculptId = UUID.randomUUID()
+        val customMeshFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                0f, 0f, -0.5f,
+                1f, 0f, -0.5f,
+                0f, 0f, 0.5f,
+            ),
+            normals = floatArrayOf(
+                0f, 1f, 0f,
+                0f, 1f, 0f,
+                0f, 1f, 0f,
+            ),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+        )
+        val decodedMesh = LlMesh.Decoded(lod = "high_lod", faces = listOf(customMeshFace), hasSkin = false)
+        val sculptImage = J2kImage(
+            width = 4,
+            height = 4,
+            components = 3,
+            data = ByteArray(4 * 4 * 3) { i -> ((i * 17) and 0xFF).toByte() },
+        )
+
+        val meshPrim = SimObject(
+            localId = 10L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = meshId, type = 5),
+        )
+        val meshFaces = buildOfflineStudioPrimFaces(
+            obj = meshPrim,
+            worldRot = Quat.IDENTITY,
+            peekMesh = { id, _ -> if (id == meshId) decodedMesh else null },
+        )
+        assertEquals(1, meshFaces.size)
+        assertEquals(3, meshFaces.single().vertexCount)
+
+        // Missing mesh falls back to PrimVolume.build(obj.params).
+        val fallbackMeshFaces = buildOfflineStudioPrimFaces(
+            obj = meshPrim,
+            worldRot = Quat.IDENTITY,
+        )
+        assertEquals(PrimVolume.build(meshPrim.params).faces.size, fallbackMeshFaces.size)
+
+        // Sculpt prim builds via Sculpt.build when image is present.
+        val sculptPrim = SimObject(
+            localId = 11L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = sculptId, type = 1),
+        )
+        val sculptFaces = buildOfflineStudioPrimFaces(
+            obj = sculptPrim,
+            worldRot = Quat.IDENTITY,
+            peekSculpt = { id -> if (id == sculptId) sculptImage else null },
+        )
+        assertEquals(1, sculptFaces.size)
+        assertTrue(sculptFaces.single().vertexCount > 0)
+
+        // Flexible prim applies static rest-pose deformation at timeSeconds = 0f.
+        val flex = FlexibleParams(
+            softness = 3,
+            gravity = 4f,
+            drag = 1f,
+            wind = 0f,
+            tension = 1f,
+            force = Vec3(2f, 0f, 0f),
+        )
+        val flexPrim = SimObject(
+            localId = 12L,
+            pcode = PCode.PRIM,
+            flexible = flex,
+        )
+        val rigidFaces = PrimVolume.build(flexPrim.params).faces
+        val deformedFaces = buildOfflineStudioPrimFaces(
+            obj = flexPrim,
+            worldRot = Quat.IDENTITY,
+        )
+        assertEquals(rigidFaces.size, deformedFaces.size)
+        val anyVertexMoved = rigidFaces.zip(deformedFaces).any { (rigid, deformed) ->
+            rigid.positions.indices.any { idx -> abs(rigid.positions[idx] - deformed.positions[idx]) > 1e-4f }
+        }
+        assertTrue("Expected flexible prim rest-pose deformation at timeSeconds = 0f", anyVertexMoved)
+    }
+
+    @Test
+    fun resolveOfflineStudioLightsBuildsCappedPointAndSpotSpecs() {
+        val scene = SceneStore()
+        val spotTex = UUID.randomUUID()
+        for (i in 1..10) {
+            val isSpot = i == 1
+            scene.putObject(
+                SimObject(
+                    localId = i.toLong(),
+                    pcode = PCode.PRIM,
+                    position = Vec3(i.toFloat(), 0f, 1f),
+                    rotation = Quat.IDENTITY,
+                    light = LightParams(
+                        colorR = 1f,
+                        colorG = 0.9f,
+                        colorB = 0.8f,
+                        intensity = 1f,
+                        radius = 8f,
+                        falloff = 0.5f,
+                        cutoff = 0f,
+                    ),
+                    lightImage = if (isSpot) {
+                        LightImageParams(texture = spotTex, fov = 1.2f, focus = 0f, ambiance = 0f)
+                    } else {
+                        null
+                    },
+                ),
+            )
+        }
+
+        val constrainedSpecs = resolveOfflineStudioLights(
+            scene = scene,
+            objects = scene.snapshot(),
+            selectedLocalIds = emptySet(),
+            cameraPos = Vec3.ZERO,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(DeviceTierDefaults.CONSTRAINED.maxFilamentLocalLights, constrainedSpecs.size)
+        val spotSpec = constrainedSpecs.firstOrNull { it.localId == 1L }
+        assertNotNull(spotSpec)
+        assertTrue("Expected light with lightImage to resolve as SPOT", spotSpec!!.isSpot)
+        assertNotNull(spotSpec.direction)
+        assertTrue(spotSpec.spotOuter > 0f)
+
+        val pointSpec = constrainedSpecs.firstOrNull { it.localId == 2L }
+        assertNotNull(pointSpec)
+        assertFalse("Expected light without lightImage to resolve as POINT", pointSpec!!.isSpot)
+    }
+
+    @Test
+    fun offlineSessionPicksBundledMeshAndSculptPrims() {
+        val meshId = UUID.randomUUID()
+        val sculptId = UUID.randomUUID()
+        val boxMesh = LlMesh.Decoded(
+            lod = "high_lod",
+            faces = PrimVolume.build(PrimParams()).faces,
+            hasSkin = false,
+        )
+        // Simple uniform cube-ish sculpt map spanning -0.5..0.5 in X/Y/Z.
+        val w = 8
+        val h = 8
+        val data = ByteArray(w * h * 3)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val p = (y * w + x) * 3
+                data[p] = ((x * 255) / (w - 1)).toByte()
+                data[p + 1] = ((y * 255) / (h - 1)).toByte()
+                data[p + 2] = 128.toByte()
+            }
+        }
+        val sculptImage = J2kImage(width = w, height = h, components = 3, data = data)
+
+        val session = OfflineBuildStudioSession(
+            localMeshResolver = { id, _ -> if (id == meshId) boxMesh else null },
+            localSculptResolver = { id -> if (id == sculptId) sculptImage else null },
+        )
+        session.scene.putObject(
+            SimObject(
+                localId = 501L,
+                pcode = PCode.PRIM,
+                position = Vec3(0f, 0f, 0.5f),
+                scale = Vec3(1f, 1f, 1f),
+                sculpt = SculptInfo(assetId = meshId, type = 5),
+            ),
+        )
+        session.scene.putObject(
+            SimObject(
+                localId = 502L,
+                pcode = PCode.PRIM,
+                position = Vec3(4f, 0f, 0.5f),
+                scale = Vec3(2f, 2f, 2f),
+                sculpt = SculptInfo(assetId = sculptId, type = 3),
+            ),
+        )
+
+        val meshCamera = BuildStudioCameraState(
+            yawDeg = 0f,
+            pitchDeg = 0f,
+            distanceMeters = 4f,
+            target = Vec3(0f, 0f, 0.5f),
+        )
+        val meshHit = session.pickAtPixels(400f, 300f, 800, 600, meshCamera)
+        assertNotNull("Expected ray-pick hit on bundled MESH prim", meshHit)
+        assertEquals(501L, meshHit!!.obj.localId)
+
+        val sculptCamera = BuildStudioCameraState(
+            yawDeg = 0f,
+            pitchDeg = 80f,
+            distanceMeters = 4f,
+            target = Vec3(4f, 0f, 0.5f),
+        )
+        val sculptHit = session.pickAtPixels(400f, 300f, 800, 600, sculptCamera)
+        assertNotNull("Expected ray-pick hit on bundled SCULPT prim", sculptHit)
+        assertEquals(502L, sculptHit!!.obj.localId)
     }
 
     @Test

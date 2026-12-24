@@ -854,7 +854,7 @@ data class MapItemInfo(
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
 
-    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no snapshot/insignia texture: mask like the null UUID. Blank/invisible stay real. */
+    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no display texture (snapshot/insignia/profile/map/dialog/parcel media/terrain): mask like the null UUID. Blank/invisible stay real. */
     private fun textureIdOrNull(id: UUID): UUID =
         if (AvatarTextureSlots.isBomSentinel(id)) NULL_UUID else id
 
@@ -2846,7 +2846,7 @@ object Messages {
             .str1(description.take(254))
             .str1(musicUrl.take(254))
             .str1(mediaUrl.take(254))
-            .uuid(mediaId)
+            .uuid(textureIdOrNull(mediaId)) // MediaID
             .u8(if (mediaAutoScale) 1 else 0)
             .uuid(groupId)
             .s32(passPrice)
@@ -3796,8 +3796,8 @@ object Messages {
     ): Outgoing = Outgoing(
         Msg.AvatarPropertiesUpdate,
         agentData(agentId, sessionId)
-            .uuid(imageId)
-            .uuid(flImageId)
+            .uuid(textureIdOrNull(imageId))
+            .uuid(textureIdOrNull(flImageId))
             .str2(aboutText.take(4096))
             .str1(flAboutText.take(254))
             .bool(allowPublish)
@@ -4630,7 +4630,7 @@ object Messages {
                     val _ = r.f32()
                     val _ = r.uuid() // billable factor, cache id
                     repeat(4) { val _ = r.uuid() } // terrain base textures (unused)
-                    val detail = List(4) { r.uuid() }
+                    val detail = List(4) { textureIdOrNull(r.uuid()) }
                     val starts = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     val ranges = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     var regionId: UUID? = null
@@ -4663,7 +4663,7 @@ object Messages {
                             // Optional trailing PBR terrain block (Variable): 4 material UUIDs + optional 4 TextureTransforms.
                             val pbrCount = r.u8()
                             if (pbrCount > 0 && r.remaining >= 64) {
-                                materialIds = List(4) { r.uuid().takeIf { id -> id != NULL_UUID } }
+                                materialIds = List(4) { r.uuid().takeIf { id -> id != NULL_UUID && !AvatarTextureSlots.isBomSentinel(id) } }
                                 if (r.remaining >= 80) {
                                     materialTransforms = List(4) {
                                         val offsetU = r.f32().takeIf { it.isFinite() } ?: 0f
@@ -5004,7 +5004,7 @@ object Messages {
 
             Msg.ParcelMediaUpdate -> {
                 val url = r.str1()
-                val id = r.uuid()
+                val id = textureIdOrNull(r.uuid())
                 val auto = r.u8() != 0
                 // The extended block is missing from older simulators.
                 if (r.remaining >= 2) {
@@ -5032,7 +5032,7 @@ object Messages {
                 val objectName = r.str1()
                 val message = r.str2()
                 val channel = r.s32()
-                val imageId = r.uuid()
+                val imageId = textureIdOrNull(r.uuid())
                 val buttons = List(r.u8()) { r.str1() }
                 // Newer templates append an OwnerData block (one owner id per entry, in
                 // practice one). Older simulators end after the buttons; both are accepted.
@@ -5122,7 +5122,7 @@ object Messages {
                 val n = r.u8()
                 Incoming.MapBlocks(
                     List(n) {
-                        MapBlockInfo(r.u16(), r.u16(), r.str1(), r.u8(), r.u32(), r.u8(), r.u8(), r.uuid())
+                        MapBlockInfo(r.u16(), r.u16(), r.str1(), r.u8(), r.u32(), r.u8(), r.u8(), textureIdOrNull(r.uuid()))
                     },
                 )
             }
@@ -5159,8 +5159,8 @@ object Messages {
             Msg.AvatarPropertiesReply -> {
                 r.uuid()
                 val avatar = r.uuid()
-                val image = r.uuid()
-                val flImage = r.uuid()
+                val image = textureIdOrNull(r.uuid())
+                val flImage = textureIdOrNull(r.uuid())
                 val partner = r.uuid()
                 val about = r.str2()
                 val flAbout = r.str1()
