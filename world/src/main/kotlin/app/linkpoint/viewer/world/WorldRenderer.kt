@@ -1083,7 +1083,9 @@ class WorldRenderer(
         val isGpuSkinned: Boolean,
         val boneCount: Int,
         val appliedHiddenMask: BooleanArray,
+        val morphTargetBuffer: MorphTargetBuffer?,
         var appliedPoseRevision: Long = Long.MIN_VALUE,
+        var appliedVertexMorphRevision: Long = Long.MIN_VALUE,
     )
 
     internal val avatarSilhouetteOverlays = HashMap<Long, AvatarSilhouetteOverlay>()

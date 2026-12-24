@@ -553,6 +553,9 @@ internal class WorldRendererDiagnosticsDelegate(
             for (d in drawn.values) {
                 d.morphTargetBuffer?.let { active.add(it) }
             }
+            for (overlay in avatarSilhouetteOverlays.values) {
+                overlay.morphTargetBuffer?.let { active.add(it) }
+            }
             return active
         }
     }
