@@ -149,11 +149,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            raw_icons_allowlist_path = root / "tools/ci/raw_material_icons_allowlist.txt"
-            raw_icons_allowlist_path.write_text(
-                "# Stub raw Material icons allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
+            raw_icons_allowlist_dir = root / "tools/ci/raw_material_icons_allowlist"
+            if raw_icons_allowlist_dir.exists():
+                shutil.rmtree(raw_icons_allowlist_dir)
+            raw_icons_allowlist_dir.mkdir(parents=True, exist_ok=True)
 
             compose_stability_path = root / "compose_stability.conf"
             compose_stability_path.write_text(
@@ -1455,6 +1454,27 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_msg, result.stderr)
 
+    def test_fails_when_ci_cancels_main_push_runs_or_publish_drops_verified_target_sha(self) -> None:
+        fixture_ci = self._create_repo_fixture(writable_dirs=(".github",))
+        ci_path = fixture_ci / ".github/workflows/ci.yml"
+        ci_content = ci_path.read_text(encoding="utf-8")
+        target_ci = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+        self.assertIn(target_ci, ci_content)
+        ci_path.write_text(ci_content.replace(target_ci, "cancel-in-progress: true", 1), encoding="utf-8")
+        res_ci = self._run_guardrails(fixture_ci)
+        self.assertNotEqual(res_ci.returncode, 0)
+        self.assertIn("ci.yml: concurrency.cancel-in-progress", res_ci.stderr)
+
+        fixture_pub = self._create_repo_fixture(writable_dirs=(".github",))
+        pub_path = fixture_pub / ".github/workflows/publish.yml"
+        pub_content = pub_path.read_text(encoding="utf-8")
+        target_ref = "          ref: ${{ needs.verify.outputs.target_sha }}\n"
+        self.assertIn(target_ref, pub_content)
+        pub_path.write_text(pub_content.replace(target_ref, "          ref: main\n", 1), encoding="utf-8")
+        res_pub = self._run_guardrails(fixture_pub)
+        self.assertNotEqual(res_pub.returncode, 0)
+        self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
@@ -2420,6 +2440,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("check_kotlin_source_invariants error:", result.stderr)
         self.assertIn("SyntheticBadModal.kt", result.stderr)
+
+    def test_sharded_raw_material_icons_allowlist_enforces_budget_and_stale_shard_deletion(
+        self,
+    ) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin", "tools/ci"))
+        shard = fixture / "tools/ci/raw_material_icons_allowlist/syntheticlegacyicons.txt"
+        shard.write_text(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticLegacyIcons.kt 1\n",
+            encoding="utf-8",
+        )
+        ui_file = fixture / "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticLegacyIcons.kt"
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon = Icons.Filled.Folder\n",
+            encoding="utf-8",
+        )
+
+        ok_result = self._run_guardrails(fixture)
+        self.assertEqual(ok_result.returncode, 0, msg=ok_result.stderr)
+
+        # Exceeding budget fails.
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon1 = Icons.Filled.Folder\n"
+            "val icon2 = Icons.Filled.Star\n",
+            encoding="utf-8",
+        )
+        over_result = self._run_guardrails(fixture)
+        self.assertNotEqual(over_result.returncode, 0)
+        self.assertIn("exceeds allowlist budget (1)", over_result.stderr)
+
+        # Migrating to 0 raw icons without deleting the shard fails with delete guidance.
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon = LinkpointIcons.Nav.ChevronRight\n",
+            encoding="utf-8",
+        )
+        stale_result = self._run_guardrails(fixture)
+        self.assertNotEqual(stale_result.returncode, 0)
+        self.assertIn(
+            "delete tools/ci/raw_material_icons_allowlist/syntheticlegacyicons.txt",
+            stale_result.stderr,
+        )
 
     def test_fails_when_unused_kotlin_import_is_present(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
@@ -4030,6 +4093,89 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.returncode,
             0,
             msg=f"Expected # and ! comments in gradle.properties to be ignored.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
+    def test_no_r8_guardrail_rejects_r8_and_proguard_in_build_logic_and_ignores_comments(self) -> None:
+        plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+        positive_cases = (
+            ("isMinifyEnabled = true", "isMinifyEnabled = true"),
+            ('consumerProguardFiles("consumer-rules.txt")', "proguardFiles"),
+        )
+        for snippet, expected_fragment in positive_cases:
+            with self.subTest(snippet=snippet):
+                fixture = self._create_repo_fixture()
+                plugin_path = fixture / plugin_rel
+                content = plugin_path.read_text(encoding="utf-8")
+                target = "            android.defaultConfig {\n"
+                self.assertIn(target, content)
+                plugin_path.write_text(
+                    content.replace(target, f"{target}                {snippet}\n", 1),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{plugin_rel}:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+        fixture = self._create_repo_fixture()
+        plugin_path = fixture / plugin_rel
+        content = plugin_path.read_text(encoding="utf-8")
+        comment_probe = (
+            "\n// Policy reminder: never set isMinifyEnabled = true\n"
+            "/* Outer comment\n"
+            "   /* Nested Kotlin block comment */\n"
+            '   consumerProguardFiles("consumer-rules.txt")\n'
+            "*/\n"
+        )
+        plugin_path.write_text(content + comment_probe, encoding="utf-8")
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected comments in build-logic sources to be ignored.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
+    def test_no_r8_guardrail_rejects_r8_references_in_composite_actions_and_ignores_comments(self) -> None:
+        action_rel = ".github/actions/setup-gradle-config-cache/action.yml"
+        positive_cases = (
+            (
+                "    - name: Upload mapping\n      shell: bash\n      run: cp app/build/outputs/mapping/release/mapping.txt dist/\n",
+                "mapping.txt",
+            ),
+            (
+                "    - name: Deobfuscate\n      shell: bash\n      run: retrace stacktrace.txt\n",
+                "retrace",
+            ),
+        )
+        for snippet, expected_fragment in positive_cases:
+            with self.subTest(fragment=expected_fragment):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                action_path = fixture / action_rel
+                content = action_path.read_text(encoding="utf-8")
+                action_path.write_text(content + "\n" + snippet, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{action_rel}:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        action_path = fixture / action_rel
+        content = action_path.read_text(encoding="utf-8")
+        comment_probe = (
+            "\n    # Policy reminder: never invoke retrace or publish mapping.txt\n"
+        )
+        action_path.write_text(content + comment_probe, encoding="utf-8")
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected comments in composite actions to be ignored.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
         self.assertIn("no-R8 policy verified", result.stdout)
 

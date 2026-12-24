@@ -196,6 +196,10 @@
     <string name="automation_trigger_thermal">Thermal</string>
     <string name="automation_undo_button">Undo</string>
     <string name="automation_update_step_button">Update step</string>
+    <string name="block_keypad_bounds_max_error">Value cannot exceed %1$s</string>
+    <string name="block_keypad_bounds_min_error">Value must be at least %1$s</string>
+    <string name="block_keypad_bounds_range_error">Enter a value between %1$s and %2$s</string>
+    <string name="block_keypad_clear_value_cd">Clear value</string>
     <string name="bom_layer_channel_clear_local_preview">Clear Preview</string>
     <string name="bom_layer_channel_local_preview_active">Local preview active (L$0, client-only)</string>
     <string name="bom_layer_sketch_bom">Sketch BoM</string>
@@ -1409,6 +1413,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnect to a region before rezzing a studio plan.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">This studio plan contains no prims to rez.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Linkset prim count (%1$d) exceeds the maximum allowed (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Rezzing objects is currently restricted by RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Target budget: %1$d LI (remaining: %2$d LI)</string>
@@ -2932,6 +2937,9 @@
     <string name="world_map_jump_go">Jump</string>
     <string name="world_map_jump_grid_x">Grid X (0–65535)</string>
     <string name="world_map_jump_grid_y">Grid Y (0–65535)</string>
+    <string name="world_map_jump_to_coordinates">Jump to coordinates &lt;%1$d, %2$d, %3$d&gt;</string>
+    <string name="world_map_jump_to_coordinates_current_region">Current region · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">Selected region · %1$s</string>
     <string name="world_map_landmark_create_failed">Could not create landmark</string>
     <string name="world_map_landmark_created_inventory">Landmark created in Inventory</string>
     <string name="world_map_landmark_saved_pinned">Landmark saved and pinned to Favorites</string>

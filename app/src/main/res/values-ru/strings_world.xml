@@ -199,6 +199,10 @@
     <string name="automation_trigger_thermal">Перегрев</string>
     <string name="automation_undo_button">Отменить</string>
     <string name="automation_update_step_button">Обновить шаг</string>
+    <string name="block_keypad_bounds_max_error">Значение не может превышать %1$s</string>
+    <string name="block_keypad_bounds_min_error">Значение должно быть не меньше %1$s</string>
+    <string name="block_keypad_bounds_range_error">Введите значение от %1$s до %2$s</string>
+    <string name="block_keypad_clear_value_cd">Очистить значение</string>
     <string name="bom_layer_channel_clear_local_preview">Очистить предпросмотр</string>
     <string name="bom_layer_channel_local_preview_active">Локальный предпросмотр активен (L$0, только клиент)</string>
     <string name="bom_layer_sketch_bom">Эскиз BoM</string>
@@ -3141,6 +3145,9 @@
     <string name="world_map_jump_go">Перейти</string>
     <string name="world_map_jump_grid_x">Грид X (0–65535)</string>
     <string name="world_map_jump_grid_y">Грид Y (0–65535)</string>
+    <string name="world_map_jump_to_coordinates">Перейти к координатам &lt;%1$d, %2$d, %3$d&gt;</string>
+    <string name="world_map_jump_to_coordinates_current_region">Текущий регион · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">Выбранный регион · %1$s</string>
     <string name="world_map_landmark_create_failed">Не удалось создать закладку</string>
     <string name="world_map_landmark_created_inventory">Закладка создана в инвентаре</string>
     <string name="world_map_landmark_saved_pinned">Закладка сохранена и закреплена в Избранном</string>
