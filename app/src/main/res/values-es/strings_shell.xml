@@ -530,13 +530,9 @@
     <string name="offline_build_shape_prism">Prisma</string>
     <string name="offline_build_shape_sphere">Esfera</string>
     <string name="offline_build_shape_torus">Toro</string>
-    <string name="offline_build_studio_alpha">Alfa</string>
-    <string name="offline_build_studio_blank_texture">En blanco</string>
-    <string name="offline_build_studio_clear_texture">Borrar</string>
     <string name="offline_build_studio_create_prim">Crear prim</string>
     <string name="offline_build_studio_delete">Eliminar</string>
     <string name="offline_build_studio_empty_scene">Aún no hay prims en la escena local. Toca Crear prim para empezar.</string>
-    <string name="offline_build_studio_position_section">Posición (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d prim · %2$d seleccionado</item>
         <item quantity="many">%1$d prims · %2$d seleccionados</item>
@@ -544,7 +540,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">Seleccionar todo</string>
     <string name="offline_build_studio_subtitle">Espacio local de prims · Sin cuenta ni red</string>
-    <string name="offline_build_studio_texture_label">Textura: %1$s</string>
     <string name="offline_build_studio_title">Estudio de construcción sin conexión</string>
     <string name="offline_build_studio_viewport_cd">Visor 3D del Estudio de construcción sin conexión</string>
     <string name="offline_build_studio_viewport_fallback_body">La vista previa 3D está en pausa o no está disponible en este dispositivo. Los controles numéricos de Objeto, Textura y Alineación siguen totalmente activos.</string>
