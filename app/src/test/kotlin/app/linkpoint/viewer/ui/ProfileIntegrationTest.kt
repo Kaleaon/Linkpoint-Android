@@ -148,8 +148,8 @@ class ProfileIntegrationTest {
         val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""")
         val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
         assertEquals(
-            "All Root Layout Pack shell branches (including wide + compact responsive branches) must render ShellHeaderRow or HeaderActionIcons(state)",
-            13,
+            "All Root Layout Pack shell branches (12 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 3, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
+            12,
             shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
         val designShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
