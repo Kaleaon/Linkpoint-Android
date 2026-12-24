@@ -2072,12 +2072,11 @@ class TextureFetcher(
     }
 
     /** Currently requested target max dimension for [id], or null if not yet requested. */
-    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? =
-        if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) {
-            null
-        } else {
-            getRequestedTarget(UsageCacheKey(id, usage))
-        }
+    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? = if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) {
+        null
+    } else {
+        getRequestedTarget(UsageCacheKey(id, usage))
+    }
 
     /**
      * Start (or join) a distance-targeted full-resolution async stream for [id] and invoke
