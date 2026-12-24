@@ -555,40 +555,46 @@ fun InlineTranscriptSearchBar(
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (queryValue.isEmpty()) {
-                            Text(
-                                text = placeholderText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = inputCs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        BasicTextField(
-                            value = queryValue,
-                            onValueChange = { currentOnQueryChange.value(it) },
-                            singleLine = true,
-                            interactionSource = searchInteractionSource,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
-                            cursorBrush = SolidColor(inputCs.secondary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    if (currentHasMatches.value) currentOnPrevious.value()
-                                },
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointFieldLabel(placeholderText)
-                                .focusRequester(focusRequester)
-                                .worldTextInputFocus(currentWorldInput.value)
-                                .testTag("${currentTestTagPrefix.value}_search_input"),
-                        )
-                    }
+                    BasicTextField(
+                        value = queryValue,
+                        onValueChange = { currentOnQueryChange.value(it) },
+                        singleLine = true,
+                        interactionSource = searchInteractionSource,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
+                        cursorBrush = SolidColor(inputCs.secondary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (currentHasMatches.value) currentOnPrevious.value()
+                            },
+                        ),
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (queryValue.isEmpty()) {
+                                    Text(
+                                        text = placeholderText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = inputCs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .linkpointFieldLabel(placeholderText)
+                            .focusRequester(focusRequester)
+                            .worldTextInputFocus(currentWorldInput.value)
+                            .testTag("${currentTestTagPrefix.value}_search_input"),
+                    )
                     if (queryValue.isNotEmpty()) {
                         ThemedIconButton(
                             onClick = { currentOnQueryChange.value("") },
