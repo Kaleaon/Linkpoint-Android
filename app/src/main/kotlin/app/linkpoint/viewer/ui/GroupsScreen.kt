@@ -108,7 +108,9 @@ fun GroupsScreen(
         knownGroupNames,
         digestReadNoticeIds,
         digestAttachmentStates,
+        isConnected,
     ) {
+        if (!isConnected) return@remember emptyList()
         val groupNameLookup = buildMap {
             knownGroupNames.forEach { (id, name) ->
                 if (name.isNotBlank() && name != "—") put(id, name)
@@ -120,11 +122,11 @@ fun GroupsScreen(
         GroupNoticeSortFilter.mergeDigest(
             liveNotices = liveNotices,
             archivedByGroup = noticesMap,
-            cachedNotices = cachedDigest?.notices.orEmpty(),
+            cachedNotices = cachedDigest?.takeIf(host::isDigestSnapshotCurrent)?.notices.orEmpty(),
             groupNames = groupNameLookup,
             readNoticeIds = digestReadNoticeIds,
             attachmentStates = digestAttachmentStates,
-        )
+        ).filter { item -> groups.any { it.id == item.groupId && it.acceptNotices } }
     }
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
@@ -181,7 +183,7 @@ fun GroupsScreen(
                     groups = groups,
                     mergedNotices = mergedDigestNotices,
                     refreshState = digestRefreshState,
-                    cachedLastRefreshedAtMs = cachedDigest?.lastRefreshedAtMs,
+                    cachedLastRefreshedAtMs = cachedDigest?.takeIf(host::isDigestSnapshotCurrent)?.lastRefreshedAtMs,
                     isConnected = isConnected,
                     disconnectedMsg = disconnectedMsg,
                     uiScope = uiScope,

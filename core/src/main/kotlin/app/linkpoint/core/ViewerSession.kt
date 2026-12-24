@@ -2250,6 +2250,7 @@ class ViewerSession(
 
     internal val startedGroupSessions = java.util.concurrent.ConcurrentHashMap<UUID, GroupSessionTransport>()
     internal val groupSessionEpoch = AtomicLong(0L)
+    internal val groupNoticeDigestConnectionGeneration = AtomicLong(0L)
     internal val groupSessionOrder = LinkedHashSet<UUID>()
 
     internal fun markGroupSessionReady(groupId: UUID) {
@@ -3946,6 +3947,10 @@ class ViewerSession(
 
     suspend fun joinGroup(groupId: UUID): Boolean = groupNotecardHandler.joinGroup(groupId)
     fun requestGroupNotices(groupId: UUID) = groupNotecardHandler.requestGroupNotices(groupId)
+    /** Opaque generation for UI cache publication; never exposes session credentials. */
+    fun groupNoticeDigestConnectionToken(): Long? =
+        groupNoticeDigestConnectionGeneration.get().takeIf { state.value == ConnectionState.CONNECTED && !isTearingDown && circuit != null }
+
     fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean = groupNotecardHandler.refreshGroupNoticeDigest(throttleMs)
     fun cancelGroupNoticeDigestRefresh() = groupNotecardHandler.cancelGroupNoticeDigestRefresh()
     fun requestGroupNoticeBody(noticeId: UUID) = groupNotecardHandler.requestGroupNoticeBody(noticeId)

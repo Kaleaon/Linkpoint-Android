@@ -284,6 +284,64 @@ class GroupNoticeDigestLoaderTest {
     }
 
     @Test
+    fun refreshDoesNotRequestDepartedGroupAfterPacingDelay() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        CapturingUdpReceiver().use { receiver ->
+            val session = createTestViewerSession(http = noHttp, scope = scope)
+            val first = GroupInfo(id = UUID.randomUUID(), name = "First", acceptNotices = true)
+            val departed = GroupInfo(id = UUID.randomUUID(), name = "Departed", acceptNotices = true)
+            val circuit = configureConnectedSession(session, scope, receiver.address, listOf(first, departed))
+            try {
+                assertTrue(session.refreshGroupNoticeDigest(throttleMs = 1_000L))
+                runCurrent()
+                assertEquals(first.id, receiver.awaitGroup())
+                assertEquals(1, session.groupNoticeDigestRefresh.value.completedGroups)
+                session._groups.value = listOf(first)
+                advanceTimeBy(1_000L)
+                runCurrent()
+                assertFalse(session.groupNoticeDigestRefresh.value.isRefreshing)
+                assertNull(session.groupNoticeDigestRefresh.value.lastRefreshedAtMs)
+                receiver.assertNoFurtherRequests(circuit)
+            } finally {
+                circuit.close(sendCloseCircuit = false)
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun refreshNeverSendsOldGroupRequestsOnReplacementCircuit() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        CapturingUdpReceiver().use { original ->
+            CapturingUdpReceiver().use { replacement ->
+                val session = createTestViewerSession(http = noHttp, scope = scope)
+                val first = GroupInfo(id = UUID.randomUUID(), name = "First", acceptNotices = true)
+                val second = GroupInfo(id = UUID.randomUUID(), name = "Second", acceptNotices = true)
+                val oldCircuit = configureConnectedSession(session, scope, original.address, listOf(first, second))
+                var newCircuit: Circuit? = null
+                try {
+                    assertTrue(session.refreshGroupNoticeDigest(throttleMs = 1_000L))
+                    runCurrent()
+                    assertEquals(first.id, original.awaitGroup())
+                    assertEquals(1, session.groupNoticeDigestRefresh.value.completedGroups)
+                    // Replace the connected circuit without an observable disconnected state.
+                    newCircuit = configureConnectedSession(session, scope, replacement.address, listOf(first, second))
+                    advanceTimeBy(1_000L)
+                    runCurrent()
+                    assertFalse(session.groupNoticeDigestRefresh.value.isRefreshing)
+                    assertNull(session.groupNoticeDigestRefresh.value.lastRefreshedAtMs)
+                    original.assertNoFurtherRequests(oldCircuit)
+                    replacement.assertNoFurtherRequests(newCircuit)
+                } finally {
+                    oldCircuit.close(sendCloseCircuit = false)
+                    newCircuit?.close(sendCloseCircuit = false)
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
     fun refreshWithZeroEligibleGroupsCompletesImmediately() = runTest {
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val clockNow = AtomicLong(1_700_000_999_000L)

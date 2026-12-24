@@ -39,6 +39,18 @@ data class GroupNoticeDigestSnapshot(
     val readNoticeIds: List<String> = emptyList(),
     val attachmentStates: Map<String, String> = emptyMap(),
 ) {
+    /** A disconnected/unresolved membership (empty set) deliberately publishes no cached rows. */
+    fun forEligibleGroups(groupIds: Set<UUID>): GroupNoticeDigestSnapshot {
+        val eligible = groupIds.mapTo(HashSet()) { it.toString() }
+        val visible = notices.filter { it.groupId in eligible }
+        val visibleIds = visible.mapTo(HashSet()) { it.noticeId }
+        return copy(
+            notices = visible,
+            readNoticeIds = readNoticeIds.filter { it in visibleIds },
+            attachmentStates = attachmentStates.filterKeys { it in visibleIds },
+        )
+    }
+
     fun readNoticeUuidSet(): Set<UUID> = readNoticeIds.mapNotNullTo(HashSet(readNoticeIds.size)) { runCatching { UUID.fromString(it) }.getOrNull() }
 
     fun attachmentStateMap(): Map<UUID, NoticeAttachmentState> {
