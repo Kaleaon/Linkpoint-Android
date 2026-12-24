@@ -335,6 +335,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 predictivePreloadCoordinator.clearAll()
             }
             val nextTierPolicy = RenderTierPolicy.forTier(nextTier)
+            environmentRenderer.updateDeviceTier(nextTier)
             environmentRenderer.releaseDisabledOptionalMaterials(nextTierPolicy)
             if (!nextTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)) {
                 waterPrimRenderer.onWaterLitMaterialDetached()

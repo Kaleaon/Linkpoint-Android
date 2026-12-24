@@ -779,7 +779,14 @@ class WorldRenderer(
     internal val sceneRemoveBatch = EntityBatchBuffer()
     internal val pendingEvictedDrawn = ArrayList<Drawn>()
 
-    internal val environmentRenderer = EnvironmentRenderer(engine, scene, materials, gpuTextures, textureDestroyer)
+    internal val environmentRenderer = EnvironmentRenderer(
+        engine = engine,
+        scene = scene,
+        materials = materials,
+        gpuTextures = gpuTextures,
+        textureDestroyer = textureDestroyer,
+        deviceTier = deviceTier,
+    )
     internal val causticsTintScratch = FloatArray(3)
     internal val weatherRenderer = WeatherRenderer(engine, scene, materials, deviceTier = deviceTier)
     internal var studioSkybox: Skybox? = null
