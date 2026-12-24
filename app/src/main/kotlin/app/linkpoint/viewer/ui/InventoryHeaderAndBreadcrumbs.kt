@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
@@ -353,7 +354,33 @@ private fun InventoryHeaderToolbarActions(
     items: List<InventoryItem>,
     triggerManualRefresh: (UUID) -> Unit,
 ) {
+    val inventoryHostContext = LocalInventoryHostContext.current
     with(uiState) {
+        if (inventoryHostContext.canToggleDualPane && inventoryHostContext.onToggleDualPane != null) {
+            ThemedIconButton(
+                onClick = inventoryHostContext.onToggleDualPane,
+                enabled = !mutationBusy,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_dual_pane_toggle"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Layout.Workspace,
+                    contentDescription = stringResource(
+                        if (inventoryHostContext.isDualPaneActive) {
+                            R.string.inventory_dual_pane_disable_cd
+                        } else {
+                            R.string.inventory_dual_pane_enable_cd
+                        },
+                    ),
+                    tint = if (inventoryHostContext.isDualPaneActive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        LocalContentColor.current
+                    },
+                )
+            }
+        }
         ThemedIconButton(
             onClick = onNavigateBack,
             enabled = !mutationBusy && canGoBack,
@@ -573,6 +600,33 @@ private fun InventoryHeaderToolbarActions(
                             },
                             modifier = Modifier.testTag("inventory_menu_broken_links"),
                         )
+                        if (inventoryHostContext.onOpenNewWindow != null || inventoryHostContext.onCloseAllWindows != null) {
+                            ThemedHorizontalDivider()
+                            inventoryHostContext.onOpenNewWindow?.let { onOpenNewWindow ->
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.inventory_menu_new_window)) },
+                                    leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
+                                    enabled = !mutationBusy && inventoryHostContext.canOpenNewWindow,
+                                    onClick = {
+                                        folderActionsMenuExpanded = false
+                                        onOpenNewWindow()
+                                    },
+                                    modifier = Modifier.testTag("inventory_menu_new_window"),
+                                )
+                            }
+                            inventoryHostContext.onCloseAllWindows?.let { onCloseAllWindows ->
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.inventory_menu_close_all_windows)) },
+                                    leadingIcon = { Icon(LinkpointIcons.Action.Close, contentDescription = null) },
+                                    enabled = !mutationBusy && inventoryHostContext.hasMultipleWindows,
+                                    onClick = {
+                                        folderActionsMenuExpanded = false
+                                        onCloseAllWindows()
+                                    },
+                                    modifier = Modifier.testTag("inventory_menu_close_all_windows"),
+                                )
+                            }
+                        }
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
                             leadingIcon = { Icon(LinkpointIcons.Action.Refresh, contentDescription = null) },
@@ -746,6 +800,46 @@ private fun InventoryMultiSelectToolbar(
             overflowButtonTestTag = "inventory_multi_select_more_button",
             overflowMenuTestTag = "inventory_multi_select_more_menu",
         )
+    }
+}
+
+@Composable
+internal fun InventoryInlineTabStrip(
+    activeSubView: String,
+    enabled: Boolean,
+    onSelectSubView: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tabEntries = listOf(
+        "all" to R.string.inventory_tab_all,
+        "recent" to R.string.inventory_tab_recent,
+        "worn" to R.string.inventory_tab_worn,
+        "inbox" to R.string.inventory_tab_inbox,
+        "library" to R.string.inventory_tab_library,
+    )
+    val scrollState = rememberScrollState()
+    val itemSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    FocusableHorizontalStrip(
+        scrollState = scrollState,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("inventory_inline_tabs"),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for ((key, labelRes) in tabEntries) {
+            val selected = activeSubView == key
+            ThemedHudChip(
+                label = stringResource(labelRes),
+                active = selected,
+                enabled = enabled,
+                onClick = { onSelectSubView(key) },
+                modifier = Modifier
+                    .stripFocusableItem()
+                    .testTag("inventory_inline_tab_$key"),
+            )
+        }
     }
 }
 
@@ -1036,7 +1130,33 @@ private fun CompactStickyToolbarActions(
     items: List<InventoryItem>,
     triggerManualRefresh: (UUID) -> Unit,
 ) {
+    val inventoryHostContext = LocalInventoryHostContext.current
     with(uiState) {
+        if (inventoryHostContext.canToggleDualPane && inventoryHostContext.onToggleDualPane != null) {
+            ThemedIconButton(
+                onClick = inventoryHostContext.onToggleDualPane,
+                enabled = !mutationBusy,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_dual_pane_toggle"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Layout.Workspace,
+                    contentDescription = stringResource(
+                        if (inventoryHostContext.isDualPaneActive) {
+                            R.string.inventory_dual_pane_disable_cd
+                        } else {
+                            R.string.inventory_dual_pane_enable_cd
+                        },
+                    ),
+                    tint = if (inventoryHostContext.isDualPaneActive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        LocalContentColor.current
+                    },
+                )
+            }
+        }
         val actionFolderId = tabContext.actionFolderId
         val manualRefreshFolderId = tabContext.manualRefreshFolderId
         if (tabContext.canCreateInFolder && actionFolderId != null) {
@@ -1271,6 +1391,37 @@ private fun CompactStickyToolbarActions(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_menu_broken_links"),
                     )
+                    if (inventoryHostContext.onOpenNewWindow != null || inventoryHostContext.onCloseAllWindows != null) {
+                        ThemedHorizontalDivider()
+                        inventoryHostContext.onOpenNewWindow?.let { onOpenNewWindow ->
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.inventory_menu_new_window)) },
+                                leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
+                                enabled = !mutationBusy && inventoryHostContext.canOpenNewWindow,
+                                onClick = {
+                                    folderActionsMenuExpanded = false
+                                    onOpenNewWindow()
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_menu_new_window"),
+                            )
+                        }
+                        inventoryHostContext.onCloseAllWindows?.let { onCloseAllWindows ->
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.inventory_menu_close_all_windows)) },
+                                leadingIcon = { Icon(LinkpointIcons.Action.Close, contentDescription = null) },
+                                enabled = !mutationBusy && inventoryHostContext.hasMultipleWindows,
+                                onClick = {
+                                    folderActionsMenuExpanded = false
+                                    onCloseAllWindows()
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_menu_close_all_windows"),
+                            )
+                        }
+                    }
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
                         leadingIcon = { Icon(LinkpointIcons.Action.Refresh, contentDescription = null) },

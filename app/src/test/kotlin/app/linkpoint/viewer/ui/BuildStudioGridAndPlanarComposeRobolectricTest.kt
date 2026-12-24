@@ -525,4 +525,113 @@ class BuildStudioGridAndPlanarComposeRobolectricTest {
             Locale.setDefault(previousLocale)
         }
     }
+
+    @Test
+    fun gridOptionsDialogValidatesDistanceAndPersistsSelectionFilters() {
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            configureConnectedSession(app.host.session)
+            app.host.updateBuildGridSettings { BuildGridSettings() }
+
+            val obj = samplePrim(localId = 850L)
+            app.host.session.scene.putForTest(obj)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BuildStudioSheet(
+                        host = app.host,
+                        selectedObject = obj,
+                        initialTab = BuildStudioTab.OBJECT,
+                        onClose = {},
+                    )
+                }
+            }
+
+            // Open Grid & Selection Options dialog.
+            val _ = composeRule.onNodeWithTag("build_grid_options_button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("build_grid_options_dialog").assertIsDisplayed()
+
+            // Toggle Select Only My Objects and Select Only Movable Objects ON.
+            val _ = composeRule.onNodeWithTag("build_grid_opt_select_owned_only")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            val _ = composeRule.onNodeWithTag("build_grid_opt_select_movable_only")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+
+            // Reject out-of-range max select distance (500 > 256) without closing dialog.
+            val distNode = composeRule.onNodeWithTag("build_grid_opt_max_select_distance")
+            val _ = distNode.performScrollTo()
+            distNode.performTextReplacement("500")
+            val _ = composeRule.onNodeWithTag("build_grid_opt_save").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("build_grid_options_dialog").assertIsDisplayed()
+
+            // Enter valid distance (64m) and save.
+            distNode.performTextReplacement("64")
+            val _ = composeRule.onNodeWithTag("build_grid_opt_save").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("build_grid_options_dialog").assertDoesNotExist()
+
+            val reloaded = app.host.prefs.loadBuildGridSettings()
+            assertTrue(reloaded.selectOwnedOnly)
+            assertTrue(reloaded.selectMovableOnly)
+            assertTrue(reloaded.limitSelectDistance)
+            assertEquals(64f, reloaded.maxSelectDistanceMeters, 1e-4f)
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
+    fun createTabSelectionFilterChipsToggleAndPersistSettings() {
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            configureConnectedSession(app.host.session)
+            app.host.updateBuildGridSettings { BuildGridSettings() }
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BuildStudioSheet(
+                        host = app.host,
+                        selectedObject = null,
+                        initialTab = BuildStudioTab.CREATE,
+                        onClose = {},
+                    )
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("build_filter_owned_only_chip")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            val _ = composeRule.onNodeWithTag("build_filter_movable_only_chip")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            val _ = composeRule.onNodeWithTag("build_filter_limit_distance_chip")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertTextContains("128", substring = true)
+                .performClick()
+            composeRule.waitForIdle()
+
+            val reloaded = app.host.prefs.loadBuildGridSettings()
+            assertTrue(reloaded.selectOwnedOnly)
+            assertTrue(reloaded.selectMovableOnly)
+            assertEquals(false, reloaded.limitSelectDistance)
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
 }

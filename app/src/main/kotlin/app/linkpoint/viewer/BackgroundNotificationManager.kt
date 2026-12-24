@@ -396,6 +396,23 @@ internal data class UnreadSummarySnapshot(
 )
 
 /**
+ * Redacts an [UnreadSummarySnapshot] for Privacy Shield by replacing every inbox line with
+ * [redactedBody] and scrubbing any resident/group display name from [UnreadSummarySnapshot.deepLink]
+ * while preserving unread counts and routing metadata.
+ */
+internal fun redactSummarySnapshotForPrivacyShield(
+    snapshot: UnreadSummarySnapshot,
+    redactedBody: String,
+): UnreadSummarySnapshot = snapshot.copy(
+    inboxLines = snapshot.inboxLines.map { redactedBody },
+    deepLink = if (snapshot.deepLink.displayName != null) {
+        snapshot.deepLink.copy(displayName = null)
+    } else {
+        snapshot.deepLink
+    },
+)
+
+/**
  * Pure-Kotlin in-memory unread aggregator modeled on Lumiya's `UnreadNotificationManager`.
  *
  * Appends incoming messages without overwriting earlier unread lines, retains up to
@@ -799,112 +816,6 @@ internal data class ConversationBubbleSpec(
     val deepLink: NotificationDeepLink,
     val desiredHeightDp: Int = ConversationBubblePolicy.DEFAULT_DESIRED_HEIGHT_DP,
 )
-
-/**
- * Pure policy for Android Conversation Shortcut IDs and `BubbleMetadata` eligibility (API 30+),
- * separated for deterministic JVM unit testing of shortcut stability and API < 30 fallback.
- */
-internal object ConversationBubblePolicy {
-    const val MIN_BUBBLE_SDK_INT = Build.VERSION_CODES.R
-    const val DEFAULT_DESIRED_HEIGHT_DP = 520
-    const val CATEGORY_CONVERSATION = "android.shortcut.conversation"
-
-    private const val BUBBLE_REQUEST_CODE_OFFSET = 300_000
-    private const val BUBBLE_REQUEST_CODE_SPAN = 100_000
-
-    fun shortcutIdFor(
-        channel: BackgroundNotificationChannel,
-        deepLink: NotificationDeepLink,
-    ): String? {
-        val targetId = deepLink.targetId ?: return null
-        return when {
-            (
-                channel == BackgroundNotificationChannel.PRIVATE_IM ||
-                    channel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
-                    channel == BackgroundNotificationChannel.KEYWORD_ALERTS
-                ) &&
-                deepLink.destination == NotificationDestination.PRIVATE_IM -> "conv_im_$targetId"
-
-            (
-                channel == BackgroundNotificationChannel.GROUP_CHAT ||
-                    channel == BackgroundNotificationChannel.KEYWORD_ALERTS
-                ) &&
-                deepLink.destination == NotificationDestination.GROUP_CHAT -> "conv_group_$targetId"
-
-            (
-                channel == BackgroundNotificationChannel.PRIVATE_IM ||
-                    channel == BackgroundNotificationChannel.KEYWORD_ALERTS
-                ) &&
-                deepLink.destination == NotificationDestination.CONFERENCE_CHAT -> "conv_conf_$targetId"
-
-            else -> null
-        }
-    }
-
-    fun resolve(
-        snapshot: UnreadConversationSnapshot,
-        bubblesEnabled: Boolean,
-        sdkInt: Int = Build.VERSION.SDK_INT,
-    ): ConversationBubbleSpec? {
-        if (sdkInt < MIN_BUBBLE_SDK_INT || !bubblesEnabled) return null
-        val shortcutId = shortcutIdFor(snapshot.baseChannel, snapshot.deepLink) ?: return null
-        return ConversationBubbleSpec(
-            shortcutId = shortcutId,
-            displayTitle = snapshot.title.trim().ifEmpty { "Linkpoint" },
-            isGroup = snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT ||
-                snapshot.deepLink.destination == NotificationDestination.CONFERENCE_CHAT,
-            deepLink = snapshot.deepLink,
-            desiredHeightDp = DEFAULT_DESIRED_HEIGHT_DP,
-        )
-    }
-
-    fun resolveForDirectReply(
-        target: DirectReplyTarget,
-        bubblesEnabled: Boolean,
-        sdkInt: Int = Build.VERSION.SDK_INT,
-    ): ConversationBubbleSpec? {
-        if (sdkInt < MIN_BUBBLE_SDK_INT || !bubblesEnabled) return null
-        val deepLink = target.toDeepLink()
-        val channel = when (target) {
-            is DirectReplyTarget.PrivateIm,
-            is DirectReplyTarget.ConferenceChat,
-            -> BackgroundNotificationChannel.PRIVATE_IM
-
-            is DirectReplyTarget.GroupChat -> BackgroundNotificationChannel.GROUP_CHAT
-        }
-        val shortcutId = shortcutIdFor(channel, deepLink) ?: return null
-        return ConversationBubbleSpec(
-            shortcutId = shortcutId,
-            displayTitle = target.conversationTitle.trim().ifEmpty { "Linkpoint" },
-            isGroup = target is DirectReplyTarget.GroupChat || target is DirectReplyTarget.ConferenceChat,
-            deepLink = deepLink,
-            desiredHeightDp = DEFAULT_DESIRED_HEIGHT_DP,
-        )
-    }
-
-    /**
-     * Android 12+ (API 31+) requires `FLAG_MUTABLE` on `BubbleMetadata` `PendingIntent`s so
-     * SystemUI can launch and update the floating bubble window.
-     */
-    fun bubblePendingIntentFlags(sdkInt: Int = Build.VERSION.SDK_INT): Int = if (sdkInt >= Build.VERSION_CODES.S) {
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-    } else {
-        PendingIntent.FLAG_UPDATE_CURRENT
-    }
-
-    fun bubbleRequestCodeFor(shortcutId: String): Int = BUBBLE_REQUEST_CODE_OFFSET + ((shortcutId.hashCode() and 0x7FFFFFFF) % BUBBLE_REQUEST_CODE_SPAN)
-
-    fun initialsFor(title: String): String {
-        val words = title.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return "L"
-        val first = words.first().firstOrNull { it.isLetterOrDigit() }
-        val second = if (words.size > 1) words[1].firstOrNull { it.isLetterOrDigit() } else null
-        return buildString {
-            if (first != null) append(first.uppercaseChar())
-            if (second != null) append(second.uppercaseChar())
-        }.ifEmpty { "L" }
-    }
-}
 
 /** Platform abstraction for registering channels and posting/cancelling notifications (testable on JVM). */
 internal interface BackgroundNotificationPoster {
@@ -1870,30 +1781,38 @@ internal class AndroidBackgroundNotificationPoster(
         val localized = LocalizedContextProvider.wrap(context)
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
 
-        val pendingIntent = buildContentIntent(snapshot.notificationId, snapshot.deepLink)
+        val effectiveSnapshot = if (isPrivacyShieldActive()) {
+            redactSummarySnapshotForPrivacyShield(
+                snapshot = snapshot,
+                redactedBody = localized.getString(R.string.privacy_shield_redacted_notification_body),
+            )
+        } else {
+            snapshot
+        }
+        val pendingIntent = buildContentIntent(effectiveSnapshot.notificationId, effectiveSnapshot.deepLink)
         val summaryTitle = localized.resources.getQuantityString(
             R.plurals.notif_unread_notifications_count,
-            snapshot.totalUnreadCount,
-            snapshot.totalUnreadCount,
+            effectiveSnapshot.totalUnreadCount,
+            effectiveSnapshot.totalUnreadCount,
         )
         val conversationSummary = localized.resources.getQuantityString(
             R.plurals.notif_conversations_count,
-            snapshot.conversationCount,
-            snapshot.conversationCount,
+            effectiveSnapshot.conversationCount,
+            effectiveSnapshot.conversationCount,
         )
         val style = NotificationCompat.InboxStyle()
             .setBigContentTitle(summaryTitle)
             .setSummaryText(conversationSummary)
-        for (line in snapshot.inboxLines) {
+        for (line in effectiveSnapshot.inboxLines) {
             style.addLine(line)
         }
 
-        val notification = NotificationCompat.Builder(localized, activeChannelId(snapshot.channel))
+        val notification = NotificationCompat.Builder(localized, activeChannelId(effectiveSnapshot.channel))
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(summaryTitle)
-            .setContentText(snapshot.inboxLines.firstOrNull() ?: summaryTitle)
+            .setContentText(effectiveSnapshot.inboxLines.firstOrNull() ?: summaryTitle)
             .setStyle(style)
-            .setNumber(snapshot.totalUnreadCount)
+            .setNumber(effectiveSnapshot.totalUnreadCount)
             .setGroup(BackgroundNotificationManager.GROUP_KEY_MESSAGES)
             .setGroupSummary(true)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
@@ -1901,7 +1820,7 @@ internal class AndroidBackgroundNotificationPoster(
             .setAutoCancel(true)
             .build()
 
-        safeNotify(nm, snapshot.notificationId, notification)
+        safeNotify(nm, effectiveSnapshot.notificationId, notification)
     }
 
     override fun cancel(notificationId: Int) {
@@ -2372,6 +2291,25 @@ class BackgroundNotificationManager internal constructor(
 
     /** Called when [MainActivity.onStart] brings Linkpoint back to the foreground. */
     fun onAppForegrounded() = foregroundCleanup.schedule()
+
+    /**
+     * Silently refreshes active background notifications and the grouped summary when Privacy
+     * Shield activates so any pre-shield plaintext cards in the Android shade are overwritten
+     * with redacted copies without re-alerting. When Privacy Shield turns off, already-redacted
+     * shade cards remain redacted instead of re-exposing prior plaintext.
+     */
+    fun onPrivacyShieldStateChanged(active: Boolean) {
+        if (!active) return
+        notificationIpcQueue.enqueue {
+            if (!isPrivacyShieldActive()) return@enqueue
+            val snapshots = store.activeConversations()
+            if (snapshots.isEmpty()) return@enqueue
+            for (snapshot in snapshots) {
+                poster.postConversation(snapshot, onlyAlertOnce = true)
+            }
+            syncSummary()
+        }
+    }
 
     /** Called on logout, disconnect, or account switch. Never cancels [ViewerService] ID `1`. */
     fun cancelAllBackgroundNotifications(clearPendingReplies: Boolean = true) {
@@ -3157,7 +3095,15 @@ class BackgroundNotificationManager internal constructor(
         if (summary == null) {
             poster.cancel(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID)
         } else {
-            poster.postSummary(summary)
+            val effectiveSummary = if (isPrivacyShieldActive()) {
+                redactSummarySnapshotForPrivacyShield(
+                    snapshot = summary,
+                    redactedBody = stringsProvider().redactedNotificationBody,
+                )
+            } else {
+                summary
+            }
+            poster.postSummary(effectiveSummary)
         }
     }
 
