@@ -1417,19 +1417,30 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
 
     @Test
     fun checkedInLayoutInvariantBaselineIsSortedWellFormedAndMatchesKnownConfigs() {
-        val parsed = LayoutInvariantBaseline.parse(LayoutInvariantBaseline.loadRawText())
+        val parsed = LayoutInvariantBaseline.loadParsedShards()
+        assertTrue(
+            "Invalid layout baseline shard filename(s):\n${parsed.invalidShardFileNames.joinToString("\n")}",
+            parsed.invalidShardFileNames.isEmpty(),
+        )
+        assertTrue(
+            "Empty stale layout baseline shard file(s) (delete them):\n${parsed.emptyShardFiles.joinToString("\n")}",
+            parsed.emptyShardFiles.isEmpty(),
+        )
         assertTrue(
             "Malformed baseline lines:\n${parsed.malformedLines.joinToString("\n")}",
             parsed.malformedLines.isEmpty(),
         )
         assertTrue(
+            "Cross-screen mismatched baseline entries:\n${parsed.mismatchedScreenEntries.joinToString("\n")}",
+            parsed.mismatchedScreenEntries.isEmpty(),
+        )
+        assertTrue(
             "Duplicate baseline entries:\n${parsed.duplicateEntries.joinToString("\n")}",
             parsed.duplicateEntries.isEmpty(),
         )
-        assertEquals(
-            "Checked-in layout_invariant_baseline.txt must stay sorted lexicographically",
-            parsed.rawOrderedEntries.sorted(),
-            parsed.rawOrderedEntries,
+        assertTrue(
+            "Unsorted layout baseline shard file(s):\n${parsed.unsortedShards.joinToString("\n")}",
+            parsed.unsortedShards.isEmpty(),
         )
         val unknownConfigs = parsed.entries
             .map { it.split('|', limit = 4)[1] }
@@ -1439,6 +1450,32 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "Baseline contains unknown config name(s): $unknownConfigs",
             unknownConfigs.isEmpty(),
         )
+    }
+
+    @Test
+    fun layoutInvariantBaselineShardsRejectUnsortedWrongScreenAndEmptyFiles() {
+        val parsed = LayoutInvariantBaseline.parseShards(
+            mapOf(
+                "chat.txt" to
+                    "chat|compact_phone_360dp|text_visual_overflow|text='B'\n" +
+                    "chat|compact_phone_360dp|text_visual_overflow|text='A'\n",
+                "profile.txt" to
+                    "chat|compact_phone_360dp|text_visual_overflow|text='A'\n",
+                "empty_screen.txt" to
+                    "# Only a comment\n\n",
+                "BadName.txt" to
+                    "BadName|compact_phone_360dp|text_visual_overflow|text='C'\n",
+            ),
+        )
+        assertEquals(listOf("chat.txt"), parsed.unsortedShards)
+        assertEquals(1, parsed.mismatchedScreenEntries.size)
+        assertTrue(
+            "Expected cross-screen mismatch to name profile.txt",
+            parsed.mismatchedScreenEntries.single().contains("profile.txt"),
+        )
+        assertEquals(listOf("empty_screen.txt"), parsed.emptyShardFiles)
+        assertEquals(listOf("BadName.txt"), parsed.invalidShardFileNames)
+        assertEquals(1, parsed.duplicateEntries.size)
     }
 
     @Test

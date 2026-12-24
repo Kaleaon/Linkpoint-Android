@@ -11,10 +11,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -313,15 +317,52 @@ class LcarsWorldFrameAndPillsRobolectricTest {
 
             val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
             val mergedHeaderBounds = composeRule.onNodeWithTag("shell_compact_rail_header").getUnclippedBoundsInRoot()
-            val _ = composeRule.onNodeWithTag("shell_lcars_rail_badge").assertExists()
+            val badgeBounds = composeRule.onNodeWithTag("shell_lcars_rail_badge").getUnclippedBoundsInRoot()
             assertTrue(
                 "Merged rail header (${mergedHeaderBounds.left}..${mergedHeaderBounds.right}) must sit inside rail (${railBounds.left}..${railBounds.right})",
                 mergedHeaderBounds.left >= railBounds.left - 0.5.dp && mergedHeaderBounds.right <= railBounds.right + 0.5.dp,
+            )
+            assertTrue(
+                "LCARS-47 badge (${badgeBounds.left}..${badgeBounds.right}) must sit inside rail (${railBounds.left}..${railBounds.right})",
+                badgeBounds.left >= railBounds.left - 0.5.dp && badgeBounds.right <= railBounds.right + 0.5.dp,
+            )
+            assertTrue(
+                "Stacked LCARS-47 badge width (${badgeBounds.width}) must span full slim rail width (>= 68.dp) instead of being crushed beside trigger",
+                badgeBounds.width >= 68.dp,
+            )
+
+            val badgeTextNode = composeRule.onNodeWithText("LCARS-47", useUnmergedTree = true).fetchSemanticsNode()
+            val textLayouts = mutableListOf<TextLayoutResult>()
+            val getTextLayoutAction = badgeTextNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue(
+                "LCARS-47 badge text must expose GetTextLayoutResult",
+                getTextLayoutAction?.invoke(textLayouts) == true && textLayouts.isNotEmpty(),
+            )
+            val badgeTextLayout = textLayouts.first()
+            assertEquals("LCARS-47 badge text must stay single-line", 1, badgeTextLayout.lineCount)
+            assertFalse(
+                "LCARS-47 badge text must not ellipsize or overflow in 76dp stacked rail header " +
+                    "(badgeWidth=${badgeBounds.width}, railWidth=${railBounds.width}, " +
+                    "didOverflowHeight=${badgeTextLayout.didOverflowHeight}, " +
+                    "isLineEllipsized=${badgeTextLayout.isLineEllipsized(0)}, " +
+                    "layoutWidthPx=${badgeTextLayout.size.width}, lineRightPx=${badgeTextLayout.getLineRight(0)})",
+                badgeTextLayout.isLineEllipsized(0) ||
+                    badgeTextLayout.didOverflowHeight ||
+                    badgeTextLayout.getLineRight(0) > badgeTextLayout.size.width.toFloat() + 0.5f,
+            )
+            assertEquals(
+                "All characters of LCARS-47 must remain visible without truncation",
+                "LCARS-47".length,
+                badgeTextLayout.getLineEnd(0, visibleEnd = true),
             )
 
             val triggerBounds = composeRule.onNodeWithTag("shell_rail_header_actions_button").getUnclippedBoundsInRoot()
             assertTrue("Rail header trigger width (${triggerBounds.width}) must be >= 48.dp", triggerBounds.width >= 48.dp)
             assertTrue("Rail header trigger height (${triggerBounds.height}) must be >= 48.dp", triggerBounds.height >= 48.dp)
+            assertTrue(
+                "LCARS-47 badge bottom (${badgeBounds.bottom}) must stack above overflow trigger top (${triggerBounds.top})",
+                badgeBounds.bottom <= triggerBounds.top + 0.5.dp,
+            )
 
             val worldBounds = composeRule.onNodeWithTag("lcars_test_viewport").getUnclippedBoundsInRoot()
             val unobstructedFraction = (worldBounds.width.value * worldBounds.height.value) / (640f * 360f)
@@ -350,9 +391,12 @@ class LcarsWorldFrameAndPillsRobolectricTest {
 
     @Test
     fun lcarsRailBaseHeaderHeight_reservesMergedHeaderInFitRailMetrics() {
+        val expectedMergedHeight = LCARS_RAIL_MERGED_BADGE_HEIGHT +
+            SHELL_COMPACT_RAIL_HEADER_STACK_GAP +
+            SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
         val mergedHeight = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail = true)
         val unmergedHeight = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail = false)
-        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, mergedHeight)
+        assertEquals(expectedMergedHeight, mergedHeight)
         assertEquals(0.dp, unmergedHeight)
 
         val metrics = computeFitRailMetrics(
@@ -365,16 +409,41 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             baseGap = 3.dp,
             primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
             primarySubItemMinHeight = 36.dp,
-            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            minHeaderHeight = mergedHeight,
             secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
             secondarySubItemMinHeight = SHELL_FIT_RAIL_DENSE_MIN_HEIGHT,
             extraFixedHeight = 22.dp,
         )
-        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, metrics.headerHeight)
-        assertFalse("12 items + 48dp merged header must fit within 720dp without scrolling", metrics.requiresScroll)
+        assertEquals(expectedMergedHeight, metrics.headerHeight)
+        assertFalse("12 items + stacked merged header must fit within 720dp without scrolling", metrics.requiresScroll)
         assertTrue(
             "Solved rail totalHeight (${metrics.totalHeight}) must fit within 720.dp without clipping",
             metrics.totalHeight <= 720.5.dp,
+        )
+
+        val compactLandscapeMetrics = computeFitRailMetrics(
+            availableHeight = 360.dp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            subItemCount = 0,
+            baseItemHeight = 58.dp,
+            baseSubItemHeight = 48.dp,
+            baseHeaderHeight = mergedHeight,
+            baseGap = 3.dp,
+            primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            primarySubItemMinHeight = 36.dp,
+            minHeaderHeight = mergedHeight,
+            secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            secondarySubItemMinHeight = SHELL_FIT_RAIL_DENSE_MIN_HEIGHT,
+            extraFixedHeight = 0.dp,
+        )
+        assertEquals(
+            "Compact landscape rail must preserve stacked merged header height without clipping",
+            expectedMergedHeight,
+            compactLandscapeMetrics.headerHeight,
+        )
+        assertTrue(
+            "Compact landscape 360dp rail with 12 items + stacked header must enable scrolling cleanly",
+            compactLandscapeMetrics.requiresScroll,
         )
     }
 

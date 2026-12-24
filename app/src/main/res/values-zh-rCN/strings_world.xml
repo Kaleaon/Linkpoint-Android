@@ -196,6 +196,10 @@
     <string name="automation_trigger_thermal">温控</string>
     <string name="automation_undo_button">撤销</string>
     <string name="automation_update_step_button">更新步骤</string>
+    <string name="block_keypad_bounds_max_error">数值不能超过 %1$s</string>
+    <string name="block_keypad_bounds_min_error">数值不能小于 %1$s</string>
+    <string name="block_keypad_bounds_range_error">请输入 %1$s 至 %2$s 之间的数值</string>
+    <string name="block_keypad_clear_value_cd">清除数值</string>
     <string name="bom_layer_channel_clear_local_preview">清除预览</string>
     <string name="bom_layer_channel_local_preview_active">本地预览已启用（L$0，仅客户端）</string>
     <string name="bom_layer_sketch_bom">绘制 BoM</string>
@@ -1349,6 +1353,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">生成工作室方案前请先重新连接到区域。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">此工作室方案不包含可生成的图元。</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">链接组图元数量（%1$d）超过允许上限（%2$d）。</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">正在等待你在区域中的位置信息，然后才能生成对象。</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">正在等待模拟器返回当前地块信息。</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">当前受 RLVa 限制，无法生成对象。</string>
     <string name="world_build_rez_studio_plan_budget_label">目标预算：%1$d LI（剩余 %2$d）</string>
@@ -2814,6 +2819,9 @@
     <string name="world_map_jump_go">跳转</string>
     <string name="world_map_jump_grid_x">网格 X（0–65535）</string>
     <string name="world_map_jump_grid_y">网格 Y（0–65535）</string>
+    <string name="world_map_jump_to_coordinates">跳转到坐标 &lt;%1$d, %2$d, %3$d&gt;</string>
+    <string name="world_map_jump_to_coordinates_current_region">当前区域 · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">已选区域 · %1$s</string>
     <string name="world_map_landmark_create_failed">无法创建地标</string>
     <string name="world_map_landmark_created_inventory">已在物品栏中创建地标</string>
     <string name="world_map_landmark_saved_pinned">地标已保存并固定到收藏夹</string>

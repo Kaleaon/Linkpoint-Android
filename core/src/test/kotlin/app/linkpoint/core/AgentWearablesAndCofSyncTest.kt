@@ -342,10 +342,10 @@ class AgentWearablesAndCofSyncTest {
                 val _ = session.wornWearables.awaitState(what = "4 worn wearables") { it.size == 4 }
 
                 // Guardrail: mandatory base body parts cannot be removed without replacement
-                assertFalse(session.removeWearable(WearableType.SHAPE))
-                assertFalse(session.removeWearable(WearableType.SKIN))
-                assertFalse(session.removeWearable(WearableType.HAIR))
-                assertFalse(session.removeWearable(WearableType.EYES))
+                assertFalse(session.takeOffWearableResult(WearableType.SHAPE).isSuccess)
+                assertFalse(session.takeOffWearableResult(WearableType.SKIN).isSuccess)
+                assertFalse(session.takeOffWearableResult(WearableType.HAIR).isSuccess)
+                assertFalse(session.takeOffWearableResult(WearableType.EYES).isSuccess)
                 assertEquals(4, session.wornWearables.value.size)
 
                 // Equip a jacket via attachInventoryItem -> must route to wearItem (AgentIsNowWearing, NOT RezSingleAttachmentFromInv or outbound AgentWearablesUpdate)
@@ -391,7 +391,7 @@ class AgentWearablesAndCofSyncTest {
 
                 // Remove the jacket -> updates wornWearables, sends AgentIsNowWearing with NULL_UUID for jacket slot, deletes COF link
                 val beforeUpdateCount = sim.receivedPackets.count { it.first == Msg.AgentIsNowWearing }
-                assertTrue(session.removeWearable(WearableType.JACKET))
+                assertTrue(session.takeOffWearableResult(WearableType.JACKET).isSuccess)
                 assertNull(session.wornWearables.value[WearableType.JACKET])
                 val afterRemoveSlots =
                     sim.awaitState(what = "AgentIsNowWearing after remove") {
@@ -609,7 +609,7 @@ class AgentWearablesAndCofSyncTest {
                     }
 
                 session.rlva.processCommand(controllerObj, "RLV Collar", "@remoutfit:jacket=n")
-                assertFalse(session.removeWearable(WearableType.JACKET))
+                assertFalse(session.takeOffWearableResult(WearableType.JACKET).isSuccess)
                 assertNotNull(session.wornWearables.value[WearableType.JACKET])
                 assertEquals(beforeCount, sim.received.count { it == Msg.AgentIsNowWearing })
                 assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
