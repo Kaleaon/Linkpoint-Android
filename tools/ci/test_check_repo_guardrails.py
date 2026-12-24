@@ -44,6 +44,7 @@ FIXTURE_FILES = (
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
+    "compose_stability.conf",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -145,6 +146,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             raw_icons_allowlist_path = root / "tools/ci/raw_material_icons_allowlist.txt"
             raw_icons_allowlist_path.write_text(
                 "# Stub raw Material icons allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            compose_stability_path = root / "compose_stability.conf"
+            compose_stability_path.write_text(
+                "// Stub compose_stability.conf for fixture tests.\n",
                 encoding="utf-8",
             )
 
@@ -2332,6 +2339,47 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("check_unused_kotlin_imports error:", result.stderr)
         self.assertIn("SyntheticUnusedImport.kt:2:", result.stderr)
+
+    def test_fails_when_compose_stability_conf_drifts(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
+        # 1. Add an unlisted immutable :core model referenced by an :app @Composable
+        new_model = fixture / "core/src/main/kotlin/app/linkpoint/core/scene/SyntheticStableModel.kt"
+        new_model.parent.mkdir(parents=True, exist_ok=True)
+        new_model.write_text(
+            "package app.linkpoint.core.scene\n"
+            "data class SyntheticStableModel(val label: String)\n",
+            encoding="utf-8",
+        )
+        new_ui = fixture / "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticStableUi.kt"
+        new_ui.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.runtime.Composable\n"
+            "import app.linkpoint.core.scene.SyntheticStableModel\n"
+            "@Composable\n"
+            "fun SyntheticStableUi(model: SyntheticStableModel) { val _ = model }\n",
+            encoding="utf-8",
+        )
+        # 2. Add a stale entry and a mutable allowlisted model
+        mutable_model = fixture / "core/src/main/kotlin/app/linkpoint/core/scene/SyntheticMutableModel.kt"
+        mutable_model.write_text(
+            "package app.linkpoint.core.scene\n"
+            "data class SyntheticMutableModel(var counter: Int)\n",
+            encoding="utf-8",
+        )
+        conf_path = fixture / "compose_stability.conf"
+        conf_path.write_text(
+            conf_path.read_text(encoding="utf-8")
+            + "app.linkpoint.core.scene.SyntheticDeletedModel\n"
+            + "app.linkpoint.core.scene.SyntheticMutableModel\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("check_compose_stability_conf error:", result.stderr)
+        self.assertIn("SyntheticStableModel", result.stderr)
+        self.assertIn("SyntheticDeletedModel", result.stderr)
+        self.assertIn("SyntheticMutableModel", result.stderr)
 
     def test_fails_when_ruleset_drift_workflow_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))

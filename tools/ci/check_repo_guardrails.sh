@@ -49,9 +49,11 @@
 #      tools/ci/check_android_string_escaping.py.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
 #      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt,
-#      and enforces static Kotlin production source invariants and unused-import
-#      checks via tools/ci/check_kotlin_source_invariants.py and
-#      tools/ci/check_unused_kotlin_imports.py.
+#      and enforces static Kotlin production source invariants, unused-import
+#      checks, and compose_stability.conf completeness/hygiene/soundness via
+#      tools/ci/check_kotlin_source_invariants.py,
+#      tools/ci/check_unused_kotlin_imports.py, and
+#      tools/ci/check_compose_stability_conf.py.
 #  14. Enforces the repository no-R8 build policy (Dec 15, 2026 directive): rejects
 #      isMinifyEnabled = true, isShrinkResources = true, proguardFiles, testProguardFile,
 #      minifiedDebug in Gradle scripts (after stripping comments), tracked/working *.pro
@@ -109,6 +111,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escapes.py"
     "tools/ci/check_android_string_escaping.py"
+    "tools/ci/check_compose_stability_conf.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_unused_kotlin_imports.py"
     "tools/ci/check_xml_localization_guardrails.py"
@@ -637,6 +640,7 @@ PY
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
+./tools/ci/check_compose_stability_conf.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
 ./tools/ci/check_xml_localization_guardrails.py --repo-root "$REPO_ROOT"
