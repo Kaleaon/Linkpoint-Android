@@ -1268,6 +1268,9 @@ internal fun DesktopTaskbar(
                     shape = controlShape,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
+                    sound = { nextVisible ->
+                        if (nextVisible) UiInteractionSound.DRAWER_OPEN else UiInteractionSound.DRAWER_CLOSE
+                    },
                     modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
                 ) { contentColor ->
                     Icon(

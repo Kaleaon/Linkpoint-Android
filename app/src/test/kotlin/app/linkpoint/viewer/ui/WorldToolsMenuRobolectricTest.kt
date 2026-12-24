@@ -98,7 +98,6 @@ class WorldToolsMenuRobolectricTest {
             "world_quick_touch_chip",
             "world_tools_target_picker_chip",
             "world_tools_command_palette_chip",
-            "world_tools_complexity_xray_chip",
         )) {
             assertInCategory("world_tools_category_navigation_world", tag)
         }
@@ -110,6 +109,7 @@ class WorldToolsMenuRobolectricTest {
             "world_stats_toggle_chip",
             "world_cache_assets_chip",
             "world_avatar_health_chip",
+            "world_tools_complexity_xray_chip",
             "world_animation_explorer_chip",
             "world_script_debug_tools_chip",
             "world_inspect_3d_button",
@@ -133,6 +133,53 @@ class WorldToolsMenuRobolectricTest {
         composeRule.onNodeWithTag("world_inspect_3d_button").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("world_stats_toggle_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_cache_assets_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_tools_command_palette_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_tools_complexity_xray_chip").assertExists()
+    }
+
+    @Test
+    fun toolsSheetExposesWorkingCommandsTargetsAndComplexityXRayEntries() {
+        val selectedTools = mutableListOf<ActiveWorldTool>()
+        var xrayToggles = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(
+                        developerMode = false,
+                        onSelectTool = { selectedTools += it },
+                        onToggleComplexityXRay = { xrayToggles++ },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("world_tools_command_palette_chip")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("world_tools_complexity_xray_chip")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .performClick()
+
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(ActiveWorldTool.TARGET_PICKER, ActiveWorldTool.COMMAND_PALETTE),
+            selectedTools,
+        )
+        assertEquals(1, xrayToggles)
     }
 
     @Test
@@ -425,13 +472,19 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("world_tools_command_palette_chip").performClick()
+        val _ = composeRule.onNodeWithTag("world_tools_command_palette_chip")
+            .performScrollTo()
+            .performClick()
         assertEquals(ActiveWorldTool.COMMAND_PALETTE, selectedTool)
 
-        val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip").performClick()
+        val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip")
+            .performScrollTo()
+            .performClick()
         assertEquals(ActiveWorldTool.TARGET_PICKER, selectedTool)
 
-        val _ = composeRule.onNodeWithTag("world_tools_complexity_xray_chip").performClick()
+        val _ = composeRule.onNodeWithTag("world_tools_complexity_xray_chip")
+            .performScrollTo()
+            .performClick()
         assertEquals(1, complexityXRayToggles)
     }
 
