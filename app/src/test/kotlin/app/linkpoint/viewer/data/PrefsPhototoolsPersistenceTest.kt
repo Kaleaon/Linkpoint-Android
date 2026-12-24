@@ -180,7 +180,8 @@ class PrefsPhototoolsPersistenceTest {
         assertTrue("WorldRenderer must wire whiteBalance with tint", worldRendererSrc.contains(".whiteBalance(grade.temperature, grade.tint)"))
         assertTrue("WorldRenderer must wire shadowsMidtonesHighlights", worldRendererSrc.contains(".shadowsMidtonesHighlights("))
 
-        val phototoolsSrc = File(appRoot, "ui/PhototoolsDrawer.kt").readText()
+        val phototoolsSrc = File(appRoot, "ui/PhototoolsDrawer.kt").readText() + "\n" +
+            File(appRoot, "ui/PhototoolsCameraTab.kt").readText()
         assertTrue("PhototoolsDrawer must hoist sky state via host.phototoolsSkyState", phototoolsSrc.contains("host.phototoolsSkyState"))
         assertTrue("PhototoolsDrawer must include GLES notice tag", phototoolsSrc.contains("phototools_gles_notice"))
         assertTrue("PhototoolsDrawer must include roll slider tag", phototoolsSrc.contains("phototools_roll_slider"))
