@@ -6,6 +6,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -108,6 +109,12 @@ class BuildStudioAsyncAssetResolver(
     private val attemptedMeshes = HashSet<UUID>()
     private val attemptedSculpts = HashSet<UUID>()
 
+    /** BoM/invisible sentinels (and NULL) name no material, mesh, or sculpt map. */
+    private fun isSentinelAssetId(assetId: UUID): Boolean =
+        assetId == FaceAppearance.NULL_ID ||
+            AvatarTextureSlots.isInvisibleTexture(assetId) ||
+            AvatarTextureSlots.isBomSentinel(assetId)
+
     /**
      * Pure in-memory lookup for a glTF PBR base material.
      *
@@ -116,7 +123,7 @@ class BuildStudioAsyncAssetResolver(
      * Never performs disk I/O.
      */
     fun peekBaseMaterial(materialId: UUID): GltfMaterial? {
-        if (materialId == FaceAppearance.NULL_ID || materialId == BLANK_MATERIAL_ASSET_ID) {
+        if (isSentinelAssetId(materialId) || materialId == BLANK_MATERIAL_ASSET_ID) {
             return null
         }
         projectBaseMaterialProvider(materialId)?.let { return it }
@@ -125,13 +132,13 @@ class BuildStudioAsyncAssetResolver(
 
     /** Pure in-memory lookup for a decoded [LlMesh.Decoded]. Never performs disk I/O or decoding. */
     fun peekMesh(assetId: UUID, preferredLod: String? = null): LlMesh.Decoded? {
-        if (assetId == FaceAppearance.NULL_ID) return null
+        if (isSentinelAssetId(assetId)) return null
         return synchronized(lock) { resolvedMeshes[assetId] }
     }
 
     /** Pure in-memory lookup for a decoded sculpt [J2kImage]. Never performs disk I/O or decoding. */
     fun peekSculpt(assetId: UUID): J2kImage? {
-        if (assetId == FaceAppearance.NULL_ID) return null
+        if (isSentinelAssetId(assetId)) return null
         return synchronized(lock) { resolvedSculpts[assetId] }
     }
 
@@ -144,7 +151,7 @@ class BuildStudioAsyncAssetResolver(
             for (obj in objects) {
                 if (obj.isAvatar || obj.pcode != PCode.PRIM) continue
                 for (matId in obj.materialIds) {
-                    if (matId == FaceAppearance.NULL_ID || matId == BLANK_MATERIAL_ASSET_ID) continue
+                    if (isSentinelAssetId(matId) || matId == BLANK_MATERIAL_ASSET_ID) continue
                     if (projectBaseMaterialProvider(matId) != null) continue
                     if (matId !in resolvedBaseMaterials && matId !in attemptedBaseMaterials) {
                         val _ = missingMaterials.add(matId)
@@ -152,7 +159,7 @@ class BuildStudioAsyncAssetResolver(
                 }
                 val sculpt = obj.sculpt ?: continue
                 val assetId = sculpt.assetId
-                if (assetId == FaceAppearance.NULL_ID) continue
+                if (isSentinelAssetId(assetId)) continue
                 when (sculpt.kind) {
                     SculptKind.MESH -> {
                         if (assetId !in resolvedMeshes && assetId !in attemptedMeshes) {
