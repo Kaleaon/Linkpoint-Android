@@ -4846,6 +4846,123 @@ class SharedHudCoordinatorTest {
         assertEquals(expectedOffCancelPos, offCancelTouch.position)
     }
 
+    @Test
+    fun `commitHudLoupeTap forwards non-null view to WorldHostBridge performHaptic with HUD_TAP and handles null view or disabled haptics safely`() {
+        val scene = SceneStore()
+        val hudId = 910L
+        val hudRoot = SimObject(
+            localId = hudId,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.4f, 0.4f),
+        )
+        scene.putForTest(hudRoot)
+
+        val passCoordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2.0f },
+            geometrySignature = { it.params.hashCode() },
+        )
+
+        val multiHudState = MultiHudState()
+        multiHudState.setVisible(hudId, true)
+        val touches = ArrayList<RecordedTouch>()
+        var hapticsEnabled = true
+        val recordedHaptics = ArrayList<Triple<View?, WorldHapticCue, Boolean>>()
+        val stubView = object : View(null) {}
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = {},
+            performHaptic = { view, cue -> WorldHostBridge.performHaptic(view, cue, hapticsEnabled) },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { x, y, w, h -> passCoordinator.pickAt(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
+            pickHud = { id, x, y, w, h, targetLocalId ->
+                passCoordinator.pickHud(id, multiHudState.transformFor(id), x, y, w, h, targetLocalId)
+            },
+            onTap = { x, y, w, h -> passCoordinator.onTap(multiHudState.visibleHudIds, multiHudState::transformFor, x, y, w, h) },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { id, face, pos, uv, st, n, b ->
+                touches += RecordedTouch("begin", id, face, pos, uv, st, n, b)
+                true
+            },
+            updateTouchObject = { id, face, pos, uv, st, n, b ->
+                touches += RecordedTouch("update", id, face, pos, uv, st, n, b)
+            },
+            endTouchObject = { id, face, pos, uv, st, n, b ->
+                touches += RecordedTouch("end", id, face, pos, uv, st, n, b)
+            },
+            sceneObjectProvider = scene::get,
+            linksetRootProvider = scene::linksetRoot,
+        )
+
+        WorldHostBridge.install(
+            performHaptic = { view, cue, enabled -> recordedHaptics += Triple(view, cue, enabled) },
+            localeFormatter = DefaultWorldLocaleFormatter,
+            renderBackendPrefsFactory = { null },
+            stringProvider = WorldStringResourceProvider { key -> 0x7F990000 + key.ordinal },
+        )
+        try {
+            // 1. Non-null view + haptics enabled -> delivers HUD_TAP with the exact attached view
+            val hit = controls.commitHudLoupeTap(stubView, 1000, 1000, 500f, 500f)
+            assertNotNull("Expected precision loupe tap at center to hit HUD", hit)
+            assertEquals(hudId, hit!!.pick.localId)
+            assertEquals(listOf("begin", "end"), touches.map { it.phase })
+            assertEquals(1, recordedHaptics.size)
+            assertSame(stubView, recordedHaptics[0].first)
+            assertEquals(WorldHapticCue.HUD_TAP, recordedHaptics[0].second)
+            assertTrue(recordedHaptics[0].third)
+
+            // 2. Null view (e.g. before attach / after detach) -> completes safely without throwing
+            touches.clear()
+            recordedHaptics.clear()
+            val nullViewHit = controls.commitHudLoupeTap(null, 1000, 1000, 500f, 500f)
+            assertNotNull("Expected loupe tap with null view to still resolve HUD hit", nullViewHit)
+            assertEquals(listOf("begin", "end"), touches.map { it.phase })
+            assertEquals(1, recordedHaptics.size)
+            assertNull(recordedHaptics[0].first)
+            assertEquals(WorldHapticCue.HUD_TAP, recordedHaptics[0].second)
+            assertTrue(recordedHaptics[0].third)
+
+            // 3. Haptics disabled -> completes safely and forwards enabled=false
+            hapticsEnabled = false
+            touches.clear()
+            recordedHaptics.clear()
+            val disabledHit = controls.commitHudLoupeTap(stubView, 1000, 1000, 500f, 500f)
+            assertNotNull("Expected loupe tap with haptics disabled to still resolve HUD hit", disabledHit)
+            assertEquals(listOf("begin", "end"), touches.map { it.phase })
+            assertEquals(1, recordedHaptics.size)
+            assertSame(stubView, recordedHaptics[0].first)
+            assertEquals(WorldHapticCue.HUD_TAP, recordedHaptics[0].second)
+            assertFalse(recordedHaptics[0].third)
+        } finally {
+            WorldHostBridge.install(
+                performHaptic = { _, _, _ -> },
+                localeFormatter = DefaultWorldLocaleFormatter,
+                renderBackendPrefsFactory = { null },
+                stringProvider = WorldStringResourceProvider { key -> 0x7F990000 + key.ordinal },
+            )
+        }
+    }
+
     private fun SharedHudControlCoordinator.focusForEditForTest(id: Long) {
         multiHudState.focusForEdit(id)
     }
