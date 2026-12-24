@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpRect
@@ -890,6 +892,97 @@ class MacAquaChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()
         composeRule.waitForIdle()
         assertEquals(1, closeClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun macAquaNearbyChatToastsUseAquaGelWithoutPorcelainDoublePaint() {
+        val palette = aquaPinstripePalette()
+        var glassEnabled by mutableStateOf(true)
+        var toastTaps by mutableIntStateOf(0)
+        val activeToasts = listOf(
+            NearbyChatToastItem(
+                entry = ChatEntry(
+                    id = 101L,
+                    timestampMs = 1_700_000_000_000L,
+                    kind = ChatKind.LOCAL,
+                    fromId = null,
+                    fromName = "Alice",
+                    text = "Oldest Aqua toast pill (alpha 0.72)",
+                ),
+                expiresAtMs = 1_700_000_010_000L,
+            ),
+            NearbyChatToastItem(
+                entry = ChatEntry(
+                    id = 102L,
+                    timestampMs = 1_700_000_001_000L,
+                    kind = ChatKind.LOCAL,
+                    fromId = null,
+                    fromName = "Bob",
+                    text = "Middle Aqua toast pill (alpha 0.80)",
+                ),
+                expiresAtMs = 1_700_000_011_000L,
+            ),
+            NearbyChatToastItem(
+                entry = ChatEntry(
+                    id = 103L,
+                    timestampMs = 1_700_000_002_000L,
+                    kind = ChatKind.LOCAL,
+                    fromId = null,
+                    fromName = "Clara",
+                    text = "Newest Aqua toast pill (alpha 0.88)",
+                ),
+                expiresAtMs = 1_700_000_012_000L,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    Box(Modifier.fillMaxWidth()) {
+                        NearbyChatOverlayStripForTest(
+                            toasts = activeToasts,
+                            translationStates = emptyMap(),
+                            privacyShieldActive = false,
+                            shape = look.feedShape,
+                            onTapToast = { toastTaps += 1 },
+                        )
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+            }
+            composeRule.waitForIdle()
+
+            for (toast in activeToasts) {
+                val toastNode = composeRule.onNodeWithTag("world_chat_toast_item_${toast.entry.id}")
+                val _ = toastNode.assertExists().assertIsDisplayed()
+                val modifiers = collectModifierNames(toastNode.fetchSemanticsNode())
+                assertTrue(
+                    "Expected MAC_AQUA toast ${toast.entry.id} to apply macAquaGel (glass=$effectsEnabled), got $modifiers",
+                    "ThemedMacAquaGelElement" in modifiers,
+                )
+                assertFalse(
+                    "Expected MAC_AQUA toast ${toast.entry.id} not to double-paint macAquaPorcelainSurface (glass=$effectsEnabled), got $modifiers",
+                    "ThemedMacAquaPorcelainSurfaceElement" in modifiers,
+                )
+                val bounds = toastNode.getBoundsInRoot()
+                assertTrue(
+                    "Expected MAC_AQUA toast ${toast.entry.id} height >= 48.dp (glass=$effectsEnabled), got ${bounds.height}",
+                    bounds.height >= 48.dp,
+                )
+            }
+
+            val beforeTaps = toastTaps
+            val _ = composeRule.onNodeWithTag("world_chat_toast_item_103").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Toast tap must invoke callback (glass=$effectsEnabled)", beforeTaps + 1, toastTaps)
+        }
     }
 
     @Test
