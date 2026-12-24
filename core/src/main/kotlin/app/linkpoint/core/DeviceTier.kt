@@ -159,6 +159,9 @@ data class DeviceTierDefaults(
     val offlineOutboxMaxCachedPeersPerAccount: Int = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
     val offlineOutboxMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
     val offlineOutboxStagedBuildsMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+    val offlineOutboxBuildsMaxBytes: Long = STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+    val offlineOutboxBuildsMinFreeDiskBytes: Long = DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+    val studioBuildSyncManifestMaxBytes: Long = STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
     val inventorySnapshotMaxBytesPerAccount: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
     val inventorySnapshotMaxTotalBytes: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
     val inventorySnapshotMaxItemsPerAccount: Int = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -317,6 +320,14 @@ data class DeviceTierDefaults(
         const val DEFAULT_OFFLINE_OUTBOX_MAX_BYTES: Long = 16L * 1024L * 1024L
         const val CONSTRAINED_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES: Long = 32L * 1024L * 1024L
         const val DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES: Long = 128L * 1024L * 1024L
+        const val CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES: Long = 64L * 1024L * 1024L
+        const val HIGH_END_OFFLINE_OUTBOX_BUILDS_MAX_BYTES: Long = 128L * 1024L * 1024L
+        const val CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES: Long = 32L * 1024L * 1024L
+        const val DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES: Long = 1L * 1024L * 1024L
+        const val STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val HIGH_END_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES: Long = 8L * 1024L * 1024L
         const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 2L * 1024L * 1024L
         const val DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 8L * 1024L * 1024L
         const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES: Long = 8L * 1024L * 1024L
@@ -620,6 +631,9 @@ data class DeviceTierDefaults(
             offlineOutboxMaxCachedPeersPerAccount = CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES,
             offlineOutboxStagedBuildsMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMinFreeDiskBytes = CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            studioBuildSyncManifestMaxBytes = CONSTRAINED_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -754,6 +768,9 @@ data class DeviceTierDefaults(
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
             offlineOutboxStagedBuildsMaxBytes = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMaxBytes = STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMinFreeDiskBytes = DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            studioBuildSyncManifestMaxBytes = STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -888,6 +905,9 @@ data class DeviceTierDefaults(
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
             offlineOutboxStagedBuildsMaxBytes = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMaxBytes = HIGH_END_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            offlineOutboxBuildsMinFreeDiskBytes = DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            studioBuildSyncManifestMaxBytes = HIGH_END_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -936,11 +956,14 @@ object DeviceTierThresholds {
     const val HIGH_END_MIN_MEDIA_PERFORMANCE_CLASS: Int = 33
 
     /**
-     * Lowercase substrings identifying weak/legacy mobile GPUs and software renderers.
-     * Shared with `RenderBackendProbe.VULKAN_DRIVER_DENYLIST` so device-tier classification
-     * and Vulkan Auto-mode driver denylisting remain aligned.
+     * Lowercase substrings identifying GPU drivers or software emulators known to exhibit Vulkan
+     * swapchain stalls, missing extensions, or stability regressions in Auto mode.
+     *
+     * Kept separate from [WEAK_OR_SOFTWARE_GPU_TOKENS] so graphics performance tiering can classify
+     * newer Vulkan-capable budget GPUs as [DeviceTier.CONSTRAINED] without forcing them off Vulkan
+     * Auto mode.
      */
-    val WEAK_OR_SOFTWARE_GPU_TOKENS: List<String> = listOf(
+    val VULKAN_DRIVER_DENYLIST_TOKENS: List<String> = listOf(
         "swiftshader",
         "llvmpipe",
         "lavapipe",
@@ -966,12 +989,128 @@ object DeviceTierThresholds {
         "adreno 5",
         "adreno 610",
     )
+
+    /**
+     * Lowercase tokens identifying weak/entry-level mobile GPUs and software renderers that should
+     * classify into [DeviceTier.CONSTRAINED] regardless of 6 GiB or 8 GiB RAM.
+     *
+     * Evolves independently of [VULKAN_DRIVER_DENYLIST_TOKENS].
+     */
+    val WEAK_OR_SOFTWARE_GPU_TOKENS: List<String> = listOf(
+        "swiftshader",
+        "llvmpipe",
+        "lavapipe",
+        "android emulator",
+        "goldfish",
+        "ranchu",
+        "powervr",
+        "rogue",
+        "ge8",
+        "img bxm",
+        "img bxe",
+        "mali-t7",
+        "mali-t8",
+        "mali-g31",
+        "mali-g51",
+        "mali-g52",
+        "mali-g57 mc1",
+        "mali-g71",
+        "mali-g72",
+        "adreno (tm) 3",
+        "adreno (tm) 4",
+        "adreno (tm) 5",
+        "adreno (tm) 610",
+        "adreno (tm) 612",
+        "adreno (tm) 613",
+        "adreno (tm) 702",
+        "adreno 3",
+        "adreno 4",
+        "adreno 5",
+        "adreno 610",
+        "adreno 612",
+        "adreno 613",
+        "adreno 702",
+    )
+
+    internal val WEAK_GPU_SERIES_PREFIX_TOKENS: Set<String> = setOf(
+        "ge8",
+        "mali-t7",
+        "mali-t8",
+        "adreno (tm) 3",
+        "adreno (tm) 4",
+        "adreno (tm) 5",
+        "adreno 3",
+        "adreno 4",
+        "adreno 5",
+    )
+}
+
+private val GPU_WHITESPACE_REGEX = Regex("\\s+")
+
+private val FLAGSHIP_GPU_REGEXES: List<Regex> = listOf(
+    // Qualcomm Adreno flagship classes: 640 (SD855), 650-699 (SD865/870/888/8cx),
+    // 725 (SD7+ Gen 2), 730-799 (SD8 Gen 1/2/3), and 800-899 (SD8 Elite+).
+    Regex("""(?<![a-z0-9])adreno (?:\(tm\) )?(?:640|6[5-9]\d|725|7[3-9]\d|8\d{2})(?![a-z0-9])"""),
+    // ARM Mali / Immortalis flagship classes (excludes mid-range G57/G68/G610/G615).
+    Regex("""(?<![a-z0-9])mali-g(?:76|77|78|710|715|720|925)(?![a-z0-9])"""),
+    Regex("""(?<![a-z0-9])immortalis(?:-g\d+)?(?![a-z0-9])"""),
+    // Samsung Xclipse flagship classes (9xx series; excludes mid-range 5xx).
+    Regex("""(?<![a-z0-9])xclipse 9\d{2}(?![a-z0-9])"""),
+    // Huawei Maleoon flagship classes (9xx series).
+    Regex("""(?<![a-z0-9])maleoon 9\d{2}(?![a-z0-9])"""),
+)
+
+private fun normalizeGpuRenderer(gpuRenderer: String): String = gpuRenderer
+    .trim()
+    .lowercase(Locale.ROOT)
+    .replace("(tm)", " (tm) ")
+    .replace(GPU_WHITESPACE_REGEX, " ")
+    .trim()
+
+private fun containsGpuToken(
+    normalized: String,
+    token: String,
+    allowDigitSuffix: Boolean,
+): Boolean {
+    var searchFrom = 0
+    while (searchFrom <= normalized.length - token.length) {
+        val start = normalized.indexOf(token, startIndex = searchFrom)
+        if (start < 0) return false
+        val end = start + token.length
+        val leadingOk = start == 0 || !normalized[start - 1].isLetterOrDigit()
+        val trailingOk = if (allowDigitSuffix) {
+            end == normalized.length ||
+                normalized[end].isDigit() ||
+                !normalized[end].isLetterOrDigit()
+        } else {
+            end == normalized.length || !normalized[end].isLetterOrDigit()
+        }
+        if (leadingOk && trailingOk) return true
+        searchFrom = start + 1
+    }
+    return false
 }
 
 fun isWeakOrSoftwareGpuRenderer(gpuRenderer: String): Boolean {
-    val normalized = gpuRenderer.trim().lowercase(Locale.ROOT)
+    val normalized = normalizeGpuRenderer(gpuRenderer)
     if (normalized.isEmpty()) return false
-    return DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS.any { token -> normalized.contains(token) }
+    return DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS.any { token ->
+        containsGpuToken(
+            normalized = normalized,
+            token = token,
+            allowDigitSuffix = token in DeviceTierThresholds.WEAK_GPU_SERIES_PREFIX_TOKENS,
+        )
+    }
+}
+
+/**
+ * Returns true when [gpuRenderer] matches a verified flagship-capable mobile GPU class eligible
+ * for [DeviceTier.HIGH_END] promotion alongside 8 GiB RAM.
+ */
+fun isFlagshipGpuRenderer(gpuRenderer: String): Boolean {
+    val normalized = normalizeGpuRenderer(gpuRenderer)
+    if (normalized.isEmpty()) return false
+    return FLAGSHIP_GPU_REGEXES.any { regex -> regex.containsMatchIn(normalized) }
 }
 
 /**
@@ -981,12 +1120,14 @@ fun isWeakOrSoftwareGpuRenderer(gpuRenderer: String): Boolean {
  * 1. Hard constrained signals (`isLowRamDevice`, positive `totalRamBytes <= 4 GiB`, positive
  *    `memoryClassMb <= 192`, positive `maxHeapBytes <= 256 MiB`, `glesMajor in 1..2`, or a
  *    `gpuRenderer` matching [DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS]) always win so
- *    heap-capped, Android Go, 4 GiB, or weak/legacy GPU devices never get promoted to higher tiers.
- * 2. High-end signals (`totalRamBytes >= 8 GiB` or `mediaPerformanceClass >= 33`) classify
- *    non-constrained devices as [DeviceTier.HIGH_END].
+ *    heap-capped, Android Go, 4 GiB, or weak/entry-level GPU devices never get promoted to higher tiers.
+ * 2. High-end signals (`mediaPerformanceClass >= 33`, or `totalRamBytes >= 8 GiB` paired with a
+ *    verified flagship GPU matching [isFlagshipGpuRenderer]) classify non-constrained devices as
+ *    [DeviceTier.HIGH_END].
  * 3. Non-high-end devices with probed GLES telemetry (`glesMajor > 0`) and no Vulkan support
  *    (`!vulkanSupported`) classify as [DeviceTier.CONSTRAINED].
- * 4. Everything else (including unknown/zero metrics) classifies as [DeviceTier.STANDARD].
+ * 4. Everything else (including unknown/zero metrics and 8 GiB non-flagship mid-range GPUs)
+ *    classifies as [DeviceTier.STANDARD].
  */
 fun classifyDeviceTier(profile: DeviceHardwareProfile): DeviceTier {
     val isConstrainedRam =
@@ -1011,7 +1152,7 @@ fun classifyDeviceTier(profile: DeviceHardwareProfile): DeviceTier {
     val isHighEndRam = profile.totalRamBytes >= DeviceTierThresholds.HIGH_END_MIN_RAM_BYTES
     val isHighEndPerformanceClass =
         profile.mediaPerformanceClass >= DeviceTierThresholds.HIGH_END_MIN_MEDIA_PERFORMANCE_CLASS
-    if (isHighEndRam || isHighEndPerformanceClass) {
+    if (isHighEndPerformanceClass || (isHighEndRam && isFlagshipGpuRenderer(profile.gpuRenderer))) {
         return DeviceTier.HIGH_END
     }
     val hasGlesTelemetry = profile.glesMajor > 0

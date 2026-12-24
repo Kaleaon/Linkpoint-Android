@@ -147,6 +147,9 @@ object Msg {
     val TeleportStart = low(73)
     val TeleportFailed = low(74)
 
+    /** UndoLand: Low 77, NotTrusted, Unencoded (message_template.msg). Undoes the agent's last terrain modification. */
+    val UndoLand = low(77)
+
     /** AgentPause: Low 78, NotTrusted, Unencoded (message_template.msg). Pauses simulator world/object updates while backgrounded. */
     val AgentPause = low(78)
 
@@ -255,6 +258,12 @@ object Msg {
     val RequestPayPrice = low(161)
     val PayPriceReply = low(162)
     val KickUser = low(163)
+
+    /** EjectUser: Low 167, NotTrusted, Unencoded (message_template.msg). Eject or eject-and-ban a resident from a parcel. */
+    val EjectUser = low(167)
+
+    /** FreezeUser: Low 168, NotTrusted, Unencoded (message_template.msg). Freeze or unfreeze a resident on a parcel. */
+    val FreezeUser = low(168)
     val AvatarPropertiesRequest = low(169)
     val AvatarPropertiesReply = low(171)
 
@@ -455,6 +464,9 @@ object Msg {
 
     /** LandStatReply: Low 422, Trusted, Unencoded (message_template.msg). Paginated Top Scripts / Top Colliders report rows. */
     val LandStatReply = low(422)
+
+    /** RezRestoreToWorld: Low 425, NotTrusted, Unencoded, UDPDeprecated (message_template.msg). Restore an inventory object to its last in-world position and rotation. */
+    val RezRestoreToWorld = low(425)
     val LinkInventoryItem = low(429)
 
     /** ScriptDialog: Low 190, Trusted, Zerocoded (message_template.msg). An object's llDialog / llTextBox prompt. Low 430 is LargeGenericMessage, not this. */

@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
@@ -526,6 +527,7 @@ enum class WornItemBlockedAction {
     TRASH,
     DELETE,
     EMPTY,
+    SHARE,
 }
 
 /**
@@ -627,6 +629,7 @@ sealed interface SessionNoticeReason {
     ) : SessionNoticeReason
     data class WornItemCannotTrash(val itemName: String? = null) : SessionNoticeReason
     data class WornItemCannotDelete(val itemName: String? = null) : SessionNoticeReason
+    data class WornItemCannotShare(val itemName: String? = null) : SessionNoticeReason
     data class AncestorContainsWornItem(
         val folderName: String,
         val wornItemName: String,
@@ -660,6 +663,7 @@ sealed interface SessionNoticeReason {
     data class ItemCannotBeRezzed(val itemName: String) : SessionNoticeReason
     data class RezLinkOpenOriginalFolderFirst(val itemName: String) : SessionNoticeReason
     data class ItemAlreadyBeingRezzed(val itemName: String) : SessionNoticeReason
+    data class RestoreToWorldNoCopyBlocked(val itemName: String) : SessionNoticeReason
     data object OutfitOperationInProgress : SessionNoticeReason
     data class BrokenOutfitLinksSkipped(val count: Int) : SessionNoticeReason
     data class LibraryOutfitItemsSkipped(val count: Int) : SessionNoticeReason
@@ -3521,6 +3525,42 @@ data class InventoryState(
     ): Boolean = firstWornDescendantItem(folderId, activeWornItemIds) != null
 
     /**
+     * Returns the first loaded no-copy item (`!canOwnerCopy`) inside [folderId]'s subtree whose
+     * ID is in [activeWornItemIds], or `null` when no loaded descendant is an actively worn
+     * no-copy item.
+     *
+     * Unloaded subfolders cannot be inspected until synced; this check evaluates loaded subtree
+     * state only.
+     */
+    fun firstWornNoCopyDescendantItem(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): InventoryItem? {
+        if (activeWornItemIds.isEmpty()) return null
+        for (subId in subtreeFolderIds(folderId)) {
+            val folderItems = items[subId] ?: continue
+            for (item in folderItems) {
+                if (!item.canOwnerCopy && item.id in activeWornItemIds) {
+                    return item
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * True when any loaded no-copy item (`!canOwnerCopy`) inside [folderId]'s subtree is in
+     * [activeWornItemIds].
+     *
+     * Unloaded subfolders cannot be inspected until synced; this check evaluates loaded subtree
+     * state only.
+     */
+    fun hasWornNoCopyDescendant(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): Boolean = firstWornNoCopyDescendantItem(folderId, activeWornItemIds) != null
+
+    /**
      * Typed counterpart of [destinationValidationError] for localized UI notices.
      *
      * Rejects:
@@ -4451,6 +4491,35 @@ fun canManageParcel(
     if (owner == selfId) return true
     val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
     return (owningGroup.powers and ParcelGroupPowers.MANAGE_PARCEL_MASK) != 0L
+}
+
+/**
+ * Returns true when the resident identified by [selfId] is authorized to freeze, unfreeze,
+ * eject, or eject-and-ban avatars on [parcel]:
+ * - Godlike agents
+ * - Estate owners of the current region
+ * - Estate managers of the current region
+ * - Direct parcel owners (`parcel.ownerId == selfId`)
+ * - Members of the owning group who hold `ParcelGroupPowers.LAND_ADMIN` (`GP_LAND_ADMIN = 1L shl 32`)
+ */
+fun canModerateParcelAvatars(
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    estateOwnerId: UUID? = null,
+    isEstateManager: Boolean = false,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (parcel == null || parcel.localId < 0) return false
+    if (isGodlike) return true
+    if (selfId == null || (selfId.mostSignificantBits == 0L && selfId.leastSignificantBits == 0L)) return false
+    if (isEstateManager) return true
+    if (estateOwnerId != null && estateOwnerId == selfId) return true
+    val owner = parcel.ownerId ?: return false
+    if (owner.mostSignificantBits == 0L && owner.leastSignificantBits == 0L) return false
+    if (owner == selfId) return true
+    val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
+    return (owningGroup.powers and ParcelGroupPowers.LAND_ADMIN) != 0L
 }
 
 /**
@@ -5801,7 +5870,7 @@ enum class ExperiencePermissionDecision {
     BLOCK,
 }
 
-/** Management action submitted to the `UpdateAgentExperiences` capability. */
+/** Management action submitted to the `ExperiencePreferences` capability. */
 enum class AgentExperienceAction {
     ALLOW,
     BLOCK,
@@ -5894,8 +5963,9 @@ data class RegionExperiencesState(
 )
 
 /**
- * Incoming Second Life Experience permission request delivered via `EventQueueGet`
- * (`ExperiencePermissionRequest`), optionally enriched asynchronously via `GetExperienceInfo`.
+ * Incoming Second Life Experience permission request delivered via UDP `ScriptQuestion`
+ * (Low 188, trailing `Experience.ExperienceID`), optionally enriched asynchronously via
+ * `GetExperienceInfo`.
  */
 data class ExperiencePermissionPrompt(
     val experienceId: UUID,
@@ -5908,6 +5978,9 @@ data class ExperiencePermissionPrompt(
     val permissionMessage: String = "",
     val summary: ExperienceSummary? = null,
     val receivedAt: Long = System.currentTimeMillis(),
+    val taskId: UUID? = objectId,
+    val itemId: UUID? = null,
+    val questions: Int = 0,
 ) {
     /** Resolved Experience title, falling back to the raw object name or Experience UUID. */
     val displayTitle: String
@@ -7850,6 +7923,7 @@ data class ScriptCompileResult(
     val running: Boolean,
     val errors: List<String> = emptyList(),
     val newAssetId: UUID? = null,
+    val preprocessorDiagnostics: List<LslPreprocessorDiagnostic> = emptyList(),
 )
 
 /** Load lifecycle for an in-world object's task inventory Xfer. */
