@@ -865,7 +865,10 @@ class OfflineBuildStudioRendererTest {
             hasAnySwapChain = { coordinator.hasAnySwapChain },
             onInitialFlushTimeout = {},
             onPostSwapChainFlushTimeout = {},
-            destroySceneResources = { sceneDestroyed = true },
+            destroySceneResources = {
+                sceneDestroyed = true
+                true
+            },
             abandonResourcesCpuOnly = {},
             destroyAllSwapChains = { coordinator.destroyAll() },
             abandonAllSwapChains = { coordinator.abandonAll() },

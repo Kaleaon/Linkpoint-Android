@@ -214,6 +214,7 @@ class PlanetRendererLifecycleTest {
                 destroySceneResources = {
                     entities.clear()
                     events += "destroySceneResources"
+                    true
                 },
                 abandonResourcesCpuOnly = {
                     entities.clear()

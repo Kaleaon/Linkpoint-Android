@@ -2835,6 +2835,7 @@ class OfflineBuildStudioRenderer(
                 )
                 assetResolver.clearAll()
                 activeRequiredColorSpaces = emptyMap()
+                true
             },
             abandonResourcesCpuOnly = {
                 abandonBuildStudioResourcesCpuOnly()
