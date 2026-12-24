@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -494,7 +495,7 @@ internal fun SoftKeyBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = SOFT_KEY_BAR_HEIGHT_DP.dp)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
             ) { measurables, constraints ->
                 val hasLeft = leftLabel.isNotBlank()
                 val hasCenter = centerLabel.isNotBlank()

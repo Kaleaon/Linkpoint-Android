@@ -35,6 +35,7 @@ import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -213,7 +214,7 @@ internal fun TeleportRecoverySheet(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
                             .testTag("teleport_recovery_target"),
                     )
                 }

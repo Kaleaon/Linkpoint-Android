@@ -115,7 +115,7 @@ internal fun WardrobeHygieneDrawer(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding)
                 .heightIn(max = 360.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -164,7 +164,7 @@ internal fun WardrobeHygieneDrawer(
                             } else {
                                 cs.onSecondaryContainer
                             },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
                         )
                     }
                 }
@@ -216,7 +216,7 @@ internal fun WardrobeHygieneDrawer(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 8.dp, bottom = 8.dp),
+                            .padding(start = density.textButtonHorizontalPadding, bottom = density.menuItemVerticalPadding),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (report.brokenLinks.isEmpty()) {
@@ -268,7 +268,7 @@ internal fun WardrobeHygieneDrawer(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 8.dp, bottom = 8.dp),
+                            .padding(start = density.textButtonHorizontalPadding, bottom = density.menuItemVerticalPadding),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (report.emptyFolders.isEmpty()) {
@@ -318,7 +318,7 @@ internal fun WardrobeHygieneDrawer(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 8.dp, bottom = 8.dp),
+                            .padding(start = density.textButtonHorizontalPadding, bottom = density.menuItemVerticalPadding),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (report.duplicateGroups.isEmpty()) {
@@ -360,7 +360,7 @@ internal fun WardrobeHygieneDrawer(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 8.dp, bottom = 8.dp),
+                            .padding(start = density.textButtonHorizontalPadding, bottom = density.menuItemVerticalPadding),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (report.unwornOutfits.isEmpty()) {
@@ -429,7 +429,7 @@ internal fun WardrobeHygieneDrawer(
                     )
                     Text(
                         text = stringResource(R.string.outfits_hygiene_cleaning),
-                        modifier = Modifier.padding(start = 8.dp),
+                        modifier = Modifier.padding(start = density.textButtonHorizontalPadding),
                     )
                 } else {
                     Text(stringResource(R.string.outfits_hygiene_review_clean))

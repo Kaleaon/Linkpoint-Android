@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -47,6 +46,7 @@ import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
@@ -206,7 +206,7 @@ internal fun CustomThemeStudioTabContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(LocalLinkpointDensity.current.cardPadding),
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -365,7 +365,7 @@ private fun TokenSwatchTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -429,7 +429,10 @@ internal fun CustomThemeStudioFooter(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -528,7 +531,10 @@ internal fun CustomThemeStudioFooter(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                            vertical = LocalLinkpointDensity.current.cardPadding,
+                        ),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
@@ -635,7 +641,10 @@ private fun StudioSecondaryFooterButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -838,7 +847,7 @@ internal fun TokenColorPickerDialog(
             ThemedButton(
                 onClick = handleCancel,
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.rowContentPadding,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("color_picker_cancel"),
@@ -850,7 +859,7 @@ internal fun TokenColorPickerDialog(
             ThemedButton(
                 onClick = onDismiss,
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.rowContentPadding,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("color_picker_done"),
