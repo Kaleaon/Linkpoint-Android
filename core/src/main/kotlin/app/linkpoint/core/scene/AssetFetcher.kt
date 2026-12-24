@@ -955,8 +955,24 @@ class MaterialFetcher(
     /** Snapshot of material cache hits, misses, HTTP errors, active HTTP requests, and decode latency. */
     fun telemetrySnapshot(): AssetFetcherTelemetry = cache.telemetrySnapshot()
 
+    /**
+     * True for ids that can never name a glTF material asset: the null/blank
+     * UUIDs, built-in invisible textures, and Bakes on Mesh sentinels. A face
+     * or terrain layer carrying one in its material slot has no material to
+     * fetch; requesting it would enqueue a doomed capability download (and a
+     * failure tombstone) for a sentinel. Extended-PBR and transmission/
+     * thickness texture ids ride the same material, so refusing the sentinel
+     * material id here covers every slot at once.
+     */
+    private fun isSentinelMaterialId(id: UUID): Boolean =
+        id == FaceAppearance.NULL_ID ||
+            id == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            AvatarTextureSlots.isBomSentinel(id)
+
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID): GltfMaterial? {
+        if (isSentinelMaterialId(id)) return null
         if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) {
             return localMaterialResolver?.invoke(id)
         }
@@ -965,13 +981,14 @@ class MaterialFetcher(
 
     /** Start (or join) the download. Call every frame for visible material faces; it is cheap once started. */
     fun request(id: UUID, forceRetry: Boolean = false): Deferred<Result<GltfMaterial>>? {
+        if (isSentinelMaterialId(id)) return null
         if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) {
             return null
         }
         return cache.request(id, forceRetry = forceRetry)
     }
 
-    fun failure(id: UUID): Throwable? = cache.failure(id)
+    fun failure(id: UUID): Throwable? = if (isSentinelMaterialId(id)) null else cache.failure(id)
 
     /** Current in-memory material cache ceiling in bytes. */
     val maxCachedBytes: Long get() = cache.maxCachedBytes
