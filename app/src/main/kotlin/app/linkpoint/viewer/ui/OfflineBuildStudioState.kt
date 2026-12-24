@@ -379,7 +379,7 @@ internal class OfflineBuildStudioState(
             SceneChangeKind.TRANSFORM -> sceneTransformVersion++
             SceneChangeKind.NONE -> Unit
         }
-        revision++
+        markSceneMutated()
         return true
     }
 
@@ -389,7 +389,7 @@ internal class OfflineBuildStudioState(
      */
     fun notifySceneVersionChanged() {
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
     }
 
     private fun classifySceneChange(
@@ -513,7 +513,7 @@ internal class OfflineBuildStudioState(
             label = preset.label,
         )
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
         return storedPrim
     }
 
@@ -581,9 +581,10 @@ internal class OfflineBuildStudioState(
                 scriptCountsByLocalId[prim.localId] = scriptCount
             }
         }
-        return OfflineLandImpactEstimator.estimateLinkset(
+        return OfflineLandImpactEstimator.estimateScene(
             objects = objects,
             scriptCountsByLocalId = scriptCountsByLocalId,
+            hasPbrOverride = { prim -> !scene.overridesFor(prim.localId).isNullOrEmpty() },
         )
     }
 

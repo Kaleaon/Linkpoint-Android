@@ -2013,6 +2013,9 @@ class WorldRenderer(
             engine = engine,
             supportsSrgb8A8 = gpuTextures.supportsSrgb8A8,
             textureDestroyer = textureDestroyer,
+            maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
+            maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+            stagingPool = sharedPool.textureStagingPool,
         ).also { cache ->
             cache.onBeforeDestroyTexture = { oldTexture ->
                 materials.onBeforeDestroyTexture(
@@ -2026,6 +2029,12 @@ class WorldRenderer(
         }
     }
     private val splitSpecularGpuCache: FilamentSplitSpecularCache by splitSpecularGpuCacheLazy
+
+    private fun splitSpecularGpuBytes(): Long = if (splitSpecularGpuCacheLazy.isInitialized()) {
+        splitSpecularGpuCache.estimatedGpuBytes
+    } else {
+        0L
+    }
 
     private data class FilamentSpecularBinding(
         val texture: Texture,
@@ -3371,7 +3380,7 @@ class WorldRenderer(
     @Volatile
     override var onHudLoupeCancel: (() -> Unit)? = null
 
-    override fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit? = hudControls.commitHudLoupeTap(null, viewportWidth, viewportHeight, xPx, yPx)
+    override fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit? = hudControls.commitHudLoupeTap(attachedSurface, viewportWidth, viewportHeight, xPx, yPx)
 
     /** The active HUD's scale factor (1 = default fit). */
     override val hudScaleFactor: Float get() = hudControls.hudScaleFactor
@@ -5465,7 +5474,7 @@ class WorldRenderer(
         val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
             snap.trackedGpuMemoryMb
         } else {
-            ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed) / (1024L * 1024L)).toInt()
+            ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes()) / (1024L * 1024L)).toInt()
         }
         stats = stats.copy(
             fps = frameCount,
@@ -6305,7 +6314,7 @@ class WorldRenderer(
             swapNanos = frameSwapPhaseNs,
             drawCalls = drawLoad.drawCalls,
             triangleCount = drawLoad.triangleCount,
-            textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed,
+            textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes(),
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
             gpuWaitNanos = frameResult.measuredGpuDurationNanos,
@@ -15354,7 +15363,7 @@ class WorldRenderer(
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
         return app.linkpoint.viewer.RendererMemoryResidency(
-            gpuTextureBytes = gpuTextures.textureBytesUsed,
+            gpuTextureBytes = gpuTextures.textureBytesUsed + splitSpecularGpuBytes(),
             gpuGeometryBytes = geometryBytes,
             pendingTrim = pendingTrim.isPending,
             drawnCount = drawn.size,
@@ -15420,7 +15429,7 @@ class WorldRenderer(
         reflections.trimMemory(engine, aggressive)
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         if (splitSpecularGpuCacheLazy.isInitialized()) {
-            splitSpecularGpuCache.clear()
+            splitSpecularGpuCache.trimMemory(aggressive)
         }
         terrain.trimMemory(tier)
         materials.trimCaches(aggressive)
@@ -15540,7 +15549,7 @@ class WorldRenderer(
     }
 
     private fun refreshGpuMemoryStatsAfterTrim() {
-        val textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed
+        val textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes()
         val geometryBytes =
             primCache.totalEstimatedBytes +
                 foliageCache.totalEstimatedBytes +
@@ -15692,6 +15701,12 @@ class WorldRenderer(
     private fun applyResolvedBudgetOnRenderThread(budget: MemoryBudgetProfile) {
         lastResolvedBudget = budget
         gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+        if (splitSpecularGpuCacheLazy.isInitialized()) {
+            splitSpecularGpuCache.resize(
+                newMaxEntries = budget.gpuSplitSpecularCacheEntries,
+                newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+            )
+        }
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         materials.resizeCaches(
             maxUnlit = minOf(budget.maxUnlitMaterials, tierPolicy.maxUnlitMaterialInstances),
