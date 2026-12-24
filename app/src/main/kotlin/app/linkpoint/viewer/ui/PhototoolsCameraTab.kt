@@ -5,12 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -130,7 +124,7 @@ internal fun PhototoolsCameraTabContent(
 
         ThemedHudChip(
             label = stringResource(R.string.phototools_gyro_viewfinder),
-            icon = Icons.Filled.ScreenRotation,
+            icon = LinkpointIcons.World.Compass,
             checked = gyroViewfinderState.enabled,
             enabled = gyroViewfinderState.hasSensor,
             accent = cs.secondary,
@@ -168,7 +162,7 @@ internal fun PhototoolsCameraTabContent(
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.phototools_gyro_recenter),
-                    icon = Icons.Filled.CenterFocusStrong,
+                    icon = LinkpointIcons.World.TargetCrosshair,
                     enabled = !gyroViewfinderState.locked,
                     onClick = onRecenterGyroViewfinder,
                     modifier = Modifier
@@ -184,7 +178,7 @@ internal fun PhototoolsCameraTabContent(
                             R.string.phototools_gyro_lock_framing
                         },
                     ),
-                    icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else Icons.Filled.LockOpen,
+                    icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else LinkpointIcons.Action.MoveObject,
                     checked = gyroViewfinderState.locked,
                     accent = cs.tertiary,
                     onClick = onToggleGyroLock,
@@ -226,7 +220,7 @@ internal fun PhototoolsCameraTabContent(
         Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing), modifier = Modifier.fillMaxWidth()) {
             ThemedHudChip(
                 label = stringResource(R.string.world_phototools_save_preset),
-                icon = Icons.Filled.BookmarkAdd,
+                icon = LinkpointIcons.World.Bookmark,
                 onClick = {
                     val resolvedName = resolveCameraPresetName(
                         rawInput = cameraPresetName,
@@ -246,7 +240,7 @@ internal fun PhototoolsCameraTabContent(
             )
             ThemedHudChip(
                 label = stringResource(R.string.world_phototools_reset_cam),
-                icon = Icons.Filled.RestartAlt,
+                icon = LinkpointIcons.Action.ResetUndo,
                 onClick = {
                     cameraRig.resetToDefault(host.session.bodyYawRadians)
                     cameraRig.fovDegrees = 60f
