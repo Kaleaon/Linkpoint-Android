@@ -884,26 +884,30 @@ class BodyShapeEditorTest {
 
     @Test
     fun sliderSummaryResReturnsNoPreviewNoteOnlyForClassicMorphOnlyShapeSliders() {
-        val expectedUnmappedIds = setOf(518, 664, 15, 22, 5, 12, 13)
         for (spec in VisualParams.EDITABLE_SLIDERS) {
-            val summaryRes = BodyShapeEditorLogic.sliderSummaryRes(spec)
-            if (spec.id in expectedUnmappedIds) {
-                assertEquals(
-                    "Expected no-preview summary for unmapped slider ${spec.label} (${spec.id})",
-                    R.string.settings_outfits_appearance_classic_morph_no_preview,
-                    summaryRes,
-                )
-            } else {
-                assertNull(
-                    "Expected no extra summary for active slider ${spec.label} (${spec.id})",
-                    summaryRes,
-                )
-            }
+            assertNull(
+                "Expected no extra summary for active slider ${spec.label} (${spec.id})",
+                BodyShapeEditorLogic.sliderSummaryRes(spec),
+            )
         }
 
         // Hover is handled outside activeParams and must not receive the classic-morph-only note.
         val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
         assertNull(BodyShapeEditorLogic.sliderSummaryRes(hoverSpec))
+
+        // Safeguard: any future unmapped shape slider still displays the fallback no-preview note.
+        val unmappedShapeSpec = ShapeSliderSpec(
+            id = 9998,
+            paramIndex = 0,
+            label = "Future Unmapped Shape Slider",
+            category = "Head",
+            wearableType = WearableType.SHAPE,
+            hasLocalVisualEffect = false,
+        )
+        assertEquals(
+            R.string.settings_outfits_appearance_classic_morph_no_preview,
+            BodyShapeEditorLogic.sliderSummaryRes(unmappedShapeSpec),
+        )
 
         // Non-shape wearables must never receive the shape classic-morph-only note.
         val nonShapeSpec = ShapeSliderSpec(

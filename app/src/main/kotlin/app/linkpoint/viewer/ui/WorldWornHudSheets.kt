@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldRenderEngine
 import kotlinx.coroutines.launch
@@ -285,6 +286,7 @@ internal fun WorldWornHudSheet(
                         performHaptic(HapticEffect.CONFIRM)
                     }
                 },
+                macroNameFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
                 onMoveMacro = { macroId, newIndex ->
                     if (host.reorderHudTapMacro(macroId, newIndex)) {
                         performHaptic(HapticEffect.CHIP_TAP)
@@ -518,8 +520,9 @@ internal fun WorldToolsTeleportHistoryPanel(
                     .testTag("world_tools_teleport_history_empty"),
             )
         } else {
+            val densityTokens = LocalLinkpointLook.current.densityTokens
             Column(
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 for ((index, entry) in entries.withIndex()) {

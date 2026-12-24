@@ -20,6 +20,7 @@ internal fun radarHeadingConeAlpha(
     NavChrome.ORBITAL_HUD -> 0.20f
     NavChrome.M3_EXPRESSIVE -> 0.26f
     NavChrome.TOP_PIVOT -> 0.28f
+    NavChrome.LEFT_RAIL -> 0.25f
     else -> 0.22f
 }
 
