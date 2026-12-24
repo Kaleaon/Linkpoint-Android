@@ -19970,8 +19970,7 @@ class ViewerSession(
         var lastCause: Throwable? = null
         if (normalizedCap != null) {
             val paramName = if (wearableType.isBodyPart) "bodypart_id" else "clothing_id"
-            val sep = if ('?' in normalizedCap) '&' else '?'
-            val url = "$normalizedCap$sep$paramName=$assetId"
+            val url = viewerAssetUrl(normalizedCap, paramName, assetId)
             val resp = withOptionalPermit {
                 try {
                     http.get(url, mapOf("Accept" to "application/octet-stream"), httpTimeoutMs)
@@ -20076,9 +20075,8 @@ class ViewerSession(
 
         val fetchedBytes = fetchSemaphore.withPermit {
             currentCoroutineContext().ensureActive()
-            if (textureCap != null) {
-                val sep = if ('?' in textureCap) '&' else '?'
-                val url = "${textureCap}${sep}texture_id=$textureId"
+            if (!textureCap.isNullOrBlank()) {
+                val url = viewerAssetUrl(textureCap, "texture_id", textureId)
                 val resp = try {
                     http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
                 } catch (e: CancellationException) {
@@ -25843,11 +25841,10 @@ class ViewerSession(
             cached
         } else {
             requireConnected()
-            val cap = _capabilities.value["ViewerAsset"]
+            val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
                 ?: throw java.io.IOException("This region does not advertise ViewerAsset")
             val expectedDirGen = assetDiskCache?.dirGeneration()
-            val sep = if ('?' in cap) '&' else '?'
-            val url = "${cap}${sep}notecard_id=$assetId"
+            val url = viewerAssetUrl(cap, "notecard_id", assetId)
             val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
             if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
             withContext(Dispatchers.IO) {
@@ -32998,8 +32995,7 @@ class ViewerSession(
         val expectedDirGen = rawTextureCache?.dirGeneration()
         val textureCap = (_capabilities.value["GetTexture"] ?: _capabilities.value["ViewerAsset"])?.takeIf { it.isNotBlank() }
         val bytes = if (textureCap != null) {
-            val sep = if ('?' in textureCap) '&' else '?'
-            val url = "${textureCap}${sep}texture_id=$textureId"
+            val url = viewerAssetUrl(textureCap, "texture_id", textureId)
             val resp = try {
                 http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
             } catch (e: CancellationException) {
@@ -33047,8 +33043,7 @@ class ViewerSession(
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val bytes = if (cap != null) {
-            val sep = if ('?' in cap) '&' else '?'
-            val url = "${cap}${sep}$paramName=$assetId"
+            val url = viewerAssetUrl(cap, paramName, assetId)
             val resp = try {
                 http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
             } catch (e: CancellationException) {
@@ -33216,10 +33211,9 @@ class ViewerSession(
         if (cached != null) return cached
 
         requireConnected()
-        val cap = _capabilities.value["ViewerAsset"]
+        val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not advertise ViewerAsset")
-        val sep = if ('?' in cap) '&' else '?'
-        val url = "${cap}${sep}landmark_id=$assetId"
+        val url = viewerAssetUrl(cap, "landmark_id", assetId)
 
         val newDeferred = CompletableDeferred<ByteArray>()
         val existing = inFlightLandmarkFetches.putIfAbsent(assetId, newDeferred)

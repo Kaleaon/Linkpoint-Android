@@ -556,6 +556,7 @@
     <string name="offline_grid_iar_malformed_path">Archive contains an unsafe or malformed path.</string>
     <string name="offline_grid_iar_open_failed">Unable to open the selected .iar archive.</string>
     <string name="offline_grid_iar_select_folders">Select folders to import</string>
+    <string name="offline_grid_iar_server_required">Start the local grid server before importing an .iar archive.</string>
     <string name="offline_grid_iar_summary">Version %1$s · Folders: %2$s · Items: %3$s · Assets: %4$s</string>
     <string name="offline_grid_iar_working">Reading .iar archive…</string>
     <string name="offline_grid_pfs_open_btn">Open .pfs</string>

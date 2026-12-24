@@ -570,6 +570,7 @@
     <string name="offline_grid_iar_malformed_path">El archivo contiene una ruta no segura o mal formada.</string>
     <string name="offline_grid_iar_open_failed">No se pudo abrir el archivo .iar seleccionado.</string>
     <string name="offline_grid_iar_select_folders">Selecciona carpetas para importar</string>
+    <string name="offline_grid_iar_server_required">Inicia el servidor de grid local antes de importar un archivo .iar.</string>
     <string name="offline_grid_iar_summary">Versión %1$s · Carpetas: %2$s · Objetos: %3$s · Recursos: %4$s</string>
     <string name="offline_grid_iar_working">Leyendo archivo .iar…</string>
     <string name="offline_grid_pfs_open_btn">Abrir .pfs</string>
