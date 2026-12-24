@@ -6,6 +6,7 @@ import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.model.TerrainInfo
+import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialFetcher
@@ -3388,6 +3389,16 @@ class TerrainPbrLayerState {
     }
 }
 
+/**
+ * Resolve a terrain material or detail texture UUID for fetching/uploading. Terrain has no
+ * owning avatar, so the null/blank UUIDs, built-in invisible textures, and Bakes on Mesh
+ * sentinels all resolve to null (the layer keeps its fallback colour / factor-only shading)
+ * instead of enqueueing fetches for a sentinel id, matching the secondary-slot rule for
+ * unowned faces.
+ */
+internal fun resolveTerrainTextureId(id: UUID?): UUID? =
+    AvatarAppearanceResolver.resolveSecondaryTexture(id, hasOwnerAvatar = false)
+
 internal fun resolveTerrainEmissiveFactor(
     emissive: FloatArray,
     emissiveStrength: Float,
@@ -3511,7 +3522,7 @@ internal inline fun reconcileTerrainPbrLayers(
 
     for (i in 0..3) {
         val rawMatId = if (pbrEnabled) {
-            info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
+            resolveTerrainTextureId(info.materialIds.getOrNull(i))
         } else {
             null
         }
@@ -3554,7 +3565,7 @@ internal inline fun reconcileTerrainPbrLayers(
         val desiredEmissiveXform: TerrainAffineTransform
 
         if (mat != null) {
-            val matBaseTex = mat.textures[TextureSlot.BASE_COLOR]?.takeIf { it != FaceAppearance.NULL_ID }
+            val matBaseTex = resolveTerrainTextureId(mat.textures[TextureSlot.BASE_COLOR])
             if (matBaseTex != null) {
                 desiredDetailId = matBaseTex
                 val defFb = TERRAIN_LINEAR_FALLBACK_COLORS[i]
@@ -3581,22 +3592,22 @@ internal inline fun reconcileTerrainPbrLayers(
             desiredMetallic = mat.metallicFactor
             desiredNormalScale = mat.normalScale
             desiredNormalId = if (allowSecondaryMaps) {
-                mat.textures[TextureSlot.NORMAL]?.takeIf { it != FaceAppearance.NULL_ID }
+                resolveTerrainTextureId(mat.textures[TextureSlot.NORMAL])
             } else {
                 null
             }
             desiredMrId = if (allowSecondaryMaps) {
-                mat.textures[TextureSlot.METALLIC_ROUGHNESS]?.takeIf { it != FaceAppearance.NULL_ID }
+                resolveTerrainTextureId(mat.textures[TextureSlot.METALLIC_ROUGHNESS])
             } else {
                 null
             }
             desiredOccId = if (allowSecondaryMaps) {
-                mat.textures[TextureSlot.OCCLUSION]?.takeIf { it != FaceAppearance.NULL_ID }
+                resolveTerrainTextureId(mat.textures[TextureSlot.OCCLUSION])
             } else {
                 null
             }
             desiredEmissiveId = if (allowSecondaryMaps) {
-                mat.textures[TextureSlot.EMISSIVE]?.takeIf { it != FaceAppearance.NULL_ID }
+                resolveTerrainTextureId(mat.textures[TextureSlot.EMISSIVE])
             } else {
                 null
             }
@@ -3617,7 +3628,7 @@ internal inline fun reconcileTerrainPbrLayers(
                 desiredEmissiveXform = state.appliedEmissiveTransforms[i]
             }
         } else {
-            desiredDetailId = info.detailTextureIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
+            desiredDetailId = resolveTerrainTextureId(info.detailTextureIds.getOrNull(i))
             val defFb = TERRAIN_LINEAR_FALLBACK_COLORS[i]
             desiredFallbackR = defFb[0]
             desiredFallbackG = defFb[1]
