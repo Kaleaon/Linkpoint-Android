@@ -11,6 +11,7 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarAppearanceResolver
@@ -21,6 +22,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PrimVolume
+import app.linkpoint.core.scene.ResolvedAvatarTexture
 import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
@@ -45,7 +47,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -694,20 +699,36 @@ class OpenSimWorkloadBenchmarkTest {
             var bomWearablesBakedCount = 0
             var bomBakeDurationMs = 0L
             if (profile == "crowded-avatars") {
-                for (account in connected) {
+                val decodedTexIds =
+                    texIds.filter {
+                        textures.peek(it) != null && it != FaceAppearance.BLANK_ID && it != Messages.NULL_UUID
+                    }
+                assertTrue(
+                    "Expected at least one decoded non-blank scene texture for crowded-avatars BoM baking",
+                    decodedTexIds.isNotEmpty(),
+                )
+                val bomSentinels = listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER, AvatarTextureSlots.BOM_LOWER)
+
+                // Upload and equip seeded skin, shirt, and pants wearables into each connected account
+                // before timing rebakeAvatarTextures() so performLegacyBake() composites and uploads real layers.
+                for ((idx, account) in connected.withIndex()) {
+                    val selfId =
+                        requireNotNull(account.session.selfId) {
+                            "Expected non-null selfId for connected account ${account.credential.name}"
+                        }
+                    val _ =
+                        eventually(timeoutMs = 30_000, what = "GetTexture capability for ${account.credential.name}") {
+                            account.session.capabilities.value.takeIf { "GetTexture" in it }
+                        }
                     val _ =
                         withTimeout(30_000) {
                             account.session.appearanceSyncState.first { !it.isActive }
                         }
                     account.session.clearAppearanceSyncStatus()
-                }
-                val bomStartMs = System.currentTimeMillis()
-                val sampleTexIds = texIds.ifEmpty { listOf(FaceAppearance.BLANK_ID) }
-                for ((idx, account) in connected.withIndex()) {
-                    val selfId = account.session.selfId ?: continue
-                    val skinTex = sampleTexIds[idx % sampleTexIds.size]
-                    val shirtTex = sampleTexIds[(idx + 1) % sampleTexIds.size]
-                    val pantsTex = sampleTexIds[(idx + 2) % sampleTexIds.size]
+
+                    val skinTex = decodedTexIds[idx % decodedTexIds.size]
+                    val shirtTex = decodedTexIds[(idx + 1) % decodedTexIds.size]
+                    val pantsTex = decodedTexIds[(idx + 2) % decodedTexIds.size]
 
                     val skinWearable =
                         LLWearable.createDefault(
@@ -729,33 +750,137 @@ class OpenSimWorkloadBenchmarkTest {
                             name = "Live BoM Pants $idx",
                             ownerId = selfId,
                         ).withTexture(AvatarTextureSlots.LOWER_PANTS, pantsTex)
+                    val seededWearables =
+                        listOf(
+                            WearableType.SKIN to skinWearable,
+                            WearableType.SHIRT to shirtWearable,
+                            WearableType.PANTS to pantsWearable,
+                        )
 
                     // Exercise LLWearable serialize/parse round-trip and visual parameter application.
-                    val baseParams = s.scene.avatarAppearance(selfId)?.visualParams ?: ByteArray(0)
+                    val baseParams =
+                        account.session.scene.avatarAppearance(selfId)?.visualParams
+                            ?: s.scene.avatarAppearance(selfId)?.visualParams
+                            ?: ByteArray(0)
                     var appliedParams = baseParams
-                    for (wearable in listOf(skinWearable, shirtWearable, pantsWearable)) {
+                    for ((wearableType, wearable) in seededWearables) {
                         val roundTripped = LLWearable.parse(wearable.serializeBytes())
-                        assertEquals("Wearable type must survive round-trip", wearable.wearableType, roundTripped.wearableType)
+                        assertEquals("Wearable type must survive round-trip", wearableType, roundTripped.wearableType)
                         assertEquals("Wearable texture slots must survive round-trip", wearable.textures, roundTripped.textures)
                         appliedParams = roundTripped.applyToVisualParams(appliedParams)
                     }
                     assertTrue("Applied visualParams must be non-empty", appliedParams.isNotEmpty())
 
-                    // Trigger AppearanceBakeCoordinator rebake sync and await async terminal completion.
-                    account.session.rebakeAvatarTextures()
+                    for ((wearableType, wearable) in seededWearables) {
+                        val _ =
+                            account.session.saveWearableAsCopy(
+                                wearableType = wearableType,
+                                wearable = wearable,
+                                newName = wearable.name,
+                            )
+                    }
                     val _ =
+                        withTimeout(30_000) {
+                            account.session.appearanceSyncState.first { !it.isActive }
+                        }
+                    account.session.clearAppearanceSyncStatus()
+
+                    val worn = account.session.wornWearables.value
+                    for (wearableType in listOf(WearableType.SKIN, WearableType.SHIRT, WearableType.PANTS)) {
+                        assertTrue(
+                            "Expected ${account.credential.name} to wear $wearableType before timed BoM rebake",
+                            worn[wearableType].orEmpty().isNotEmpty(),
+                        )
+                    }
+                }
+
+                val bomStartMs = System.currentTimeMillis()
+                for (account in connected) {
+                    val selfId =
+                        requireNotNull(account.session.selfId) {
+                            "Expected non-null selfId for connected account ${account.credential.name}"
+                        }
+
+                    // Trigger AppearanceBakeCoordinator rebake sync and assert terminal success.
+                    account.session.rebakeAvatarTextures()
+                    val bakeResult =
                         withTimeout(30_000) {
                             account.session.appearanceSyncState.first {
                                 it is AppearanceSyncState.Succeeded || it is AppearanceSyncState.Failed
                             }
                         }
+                    when (bakeResult) {
+                        is AppearanceSyncState.Succeeded -> Unit
 
-                    // Resolve BoM sentinels against the avatar's appearance state / object textures.
-                    val appearanceState = s.scene.avatarAppearance(selfId)
-                    val avatarObj = avatars.firstOrNull { it.fullId == selfId }
-                    for (sentinel in listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER, AvatarTextureSlots.BOM_LOWER)) {
-                        val resolved = AvatarAppearanceResolver.resolveTexture(sentinel, appearanceState, avatarObj?.textures)
+                        is AppearanceSyncState.Failed ->
+                            fail(
+                                "BoM rebake failed for ${account.credential.name}: ${bakeResult.failureReason}",
+                            )
+
+                        else ->
+                            fail(
+                                "Expected AppearanceSyncState.Succeeded for ${account.credential.name}, got $bakeResult",
+                            )
+                    }
+
+                    // Poll for simulator AvatarAppearance broadcast with non-null baked BoM textures.
+                    fun resolveBomSentinel(sentinel: UUID): ResolvedAvatarTexture {
+                        val selfResolved =
+                            AvatarAppearanceResolver.resolveTexture(
+                                sentinel,
+                                account.session.scene.avatarAppearance(selfId),
+                                account.session.scene.snapshot().firstOrNull { it.fullId == selfId }?.textures,
+                            )
+                        if (selfResolved.isBom &&
+                            selfResolved.textureId != null &&
+                            selfResolved.textureId != FaceAppearance.BLANK_ID &&
+                            selfResolved.textureId != Messages.NULL_UUID
+                        ) {
+                            return selfResolved
+                        }
+                        val fallbackAvatarTextures =
+                            s.scene.snapshot().firstOrNull { it.fullId == selfId }?.textures
+                                ?: avatars.firstOrNull { it.fullId == selfId }?.textures
+                        return AvatarAppearanceResolver.resolveTexture(
+                            sentinel,
+                            s.scene.avatarAppearance(selfId),
+                            fallbackAvatarTextures,
+                        )
+                    }
+
+                    val resolvedSentinels =
+                        eventually(
+                            timeoutMs = 30_000,
+                            what = "baked BoM textures for ${account.credential.name} ($selfId)",
+                        ) {
+                            val resolved = bomSentinels.associateWith { sentinel -> resolveBomSentinel(sentinel) }
+                            val allReady =
+                                resolved.values.all { entry ->
+                                    entry.isBom &&
+                                        entry.textureId != null &&
+                                        entry.textureId != FaceAppearance.BLANK_ID &&
+                                        entry.textureId != Messages.NULL_UUID
+                                }
+                            resolved.takeIf { allReady }
+                        }
+
+                    for (sentinel in bomSentinels) {
+                        val resolved = requireNotNull(resolvedSentinels[sentinel])
                         assertTrue("Expected BoM sentinel $sentinel to resolve with isBom=true", resolved.isBom)
+                        assertNotNull(
+                            "Expected BoM sentinel $sentinel to resolve to a non-null baked texture UUID",
+                            resolved.textureId,
+                        )
+                        assertNotEquals(
+                            "Expected BoM sentinel $sentinel not to resolve to BLANK_ID",
+                            FaceAppearance.BLANK_ID,
+                            resolved.textureId,
+                        )
+                        assertNotEquals(
+                            "Expected BoM sentinel $sentinel not to resolve to NULL_UUID",
+                            Messages.NULL_UUID,
+                            resolved.textureId,
+                        )
                     }
                     bomWearablesBakedCount++
                 }
