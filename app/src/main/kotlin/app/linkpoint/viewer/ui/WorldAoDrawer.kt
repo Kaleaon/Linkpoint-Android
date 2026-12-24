@@ -1314,17 +1314,16 @@ private fun AoSelectedSlotPane(
                         .fillMaxWidth()
                         .testTag("ao_anim_row_${anim.assetId}"),
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .audioClickable(
                                     role = Role.Button,
@@ -1363,6 +1362,11 @@ private fun AoSelectedSlotPane(
                                 }
                             }
                         }
+                        ThemedFlowActionRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                            verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                        ) {
                         ThemedIconButton(
                             onClick = { onTogglePreviewAnimation(anim.assetId, anim.name) },
                             modifier = Modifier
@@ -1423,6 +1427,7 @@ private fun AoSelectedSlotPane(
                                     stringResource(selectedSlot.labelRes()),
                                 ),
                             )
+                        }
                         }
                     }
                 }

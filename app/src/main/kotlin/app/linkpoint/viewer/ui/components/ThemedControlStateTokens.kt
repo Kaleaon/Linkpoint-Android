@@ -648,6 +648,17 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
             showDivider = false,
         )
     }
+    if (look.look.seg == SegStyle.TEXT) {
+        return ThemedTabRowStyle(
+            containerColor = Color.Transparent,
+            contentColor = look.segActiveContent,
+            unselectedContentColor = look.segInactiveContent,
+            dividerColor = look.headerDividerColor.copy(alpha = look.segmentedDividerAlpha),
+            dividerThickness = look.controlBorderWidth,
+            indicatorShape = RectangleShape,
+            showDivider = true,
+        )
+    }
     val containerColor = look.sectionSurface
     val dividerStyle = resolveThemedDividerStyle(
         look = look,
@@ -954,7 +965,7 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         isFrostedShader && callerBorder == null -> null
         routeCallerBorderToFrostedRim -> null
         nestedInFrostedHost && callerBorder != null -> callerBorder
-        nestedInFrostedHost && useDefaultBorder -> BorderStroke(1.dp, defaultFrostedRimBorderColor.copy(alpha = 0.42f))
+        nestedInFrostedHost && useDefaultBorder -> LookResolver.borderStroke(color = defaultFrostedRimBorderColor.copy(alpha = 0.42f), width = 1.dp)
         nestedInFrostedHost -> null
         useShaderBackdrop -> callerBorder
         else -> resolvedBorder
