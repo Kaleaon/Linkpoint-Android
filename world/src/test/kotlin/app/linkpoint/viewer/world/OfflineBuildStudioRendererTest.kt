@@ -2322,6 +2322,8 @@ class OfflineBuildStudioRendererTest {
             },
             projectMeshBytesProvider = { byteArrayOf(1, 2, 3) },
             projectSculptBytesProvider = { byteArrayOf(4, 5, 6) },
+            ioDispatcher = StandardTestDispatcher(),
+            mainDispatcher = StandardTestDispatcher(),
         )
         assertNull(resolver.peekBaseMaterial(bom))
         assertNull(resolver.peekBaseMaterial(invisible))
