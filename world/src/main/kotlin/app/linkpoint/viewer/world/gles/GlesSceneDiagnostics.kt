@@ -21,6 +21,7 @@ import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
+import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
 import java.util.UUID
 
 /** Rendered object record maintained by [GlesWorldRenderer] for draw-list emission and diagnostics. */
@@ -30,6 +31,7 @@ internal class GlesDrawnObject(
     val faces: List<GlesMeshBuffer>,
     val apps: List<FaceAppearance?>,
     val ownsFaces: Boolean = false,
+    val ownedFaces: BooleanArray? = null,
     val isRiggedAttachment: Boolean = false,
     val isAnimesh: Boolean = false,
     val animeshRootLocalId: Long? = null,
@@ -79,20 +81,24 @@ internal class GlesDrawnObject(
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
 
+    fun ownsFace(index: Int): Boolean = SplitAvatarBodyOwnership.ownsFace(index, ownsFaces, ownedFaces)
+
+    val hasOwnedFaces: Boolean =
+        SplitAvatarBodyOwnership.hasOwnedFaces(faces.size, ownsFaces, ownedFaces)
+
     val ownedGeometryBytes: Long =
-        if (!ownsFaces) {
-            0L
-        } else {
-            var total = 0L
-            for (i in faces.indices) {
-                total += faces[i].estimatedGpuBytes()
-            }
-            total
-        }
+        SplitAvatarBodyOwnership.computeOwnedGeometryBytes(
+            faces = faces,
+            ownsFaces = ownsFaces,
+            ownedFaces = ownedFaces,
+            estimatedBytesOf = { it.estimatedGpuBytes() },
+        )
 
     fun destroy() {
-        if (ownsFaces) {
-            for (f in faces) f.destroy()
+        for (i in faces.indices) {
+            if (ownsFace(i)) {
+                faces[i].destroy()
+            }
         }
     }
 }

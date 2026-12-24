@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LookResolver
@@ -196,7 +197,15 @@ internal fun resolveNearbyChatToastSurfaceAlpha(
     }
     return when (LookResolver.worldChatChromeFor(pack.navChrome).toastSurfacePolicy) {
         NearbyChatToastSurfacePolicy.HUD_OVERLAY_ALPHA -> look.hudOverlaySurfaceAlpha
+
+        NearbyChatToastSurfacePolicy.CYBERPUNK_HIGH_OPACITY -> when (ageFromNewest) {
+            0 -> 0.98f
+            1 -> 0.96f
+            else -> HUD_OVERLAY_SURFACE_ALPHA
+        }
+
         NearbyChatToastSurfacePolicy.ELEVATED_TACTILE -> (baseAlpha + 0.08f).coerceAtMost(0.96f)
+
         NearbyChatToastSurfacePolicy.STANDARD -> baseAlpha
     }
 }
@@ -205,6 +214,7 @@ internal fun resolveNearbyChatToastBorder(
     pack: LayoutPack,
     look: ResolvedLook,
     borderAlpha: Float,
+    surfaceBackground: Color = look.panelSurface.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
 ): BorderStroke? = when (LookResolver.worldChatChromeFor(pack.navChrome).toastBorderPolicy) {
     NearbyChatToastBorderPolicy.NONE -> null
 
@@ -213,6 +223,26 @@ internal fun resolveNearbyChatToastBorder(
             color = look.controlBorder.copy(alpha = look.hudOverlayBorderAlpha),
             width = look.controlBorderWidth,
         )
+
+    NearbyChatToastBorderPolicy.CYBERPUNK_CONTRAST_CLAMPED -> {
+        val backgrounds = if (surfaceBackground.alpha >= 1f) {
+            listOf(surfaceBackground.copy(alpha = 1f))
+        } else {
+            listOf(
+                ColorContrast.compositeOver(surfaceBackground, Color.Black),
+                ColorContrast.compositeOver(surfaceBackground, Color.White),
+            )
+        }
+        val clampedColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = look.inputUnfocusedBorder,
+            backgrounds = backgrounds,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        look.borderStroke(
+            color = clampedColor.copy(alpha = look.hudOverlayBorderAlpha),
+            width = look.controlBorderWidth,
+        )
+    }
 
     NearbyChatToastBorderPolicy.BEVEL_TRANSPARENT ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)

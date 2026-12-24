@@ -722,4 +722,131 @@ class GltfMaterialTest {
         assertNotEquals(defaultResolved.fingerprint(), defaultResolved.copy(sheenRoughnessFactor = 0.6f).fingerprint())
         assertNotEquals(defaultResolved.fingerprint(), defaultResolved.copy(unlit = true).fingerprint())
     }
+
+    @Test fun transmissionAndVolumeExtensionsParseClampResolveAbsorbAndRoundTrip() {
+        val transTexUuid = UUID.fromString("12345678-1111-2222-3333-444444444444")
+        val thickTexUuid = UUID.fromString("87654321-4444-3333-2222-111111111111")
+
+        // Defaults when extensions are absent.
+        val empty = GltfMaterial.parseGltf(gltf("{}"))
+        assertEquals(0f, empty.transmissionFactor, 0f)
+        assertNull(empty.transmissionTextureId)
+        assertEquals(app.linkpoint.core.scene.TextureTransform(), empty.transmissionTextureTransform)
+        assertEquals(0f, empty.thicknessFactor, 0f)
+        assertNull(empty.thicknessTextureId)
+        assertEquals(app.linkpoint.core.scene.TextureTransform(), empty.thicknessTextureTransform)
+        assertTrue(empty.attenuationDistance.isInfinite() && empty.attenuationDistance > 0f)
+        assertArrayEquals(floatArrayOf(1f, 1f, 1f), empty.attenuationColor, 0f)
+
+        // Full KHR_materials_transmission + KHR_materials_volume with texture transforms.
+        val fullJson = """{
+            |"asset":{"version":"2.0"},
+            |"materials":[{
+            |  "pbrMetallicRoughness":{"baseColorFactor":[0.95,0.98,1.0,1.0],"metallicFactor":0.0,"roughnessFactor":0.08},
+            |  "extensions":{
+            |    "KHR_materials_ior":{"ior":1.52},
+            |    "KHR_materials_transmission":{
+            |      "transmissionFactor":0.85,
+            |      "transmissionTexture":{"index":0,"extensions":{"KHR_texture_transform":{"offset":[0.1,0.2],"scale":[2.0,3.0],"rotation":0.25}}}
+            |    },
+            |    "KHR_materials_volume":{
+            |      "thicknessFactor":0.4,
+            |      "thicknessTexture":{"index":1,"extensions":{"KHR_texture_transform":{"offset":[0.3,0.4],"scale":[1.5,2.5],"rotation":0.5}}},
+            |      "attenuationDistance":2.0,
+            |      "attenuationColor":[0.8,0.9,0.6]
+            |    }
+            |  }
+            |}],
+            |"textures":[{"source":0},{"source":1}],
+            |"images":[{"uri":"$transTexUuid"},{"uri":"$thickTexUuid"}]
+            |}
+        """.trimMargin()
+        val parsed = GltfMaterial.parseGltf(fullJson)
+        assertEquals(1.52f, parsed.ior, 1e-5f)
+        assertEquals(0.85f, parsed.transmissionFactor, 1e-5f)
+        assertEquals(transTexUuid, parsed.transmissionTextureId)
+        assertEquals(0.1f, parsed.transmissionTextureTransform.offsetU, 1e-5f)
+        assertEquals(0.2f, parsed.transmissionTextureTransform.offsetV, 1e-5f)
+        assertEquals(2f, parsed.transmissionTextureTransform.scaleU, 1e-5f)
+        assertEquals(3f, parsed.transmissionTextureTransform.scaleV, 1e-5f)
+        assertEquals(0.25f, parsed.transmissionTextureTransform.rotation, 1e-5f)
+        assertEquals(0.4f, parsed.thicknessFactor, 1e-5f)
+        assertEquals(thickTexUuid, parsed.thicknessTextureId)
+        assertEquals(0.3f, parsed.thicknessTextureTransform.offsetU, 1e-5f)
+        assertEquals(0.4f, parsed.thicknessTextureTransform.offsetV, 1e-5f)
+        assertEquals(1.5f, parsed.thicknessTextureTransform.scaleU, 1e-5f)
+        assertEquals(2.5f, parsed.thicknessTextureTransform.scaleV, 1e-5f)
+        assertEquals(0.5f, parsed.thicknessTextureTransform.rotation, 1e-5f)
+        assertEquals(2f, parsed.attenuationDistance, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.8f, 0.9f, 0.6f), parsed.attenuationColor, 1e-5f)
+
+        // Lossless JSON round-trip preserves scalar factors, texture UUIDs, and transforms.
+        val roundTripped = GltfMaterial.parseGltf(parsed.toGltfJson())
+        assertEquals(0.85f, roundTripped.transmissionFactor, 1e-5f)
+        assertEquals(transTexUuid, roundTripped.transmissionTextureId)
+        assertEquals(parsed.transmissionTextureTransform, roundTripped.transmissionTextureTransform)
+        assertEquals(0.4f, roundTripped.thicknessFactor, 1e-5f)
+        assertEquals(thickTexUuid, roundTripped.thicknessTextureId)
+        assertEquals(parsed.thicknessTextureTransform, roundTripped.thicknessTextureTransform)
+        assertEquals(2f, roundTripped.attenuationDistance, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.8f, 0.9f, 0.6f), roundTripped.attenuationColor, 1e-5f)
+
+        // ResolvedPbr resolution & Beer-Lambert absorption: -ln(clamp(c, 1e-5, 1)) / d.
+        val resolved = ResolvedPbr.resolve(parsed, null)
+        assertEquals(0.85f, resolved.transmissionFactor, 1e-5f)
+        assertEquals(0.4f, resolved.thicknessFactor, 1e-5f)
+        assertEquals(2f, resolved.attenuationDistance, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.8f, 0.9f, 0.6f), resolved.attenuationColor, 1e-5f)
+        val absorption = resolved.computeAbsorption()
+        assertEquals((-kotlin.math.ln(0.8) / 2.0).toFloat(), absorption[0], 1e-5f)
+        assertEquals((-kotlin.math.ln(0.9) / 2.0).toFloat(), absorption[1], 1e-5f)
+        assertEquals((-kotlin.math.ln(0.6) / 2.0).toFloat(), absorption[2], 1e-5f)
+
+        // Non-positive or non-finite attenuationDistance produces zero absorption; color 0 clamps to 1e-5.
+        val infiniteAbs = resolved.copy(attenuationDistance = Float.POSITIVE_INFINITY).computeAbsorption()
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), infiniteAbs, 0f)
+        val zeroDistAbs = resolved.copy(attenuationDistance = 0f).computeAbsorption()
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), zeroDistAbs, 0f)
+        val nanDistAbs = resolved.copy(attenuationDistance = Float.NaN).computeAbsorption()
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), nanDistAbs, 0f)
+        val clampedColorAbs = resolved.copy(
+            attenuationDistance = 1f,
+            attenuationColor = floatArrayOf(0f, 0.5f, 1f),
+        ).computeAbsorption()
+        assertEquals((-kotlin.math.ln(1e-5)).toFloat(), clampedColorAbs[0], 1e-3f)
+        assertEquals((-kotlin.math.ln(0.5)).toFloat(), clampedColorAbs[1], 1e-5f)
+        assertEquals(0f, clampedColorAbs[2], 1e-5f)
+
+        // Clamping out-of-range JSON values & omitting non-finite attenuationDistance in toGltfJson().
+        val clamped = GltfMaterial.parseGltf(
+            gltf(
+                """{
+                |"extensions":{
+                |  "KHR_materials_transmission":{"transmissionFactor":1.8},
+                |  "KHR_materials_volume":{"thicknessFactor":-0.5,"attenuationDistance":0.0,"attenuationColor":[-0.2,1.5,0.5]}
+                |}
+                |}
+                """.trimMargin(),
+            ),
+        )
+        assertEquals(1f, clamped.transmissionFactor, 0f)
+        assertEquals(0f, clamped.thicknessFactor, 0f)
+        assertTrue(clamped.attenuationDistance.isInfinite() && clamped.attenuationDistance > 0f)
+        assertArrayEquals(floatArrayOf(0f, 1f, 0.5f), clamped.attenuationColor, 1e-5f)
+        val clampedJson = clamped.toGltfJson()
+        assertFalse("Infinite attenuationDistance must be omitted from JSON", clampedJson.contains("attenuationDistance"))
+        val clampedRoundTrip = GltfMaterial.parseGltf(clampedJson)
+        assertEquals(1f, clampedRoundTrip.transmissionFactor, 0f)
+        assertTrue(clampedRoundTrip.attenuationDistance.isInfinite())
+
+        // Fingerprint changes whenever transmission or volume parameters change.
+        val defaultResolved = ResolvedPbr.resolve(null, null)
+        assertNotEquals(defaultResolved.fingerprint(), defaultResolved.copy(transmissionFactor = 0.5f).fingerprint())
+        assertNotEquals(defaultResolved.fingerprint(), defaultResolved.copy(thicknessFactor = 0.25f).fingerprint())
+        assertNotEquals(defaultResolved.fingerprint(), defaultResolved.copy(attenuationDistance = 1.5f).fingerprint())
+        assertNotEquals(
+            defaultResolved.fingerprint(),
+            defaultResolved.copy(attenuationColor = floatArrayOf(0.5f, 0.8f, 1f)).fingerprint(),
+        )
+    }
 }

@@ -943,6 +943,7 @@
     <string name="world_action_derender_temp">Derender (Temp)</string>
     <string name="world_action_drop_desc">Drop onto land in world</string>
     <string name="world_action_error_request_failed">Request failed</string>
+    <string name="world_action_inspect_attachments">Inspect Attachments</string>
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
     <string name="world_action_owner_fallback">Owner</string>
@@ -978,6 +979,10 @@
     <string name="world_action_status_friend_request_sent">Friend request sent</string>
     <string name="world_action_status_move_to_trash_sent">Move to Trash request sent</string>
     <string name="world_action_status_no_textures_to_refresh">No textures to refresh</string>
+    <string name="world_action_status_resident_ejected">Ejected %1$s from parcel</string>
+    <string name="world_action_status_resident_ejected_banned">Ejected and banned %1$s from parcel</string>
+    <string name="world_action_status_resident_frozen">Froze %1$s on parcel</string>
+    <string name="world_action_status_resident_unfrozen">Unfroze %1$s on parcel</string>
     <string name="world_action_status_return_sent">Return request sent</string>
     <string name="world_action_status_take_copy_sent">Take Copy request sent</string>
     <string name="world_action_status_take_sent">Take request sent</string>
@@ -1524,7 +1529,10 @@
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Step %1$d of %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Not enough free device storage to queue this studio build offline.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Queue for Sync</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Queued studio build storage limit reached. Sync or discard queued builds to free space.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Could not stage this studio build for offline sync.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">Queued \"%1$s\" in Offline Outbox for sync on reconnect.</string>
     <string name="world_build_rez_studio_plan_quote_button">Quote Upload Fees</string>
     <string name="world_build_rez_studio_plan_quote_error">Could not quote upload fees: %1$s</string>
@@ -1758,7 +1766,14 @@
     <string name="world_build_studio_grid_units_label">Units (m)</string>
     <string name="world_build_studio_grid_units_range_error">Enter a value between 0.01 and 5.0</string>
     <string name="world_build_studio_hide_uuid">Hide UUID</string>
+    <string name="world_build_studio_hole_size_x">Hole Size X</string>
+    <string name="world_build_studio_hole_size_y">Hole Size Y</string>
     <string name="world_build_studio_hollow">Hollow</string>
+    <string name="world_build_studio_hollow_shape">Hollow Shape</string>
+    <string name="world_build_studio_hollow_shape_circle">Circle</string>
+    <string name="world_build_studio_hollow_shape_default">Default</string>
+    <string name="world_build_studio_hollow_shape_square">Square</string>
+    <string name="world_build_studio_hollow_shape_triangle">Triangle</string>
     <string name="world_build_studio_inspect">Inspect</string>
     <string name="world_build_studio_invalid_number_error">Invalid number</string>
     <string name="world_build_studio_invalid_uuid_error">Enter a valid 36-character UUID or pick from Inventory.</string>
@@ -1966,9 +1981,11 @@
     <string name="world_build_studio_prev_part">Previous part</string>
     <string name="world_build_studio_price_l">Price (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Sculpted</string>
     <string name="world_build_studio_profile_cut_begin">Profile Cut Begin</string>
     <string name="world_build_studio_profile_cut_end">Profile Cut End</string>
     <string name="world_build_studio_quick_permissions">Quick Permissions</string>
+    <string name="world_build_studio_radius_offset">Radius Offset</string>
     <string name="world_build_studio_read">Read</string>
     <string name="world_build_studio_region_pos_section">Region Pos (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Region Pos %1$s, %2$s, %3$s</string>
@@ -1976,6 +1993,7 @@
     <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
     <string name="world_build_studio_repeat_u">Repeat U</string>
     <string name="world_build_studio_repeat_v">Repeat V</string>
+    <string name="world_build_studio_revolutions">Revolutions</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot X</string>
     <string name="world_build_studio_rot_y">Rot Y</string>
@@ -2053,6 +2071,18 @@
         <item quantity="one">Stopped %1$d script in %2$s</item>
         <item quantity="other">Stopped %1$d scripts in %2$s</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Apply Sculpt Parameters</string>
+    <string name="world_build_studio_sculpt_invert">Invert</string>
+    <string name="world_build_studio_sculpt_map_label">Sculpt Map Texture</string>
+    <string name="world_build_studio_sculpt_map_pick">Pick Texture</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Pick Sculpt Map Texture</string>
+    <string name="world_build_studio_sculpt_mirror">Mirror</string>
+    <string name="world_build_studio_sculpt_status_updated">Sent sculpt parameters update</string>
+    <string name="world_build_studio_sculpt_stitching">Stitching Type</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Cylinder</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Plane</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Sphere</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Torus</string>
     <string name="world_build_studio_select_movable_only_label">Select Only Movable Objects</string>
     <string name="world_build_studio_select_movable_only_summary">Skip locked or non-movable objects</string>
     <string name="world_build_studio_select_owned_only_label">Select Only My Objects</string>
@@ -2063,6 +2093,7 @@
         <item quantity="other">%1$d prims selected · Root #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Set Sale</string>
+    <string name="world_build_studio_shape_mesh_read_only">Uploaded mesh objects have read-only shape geometry and cannot be modified here.</string>
     <string name="world_build_studio_shininess">Shininess</string>
     <string name="world_build_studio_shininess_high">High</string>
     <string name="world_build_studio_shininess_low">Low</string>
@@ -2083,6 +2114,7 @@
     <string name="world_build_studio_size_x">Size X</string>
     <string name="world_build_studio_size_y">Size Y</string>
     <string name="world_build_studio_size_z">Size Z</string>
+    <string name="world_build_studio_skew">Skew</string>
     <string name="world_build_studio_status_added_item">Added %1$s</string>
     <string name="world_build_studio_status_applied_base_material">Applied base material to %1$s</string>
     <string name="world_build_studio_status_applied_transform">Applied transform &amp; rotation</string>
@@ -2667,6 +2699,29 @@
     <string name="world_inline_gfx_shadows_sun">SUN</string>
     <string name="world_inline_subview_cam_cd">Camera presets</string>
     <string name="world_inline_subview_gfx_cd">Quick graphics controls</string>
+    <string name="world_inspect_attachments_blacklist">Blacklist</string>
+    <string name="world_inspect_attachments_clear_search_cd">Clear search</string>
+    <string name="world_inspect_attachments_close_cd">Close Inspect Attachments</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s tris · by %4$s</string>
+    <string name="world_inspect_attachments_creator_label">Creator: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">Creator Profile</string>
+    <string name="world_inspect_attachments_derender_cd">Derender %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">Derender Temp</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="one">%1$s · %2$s ARC · %3$d attachment</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d attachments</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">Hidden</string>
+    <string name="world_inspect_attachments_loading">Loading…</string>
+    <string name="world_inspect_attachments_mesh_badge">Mesh</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s tris</string>
+    <string name="world_inspect_attachments_no_matches">No matching attachments.</string>
+    <string name="world_inspect_attachments_owner_profile">Owner Profile</string>
+    <string name="world_inspect_attachments_search_placeholder">Search attachments or creators</string>
+    <string name="world_inspect_attachments_sort_attach_point">Attach Point</string>
+    <string name="world_inspect_attachments_sort_complexity">Complexity</string>
+    <string name="world_inspect_attachments_sort_name">Name</string>
+    <string name="world_inspect_attachments_title">Inspect Attachments</string>
     <string name="world_inspector_action_derender">Derender</string>
     <string name="world_inspector_action_reset_scripts">Reset Scripts</string>
     <string name="world_inspector_card_geometry">Transform &amp; Geometry</string>
@@ -2765,6 +2820,48 @@
     <string name="world_lsl_preproc_chip_lazy_lists">Lazy lists</string>
     <string name="world_lsl_preproc_chip_optimizer">Optimizer</string>
     <string name="world_lsl_preproc_chip_switch" translatable="false">switch()</string>
+    <string name="world_lsl_preproc_diag_circular_include">Circular #include detected: %1$s</string>
+    <string name="world_lsl_preproc_diag_duplicate_else">Duplicate #else in conditional block</string>
+    <string name="world_lsl_preproc_diag_elif_after_else">#elif cannot follow #else</string>
+    <string name="world_lsl_preproc_diag_empty_if_expression">Empty #if/#elif expression</string>
+    <string name="world_lsl_preproc_diag_error_directive_empty">Error directive triggered</string>
+    <string name="world_lsl_preproc_diag_expansion_char_budget_exceeded">Macro expansion exceeded the %1$d-character safety budget</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifdef">Expected macro name after #ifdef</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifndef">Expected macro name after #ifndef</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_undef">Expected macro name after #undef</string>
+    <string name="world_lsl_preproc_diag_if_expr_division_by_zero">Invalid #if/#elif expression: division by zero</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_expression">Invalid #if/#elif expression: expected expression</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_ternary_colon">Invalid #if/#elif expression: expected \':\' in ternary expression</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_hex_literal">Invalid #if/#elif expression: invalid hex literal 0x%1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_int_literal">Invalid #if/#elif expression: invalid integer literal %1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_missing_closing_paren">Invalid #if/#elif expression: missing closing \')\'</string>
+    <string name="world_lsl_preproc_diag_if_expr_modulo_by_zero">Invalid #if/#elif expression: modulo by zero</string>
+    <string name="world_lsl_preproc_diag_if_expr_unexpected_token">Invalid #if/#elif expression: unexpected token \'%1$s\'</string>
+    <string name="world_lsl_preproc_diag_include_load_failed">Failed to load #include \"%1$s\": %2$s</string>
+    <string name="world_lsl_preproc_diag_include_not_found">Unable to resolve #include \"%1$s\"</string>
+    <string name="world_lsl_preproc_diag_include_not_found_with_locations">Unable to resolve #include \"%1$s\" (searched: %2$s)</string>
+    <string name="world_lsl_preproc_diag_invalid_define_directive">Invalid #define directive</string>
+    <string name="world_lsl_preproc_diag_invalid_include_syntax">Invalid #include syntax: expected \"name\" or &lt;name&gt;</string>
+    <string name="world_lsl_preproc_diag_invalid_macro_param">Invalid macro parameter in #define %1$s</string>
+    <plurals name="world_lsl_preproc_diag_macro_arg_count_mismatch">
+        <item quantity="one">Macro %1$s expects %2$d argument but got %3$d</item>
+        <item quantity="other">Macro %1$s expects %2$d arguments but got %3$d</item>
+    </plurals>
+    <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Maximum #include depth (%1$d) exceeded while including \"%2$s\"</string>
+    <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Maximum total #include expansions (%1$d) exceeded while including \"%2$s\"</string>
+    <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Maximum macro expansions (%1$d) exceeded while expanding %2$s</string>
+    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Preprocessed script size (%1$d bytes) exceeds the %2$d-byte (64 KiB) upload limit</string>
+    <string name="world_lsl_preproc_diag_switch_duplicate_default">Duplicate default: label in switch(%1$s)</string>
+    <string name="world_lsl_preproc_diag_switch_expected_open_brace">Expected \'{\' after switch(%1$s)</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_block">Unterminated switch block (missing \'}\')</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Unterminated switch(...) expression</string>
+    <string name="world_lsl_preproc_diag_unexpected_elif">Unexpected #elif without matching #if</string>
+    <string name="world_lsl_preproc_diag_unexpected_else">Unexpected #else without matching #if</string>
+    <string name="world_lsl_preproc_diag_unexpected_endif">Unexpected #endif without matching #if</string>
+    <string name="world_lsl_preproc_diag_unknown_directive">Unknown preprocessor directive #%1$s</string>
+    <string name="world_lsl_preproc_diag_unterminated_conditional">Unterminated conditional directive (missing #endif)</string>
+    <string name="world_lsl_preproc_diag_unterminated_macro_param_list">Unterminated parameter list in #define %1$s</string>
+    <string name="world_lsl_preproc_diag_warning_directive_empty">Warning directive triggered</string>
     <plurals name="world_lsl_preproc_includes_resolved">
         <item quantity="one">%1$d include resolved</item>
         <item quantity="other">%1$d includes resolved</item>
@@ -2774,6 +2871,8 @@
     <string name="world_lsl_preproc_menu_show_bar">Show options bar</string>
     <string name="world_lsl_preproc_read_only_short" translatable="false">RO</string>
     <string name="world_lsl_preproc_running">Preprocessing script…</string>
+    <string name="world_lsl_preproc_severity_error">Preprocessor error</string>
+    <string name="world_lsl_preproc_severity_warning">Preprocessor warning</string>
     <string name="world_lsl_preproc_status_clean">Preprocessed cleanly · %1$s KB / %2$s KB</string>
     <string name="world_lsl_preproc_status_disabled">Preprocessor disabled</string>
     <plurals name="world_lsl_preproc_status_errors">
@@ -3470,6 +3569,8 @@
     <string name="world_phototools_panel_title">Phototools Studio</string>
     <string name="world_phototools_passthrough_camera_error">Camera preview could not start.</string>
     <string name="world_phototools_passthrough_hint">Tilt to frame, drag to turn or raise, pinch to scale, tap to recenter.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Camera Passthrough paused while Battery Saver is active.</string>
+    <string name="world_phototools_passthrough_paused_memory">Camera Passthrough paused to free memory.</string>
     <string name="world_phototools_passthrough_paused_thermal">Camera Passthrough paused while device temperature is high.</string>
     <string name="world_phototools_passthrough_recenter">Recenter</string>
     <string name="world_phototools_passthrough_switch_camera_front">Front camera</string>

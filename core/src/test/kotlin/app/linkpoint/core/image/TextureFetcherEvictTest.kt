@@ -198,4 +198,59 @@ class TextureFetcherEvictTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun nullUuidFailsClosedWithoutHttpOrCacheEntries() = runBlocking {
+        val fetches = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                fetches.incrementAndGet()
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                maxDimension = 256,
+                generateCpuMipChain = false,
+            )
+            val nullId = FaceAppearance.NULL_ID
+            assertFalse(fetcher.request(nullId))
+            assertFalse(fetcher.requestForDistance(nullId, targetMaxDimension = 256))
+            assertFalse(fetcher.requestAvatarProgressive(nullId))
+            assertFalse(fetcher.requestMip(nullId))
+            assertFalse(fetcher.observeFullAsync(nullId, onReady = {}))
+            assertFalse(fetcher.observeMipAsync(nullId, onReady = {}))
+            assertNull(fetcher.awaitTexture(nullId))
+            assertNull(fetcher.peek(nullId))
+            assertNull(fetcher.peekMip(nullId))
+            assertNull(fetcher.peekBest(nullId))
+            assertFalse(fetcher.hasAny(nullId))
+            assertNull(fetcher.failure(nullId))
+            assertNull(fetcher.requestedTargetDimension(nullId))
+            assertEquals(0, fetches.get())
+            assertEquals(0, fetcher.fullCacheEntryCount)
+            assertEquals(0, fetcher.mipCacheEntryCount)
+            assertEquals(0, fetcher.requestedTargetsEntryCount)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

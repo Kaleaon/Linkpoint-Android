@@ -6,7 +6,9 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.NearbyChatToastBorderPolicy
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
+import app.linkpoint.viewer.theme.NearbyChatToastSurfacePolicy
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
@@ -43,6 +45,10 @@ class ExhaustiveNavChromeTokensTest {
         assertEquals(WorldChatBarChromeStyle.STANDARD, aqua.barChromeStyle)
         assertEquals(WorldChatBarShadowPolicy.DEFAULT, aqua.barShadowPolicy)
         assertEquals(NearbyChatToastChromeStyle.MAC_AQUA_GEL, aqua.toastChromeStyle)
+
+        val cyberpunk = LookResolver.worldChatChromeFor(NavChrome.CYBERPUNK)
+        assertEquals(NearbyChatToastSurfacePolicy.CYBERPUNK_HIGH_OPACITY, cyberpunk.toastSurfacePolicy)
+        assertEquals(NearbyChatToastBorderPolicy.CYBERPUNK_CONTRAST_CLAMPED, cyberpunk.toastBorderPolicy)
 
         val palette = Palettes.ALL.first()
         for (pack in LayoutPacks.ALL) {
