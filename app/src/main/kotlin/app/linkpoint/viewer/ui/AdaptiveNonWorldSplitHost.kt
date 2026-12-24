@@ -1272,7 +1272,11 @@ internal fun PersistentRadarMapPane(
                                 availableHeightDp = maxHeight.value,
                             )
                         ) {
-                            Row(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .shellOverlayBottomPadding(),
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
@@ -1314,7 +1318,8 @@ internal fun PersistentRadarMapPane(
                                             Modifier
                                         },
                                     )
-                                    .padding(contentPadding),
+                                    .padding(contentPadding)
+                                    .shellOverlayBottomPadding(),
                                 verticalArrangement = Arrangement.spacedBy(contentPadding),
                             ) {
                                 val radarSectionModifier = if (useScrollableVerticalBoth) {
