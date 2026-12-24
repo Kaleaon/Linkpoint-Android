@@ -261,8 +261,6 @@ object VoiceCallNotifications {
         incomingToneUri: String? = null,
         missedRevision: Int? = null,
         missedToneUri: String? = null,
-        onIncomingRevisionUpdated: (Int) -> Unit = {},
-        onMissedRevisionUpdated: (Int) -> Unit = {},
     ) {
         val localized = MediaAudioHostBridge.wrapLocalizedContext(context)
         val resolvedRevision = (
@@ -724,13 +722,11 @@ object VoiceCallNotifications {
         } else {
             toneUri ?: runCatching { Prefs(context).incomingVoiceCallRingtoneUri }.getOrNull()
         }
-        var activeRevision = resolvedRevision
         ensureChannels(
             context = context,
             nm = nm,
             incomingRevision = resolvedRevision,
             incomingToneUri = resolvedToneUri,
-            onIncomingRevisionUpdated = { activeRevision = it },
         )
         val posted = routeIncomingCallNotification(
             isServiceAvailable = { MediaAudioHostBridge.isViewerServiceAvailable() },
@@ -738,7 +734,7 @@ object VoiceCallNotifications {
                 buildIncomingCallNotification(
                     context = context,
                     call = call,
-                    channelRevision = activeRevision,
+                    channelRevision = resolvedRevision,
                     isVipCaller = isVipCaller,
                 )
             },
@@ -747,7 +743,7 @@ object VoiceCallNotifications {
                 buildIncomingCallFallbackNotification(
                     context = context,
                     call = call,
-                    channelRevision = activeRevision,
+                    channelRevision = resolvedRevision,
                     isVipCaller = isVipCaller,
                 )
             },
@@ -759,7 +755,7 @@ object VoiceCallNotifications {
         if (posted) {
             activeIncomingCall = ActiveVoiceCallNotification(
                 call = call,
-                channelRevision = activeRevision,
+                channelRevision = resolvedRevision,
                 toneUri = resolvedToneUri,
                 isVipCaller = isVipCaller,
             )
@@ -1031,18 +1027,16 @@ object VoiceCallNotifications {
         } else {
             toneUri ?: runCatching { Prefs(context).missedVoiceCallToneUri }.getOrNull()
         }
-        var activeRevision = resolvedRevision
         ensureChannels(
             context = context,
             nm = nm,
             missedRevision = resolvedRevision,
             missedToneUri = resolvedToneUri,
-            onMissedRevisionUpdated = { activeRevision = it },
         )
         val notification = buildMissedCallNotification(
             context = context,
             call = call,
-            channelRevision = activeRevision,
+            channelRevision = resolvedRevision,
             isVipCaller = isVipCaller,
         )
         val posted = runCatching {
@@ -1052,7 +1046,7 @@ object VoiceCallNotifications {
         if (posted) {
             activeMissedCalls[call.sessionId.toString()] = ActiveVoiceCallNotification(
                 call = call,
-                channelRevision = activeRevision,
+                channelRevision = resolvedRevision,
                 toneUri = resolvedToneUri,
                 isVipCaller = isVipCaller,
             )
