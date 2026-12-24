@@ -46,6 +46,7 @@ FIXTURE_FILES = (
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
+    "compose_stability.conf",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -151,6 +152,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             raw_icons_allowlist_path = root / "tools/ci/raw_material_icons_allowlist.txt"
             raw_icons_allowlist_path.write_text(
                 "# Stub raw Material icons allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            compose_stability_path = root / "compose_stability.conf"
+            compose_stability_path.write_text(
+                "// Stub compose_stability.conf for fixture tests.\n",
                 encoding="utf-8",
             )
 
@@ -415,7 +422,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("tools/ci/merge_verification_metadata_xml.py", result.stderr)
         self.assertIn("not executable on disk", result.stderr)
 
-    def test_fails_when_preflight_guardrail_step_is_gated_by_if(self) -> None:
+    def test_fails_when_repo_guardrails_step_is_gated_by_if(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
@@ -428,7 +435,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
         replacement = (
             "      - name: Verify repository guardrails\n"
-            "        if: steps.changes.outputs.code == 'true'\n"
+            "        if: github.event_name != 'pull_request'\n"
             "        env:\n"
             "          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n"
             "          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}\n"
@@ -439,10 +446,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("job preflight", result.stderr)
+        self.assertIn("job repo-guardrails", result.stderr)
         self.assertIn('must not set an "if" condition', result.stderr)
 
-    def test_fails_when_preflight_omits_guardrail_step(self) -> None:
+    def test_fails_when_repo_guardrails_omits_guardrail_step(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
@@ -460,28 +467,28 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("job preflight", result.stderr)
+        self.assertIn("job repo-guardrails", result.stderr)
         self.assertIn("must include an unconditional step running tools/ci/check_repo_guardrails.sh", result.stderr)
 
-    def test_fails_when_downstream_job_omits_preflight_need(self) -> None:
+    def test_fails_when_downstream_job_omits_detect_changes_need(self) -> None:
         downstream_jobs = (
-            ("ci-helper-tests", "    name: CI & OpenSim Helper Unit Tests\n", "    needs: [preflight]\n"),
-            ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [preflight]\n"),
-            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [preflight]\n"),
-            ("app-unit-tests", "    name: Android App Unit Tests\n", "    needs: [preflight]\n"),
-            ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [preflight]\n"),
-            ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [preflight]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [preflight, app-checks]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [preflight, app-checks]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [preflight, app-checks]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [preflight, app-checks]\n"),
-            ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [preflight]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [preflight, app-checks]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [preflight, core-and-mockgrid, app-checks]\n"),
+            ("ci-helper-tests", "    name: CI & OpenSim Helper Unit Tests\n", "    needs: [detect-changes]\n"),
+            ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [detect-changes]\n"),
+            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes]\n"),
+            ("app-unit-tests", "    name: Android App Unit Tests\n", "    needs: [detect-changes]\n"),
+            ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes]\n"),
+            ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, app-checks]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, app-checks]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, app-checks]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, app-checks]\n"),
+            ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, app-checks]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, core-and-mockgrid, app-checks]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -496,7 +503,54 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"job {job_id}", result.stderr)
-                self.assertIn("must declare needs: [preflight]", result.stderr)
+                self.assertIn("must declare needs: [detect-changes]", result.stderr)
+
+    def test_fails_when_app_checks_depends_on_repo_guardrails_or_verify_gate_omits_it(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "  app-checks:\n"
+            "    name: Android App Checks & Library Unit Tests\n"
+            "    needs: [detect-changes]\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(
+            content.replace(
+                target,
+                "  app-checks:\n"
+                "    name: Android App Checks & Library Unit Tests\n"
+                "    needs: [detect-changes, repo-guardrails]\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job app-checks): must not depend on repo-guardrails", result.stderr)
+
+        fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path2 = fixture2 / ".github/workflows/reusable-verify.yml"
+        content2 = workflow_path2.read_text(encoding="utf-8")
+        gate_target = (
+            "  verify-gate:\n"
+            "    name: Verify Gate\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+        )
+        self.assertIn(gate_target, content2)
+        workflow_path2.write_text(
+            content2.replace(
+                gate_target,
+                "  verify-gate:\n"
+                "    name: Verify Gate\n"
+                "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        result2 = self._run_guardrails(fixture2)
+        self.assertNotEqual(result2.returncode, 0)
+        self.assertIn("job verify-gate): must include repo-guardrails in needs", result2.stderr)
 
     def test_passes_when_verify_gate_uses_not_cancelled(self) -> None:
         fixture = self._create_repo_fixture()
@@ -518,13 +572,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: always()\n"
         )
         self.assertIn(target, content)
@@ -542,13 +596,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
@@ -2105,7 +2159,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Android App Macrobenchmarks\n    needs: [preflight, app-checks]\n"
+        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, app-checks]\n"
         self.assertIn(target, content)
         marker = content.index(target)
         timeout_snippet = "    timeout-minutes: 90\n"
@@ -2402,6 +2456,47 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("check_unused_kotlin_imports error:", result.stderr)
         self.assertIn("SyntheticUnusedImport.kt:2:", result.stderr)
+
+    def test_fails_when_compose_stability_conf_drifts(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
+        # 1. Add an unlisted immutable :core model referenced by an :app @Composable
+        new_model = fixture / "core/src/main/kotlin/app/linkpoint/core/scene/SyntheticStableModel.kt"
+        new_model.parent.mkdir(parents=True, exist_ok=True)
+        new_model.write_text(
+            "package app.linkpoint.core.scene\n"
+            "data class SyntheticStableModel(val label: String)\n",
+            encoding="utf-8",
+        )
+        new_ui = fixture / "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticStableUi.kt"
+        new_ui.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.runtime.Composable\n"
+            "import app.linkpoint.core.scene.SyntheticStableModel\n"
+            "@Composable\n"
+            "fun SyntheticStableUi(model: SyntheticStableModel) { val _ = model }\n",
+            encoding="utf-8",
+        )
+        # 2. Add a stale entry and a mutable allowlisted model
+        mutable_model = fixture / "core/src/main/kotlin/app/linkpoint/core/scene/SyntheticMutableModel.kt"
+        mutable_model.write_text(
+            "package app.linkpoint.core.scene\n"
+            "data class SyntheticMutableModel(var counter: Int)\n",
+            encoding="utf-8",
+        )
+        conf_path = fixture / "compose_stability.conf"
+        conf_path.write_text(
+            conf_path.read_text(encoding="utf-8")
+            + "app.linkpoint.core.scene.SyntheticDeletedModel\n"
+            + "app.linkpoint.core.scene.SyntheticMutableModel\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("check_compose_stability_conf error:", result.stderr)
+        self.assertIn("SyntheticStableModel", result.stderr)
+        self.assertIn("SyntheticDeletedModel", result.stderr)
+        self.assertIn("SyntheticMutableModel", result.stderr)
 
     def test_fails_when_ruleset_drift_workflow_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -5325,7 +5420,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  app-lint-debug:\n"
             "    name: Android App Debug Lint\n"
-            "    needs: [preflight]\n"
+            "    needs: [detect-changes]\n"
         )
         self.assertIn(target, content)
         workflow.write_text(
@@ -5333,7 +5428,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 target,
                 "  app-lint-debug:\n"
                 "    name: Android App Debug Lint\n"
-                "    needs: [preflight, app-checks]\n",
+                "    needs: [detect-changes, app-checks]\n",
                 1,
             ),
             encoding="utf-8",
