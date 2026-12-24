@@ -7,12 +7,18 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.OpenInFull
@@ -24,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -191,20 +198,22 @@ internal fun DesktopFloatersHost(
     val layoutState by host.layoutState.collectAsStateWithLifecycle()
     val shadedPanels by host.shadedLayoutPanels.collectAsStateWithLifecycle()
     val performUiAudio = rememberUiAudioPerformer()
+    val layoutDirection = LocalLayoutDirection.current
+    val shellOverlayInsets = LocalShellOverlayInsets.current
+    val shellOverlayWindowInsets = WindowInsets(
+        left = shellOverlayInsets.calculateLeftPadding(layoutDirection),
+        top = shellOverlayInsets.calculateTopPadding(),
+        right = shellOverlayInsets.calculateRightPadding(layoutDirection),
+        bottom = shellOverlayInsets.calculateBottomPadding(),
+    )
+    val safeAreaInsets = safeAreaChromeInsets()
+    val remainingSafeAreaInsets = safeAreaInsets.exclude(shellOverlayWindowInsets)
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .testTag("desktop_floaters_host"),
     ) {
-        val viewportWidthDp = maxWidth.value.toInt().coerceAtLeast(1)
-        val viewportHeightDp = maxHeight.value.toInt().coerceAtLeast(1)
-        val liveViewport = LpViewport(widthDp = viewportWidthDp, heightDp = viewportHeightDp)
-
-        LaunchedEffect(viewportWidthDp, viewportHeightDp) {
-            host.updateLayoutViewport(viewportWidthDp, viewportHeightDp)
-        }
-
         if (mountWorldViewport) {
             Box(
                 modifier = Modifier
@@ -217,90 +226,120 @@ internal fun DesktopFloatersHost(
             }
         }
 
-        if (!layoutState.zen) {
-            val openEntries: List<Pair<LpPanelDef, LpPanelState>> = LpLayoutModel.REGISTRY
-                .mapNotNull { panelDef ->
-                    if (panelDef.id == "world_3d") return@mapNotNull null
-                    val panelState = layoutState.panels[panelDef.id] ?: return@mapNotNull null
-                    if (!panelState.open) return@mapNotNull null
-                    panelDef to panelState
-                }
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(remainingSafeAreaInsets)
+                .padding(shellOverlayInsets)
+                .consumeWindowInsets(shellOverlayWindowInsets)
+                .consumeWindowInsets(safeAreaInsets),
+        ) {
+            val safeViewportWidthDp = maxWidth.value.toInt().coerceAtLeast(1)
+            val safeViewportHeightDp = maxHeight.value.toInt().coerceAtLeast(1)
 
-            val visibleFloaters = openEntries
-                .filter { (_, panelState) -> !panelState.minimised }
-                .sortedBy { (_, panelState) -> panelState.stackIndex }
-
-            val topFocusedPanelId = visibleFloaters.lastOrNull()?.first?.id
-
-            for ((panelDef, panelState) in visibleFloaters) {
-                val panelId = panelDef.id
-                key(panelId) {
-                    val resolvedRect = resolveDesktopFloaterRect(
-                        panelId = panelId,
-                        panelState = panelState,
-                        viewport = liveViewport,
-                        packKey = layoutState.packKey,
-                    )
-                    val defaultRect = resolveDesktopFloaterRect(
-                        panelId = panelId,
-                        panelState = panelState.copy(floatRectDp = null),
-                        viewport = liveViewport,
-                        packKey = layoutState.packKey,
-                    )
-                    val isTopFocused = panelId == topFocusedPanelId
-                    FloaterWindowFrame(
-                        panelId = panelId,
-                        title = desktopFloaterTitle(panelDef),
-                        rect = resolvedRect,
-                        viewport = liveViewport,
-                        stackIndex = panelState.stackIndex,
-                        isFocused = isTopFocused,
-                        shaded = panelId in shadedPanels,
-                        canMinimise = panelDef.canMinimise,
-                        canClose = panelDef.canClose,
-                        onFocus = { host.focusLayoutPanel(panelId) },
-                        onRectChange = { updatedRect -> host.floatLayoutPanel(panelId, updatedRect) },
-                        onResetRect = { host.floatLayoutPanel(panelId, defaultRect) },
-                        onToggleShade = { host.toggleLayoutPanelShaded(panelId) },
-                        onMinimise = { host.minimiseLayoutPanel(panelId) },
-                        onClose = { host.closeLayoutPanel(panelId) },
-                    ) {
-                        if (panelContentOverride != null) {
-                            panelContentOverride(panelId)
-                        } else {
-                            DesktopFloaterPanelContent(host = host, panelId = panelId)
-                        }
-                    }
-                }
+            LaunchedEffect(safeViewportWidthDp, safeViewportHeightDp) {
+                host.updateLayoutViewport(safeViewportWidthDp, safeViewportHeightDp)
             }
 
-            val minimisedFloaters = openEntries.filter { (_, panelState) -> panelState.minimised }
-            if (showMinimisedTray && minimisedFloaters.isNotEmpty()) {
-                val listSpacing = LocalLinkpointLook.current.listSpacing
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("desktop_minimised_tray"),
-                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for ((panelDef, _) in minimisedFloaters) {
-                        val panelTitle = desktopFloaterTitle(panelDef)
-                        ThemedHudChip(
-                            label = panelTitle,
-                            icon = Icons.Filled.OpenInFull,
-                            onClick = {
-                                performUiAudio(UiInteractionSound.DRAWER_OPEN)
-                                host.unminimiseLayoutPanel(panelDef.id)
-                            },
-                            playInteractionSound = false,
-                            accessibilityLabel = stringResource(R.string.desktop_floater_restore_cd, panelTitle),
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.ime)
+                    .consumeWindowInsets(WindowInsets.ime)
+                    .testTag("desktop_floaters_safe_overlay"),
+            ) {
+                val viewportWidthDp = maxWidth.value.toInt().coerceAtLeast(1)
+                val viewportHeightDp = maxHeight.value.toInt().coerceAtLeast(1)
+                val liveViewport = LpViewport(widthDp = viewportWidthDp, heightDp = viewportHeightDp)
+
+                if (!layoutState.zen) {
+                    val openEntries: List<Pair<LpPanelDef, LpPanelState>> = LpLayoutModel.REGISTRY
+                        .mapNotNull { panelDef ->
+                            if (panelDef.id == "world_3d") return@mapNotNull null
+                            val panelState = layoutState.panels[panelDef.id] ?: return@mapNotNull null
+                            if (!panelState.open) return@mapNotNull null
+                            panelDef to panelState
+                        }
+
+                    val visibleFloaters = openEntries
+                        .filter { (_, panelState) -> !panelState.minimised }
+                        .sortedBy { (_, panelState) -> panelState.stackIndex }
+
+                    val topFocusedPanelId = visibleFloaters.lastOrNull()?.first?.id
+
+                    CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                        for ((panelDef, panelState) in visibleFloaters) {
+                            val panelId = panelDef.id
+                            key(panelId) {
+                                val resolvedRect = resolveDesktopFloaterRect(
+                                    panelId = panelId,
+                                    panelState = panelState,
+                                    viewport = liveViewport,
+                                    packKey = layoutState.packKey,
+                                )
+                                val defaultRect = resolveDesktopFloaterRect(
+                                    panelId = panelId,
+                                    panelState = panelState.copy(floatRectDp = null),
+                                    viewport = liveViewport,
+                                    packKey = layoutState.packKey,
+                                )
+                                val isTopFocused = panelId == topFocusedPanelId
+                                FloaterWindowFrame(
+                                    panelId = panelId,
+                                    title = desktopFloaterTitle(panelDef),
+                                    rect = resolvedRect,
+                                    viewport = liveViewport,
+                                    stackIndex = panelState.stackIndex,
+                                    isFocused = isTopFocused,
+                                    shaded = panelId in shadedPanels,
+                                    canMinimise = panelDef.canMinimise,
+                                    canClose = panelDef.canClose,
+                                    onFocus = { host.focusLayoutPanel(panelId) },
+                                    onRectChange = { updatedRect -> host.floatLayoutPanel(panelId, updatedRect) },
+                                    onResetRect = { host.floatLayoutPanel(panelId, defaultRect) },
+                                    onToggleShade = { host.toggleLayoutPanelShaded(panelId) },
+                                    onMinimise = { host.minimiseLayoutPanel(panelId) },
+                                    onClose = { host.closeLayoutPanel(panelId) },
+                                ) {
+                                    if (panelContentOverride != null) {
+                                        panelContentOverride(panelId)
+                                    } else {
+                                        DesktopFloaterPanelContent(host = host, panelId = panelId)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val minimisedFloaters = openEntries.filter { (_, panelState) -> panelState.minimised }
+                    if (showMinimisedTray && minimisedFloaters.isNotEmpty()) {
+                        val listSpacing = LocalLinkpointLook.current.listSpacing
+                        Row(
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("desktop_restore_${panelDef.id}"),
-                        )
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("desktop_minimised_tray"),
+                            horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            for ((panelDef, _) in minimisedFloaters) {
+                                val panelTitle = desktopFloaterTitle(panelDef)
+                                ThemedHudChip(
+                                    label = panelTitle,
+                                    icon = Icons.Filled.OpenInFull,
+                                    onClick = {
+                                        performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                                        host.unminimiseLayoutPanel(panelDef.id)
+                                    },
+                                    playInteractionSound = false,
+                                    accessibilityLabel = stringResource(R.string.desktop_floater_restore_cd, panelTitle),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("desktop_restore_${panelDef.id}"),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -357,11 +396,14 @@ internal fun DesktopOverlayModalContainer(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
+    val modalSafeInsets = safeAreaChromeInsets().union(WindowInsets.ime)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp)
-            .testTag("desktop_login_modal_backdrop"),
+            .testTag("desktop_login_modal_backdrop")
+            .windowInsetsPadding(modalSafeInsets)
+            .consumeWindowInsets(modalSafeInsets)
+            .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
         ThemedSurface(
