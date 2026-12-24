@@ -471,7 +471,8 @@ internal fun DesktopMenuBarTrigger(
 
 /**
  * Resolves the clip and focus-ring shape for [DesktopDropdownMenuItemRow] from [look].
- * Collapses sharp [CardStyle.BEVEL] looks (such as Win95 and Winamp Classic) to [RectangleShape].
+ * Collapses sharp [CardStyle.BEVEL] looks (such as Win95 and Winamp Classic) to [RectangleShape]
+ * and resolves [CardStyle.CHAMFER] looks (such as Cyberpunk and Stargate) to [CutCornerShape].
  */
 internal fun resolveDesktopDropdownMenuItemShape(look: ResolvedLook): Shape = LookResolver.resolveDesktopCornerShape(
     radius = look.desktopAdaptation.menuBar.dropdownRadius,
