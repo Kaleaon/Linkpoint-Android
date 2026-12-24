@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -36,6 +38,8 @@ class ProfileIntegrationTest {
 
         assertNull(parseOptionalUuid("").getOrThrow())
         assertNull(parseOptionalUuid(Messages.NULL_UUID.toString()).getOrThrow())
+        assertNull(parseOptionalUuid(AvatarTextureSlots.BOM_HEAD.toString()).getOrThrow())
+        assertEquals(FaceAppearance.BLANK_ID, parseOptionalUuid(FaceAppearance.BLANK_ID.toString()).getOrThrow())
         val sample = UUID.fromString("11223344-5566-7788-99aa-bbccddeeff00")
         assertEquals(sample, parseOptionalUuid("  $sample  ").getOrThrow())
         assertTrue(parseOptionalUuid("not-a-uuid").isFailure)
