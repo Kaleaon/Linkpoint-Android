@@ -975,6 +975,9 @@ class OxpExportCoordinator(
 
             // Build sanitized OxpPrim list containing ONLY permitted prims, permitted texture/material UUIDs, and permitted contents.
             val permittedAssetIds = audit.permittedAssets.map { it.assetId }.toHashSet()
+            val permittedPbrMaterialIds = audit.permittedAssets
+                .filter { it.assetType == OxpArchiveCodec.ASSET_TYPE_MATERIAL }
+                .mapTo(HashSet()) { it.assetId }
             val permittedLegacyMaterialIds = audit.legacyMaterials.keys
             val primsByLocalId = audit.primEntries.associate { it.prim.localId to it.prim }
             val auditedRootPrim = audit.primEntries.firstOrNull { it.isRoot }?.prim
@@ -996,7 +999,7 @@ class OxpExportCoordinator(
                     sanitizeTextureEntryForExport(te, permittedAssetIds, permittedLegacyMaterialIds)
                 }
                 val sanitizedMaterials = prim.materialIds.map { matId ->
-                    if (matId in permittedAssetIds) matId else Llsd.NIL_UUID
+                    if (!isSentinelMaterialId(matId) && matId in permittedPbrMaterialIds) matId else Llsd.NIL_UUID
                 }
                 val sanitizedLightImage = prim.lightImage?.let { li ->
                     if (li.texture in permittedAssetIds) li else li.copy(texture = Llsd.NIL_UUID)
