@@ -144,7 +144,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/SnapshotShareAndMetadataTest.kt 30
 app/src/test/kotlin/app/linkpoint/viewer/ui/StackedWearablesUiContractTest.kt 11
 app/src/test/kotlin/app/linkpoint/viewer/ui/SystemDialogAndCsubTest.kt 44
 app/src/test/kotlin/app/linkpoint/viewer/ui/TaskInventoryUnpackTest.kt 38
-app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt 56
+app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt 52
 app/src/test/kotlin/app/linkpoint/viewer/ui/UiSemanticTokenGuardrailTest.kt 13
 app/src/test/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystickContractTest.kt 20
 app/src/test/kotlin/app/linkpoint/viewer/ui/WindowPostureTest.kt 16
