@@ -6,10 +6,12 @@ import android.content.Intent
 import android.net.Uri
 import android.view.View
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
@@ -264,8 +266,35 @@ object MediaAudioHostBridge {
     private val defaultCreateSharedMediaWebViewClient: (
         isMutedProvider: () -> Boolean,
         onRenderProcessGoneCallback: (WebView) -> Unit,
-    ) -> WebViewClient = { _, onRenderProcessGoneCallback ->
+        domainFilterCheck: ((String) -> MediaDomainEvaluation)?,
+        onDomainPromptRequired: ((String) -> Unit)?,
+        onInterceptNavigation: (String) -> Boolean,
+    ) -> WebViewClient = { _, onRenderProcessGoneCallback, domainFilterCheck, onDomainPromptRequired, onInterceptNavigation ->
         object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): Boolean {
+                val req = request ?: return false
+                val candidate = req.url?.toString() ?: return false
+                if (!req.isForMainFrame) return false
+                when (domainFilterCheck?.invoke(candidate)) {
+                    MediaDomainEvaluation.BLOCKED,
+                    MediaDomainEvaluation.INVALID_HOST,
+                    -> return true
+
+                    MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                        onDomainPromptRequired?.invoke(candidate)
+                        return true
+                    }
+
+                    MediaDomainEvaluation.ALLOWED,
+                    null,
+                    -> Unit
+                }
+                return onInterceptNavigation(candidate)
+            }
+
             override fun onRenderProcessGone(
                 view: WebView?,
                 detail: RenderProcessGoneDetail?,
@@ -282,6 +311,9 @@ object MediaAudioHostBridge {
     private var createSharedMediaWebViewClientImpl: (
         isMutedProvider: () -> Boolean,
         onRenderProcessGoneCallback: (WebView) -> Unit,
+        domainFilterCheck: ((String) -> MediaDomainEvaluation)?,
+        onDomainPromptRequired: ((String) -> Unit)?,
+        onInterceptNavigation: (String) -> Boolean,
     ) -> WebViewClient = defaultCreateSharedMediaWebViewClient
 
     @Volatile
@@ -370,6 +402,9 @@ object MediaAudioHostBridge {
         createSharedMediaWebViewClient: (
             isMutedProvider: () -> Boolean,
             onRenderProcessGoneCallback: (WebView) -> Unit,
+            domainFilterCheck: ((String) -> MediaDomainEvaluation)?,
+            onDomainPromptRequired: ((String) -> Unit)?,
+            onInterceptNavigation: (String) -> Boolean,
         ) -> WebViewClient = defaultCreateSharedMediaWebViewClient,
         isSyntacticallyAllowedSharedMediaUrl: (String) -> Boolean = { url ->
             val trimmed = url.trim().lowercase(Locale.ROOT)
@@ -626,9 +661,18 @@ object MediaAudioHostBridge {
     fun createSharedMediaWebViewClient(
         isMutedProvider: () -> Boolean,
         onRenderProcessGoneCallback: (WebView) -> Unit,
+        domainFilterCheck: ((String) -> MediaDomainEvaluation)? = null,
+        onDomainPromptRequired: ((String) -> Unit)? = null,
+        onInterceptNavigation: (String) -> Boolean = { false },
     ): WebViewClient {
         ensureInitialized()
-        return createSharedMediaWebViewClientImpl(isMutedProvider, onRenderProcessGoneCallback)
+        return createSharedMediaWebViewClientImpl(
+            isMutedProvider,
+            onRenderProcessGoneCallback,
+            domainFilterCheck,
+            onDomainPromptRequired,
+            onInterceptNavigation,
+        )
     }
 
     fun isSyntacticallyAllowedSharedMediaUrl(url: String): Boolean {

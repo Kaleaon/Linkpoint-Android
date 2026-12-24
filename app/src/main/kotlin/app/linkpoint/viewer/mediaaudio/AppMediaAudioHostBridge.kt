@@ -214,9 +214,12 @@ object AppMediaAudioHostBridge {
             performBackgroundPttHaptic = ::performBackgroundPttHaptic,
             configureSharedMediaWebView = ::configureSharedMediaWebView,
             applySharedMediaWebViewMute = ::applySharedMediaWebViewMute,
-            createSharedMediaWebViewClient = { isMutedProvider, onRenderProcessGoneCallback ->
+            createSharedMediaWebViewClient = { isMutedProvider, onRenderProcessGoneCallback, domainFilterCheck, onDomainPromptRequired, onInterceptNavigation ->
                 SharedMediaWebViewClient(
+                    domainFilterCheck = domainFilterCheck,
+                    onDomainPromptRequired = onDomainPromptRequired,
                     isMutedProvider = isMutedProvider,
+                    onInterceptNavigation = onInterceptNavigation,
                     onRenderProcessGoneCallback = { webView ->
                         if (webView != null) onRenderProcessGoneCallback(webView)
                     },
