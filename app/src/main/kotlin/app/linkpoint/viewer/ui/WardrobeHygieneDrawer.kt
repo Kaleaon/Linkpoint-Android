@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,6 +87,21 @@ internal fun WardrobeHygieneDrawer(
         report.brokenLinks.filter { it.isDeletableInBulk }
     }
     val hasActionableCleanup = deletableBrokenLinks.isNotEmpty() || report.emptyFolders.isNotEmpty()
+    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val backSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+
+    BackHandler(onBack = onClose)
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = selectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = backSoftKeyLabel,
+            onInvoke = onClose,
+        ),
+    )
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
