@@ -454,9 +454,19 @@ internal class LiquidGlassDrawCache {
         highlight: Color,
         isLight: Boolean,
         refractionStrength: Float,
-        computeContrast: () -> Color = {
-            ColorContrast.ensureMinContrastAgainstAll(
-                fg = outlineVariant,
+        computeContrast: (() -> Color)? = null,
+    ): Color {
+        val targetBorderColor = explicitBorderColor ?: outlineVariant
+        if (!hasCachedGlassBorderContrast ||
+            cachedGlassOutlineVariant != targetBorderColor ||
+            cachedGlassOpaqueSurface != opaqueSurfaceColor ||
+            cachedGlassTint != tint ||
+            cachedGlassHighlight != highlight ||
+            cachedGlassIsLight != isLight ||
+            cachedGlassRefractionStrength != refractionStrength
+        ) {
+            cachedGlassBorderColor = computeContrast?.invoke() ?: ColorContrast.ensureMinContrastAgainstAll(
+                fg = targetBorderColor,
                 backgrounds = listOf(opaqueSurfaceColor, tint.copy(alpha = 1f)) +
                     ColorContrast.liquidGlassCompositeEnvelope(
                         tint = tint,
@@ -466,19 +476,7 @@ internal class LiquidGlassDrawCache {
                     ),
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
-        },
-    ): Color {
-        if (explicitBorderColor != null) return explicitBorderColor
-        if (!hasCachedGlassBorderContrast ||
-            cachedGlassOutlineVariant != outlineVariant ||
-            cachedGlassOpaqueSurface != opaqueSurfaceColor ||
-            cachedGlassTint != tint ||
-            cachedGlassHighlight != highlight ||
-            cachedGlassIsLight != isLight ||
-            cachedGlassRefractionStrength != refractionStrength
-        ) {
-            cachedGlassBorderColor = computeContrast()
-            cachedGlassOutlineVariant = outlineVariant
+            cachedGlassOutlineVariant = targetBorderColor
             cachedGlassOpaqueSurface = opaqueSurfaceColor
             cachedGlassTint = tint
             cachedGlassHighlight = highlight
