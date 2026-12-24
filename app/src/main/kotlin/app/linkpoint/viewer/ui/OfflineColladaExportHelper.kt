@@ -10,6 +10,7 @@ import java.io.FilterOutputStream
 import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.nio.file.Files
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -131,6 +132,7 @@ internal object OfflineColladaExportHelper {
         output: OutputStream,
         faceLimitPolicy: PrimToColladaExporter.FaceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL,
         assetName: String = DEFAULT_ASSET_NAME,
+        localTexturePngReader: ((UUID) -> ByteArray?)? = null,
     ): OfflineColladaExportSummary {
         require(prims.isNotEmpty()) { "No prims to export" }
         val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
@@ -154,8 +156,8 @@ internal object OfflineColladaExportHelper {
 
     /**
      * Generates a 4-LOD + convex-hull physics `.dae` package in a temporary directory under
-     * [cacheDir], zips all 5 `.dae` files into [output], and deletes the temporary directory in
-     * `finally`.
+     * [cacheDir], zips all 5 `.dae` files (plus any referenced local texture PNGs resolved via
+     * [localTexturePngReader]) into [output], and deletes the temporary directory in `finally`.
      *
      * Closes the [ZipOutputStream] (releasing its native `Deflater` on both success and failure)
      * through a non-closing [FilterOutputStream] wrapper so callers such as `SafDocumentWriter`
@@ -168,17 +170,39 @@ internal object OfflineColladaExportHelper {
         faceLimitPolicy: PrimToColladaExporter.FaceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL,
         assetName: String = DEFAULT_ASSET_NAME,
         zipStreamFactory: (OutputStream) -> ZipOutputStream = ::ZipOutputStream,
+        localTexturePngReader: ((UUID) -> ByteArray?)? = null,
     ): OfflineColladaExportSummary {
         require(prims.isNotEmpty()) { "No prims to export" }
         val _ = cacheDir.mkdirs()
         val tempDir = Files.createTempDirectory(cacheDir.toPath(), "collada_lod_").toFile()
         try {
+            val bundledTextures = LinkedHashMap<UUID, Pair<String, ByteArray>>()
+            val attemptedTextures = HashSet<UUID>()
+            val textureResolver: ((UUID) -> String?)? = if (localTexturePngReader == null) {
+                null
+            } else {
+                { textureId ->
+                    bundledTextures[textureId]?.first ?: if (attemptedTextures.add(textureId)) {
+                        val pngBytes = localTexturePngReader(textureId)?.takeIf { it.isNotEmpty() }
+                        if (pngBytes != null) {
+                            val relativePath = "textures/$textureId.png"
+                            bundledTextures[textureId] = relativePath to pngBytes
+                            relativePath
+                        } else {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                }
+            }
             val lodPackage = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
                 objects = prims,
                 outputDirectory = tempDir,
                 options = PrimToColladaExporter.ColladaExportOptions(
                     faceLimitPolicy = faceLimitPolicy,
                     assetName = assetName,
+                    textureFileResolver = textureResolver,
                 ),
             )
             val entries = lodPackage.entriesByName()
@@ -191,6 +215,11 @@ internal object OfflineColladaExportHelper {
                     }
                     zos.closeEntry()
                 }
+                for ((relativePath, pngBytes) in bundledTextures.values) {
+                    zos.putNextEntry(ZipEntry(relativePath))
+                    zos.write(pngBytes)
+                    zos.closeEntry()
+                }
             }
 
             val allWarnings = entries.values
@@ -201,7 +230,7 @@ internal object OfflineColladaExportHelper {
                 primCount = prims.size,
                 geometryCount = lodPackage.highLod.summary.geometryCount,
                 triangleCount = lodPackage.highLod.summary.triangleCount,
-                fileCount = entries.size,
+                fileCount = entries.size + bundledTextures.size,
                 warnings = allWarnings,
             )
         } finally {
@@ -220,6 +249,7 @@ internal object OfflineColladaExportHelper {
         cacheDir: File,
         faceLimitPolicy: PrimToColladaExporter.FaceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL,
         assetName: String = DEFAULT_ASSET_NAME,
+        localTexturePngReader: ((UUID) -> ByteArray?)? = null,
     ): OfflineStagedColladaExport {
         require(prims.isNotEmpty()) { "No prims to export" }
         val _ = cacheDir.mkdirs()
@@ -236,6 +266,7 @@ internal object OfflineColladaExportHelper {
                         output = out,
                         faceLimitPolicy = faceLimitPolicy,
                         assetName = assetName,
+                        localTexturePngReader = localTexturePngReader,
                     )
 
                     OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> exportLodZipToStream(
@@ -244,6 +275,7 @@ internal object OfflineColladaExportHelper {
                         cacheDir = cacheDir,
                         faceLimitPolicy = faceLimitPolicy,
                         assetName = assetName,
+                        localTexturePngReader = localTexturePngReader,
                     )
                 }
             }

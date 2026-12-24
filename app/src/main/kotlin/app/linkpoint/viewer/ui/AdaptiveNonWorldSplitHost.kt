@@ -55,17 +55,12 @@ import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import java.util.Locale
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
@@ -426,7 +421,7 @@ internal fun NonWorldSplitHost(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 if (stargateColors != null) {
                     StargateChevronTelemetryAccent(
@@ -1192,168 +1187,5 @@ internal fun PersistentRadarMapPane(
                 }
             }
         }
-    }
-}
-
-/**
- * Formats an avatar's Second Life body yaw (radians; `0` = East, `PI/2` = North) as a north-up
- * compass heading string (`0°` = North, `90°` = East, `180°` = South, `270°` = West).
- */
-internal fun formatHeadingReadout(
-    bodyYawRadians: Float,
-    compassLabel: String?,
-): String {
-    if (!bodyYawRadians.isFinite()) return "—"
-    val compassDeg = (((90.0 - Math.toDegrees(bodyYawRadians.toDouble())) % 360.0) + 360.0) % 360.0
-    val rounded = compassDeg.roundToInt() % 360
-    return if (compassLabel.isNullOrBlank()) {
-        "$rounded°"
-    } else {
-        "$rounded° $compassLabel"
-    }
-}
-
-/**
- * Compact Map MINI position readout displaying `REGION`, `POSITION`, `HEADING`, `DRAW`, and a
- * north-up draw-distance footer caption for [PersistentRadarMapPane] in `BOTH` mode.
- */
-@Composable
-internal fun MapMiniReadout(
-    host: ViewerHost,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val region by host.session.region.collectAsStateWithLifecycle()
-    val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canShowLocation()
-    }
-
-    val regionText = if (hideLocation) {
-        "—"
-    } else {
-        region?.name?.ifBlank { null } ?: "—"
-    }
-    val positionText = if (hideLocation) {
-        "—"
-    } else {
-        agentPos?.let { "${it.x.roundToInt()}, ${it.y.roundToInt()}, ${it.z.roundToInt()}" } ?: "—"
-    }
-    val yaw = host.session.bodyYawRadians
-    val compassRes = remember(yaw) {
-        if (yaw.isFinite()) {
-            RadarAccessibility.compassBearing(
-                dx = cos(yaw.toDouble()),
-                dy = sin(yaw.toDouble()),
-            )
-        } else {
-            null
-        }
-    }
-    val compassLabel = compassRes?.let { stringResource(it) }
-    val headingText = formatHeadingReadout(
-        bodyYawRadians = yaw,
-        compassLabel = compassLabel,
-    )
-    val drawMeters = if (drawDistanceMeters.isFinite()) drawDistanceMeters.roundToInt() else 0
-    val drawText = "$drawMeters m"
-    val footerText = stringResource(R.string.persistent_map_mini_footer, drawMeters)
-    val locale = Locale.getDefault()
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        modifier = modifier.testTag("map_mini_readout"),
-        shape = look.cardShape,
-        containerColor = look.tileSurface,
-        border = look.cardBorder,
-        borderColor = cs.outlineVariant,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            ) {
-                MapMiniMetricCell(
-                    label = stringResource(R.string.split_detail_label_region).uppercase(locale),
-                    value = regionText,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("map_mini_region"),
-                )
-                MapMiniMetricCell(
-                    label = stringResource(R.string.split_detail_label_position).uppercase(locale),
-                    value = positionText,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("map_mini_position"),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            ) {
-                MapMiniMetricCell(
-                    label = stringResource(R.string.split_detail_label_heading).uppercase(locale),
-                    value = headingText,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("map_mini_heading"),
-                )
-                MapMiniMetricCell(
-                    label = stringResource(R.string.world_inline_gfx_draw_label).uppercase(locale),
-                    value = drawText,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("map_mini_draw"),
-                )
-            }
-            ThemedHorizontalDivider()
-            Text(
-                text = footerText,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("map_mini_footer"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun MapMiniMetricCell(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between metric label and value
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

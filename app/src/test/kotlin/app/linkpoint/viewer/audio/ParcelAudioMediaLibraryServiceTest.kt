@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -53,6 +54,7 @@ import org.w3c.dom.Element
 import java.io.File
 import java.lang.reflect.Proxy
 import java.util.Collections
+import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -1715,6 +1717,105 @@ class ParcelAudioMediaLibraryServiceTest {
         assertEquals(
             "Privacy Shield active · Redacted briefing",
             privacyBriefing!!.mediaMetadata.subtitle?.toString(),
+        )
+    }
+
+    @Test
+    fun commuteBriefingSubtitleUsesLocalizedPluralsForRussianArabicEmptyAndDefaultLabels() {
+        val baseSnapshot = ParcelAudioBrowseSnapshot(
+            connected = true,
+            parcelName = "Club Neon",
+            regionName = "CyberCity",
+            parcelMusicUrl = null,
+            parcelMediaUrl = null,
+            customMusicUrl = "",
+            musicMeta = StreamMeta(),
+            mediaMeta = StreamMeta(),
+            hideLocation = false,
+            masterMuted = false,
+            meteredBlocked = false,
+            isMusicPlaying = false,
+            isMediaPlaying = false,
+            briefingDigestCount = 0,
+            briefingPlaying = false,
+            briefingActiveSubtitle = null,
+            privacyShieldActive = false,
+        )
+
+        // Default pure-JVM labels stay deterministic without an Android Context.
+        val defaultLabels = ParcelAudioBrowseLabels()
+        assertEquals(
+            "No unread summaries · Privacy Shield off",
+            defaultLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 0)),
+        )
+        assertEquals(
+            "1 unread summary ready · Privacy Shield off",
+            defaultLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 1)),
+        )
+        assertEquals(
+            "3 unread summaries ready · Privacy Shield off",
+            defaultLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 3)),
+        )
+
+        val appContext = ApplicationProvider.getApplicationContext<Context>()
+        fun labelsForLocale(languageTag: String): ParcelAudioBrowseLabels {
+            val locale = Locale.forLanguageTag(languageTag)
+            val config = Configuration(appContext.resources.configuration).apply {
+                setLocale(locale)
+            }
+            return ParcelAudioBrowseLabels.fromContext(appContext.createConfigurationContext(config))
+        }
+
+        // Russian CLDR plurals: one (1, 21), few (2), many (5), plus empty (0).
+        val ruLabels = labelsForLocale("ru")
+        assertEquals(
+            "Нет непрочитанных сводок · Щит приватности выкл.",
+            ruLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 0)),
+        )
+        assertEquals(
+            "1 непрочитанная сводка готова · Щит приватности выкл.",
+            ruLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 1)),
+        )
+        assertEquals(
+            "2 непрочитанные сводки готовы · Щит приватности выкл.",
+            ruLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 2)),
+        )
+        assertEquals(
+            "5 непрочитанных сводок готово · Щит приватности выкл.",
+            ruLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 5)),
+        )
+        assertEquals(
+            "21 непрочитанная сводка готова · Щит приватности выкл.",
+            ruLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 21)),
+        )
+
+        // Arabic CLDR plurals: one (1), two (2), few (3), many (11), other (100), plus empty (0).
+        val arLocale = Locale.forLanguageTag("ar")
+        val arLabels = labelsForLocale("ar")
+        val arPrivacyOff = "درع الخصوصية متوقف"
+        assertEquals(
+            "لا توجد ملخصات غير مقروءة · $arPrivacyOff",
+            arLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 0)),
+        )
+        assertEquals(
+            String.format(arLocale, "ملخص واحد غير مقروء جاهز (%1\$d) · %2\$s", 1, arPrivacyOff),
+            arLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 1)),
+        )
+        assertEquals(
+            String.format(arLocale, "ملخصان غير مقروءين جاهزان (%1\$d) · %2\$s", 2, arPrivacyOff),
+            arLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 2)),
+        )
+        assertEquals(
+            String.format(arLocale, "%1\$d ملخصات غير مقروءة جاهزة · %2\$s", 3, arPrivacyOff),
+            arLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 3)),
+        )
+        assertEquals(
+            String.format(arLocale, "%1\$d ملخصًا غير مقروء جاهز · %2\$s", 11, arPrivacyOff),
+            arLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 11)),
+        )
+        assertEquals(
+            String.format(arLocale, "%1\$d ملخص غير مقروء جاهز · %2\$s", 100, arPrivacyOff),
+            arLabels.formatCommuteBriefingSubtitle(baseSnapshot.copy(briefingDigestCount = 100)),
         )
     }
 

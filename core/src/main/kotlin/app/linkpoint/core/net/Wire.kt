@@ -492,6 +492,9 @@ class Packet(
 object PacketCodec {
     private const val HEADER = 6
 
+    /** Maximum decoded UDP payload size (message number + body), well above the 1,200-byte SL MTU. */
+    const val MAX_DECODED_PACKET_BYTES = 8_192
+
     fun encode(
         sequence: Int,
         flags: Int,
@@ -545,7 +548,7 @@ object PacketCodec {
         data: ByteArray,
         length: Int = data.size,
     ): Packet {
-        require(length >= HEADER + 1) { "Packet too short" }
+        require(length in (HEADER + 1)..data.size) { "Packet too short" }
         val flags = data[0].toInt() and 0xFF
         val seq =
             ((data[1].toInt() and 0xFF) shl 24) or ((data[2].toInt() and 0xFF) shl 16) or
@@ -569,11 +572,12 @@ object PacketCodec {
         val start = HEADER + extra
         require(start < end) { "Packet has no message" }
         val payload =
-            if (flags and PacketFlags.ZEROCODE !=
-                0
-            ) {
+            if (flags and PacketFlags.ZEROCODE != 0) {
                 zeroDecode(data, start, end)
             } else {
+                require(end - start <= MAX_DECODED_PACKET_BYTES) {
+                    "Packet payload exceeds maximum of $MAX_DECODED_PACKET_BYTES bytes"
+                }
                 data.copyOfRange(start, end)
             }
         val (id, used) = readMessageNumber(payload)
@@ -632,17 +636,30 @@ object PacketCodec {
         src: ByteArray,
         from: Int,
         to: Int,
+        maxBytes: Int = MAX_DECODED_PACKET_BYTES,
     ): ByteArray {
-        val out = ByteArrayOutputStream((to - from) * 2)
+        require(maxBytes >= 0) { "maxBytes must be non-negative" }
+        require(from in 0..to && to <= src.size) { "Invalid zero-decode range [$from, $to) for size ${src.size}" }
+        val initialCapacity = minOf((to - from).toLong() * 2L, maxBytes.toLong()).toInt()
+        val out = ByteArrayOutputStream(initialCapacity)
+        var outSize = 0
         var i = from
         while (i < to) {
             val b = src[i++]
             if (b.toInt() == 0) {
                 // A zero is followed by a repeat count; a missing count means one zero.
                 val n = if (i < to) src[i++].toInt() and 0xFF else 1
+                require(n <= maxBytes - outSize) {
+                    "Zero-decoded payload exceeds maximum of $maxBytes bytes"
+                }
                 repeat(n) { out.write(0) }
+                outSize += n
             } else {
+                require(outSize < maxBytes) {
+                    "Zero-decoded payload exceeds maximum of $maxBytes bytes"
+                }
                 out.write(b.toInt())
+                outSize += 1
             }
         }
         return out.toByteArray()
