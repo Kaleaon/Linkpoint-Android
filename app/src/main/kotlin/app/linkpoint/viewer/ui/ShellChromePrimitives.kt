@@ -1261,6 +1261,8 @@ internal data class ShellChromeState(
     val telemetry: ShellTelemetrySummary? = null,
     val desktopChrome: DesktopChromeState = DesktopChromeState(),
     val splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
+    val isSplitCockpitOpen: Boolean =
+        splitMode != SplitCockpitMode.NONE && splitMode != SplitCockpitMode.DESKTOP_FLOATERS,
     val viewportWidthDp: Dp? = null,
     val subscreenHeader: ShellSubscreenHeader? = null,
 ) {
@@ -2173,7 +2175,6 @@ internal fun DecoratedScrollableShellRail(
     minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
-    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
@@ -2209,7 +2210,6 @@ internal fun DecoratedScrollableShellRail(
             minHeaderHeight = minHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
-            minHeaderHeight = minHeaderHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
