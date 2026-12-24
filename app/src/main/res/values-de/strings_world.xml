@@ -1713,7 +1713,7 @@
     <string name="world_build_studio_features_section_projector">Lichtprojektor</string>
     <string name="world_build_studio_features_section_reflection_probe">Reflexionssonde</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">Max. Distanz</string>
-    <string name="world_build_studio_filter_limit_distance_on_chip">Limit: %1$sm</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">Grenze: %1$sm</string>
     <string name="world_build_studio_filter_movable_chip">Beweglich</string>
     <string name="world_build_studio_filter_my_objects_chip">Meine Objekte</string>
     <string name="world_build_studio_filter_rejected_generic">Durch aktive Auswahlfilter übersprungen</string>

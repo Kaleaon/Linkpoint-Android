@@ -2694,6 +2694,7 @@ private fun NearbyChatOverlayStrip(
                 pack = pack,
                 look = look,
                 borderAlpha = borderAlpha,
+                surfaceBackground = pillContainerColor,
             )
             val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
             val pillChromeModifier = when (pack.navChrome) {
