@@ -329,8 +329,8 @@ internal fun TryOnFloatingBar(
     onExpandDiff: () -> Unit,
     onRevert: () -> Unit,
     onKeep: () -> Unit,
-    onKeepAndFile: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onKeepAndFile: (() -> Unit)? = null,
     maxWidth: Dp = 560.dp,
 ) {
     val cs = MaterialTheme.colorScheme
