@@ -2212,6 +2212,8 @@ required_common_verification_tasks = %w[
   :viewer-data:compileReleaseKotlin
   :media-audio:compileDebugUnitTestKotlin
   :media-audio:compileReleaseKotlin
+  :viewer-host:compileDebugUnitTestKotlin
+  :viewer-host:compileReleaseKotlin
   :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
