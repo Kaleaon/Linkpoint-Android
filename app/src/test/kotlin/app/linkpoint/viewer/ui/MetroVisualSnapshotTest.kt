@@ -42,6 +42,7 @@ import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -86,8 +87,10 @@ import java.util.UUID
  * [MoreScreen] Live Tiles, [ThemedSegmentedSubViewBar], live World HUD overlays
  * ([WorldHudTopOverlay] and [WorldCamFlyActionCluster] via [WorldScreenHudTestHost]),
  * live chat transcripts ([TranscriptList]), wide text-only rail, tablet two-pane split
- * ([NonWorldSplitHost]), and overlay surfaces ([ThemedToolPanel], [ThemedHudSurface],
- * [ThemedDropdownMenu], and [LinkpointSnackbarHost]) in dark and light palettes.
+ * ([NonWorldSplitHost]), desktop-mode chrome ([DesktopWorkspaceShell], [DesktopMenuBar],
+ * [DesktopTaskbar], [FloaterWindowFrame], and [DesktopCameraHud]), and overlay surfaces
+ * ([ThemedToolPanel], [ThemedHudSurface], [ThemedDropdownMenu], and [LinkpointSnackbarHost]) in
+ * dark and light palettes.
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, pinned `1.0f` font
@@ -750,6 +753,148 @@ class MetroVisualSnapshotTest {
     }
 
     @Composable
+    private fun MetroDesktopChromeFixture(
+        host: ViewerHost,
+        light: Boolean,
+    ) {
+        MetroThemeFixture(light = light) {
+            val desktopFloaters = listOf(
+                DesktopFloaterEntry(
+                    id = "chat",
+                    titleRes = R.string.shell_desktop_floater_chat,
+                    shortcutLabel = "Ctrl+H",
+                    isOpen = true,
+                    isFocused = true,
+                ),
+                DesktopFloaterEntry(
+                    id = "inventory",
+                    titleRes = R.string.shell_desktop_floater_inventory,
+                    shortcutLabel = "Ctrl+I",
+                    isOpen = true,
+                    isFocused = false,
+                ),
+                DesktopFloaterEntry(
+                    id = "friends",
+                    titleRes = R.string.shell_desktop_floater_friends,
+                    shortcutLabel = "Ctrl+P",
+                    isOpen = true,
+                    isMinimized = true,
+                    isFocused = false,
+                ),
+            )
+            val state = ShellChromeState(
+                title = "Ahern",
+                subtitle = "Ahern · 128,128",
+                balance = "L$2,450",
+                isWide = true,
+                snack = remember { SnackbarHostState() },
+                host = host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = NavDestination.WORLD,
+                onSelectDestination = {},
+                layout = LocalLinkpointLayout.current,
+                look = LocalLinkpointLook.current,
+                desktopChrome = DesktopChromeState(
+                    enabled = true,
+                    floaters = desktopFloaters,
+                    camHudActive = true,
+                    clockText = "14:30",
+                ),
+            )
+            val viewport = LpViewport(widthDp = 1024, heightDp = 700)
+            DesktopWorkspaceShell(state = state) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    FloaterWindowFrame(
+                        panelId = "inventory",
+                        title = "Inventory",
+                        rect = LpRect(xDp = 24, yDp = 24, widthDp = 320, heightDp = 240),
+                        viewport = viewport,
+                        stackIndex = 0,
+                        isFocused = false,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "Clothing & Outfits",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Metro Sharp 0dp Inactive Floater",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    FloaterWindowFrame(
+                        panelId = "chat",
+                        title = "Nearby Chat",
+                        rect = LpRect(xDp = 280, yDp = 120, widthDp = 360, heightDp = 260),
+                        viewport = viewport,
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "Alice Resident: Ahern sandbox is live.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Metro Sharp 0dp Active Floater",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = {},
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(16.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
     private fun MetroDesktopWorkspaceFixture(
         host: ViewerHost,
         palette: PaletteDef,
@@ -884,6 +1029,30 @@ class MetroVisualSnapshotTest {
                 }
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMetroDesktopChromeDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicLiveTilesHost(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MetroDesktopChromeFixture(host = host, light = false)
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMetroDesktopChromeLight() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicLiveTilesHost(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MetroDesktopChromeFixture(host = host, light = true)
+        }
+        captureRootSnapshot(frameCount = 6)
     }
 
     @Test

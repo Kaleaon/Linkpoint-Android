@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">Klar vorübergehend</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">%1$d vorübergehend ausgeblendetes Element wiederherstellen? Du kannst dies direkt danach rückgängig machen.</item>
+        <item quantity="other">%1$d vorübergehend ausgeblendete Elemente wiederherstellen? Du kannst dies direkt danach rückgängig machen.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">Vorübergehende Ausblendungen leeren?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">%1$d vorübergehende Ausblendung geleert</item>
+        <item quantity="other">%1$d vorübergehende Ausblendungen geleert</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">UUID für %1$s kopieren</string>
     <string name="blacklist_empty">Keine Objekte, Avatare oder Assets werden auf die schwarze Liste gesetzt.</string>
     <string name="blacklist_empty_filtered">Keine Einträge auf der schwarzen Liste stimmen mit dem aktuellen Filter überein.</string>
     <string name="blacklist_filter_all">alle</string>
@@ -8,6 +18,9 @@
     <string name="blacklist_filter_temporary">Vorübergehend</string>
     <string name="blacklist_play_sound">Ton abspielen</string>
     <string name="blacklist_restore">Wiederherstellung</string>
+    <string name="blacklist_restore_permanent_confirm_message">%1$s aus der dauerhaften Sperrliste entfernen? Es wird sofort wieder angezeigt.</string>
+    <string name="blacklist_restore_permanent_confirm_title">Dauerhaft gesperrtes Element wiederherstellen?</string>
+    <string name="blacklist_restored_snackbar">%1$s wiederhergestellt</string>
     <string name="blacklist_scope_permanent">Dauerhaft</string>
     <string name="blacklist_scope_temporary">Vorübergehend</string>
     <string name="blacklist_search_label">Suche nach Name, UUID oder Region</string>
@@ -22,6 +35,7 @@
         <item quantity="other">%1$d vorübergehend</item>
     </plurals>
     <string name="blacklist_type_all">Alle Typen</string>
+    <string name="blacklist_unnamed_entry">Unbenannt (%1$s)</string>
     <string name="calendar_duration_custom_label">Benutzerdef. (Min.)</string>
     <string name="calendar_duration_label">Dauer</string>
     <string name="calendar_duration_minutes_chip">%1$d Min.</string>
@@ -273,7 +287,7 @@
     <string name="experiences_refresh_cd">Erlebnisliste aktualisieren</string>
     <string name="experiences_retry">Erneut versuchen</string>
     <string name="experiences_search_label">Nach Name, Eigentümer oder UUID suchen</string>
-    <string name="experiences_unsupported_body">Dieses Grid bietet weder AgentExperiences noch UpdateAgentExperiences an. Second Life-Erlebnisse sind auf OpenSim- und lokalen Grids nicht verfügbar.</string>
+    <string name="experiences_unsupported_body">Dieses Grid bietet weder GetExperiences noch ExperiencePreferences an. Second Life-Erlebnisse sind auf OpenSim- und lokalen Grids nicht verfügbar.</string>
     <string name="experiences_unsupported_title">Erlebnisse werden in diesem Grid nicht unterstützt</string>
     <string name="experiences_view_allowed">Erlaubte anzeigen</string>
     <string name="experiences_view_blocked">Blockierte anzeigen</string>
@@ -282,7 +296,10 @@
     <string name="hypergrid_hop_issue_both">Außerhalb von Mein Koffer · Fehlende Exportberechtigung</string>
     <string name="hypergrid_hop_issue_no_export">Fehlende Exportberechtigung</string>
     <string name="hypergrid_hop_issue_outside_suitcase">Außerhalb von Mein Koffer</string>
+    <string name="hypergrid_hop_issue_unresolved_link">Nicht aufgelöster Outfit-Link (Ziel nicht geladen)</string>
     <string name="hypergrid_hop_more_items">Weitere markierte Objekte: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">Objekte konnten nicht in Mein Koffer verschoben werden: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">%1$s in Mein Koffer verschoben; %2$s fehlgeschlagen oder gesperrt</string>
     <string name="hypergrid_hop_teleport_anyway">Trotzdem teleportieren</string>
     <string name="hypergrid_hop_warning_body">Einige getragene Objekte reisen möglicherweise nicht nach %1$s, da sie außerhalb von Mein Koffer liegen oder keine Exportberechtigung haben.</string>
     <string name="hypergrid_hop_warning_title">Hypergrid-Outfit-Prüfung</string>
@@ -478,6 +495,18 @@
     <string name="offline_build_li_download">Download: %1$s</string>
     <string name="offline_build_li_physics">Physik: %1$s</string>
     <string name="offline_build_li_server">Server: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">Remote überschreiben</string>
+    <string name="offline_build_outbox_conflict_pause">Bei Konflikt pausieren</string>
+    <string name="offline_build_outbox_conflict_policy_label">Konfliktlösung bei Synchronisierung</string>
+    <string name="offline_build_outbox_conflict_skip">Konflikte überspringen</string>
+    <string name="offline_build_outbox_dialog_subtitle">Aktive Szene als .pfs-Archiv für den nächsten Grid-Login verpacken</string>
+    <string name="offline_build_outbox_dialog_title">Bau in Offline-Postausgang einreihen</string>
+    <string name="offline_build_outbox_error_empty_scene">Füge mindestens einen Prim hinzu, bevor du ihn in den Offline-Postausgang einreihst.</string>
+    <string name="offline_build_outbox_error_project_name_required">Gib vor dem Einreihen einen Projektnamen ein.</string>
+    <string name="offline_build_outbox_no_account_notice">Wähle im Offline Companion Hub ein gespeichertes Konto aus, bevor du Bauten in den Postausgang einreihst.</string>
+    <string name="offline_build_outbox_preflight_note">Parzellenberechtigung, Rechte und Upload-Gebühren werden beim erneuten Verbinden vor dem Rezzen geprüft.</string>
+    <string name="offline_build_outbox_project_name_label">Projektname</string>
+    <string name="offline_build_outbox_target_region_label">Zielregion (optional)</string>
     <string name="offline_build_shape_box">Würfel</string>
     <string name="offline_build_shape_cylinder">Zylinder</string>
     <string name="offline_build_shape_prism">Prisma</string>
@@ -553,6 +582,7 @@
     <string name="offline_grid_iar_malformed_path">Archiv enthält einen unsicheren oder ungültigen Pfad.</string>
     <string name="offline_grid_iar_open_failed">Das ausgewählte .iar-Archiv konnte nicht geöffnet werden.</string>
     <string name="offline_grid_iar_select_folders">Ordner für den Import auswählen</string>
+    <string name="offline_grid_iar_server_required">Starte den lokalen Grid-Server, bevor du ein .iar-Archiv importierst.</string>
     <string name="offline_grid_iar_summary">Version %1$s · Ordner: %2$s · Objekte: %3$s · Assets: %4$s</string>
     <string name="offline_grid_iar_working">.iar-Archiv wird gelesen…</string>
     <string name="offline_grid_pfs_open_btn">.pfs öffnen</string>

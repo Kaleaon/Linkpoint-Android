@@ -32,6 +32,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -108,9 +109,10 @@ internal fun BomChannelInspectorCard(
                 color = cs.onSurface,
             )
             if (onSketchChannel != null || (diag.hasLocalPreview && onClearLocalPreview != null)) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 ) {
                     if (onSketchChannel != null) {
                         ThemedHudChip(
@@ -165,7 +167,7 @@ internal fun WearableSlotStackCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        borderColor = cs.outlineVariant,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -241,7 +243,7 @@ internal fun WearableSlotStackCard(
                     role = ThemedSurfaceRole.TILE,
                     shape = MaterialTheme.shapes.extraSmall,
                     containerColor = cs.surfaceContainer,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.35f),
+                    borderColor = cs.outlineVariant,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -341,7 +343,7 @@ internal fun AttachmentSummaryRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),

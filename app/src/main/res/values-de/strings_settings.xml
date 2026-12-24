@@ -2201,6 +2201,8 @@
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Parzellenverwaltung</string>
     <string name="settings_parcel_admin_unban">Entbannen</string>
+    <string name="settings_parcel_admin_undo_terrain">Letzte Geländebearbeitung rückgängig machen</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">Rückgängigmachen der letzten Geländebearbeitung angefordert.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Verwendet einen privaten Parzellen-Sprachkanal statt des Estate-Sprachchats</string>
     <string name="settings_parcel_admin_voice_restrict_title">Sprachchat auf diese Parzelle beschränken</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Warten auf Paketdaten aus der Region…</string>

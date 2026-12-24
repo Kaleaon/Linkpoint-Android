@@ -166,7 +166,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         textInputFocused = textInputFocused,
         imeVisible = imeVisible,
     )
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack)) { progressFlow ->
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || arSpatialInspectorSubject != null || visualLensTarget != null || inspectAvatarAttachmentsTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -187,7 +187,11 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
 
                 camControlsExpanded -> camControlsExpanded = false
 
+                arSpatialInspectorSubject != null -> arSpatialInspectorSubject = null
+
                 visualLensTarget != null -> visualLensTarget = null
+
+                inspectAvatarAttachmentsTarget != null -> inspectAvatarAttachmentsTarget = null
 
                 sharedMediaTarget != null -> {
                     sharedMediaTarget = null

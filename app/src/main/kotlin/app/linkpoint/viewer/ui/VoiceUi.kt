@@ -276,10 +276,12 @@ fun VoiceCockpitPill(
         audioFocusSuspended = audioFocusSuspended,
     )
 
-    Row(
+    ThemedFlowActionRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalSpacing = itemSpacing,
+        verticalSpacing = itemSpacing,
+        itemVerticalAlignment = Alignment.CenterVertically,
+        fillMaxWidth = false,
     ) {
         if (directHoldToTalk) {
             val pack = LocalLinkpointLayout.current
@@ -1457,10 +1459,12 @@ fun VoiceControlsSheet(
                     .weight(1f)
                     .testTag("voice_ptt_switch"),
             )
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
             ) {
                 ThemedChip(
                     selected = !pttToggleMode,
@@ -1741,7 +1745,7 @@ private fun ParticipantMixerRow(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
         shape = MaterialTheme.shapes.small,
-        borderColor = if (participant.speaking) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = if (participant.speaking) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -2219,7 +2223,7 @@ fun ChatVoiceBar(
         moderatorMuted -> cs.error.copy(alpha = 0.6f)
         mode == ChatVoiceMode.PTT_READY -> cs.secondary.copy(alpha = 0.45f)
         mode == ChatVoiceMode.SPEAKING -> cs.primary.copy(alpha = 0.5f)
-        else -> cs.outlineVariant.copy(alpha = 0.6f)
+        else -> cs.outlineVariant
     }
     val modeIcon = when {
         moderatorMuted || listenOnly || mode == ChatVoiceMode.MUTED -> Icons.Filled.MicOff
@@ -2247,7 +2251,7 @@ fun ChatVoiceBar(
         role = ThemedSurfaceRole.PANEL,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
-        borderColor = cs.outlineVariant.copy(alpha = 0.7f),
+        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_voice_bar"),

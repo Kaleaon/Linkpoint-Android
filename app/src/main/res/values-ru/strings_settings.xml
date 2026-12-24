@@ -2311,6 +2311,8 @@
     <string name="settings_parcel_admin_subtitle">Регион: %1$s · %2$d м² · Примы %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Управление участком</string>
     <string name="settings_parcel_admin_unban">Разблокировать</string>
+    <string name="settings_parcel_admin_undo_terrain">Отменить последнюю правку рельефа</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">Запрошена отмена последней правки рельефа.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Использует приватный голосовой канал участка вместо голосового канала владения</string>
     <string name="settings_parcel_admin_voice_restrict_title">Ограничить голос этим участком</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Ожидание данных участка от региона…</string>

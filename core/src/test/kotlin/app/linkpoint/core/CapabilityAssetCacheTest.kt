@@ -214,6 +214,24 @@ class CapabilityAssetCacheTest {
             "https://sim.example/cap/GetMesh2?region=main&mesh_id=$idWithQuery",
             capabilityAssetUrl("https://sim.example/cap/GetMesh2?region=main", "mesh_id", idWithQuery),
         )
+        // A stale same-name parameter already in the capability URL is
+        // replaced, not duplicated; other params and fragments survive.
+        assertEquals(
+            "https://sim.example/cap/GetMesh2?region=main&mesh_id=$idPlain",
+            capabilityAssetUrl(
+                "https://sim.example/cap/GetMesh2?mesh_id=$idWithQuery&region=main",
+                "mesh_id",
+                idPlain,
+            ),
+        )
+        assertEquals(
+            "https://sim.example/cap/ViewerAsset?material_id=$idPlain#frag",
+            capabilityAssetUrl(
+                "https://sim.example/cap/ViewerAsset?material_id=$idWithQuery#frag",
+                "material_id",
+                idPlain,
+            ),
+        )
 
         var activeCap = "https://sim.example/cap/ViewerAsset"
         val http = RecordingHttp { HttpResponse(200, byteArrayOf(42)) }
@@ -238,6 +256,30 @@ class CapabilityAssetCacheTest {
                 ),
                 http.gets.map { it.url },
             )
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun nullUuidRequestFailsClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val http = RecordingHttp { HttpResponse(200, byteArrayOf(42)) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/ViewerAsset" },
+                queryParam = "material_id",
+                label = "Material",
+            ) { it.single().toInt() }
+            val nullId = UUID(0L, 0L)
+            assertNull(cache.request(nullId))
+            assertNull(cache.request(nullId, forceRetry = true))
+            assertNull(cache.peek(nullId))
+            assertNull(cache.failure(nullId))
+            assertEquals(0, cache.pending)
+            assertTrue(http.gets.isEmpty())
         } finally {
             scope.cancel()
         }
