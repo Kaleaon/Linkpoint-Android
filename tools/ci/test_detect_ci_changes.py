@@ -3050,8 +3050,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             ci_text,
         )
         self.assertIn(
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}",
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
             ci_text,
+        )
+        self.assertNotIn(
+            "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+            ci_text.split("jobs:", 1)[0],
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(
