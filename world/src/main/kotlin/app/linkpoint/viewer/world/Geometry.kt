@@ -1608,6 +1608,42 @@ object Geometry {
         return true
     }
 
+    /**
+     * Re-upload morphed bind-pose vertex positions and tangent frames into stream 0 of a
+     * consolidated multi-face [VertexBuffer] (such as a dedicated GPU-skinned system avatar body)
+     * without touching skin weights (stream 1) or the index buffer.
+     */
+    fun updateConsolidatedVertices(
+        engine: Engine,
+        gpuFaces: List<GpuFace>,
+        faces: List<MeshFace>,
+        stagingPool: NativeBufferPool? = null,
+    ): Boolean {
+        if (gpuFaces.isEmpty() || gpuFaces.size != faces.size) return false
+        val sharedVb = gpuFaces[0].vb
+        var totalVertices = 0
+        for (i in faces.indices) {
+            val gf = gpuFaces[i]
+            val f = faces[i]
+            if (gf.vb !== sharedVb || f.vertexCount != gf.vertexCount || f.vertexCount <= 0) return false
+            totalVertices += f.vertexCount
+        }
+        val pool = stagingPool ?: defaultScratchPool
+        val vertexBytes = totalVertices * STRIDE
+        val vertexSlab = pool.acquire(vertexBytes)
+        return try {
+            for (i in faces.indices) {
+                val _ = packFaceVerticesInto(faces[i], vertexSlab)
+            }
+            vertexSlab.flip()
+            submitVertexBuffer(engine, sharedVb, 0, vertexSlab, vertexBytes, pool)
+            true
+        } catch (t: Throwable) {
+            pool.release(vertexSlab)
+            throw t
+        }
+    }
+
     /** Re-upload skinned or flex vertex positions and normals into an existing [GpuFace] with zero steady-state allocations or JNI tangent builds. */
     fun updateVertices(
         engine: Engine,
