@@ -441,8 +441,12 @@ class CompanionSessionManager(
         val entry = synchronized(lock) {
             companions.remove(accountScope)
         } ?: return
+        finishDisconnect(entry)
+    }
+
+    private suspend fun finishDisconnect(entry: ManagedCompanion) {
         publishSnapshot()
-        listener.onCompanionSessionDetached(accountScope)
+        listener.onCompanionSessionDetached(entry.accountScope)
         entry.connectJob?.cancel()
         try {
             entry.session.logout()
@@ -502,12 +506,28 @@ class CompanionSessionManager(
         }
 
         if (scopesToDisconnect.isNotEmpty()) {
+            val candidates = snapshot.filter { it.accountScope in scopesToDisconnect }
             val _ = parentScope.launch {
-                for (scopeKey in scopesToDisconnect) {
-                    disconnectCompanion(scopeKey)
+                for (candidate in candidates) {
+                    disconnectCompanionForTrim(candidate)
                 }
             }
         }
+    }
+
+    /** Recheck current policy and remove only the exact lifetime selected by the trim. */
+    private suspend fun disconnectCompanionForTrim(candidate: ManagedCompanion) {
+        val entry = synchronized(lock) {
+            if (companions[candidate.accountScope] !== candidate) return@synchronized null
+            val currentScopes = selectScopesToDisconnectOnAggressive(
+                entries = companions.values.toList(),
+                cap = maxCompanionSessions(),
+                isConstrained = deviceTierProvider() == DeviceTier.CONSTRAINED,
+            )
+            if (candidate.accountScope !in currentScopes) return@synchronized null
+            companions.remove(candidate.accountScope)
+        } ?: return
+        finishDisconnect(entry)
     }
 
     private fun selectScopesToDisconnectOnAggressive(
