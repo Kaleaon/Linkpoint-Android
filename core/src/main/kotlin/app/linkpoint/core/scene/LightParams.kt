@@ -161,8 +161,14 @@ data class LightImageParams(
     val focus: Float,
     val ambiance: Float,
 ) {
-    /** A light is a spot iff it has a projection texture (non-null UUID). */
-    val isSpotlight: Boolean get() = texture.mostSignificantBits != 0L || texture.leastSignificantBits != 0L
+    /**
+     * A light is a spot iff it has a projection texture (non-null UUID).
+     * A BoM sentinel names no projection texture, so it is never a spot;
+     * blank/invisible stay real.
+     */
+    val isSpotlight: Boolean
+        get() = (texture.mostSignificantBits != 0L || texture.leastSignificantBits != 0L) &&
+            !AvatarTextureSlots.isBomSentinel(texture)
 
     companion object {
         val DEFAULT = LightImageParams(UUID(0, 0), PI.toFloat() / 2f, 0f, 0f)
@@ -174,8 +180,10 @@ data class LightImageParams(
          */
         fun parse(data: ByteArray): LightImageParams? {
             if (data.size < 28) return null
+            val texture = readUuid(data, 0)
             return LightImageParams(
-                texture = readUuid(data, 0),
+                // BoM sentinel = no projection texture, masked like nil.
+                texture = if (AvatarTextureSlots.isBomSentinel(texture)) UUID(0, 0) else texture,
                 fov = readF32Le(data, 16),
                 focus = readF32Le(data, 20),
                 ambiance = readF32Le(data, 24),
