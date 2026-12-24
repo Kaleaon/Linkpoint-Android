@@ -10,6 +10,18 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
+ * Parsed local coordinates within a region (`<x, y, z>`, `x, y, z`, `x/y/z`, or 2-value `<x, y>`).
+ * X and Y are clamped to `0..255`; Z is clamped to `0..4096` and defaults to `20` when omitted.
+ */
+data class LocalCoordinates(
+    val x: Int,
+    val y: Int,
+    val z: Int = SlurlParser.LOCAL_COORD_DEFAULT_Z,
+) {
+    fun toAngleBracketLabel(): String = "<$x, $y, $z>"
+}
+
+/**
  * Parsed destination from a Second Life / OpenSim SLurl (`secondlife://`, `sl://`, `hop://`,
  * `https://maps.secondlife.com/secondlife/`), a `uri:Region&x&y&z` login start location, or a
  * `Region/x/y/z` / plain region string.
@@ -176,10 +188,13 @@ object SlurlParser {
     const val MAX_XY = 255
     const val MIN_Z = 0
     const val MAX_Z = 4095
+    const val LOCAL_COORD_DEFAULT_Z = 20
+    const val LOCAL_COORD_MAX_Z = 4096
     const val MAX_INLINE_LABEL_LENGTH = 80
 
     private val NULL_UUID = UUID(0L, 0L)
     private val REGION_NAME_REGEX = Regex("""[\w .'-]{1,64}""")
+    private val LOCAL_COORDINATES_NUMBER_REGEX = Regex("""^[+-]?\d+(?:\.\d+)?$""")
     private val APP_COMMAND_TOKEN_REGEX = Regex("""^[A-Za-z][A-Za-z0-9_-]{0,31}$""")
     private val HOST_AUTHORITY_REGEX = Regex("""(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?""")
     private val STRICT_UUID_REGEX =
@@ -331,6 +346,48 @@ object SlurlParser {
     }
 
     /**
+     * Parses bare local coordinates (`<x, y, z>`, `x, y, z`, `x/y/z`, and 2-value `<x, y>` /
+     * `x, y` / `x/y` tuples) for direct in-region map jumps. Clamps X and Y to `0..255`, clamps Z
+     * to `0..4096`, and defaults omitted Z to [LOCAL_COORD_DEFAULT_Z] (`20`).
+     *
+     * Rejects URI schemes, single numbers, unbalanced angle brackets, and region-prefixed inputs
+     * such as `Ahern/128/128/30`.
+     */
+    fun parseLocalCoordinates(rawInput: String): LocalCoordinates? {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty() || trimmed.contains(':')) return null
+
+        val hasLeadingBracket = trimmed.startsWith('<')
+        val hasTrailingBracket = trimmed.endsWith('>')
+        if (hasLeadingBracket != hasTrailingBracket) return null
+
+        val inner = if (hasLeadingBracket) {
+            trimmed.substring(1, trimmed.length - 1).trim()
+        } else {
+            trimmed
+        }
+        if (inner.isEmpty() || inner.contains('<') || inner.contains('>')) return null
+
+        val hasComma = inner.contains(',')
+        val hasSlash = inner.contains('/')
+        if (hasComma == hasSlash) return null
+
+        val separator = if (hasComma) ',' else '/'
+        val tokens = inner.split(separator).map { it.trim() }
+        if (tokens.size != 2 && tokens.size != 3) return null
+        if (tokens.any { !LOCAL_COORDINATES_NUMBER_REGEX.matches(it) }) return null
+
+        val x = parseCoordinate(tokens[0])?.coerceIn(MIN_XY, MAX_XY) ?: return null
+        val y = parseCoordinate(tokens[1])?.coerceIn(MIN_XY, MAX_XY) ?: return null
+        val z = if (tokens.size == 3) {
+            parseCoordinate(tokens[2])?.coerceIn(MIN_Z, LOCAL_COORD_MAX_Z) ?: return null
+        } else {
+            LOCAL_COORD_DEFAULT_Z
+        }
+        return LocalCoordinates(x = x, y = y, z = z)
+    }
+
+    /**
      * Parses any SLurl link supported by [parseUrl], `uri:Region&x&y&z` login start URIs,
      * `Region/x/y/z` coordinate strings, and plain region names.
      */
@@ -395,6 +452,37 @@ object SlurlParser {
             }
         }
         return null
+    }
+
+    /**
+     * Returns `true` when [destination] carries an explicit [SlurlDestination.gridHost] (such as a
+     * `hop://` Hypergrid URI) that resolves to a different grid host than the active session's
+     * [activeLoginUrl] / [activeGridInfoUrl].
+     *
+     * Same-grid `hop://` URIs (including common `login.<domain>` vs `grid.<domain>` aliases) return
+     * `false`. Destinations without a `gridHost` also return `false`.
+     */
+    fun isCrossGridDestination(
+        destination: SlurlDestination,
+        activeLoginUrl: String?,
+        activeGridInfoUrl: String? = null,
+    ): Boolean {
+        val targetHost = normalizeAuthorityHost(destination.gridHost) ?: return false
+        val loginHost = activeLoginUrl?.let(::extractUrlHost) ?: normalizeAuthorityHost(activeLoginUrl)
+        val infoHost = activeGridInfoUrl?.let(::extractUrlHost) ?: normalizeAuthorityHost(activeGridInfoUrl)
+        if (loginHost == null && infoHost == null) return false
+
+        if (targetHost == loginHost || targetHost == infoHost) return false
+
+        val targetBase = stripCommonGridSubdomain(targetHost)
+        if (targetBase != null) {
+            val loginBase = loginHost?.let(::stripCommonGridSubdomain)
+            val infoBase = infoHost?.let(::stripCommonGridSubdomain)
+            if (targetBase == loginBase || targetBase == infoBase) {
+                return false
+            }
+        }
+        return true
     }
 
     private fun parseViewerSchemeAction(body: String): ViewerUriAction? {

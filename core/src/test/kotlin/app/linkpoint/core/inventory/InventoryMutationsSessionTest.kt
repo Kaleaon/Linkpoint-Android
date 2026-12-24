@@ -31,9 +31,11 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.UdpAssetUploader
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.recordIn
+import app.linkpoint.core.scene.LLWearable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -1880,7 +1882,7 @@ class InventoryMutationsSessionTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsBatchesCofLinksIntoSingleAisPost(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultBatchesCofLinksIntoSingleAisPost(): Unit = runBlocking {
         val shoppingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000091")
         val itemIds = (1..5).map { UUID.fromString("50000000-0000-4000-8000-0000000004%02x".format(it)) }
         val folders = skeletonFolders() + InventoryFolder(shoppingFolderId, rootId, "New Gear", -1, 1)
@@ -1950,8 +1952,9 @@ class InventoryMutationsSessionTest {
                 session.fetchInventoryFolder(shoppingFolderId)
                 session.fetchInventoryFolder(currentOutfitId)
 
-                val count = session.wearFolderOutfitItems(shoppingFolderId)
-                assertEquals(5, count)
+                val result = session.wearFolderOutfitItemsResult(shoppingFolderId)
+                assertTrue("Expected Success wearing folder items, got $result", result is OutfitActionResult.Success)
+                assertEquals(5, (result as OutfitActionResult.Success).itemCount)
 
                 postSignal.awaitCondition(what = "COF link POST") {
                     calls.any { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$currentOutfitId?tid=") }
@@ -1959,7 +1962,7 @@ class InventoryMutationsSessionTest {
                 val postCall = calls.first { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$currentOutfitId?tid=") }
                 delay(50)
                 val allPosts = calls.filter { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$currentOutfitId?tid=") }
-                assertEquals("wearFolderOutfitItems must batch all 5 COF links into 1 POST", 1, allPosts.size)
+                assertEquals("wearFolderOutfitItemsResult must batch all 5 COF links into 1 POST", 1, allPosts.size)
                 assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, postCall.contentType)
                 val postedLinks = Llsd.parseXml(postCall.body!!).asLlsdMap()!!["links"].asLlsdList()!!
                 assertEquals(5, postedLinks.size)
@@ -5745,11 +5748,12 @@ class InventoryMutationsSessionTest {
                     session.connect(buildLogin(sim, "https://sim.test/seed"))
                     val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
 
+                    val rejectedItemId = UUID.randomUUID()
                     val responder = scope.launch {
                         val body = sim.awaitPacket(Msg.LinkInventoryItem)
                         val r = WireReader(body)
-                        r.uuid() // AgentID
-                        r.uuid() // SessionID
+                        val _ = r.uuid() // AgentID
+                        val _ = r.uuid() // SessionID
                         val callbackId = r.u32()
                         val folderId = r.uuid()
                         val transactionId = r.uuid()
@@ -5767,7 +5771,7 @@ class InventoryMutationsSessionTest {
                         } else {
                             encodeUpdateCreateInventoryItem(
                                 agentId = sim.agent,
-                                itemId = UUID.randomUUID(),
+                                itemId = rejectedItemId,
                                 parentFolderId = folderId,
                                 callbackId = callbackId,
                                 name = name,
@@ -5790,7 +5794,343 @@ class InventoryMutationsSessionTest {
                     )
                     val failed = result as SaveOutfitResult.Failed
                     assertTrue("Rejected outfit folder must be rolled back", failed.rolledBack)
+                    assertNull(
+                        "Rejected link item must not be merged into local inventory (emptyItems=$emptyItemsReply)",
+                        session.inventory.value.findItem(rejectedItemId),
+                    )
                     sim.awaitCondition(what = "RemoveInventoryFolder on rollback") { Msg.RemoveInventoryFolder in sim.received }
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun updateCreateInventoryItemRejectionFailsPendingCreateWithoutPhantomItem(): Unit = runBlocking {
+        for (emptyItemsReply in listOf(false, true)) {
+            FakeSim().use { sim ->
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = false, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.udpInventoryCreateTimeoutMs = 10_000L
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                    // Register an unrelated pending creation with NULL_UUID transactionId to ensure
+                    // an empty-item rejection with NULL_UUID does not falsely fail it.
+                    val unrelatedDeferred = CompletableDeferred<InventoryItem>()
+                    val unrelatedPending = ViewerSession.PendingInventoryCreation(
+                        callbackId = 999_999L,
+                        transactionId = Messages.NULL_UUID,
+                        syntheticItemId = Messages.NULL_UUID,
+                        folderId = notecardsId,
+                        deferred = unrelatedDeferred,
+                    )
+                    session.registerPendingCreation(unrelatedPending)
+
+                    val phantomItemId = UUID.randomUUID()
+                    val responder = scope.launch {
+                        val createBody = sim.awaitPacket(Msg.CreateInventoryItem)
+                        val r = WireReader(createBody)
+                        val _ = r.uuid() // AgentID
+                        val _ = r.uuid() // SessionID
+                        val callbackId = r.u32()
+                        val folderId = r.uuid()
+                        val txId = r.uuid()
+                        if (emptyItemsReply) {
+                            // First send an empty-item rejection with NULL_UUID transactionId: must not fail unrelatedPending.
+                            sim.inject(
+                                Outgoing(
+                                    Msg.UpdateCreateInventoryItem,
+                                    WireWriter()
+                                        .uuid(sim.agent)
+                                        .bool(false)
+                                        .uuid(Messages.NULL_UUID)
+                                        .u8(0)
+                                        .toByteArray(),
+                                    true,
+                                ),
+                            )
+                        }
+                        val replyBody = if (emptyItemsReply) {
+                            WireWriter()
+                                .uuid(sim.agent)
+                                .bool(false)
+                                .uuid(txId)
+                                .u8(0)
+                                .toByteArray()
+                        } else {
+                            encodeUpdateCreateInventoryItem(
+                                agentId = sim.agent,
+                                itemId = phantomItemId,
+                                parentFolderId = folderId,
+                                callbackId = callbackId,
+                                name = "Rejected Note",
+                                assetType = 7,
+                                invType = 7,
+                                assetId = UUID.randomUUID(),
+                                transactionId = txId,
+                                simApproved = false,
+                            )
+                        }
+                        sim.inject(Outgoing(Msg.UpdateCreateInventoryItem, replyBody, true))
+                    }
+
+                    var thrown: Throwable? = null
+                    withTimeout(3_000L) {
+                        try {
+                            val _ = session.createNotecardAsync(
+                                folderId = notecardsId,
+                                name = "Rejected Note",
+                                bodyText = "",
+                            )
+                        } catch (e: IOException) {
+                            thrown = e
+                        }
+                    }
+                    responder.join()
+
+                    assertNotNull(
+                        "Expected immediate IOException on rejected CreateInventoryItem (emptyItems=$emptyItemsReply)",
+                        thrown,
+                    )
+                    assertNull(
+                        "Rejected item must not be merged into local inventory (emptyItems=$emptyItemsReply)",
+                        session.inventory.value.findItem(phantomItemId),
+                    )
+                    assertFalse(
+                        "Empty-item rejection with NULL_UUID must not fail unrelated pending creation with NULL_UUID",
+                        unrelatedDeferred.isCompleted,
+                    )
+                    val _ = session.pendingCreations.remove(unrelatedPending)
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun updateCreateInventoryItemRejectionFailsPendingUpdateWithoutMutatingInventory(): Unit = runBlocking {
+        for (emptyItemsReply in listOf(false, true)) {
+            FakeSim().use { sim ->
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val shapeItemId = UUID.fromString("31000000-0000-4000-8000-000000000001")
+                val oldShapeAssetId = UUID.fromString("32000000-0000-4000-8000-000000000001")
+                val baseHttp = buildTestHttp(includeAis = false, calls = calls)
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url == "https://sim.test/inv" && body != null) {
+                            val req = Llsd.parseXml(body).asLlsdMap()
+                            val folders = req?.get("folders").asLlsdList().orEmpty()
+                            val fid = folders.firstOrNull()?.asLlsdMap()?.get("folder_id")?.toString()
+                            if (fid == userFolderId.toString()) {
+                                val resp = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to userFolderId,
+                                            "version" to 2,
+                                            "descendents" to 1,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to listOf(
+                                                mapOf(
+                                                    "item_id" to shapeItemId,
+                                                    "parent_id" to userFolderId,
+                                                    "name" to "Everyday Shape",
+                                                    "type" to 13,
+                                                    "inv_type" to 18,
+                                                    "flags" to 0,
+                                                    "asset_id" to oldShapeAssetId,
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                )
+                                return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                            }
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(
+                    http = http,
+                    scope = scope,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                    inventoryUpdateConfirmTimeoutMs = 10_000L,
+                )
+                try {
+                    val secureId = UUID.randomUUID()
+                    session.connect(buildLogin(sim, "https://sim.test/seed").copy(secureSessionId = secureId.toString()))
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                    session.fetchInventoryFolder(userFolderId, force = true)
+                    sim.inject(
+                        Outgoing(
+                            Msg.AgentWearablesUpdate,
+                            WireWriter()
+                                .uuid(sim.agent)
+                                .uuid(UUID.randomUUID())
+                                .u32(1L)
+                                .u8(1)
+                                .uuid(shapeItemId)
+                                .uuid(oldShapeAssetId)
+                                .u8(WearableType.SHAPE.code)
+                                .toByteArray(),
+                            true,
+                        ),
+                    )
+                    val _ = session.wornWearables.awaitState(what = "worn shape asset") {
+                        it[WearableType.SHAPE]?.firstOrNull()?.assetId == oldShapeAssetId
+                    }
+
+                    val responder = scope.launch {
+                        val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                        val rr = WireReader(reqBody)
+                        val txId = rr.uuid()
+                        val assetType = rr.u8()
+                        val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
+                        sim.inject(
+                            Outgoing(
+                                Msg.AssetUploadComplete,
+                                WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(),
+                                true,
+                            ),
+                        )
+                        val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                        val ur = WireReader(updateBody)
+                        val _ = ur.uuid() // AgentID
+                        val _ = ur.uuid() // SessionID
+                        val updateTxId = ur.uuid()
+                        val _ = ur.u8() // count
+                        val itemId = ur.uuid()
+                        val folderId = ur.uuid()
+                        val callbackId = ur.u32()
+                        val replyBody = if (emptyItemsReply) {
+                            WireWriter()
+                                .uuid(sim.agent)
+                                .bool(false)
+                                .uuid(updateTxId)
+                                .u8(0)
+                                .toByteArray()
+                        } else {
+                            encodeUpdateCreateInventoryItem(
+                                agentId = sim.agent,
+                                itemId = itemId,
+                                parentFolderId = folderId,
+                                callbackId = callbackId,
+                                name = "Everyday Shape",
+                                assetType = 13,
+                                invType = 18,
+                                assetId = derived,
+                                transactionId = updateTxId,
+                                simApproved = false,
+                            )
+                        }
+                        sim.inject(Outgoing(Msg.UpdateCreateInventoryItem, replyBody, true))
+                    }
+
+                    val updatedShape = LLWearable.createDefault(WearableType.SHAPE, "Everyday Shape")
+                    var thrown: Throwable? = null
+                    withTimeout(3_000L) {
+                        try {
+                            val _ = session.saveWearableInPlace(WearableType.SHAPE, updatedShape)
+                        } catch (e: IOException) {
+                            thrown = e
+                        }
+                    }
+                    responder.join()
+
+                    assertNotNull(
+                        "Expected immediate IOException on rejected UpdateInventoryItem (emptyItems=$emptyItemsReply)",
+                        thrown,
+                    )
+                    assertEquals(
+                        "Rejected UpdateCreateInventoryItem must not overwrite local item assetId (emptyItems=$emptyItemsReply)",
+                        oldShapeAssetId,
+                        session.inventory.value.findItem(shapeItemId)?.assetId,
+                    )
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun updateCreateInventoryItemRejectionRemovesOptimisticSyntheticLandmark(): Unit = runBlocking {
+        for (emptyItemsReply in listOf(false, true)) {
+            FakeSim().use { sim ->
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = false, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                    val syntheticId = session.createLandmarkHere(customName = "Rejected Landmark ($emptyItemsReply)")
+                    assertNotNull("Expected synthetic landmark ID", syntheticId)
+                    assertNotNull(
+                        "Optimistic synthetic landmark should be present before simulator reply",
+                        session.inventory.value.findItem(syntheticId!!),
+                    )
+
+                    val createBody = sim.awaitPacket(Msg.CreateInventoryItem)
+                    val r = WireReader(createBody)
+                    val _ = r.uuid() // AgentID
+                    val _ = r.uuid() // SessionID
+                    val callbackId = r.u32()
+                    val folderId = r.uuid()
+                    val txId = r.uuid()
+                    val phantomServerId = UUID.randomUUID()
+                    val replyBody = if (emptyItemsReply) {
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .bool(false)
+                            .uuid(txId)
+                            .u8(0)
+                            .toByteArray()
+                    } else {
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            itemId = phantomServerId,
+                            parentFolderId = folderId,
+                            callbackId = callbackId,
+                            name = "Rejected Landmark ($emptyItemsReply)",
+                            assetType = 3,
+                            invType = 3,
+                            assetId = UUID.randomUUID(),
+                            transactionId = txId,
+                            simApproved = false,
+                        )
+                    }
+                    sim.inject(Outgoing(Msg.UpdateCreateInventoryItem, replyBody, true))
+
+                    val _ = session.inventory.awaitState(what = "synthetic landmark removal on rejection (emptyItems=$emptyItemsReply)") {
+                        it.findItem(syntheticId) == null
+                    }
+                    assertNull(
+                        "Rejected landmark must not insert phantom server item (emptyItems=$emptyItemsReply)",
+                        session.inventory.value.findItem(phantomServerId),
+                    )
                 } finally {
                     session.logout()
                     scope.cancel()

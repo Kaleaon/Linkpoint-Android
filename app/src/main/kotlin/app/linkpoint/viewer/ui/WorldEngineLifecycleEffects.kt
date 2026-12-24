@@ -45,6 +45,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         imeVisible,
         isInPip,
         theaterCockpitActive,
+        desktopFloaterOpen,
     ) {
         val shouldCapture = PointerCapturePolicy.shouldCapture(
             isMouselook = camMode == CameraMode.MOUSELOOK,
@@ -55,6 +56,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             isInPip = isInPip,
             dockedPanelOpen = dockedPanelOpen,
             theaterCockpitActive = theaterCockpitActive,
+            desktopFloaterOpen = desktopFloaterOpen,
         )
         pointerCaptureTracker.onPolicyUpdated(shouldCapture)
         mouselookRecapturePromptVisible = pointerCaptureTracker.shouldShowRecaptureHint(
@@ -164,7 +166,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         textInputFocused = textInputFocused,
         imeVisible = imeVisible,
     )
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack)) { progressFlow ->
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || arSpatialInspectorSubject != null || visualLensTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -184,6 +186,8 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
                 hudMenuOpen -> hudMenuOpen = false
 
                 camControlsExpanded -> camControlsExpanded = false
+
+                arSpatialInspectorSubject != null -> arSpatialInspectorSubject = null
 
                 visualLensTarget != null -> visualLensTarget = null
 

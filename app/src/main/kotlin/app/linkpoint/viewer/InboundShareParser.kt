@@ -2,14 +2,13 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerUriAction
 import kotlinx.coroutines.CancellationException
@@ -553,6 +552,81 @@ object InboundShareStager {
         return outcome
     }
 
+    /** Returns total bytes currently occupied by regular files under `cacheDir/inbound_shares/`. */
+    fun stagedBytesUsed(cacheDir: File): Long {
+        val stagingDir = File(cacheDir, STAGING_DIR_NAME)
+        if (!stagingDir.isDirectory) return 0L
+        var total = 0L
+        for (entry in stagingDir.walkTopDown()) {
+            if (entry.isFile) {
+                total += entry.length().coerceAtLeast(0L)
+            }
+        }
+        return total
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes from stale files and batch directories under
+     * `cacheDir/inbound_shares/` oldest-first, preserving [keepFilePath], [keepDirPath], and any
+     * batch directory currently tracked in [activeStagingDirPaths], and removing empty stale batch
+     * directories.
+     */
+    fun reclaimStaleBytes(
+        cacheDir: File,
+        bytesToFree: Long,
+        keepFilePath: String? = null,
+        keepDirPath: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val stagingDir = File(cacheDir, STAGING_DIR_NAME)
+        if (!stagingDir.isDirectory) return PurgeResult()
+        val keepCanonical = keepFilePath
+            ?.takeIf { it.isNotBlank() }
+            ?.let { path -> runCatching { File(path).canonicalPath }.getOrElse { File(path).absolutePath } }
+        val keepDirCanonical = keepDirPath
+            ?.takeIf { it.isNotBlank() }
+            ?.let { path -> runCatching { File(path).canonicalPath }.getOrElse { File(path).absolutePath } }
+
+        val candidates = ArrayList<File>()
+        val staleBatchDirs = ArrayList<File>()
+        for (entry in stagingDir.listFiles().orEmpty()) {
+            val candidatePath = runCatching { entry.canonicalPath }.getOrElse { entry.absolutePath }
+            if (entry.isDirectory) {
+                if ((keepDirCanonical != null && candidatePath == keepDirCanonical) || candidatePath in activeStagingDirPaths) {
+                    continue
+                }
+                val _ = staleBatchDirs.add(entry)
+                for (child in entry.listFiles().orEmpty()) {
+                    if (!child.isFile) continue
+                    val childPath = runCatching { child.canonicalPath }.getOrElse { child.absolutePath }
+                    if (keepCanonical != null && childPath == keepCanonical) continue
+                    val _ = candidates.add(child)
+                }
+            } else if (entry.isFile) {
+                if (keepCanonical != null && candidatePath == keepCanonical) continue
+                val _ = candidates.add(entry)
+            }
+        }
+
+        candidates.sortBy { it.lastModified() }
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        for (file in candidates) {
+            if (bytesFreed >= bytesToFree) break
+            val size = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                filesRemoved++
+                bytesFreed += size
+            }
+        }
+        for (dir in staleBatchDirs) {
+            if (dir.listFiles().orEmpty().isEmpty()) {
+                val _ = runCatching { dir.delete() }
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
     /**
      * Deletes stale files and batch directories in `cacheDir/inbound_shares/`, preserving
      * [keepFilePath] and [keepDirPath] if an active pending inbound upload still references them.
@@ -828,12 +902,7 @@ object InboundShareStager {
         val ownPackage = context.packageName
         if (InboundShareParser.isOwnPackageAuthority(authority, ownPackage)) return false
         val providerInfo = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.resolveContentProvider(authority, PackageManager.ComponentInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.resolveContentProvider(authority, 0)
-            }
+            context.packageManager.resolveContentProviderCompat(authority)
         }.getOrNull()
         if (providerInfo != null && providerInfo.packageName.equals(ownPackage, ignoreCase = true)) {
             return false

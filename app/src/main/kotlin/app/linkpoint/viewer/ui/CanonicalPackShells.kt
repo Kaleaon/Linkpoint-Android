@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -158,68 +160,90 @@ internal fun SwissGridShell(
                 )
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
+                    val badgeCount = state.badgeCount(dest)
                     val tabColors = resolveSwissGridTabColors(cs, active)
-                    val itemModifier = Modifier
-                        .fillMaxWidth()
-                        .railItemModifier(selected = active)
-                        .clip(navShape)
-                        .background(tabColors.container)
-                        .shellTabSelectable(
-                            selected = active,
-                            shape = navShape,
-                            onClick = { state.onSelectDestination(dest) },
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .railItemModifier(selected = active)
+                            .clip(navShape)
+                            .background(tabColors.container)
+                            .shellTabSelectable(
+                                selected = active,
+                                shape = navShape,
+                                onClick = { state.onSelectDestination(dest) },
+                            )
+                            .shellChatDropTarget(state, dest, navShape)
+                            .testTag("nav_tab_${dest.testTagKey}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(32.dp)
+                                .background(tabColors.indicator)
+                                .then(
+                                    if (active) {
+                                        Modifier.testTag("nav_tab_indicator_${dest.testTagKey}")
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         )
-                        .shellChatDropTarget(state, dest, navShape)
-                        .padding(vertical = if (isCompressed) 2.dp else 8.dp, horizontal = 4.dp)
-                        .testTag("nav_tab_${dest.testTagKey}")
-                    if (isCompressed) {
-                        Row(
-                            modifier = itemModifier,
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = state.badgeCount(dest),
-                                tint = tabColors.content,
-                                iconSize = 18.dp,
-                                active = active,
-                            )
-                            Text(
-                                text = localizedTabLabel(dest, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                color = tabColors.content,
-                                textAlign = TextAlign.Center,
-                                softWrap = true,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                        }
-                    } else {
-                        Column(
-                            modifier = itemModifier,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = state.badgeCount(dest),
-                                tint = tabColors.content,
-                                iconSize = 20.dp,
-                                active = active,
-                            )
-                            Text(
-                                text = localizedTabLabel(dest, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                color = tabColors.content,
-                                textAlign = TextAlign.Center,
-                                softWrap = true,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        if (isCompressed) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 2.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
+                            ) {
+                                ShellBadgedTabIcon(
+                                    destination = dest,
+                                    badgeCount = badgeCount,
+                                    tint = tabColors.content,
+                                    modifier = if (badgeCount > 0) Modifier.padding(end = 8.dp) else Modifier,
+                                    iconSize = 18.dp,
+                                    active = active,
+                                )
+                                Text(
+                                    text = localizedTabLabel(dest, useRailLabel = true),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    color = tabColors.content,
+                                    textAlign = TextAlign.Center,
+                                    softWrap = true,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            ) {
+                                ShellBadgedTabIcon(
+                                    destination = dest,
+                                    badgeCount = badgeCount,
+                                    tint = tabColors.content,
+                                    iconSize = 20.dp,
+                                    active = active,
+                                )
+                                Text(
+                                    text = localizedTabLabel(dest, useRailLabel = true),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    color = tabColors.content,
+                                    textAlign = TextAlign.Center,
+                                    softWrap = true,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
@@ -558,6 +582,18 @@ internal fun SkeuomorphShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railShape = RoundedCornerShape(
+        topEnd = pack.cornerLarge,
+        bottomEnd = pack.cornerLarge,
+    )
+    val topBarShape = if (compactPolicy.useStartRail) {
+        RoundedCornerShape(bottomEnd = pack.cornerLarge)
+    } else {
+        RoundedCornerShape(
+            bottomStart = pack.cornerLarge,
+            bottomEnd = pack.cornerLarge,
+        )
+    }
 
     Row(
         modifier = Modifier
@@ -569,7 +605,7 @@ internal fun SkeuomorphShell(
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
-                shape = state.look.panelShape,
+                shape = railShape,
                 border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant, chromeRuleWidth),
                 tonalElevation = chromeElevation,
                 shadowElevation = chromeElevation,
@@ -669,6 +705,7 @@ internal fun SkeuomorphShell(
                     host = state.host,
                     applySurfaceTreatment = true,
                     containerColor = cs.surfaceContainerHigh,
+                    shape = topBarShape,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), chromeRuleWidth),
@@ -712,7 +749,7 @@ internal fun SkeuomorphShell(
                                 selected = active,
                                 shape = navShape,
                                 color = if (active) cs.primary else cs.surfaceContainer,
-                                contentColor = if (active) cs.onPrimary else cs.onSurfaceVariant,
+                                contentColor = if (active) cs.onPrimary else cs.onSurface,
                                 border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
@@ -724,6 +761,7 @@ internal fun SkeuomorphShell(
                                         raised = !active,
                                         drawRim = false,
                                     )
+                                    .shellChatDropTarget(state, dest, navShape)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = scrollableBar)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -739,7 +777,7 @@ internal fun SkeuomorphShell(
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.onPrimary else cs.onSurfaceVariant,
+                                        tint = if (active) cs.onPrimary else cs.onSurface,
                                         iconSize = 18.dp,
                                         active = active,
                                     )
@@ -796,13 +834,15 @@ internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellC
         ) {
             Triple(dualSurfaceBorder, cs.primaryContainer, cs.onPrimaryContainer)
         } else {
+            val whiteAnchor = Color.White // guardrail-allow-hardcoded-color: WCAG luminance anchor
+            val blackAnchor = Color.Black // guardrail-allow-hardcoded-color: WCAG luminance anchor
             val borderAnchor = if (
-                ColorContrast.contrastRatio(Color.White, outerSurface) >=
-                ColorContrast.contrastRatio(Color.Black, outerSurface)
+                ColorContrast.contrastRatio(whiteAnchor, outerSurface) >=
+                ColorContrast.contrastRatio(blackAnchor, outerSurface)
             ) {
-                Color.White
+                whiteAnchor
             } else {
-                Color.Black
+                blackAnchor
             }
             val adjustedContainer = ColorContrast.ensureMinContrast(
                 cs.primaryContainer,

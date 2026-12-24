@@ -8,7 +8,7 @@ under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
-     components/ThemedDialog.kt and components/AccessibleControls.kt.
+     components/ThemedDialog.kt and components/AccessibleModalOverlayHost.kt.
   2. Raw Material IconButton(...) and DropdownMenuItem(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
      components/ThemedControls.kt.
@@ -47,9 +47,9 @@ under app/src/test/kotlin/:
      single-family consistency via LinkpointIcons).
  13. Legacy raw Icons.* references under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the shrinking
-     allowlist in tools/ci/raw_material_icons_allowlist.txt, exceeding an
-     allowlisted file's site budget, or leaving stale zero-count allowlist
-     entries behind.
+     sharded allowlist in tools/ci/raw_material_icons_allowlist/, exceeding an
+     allowlisted file's site budget, or leaving stale zero-count shard files
+     behind.
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
      :viewer-contracts, :viewer-data, and :media-audio): forbids package-level
      wildcards, forbids excluded mutable, Bitmap-backed, or array-backed
@@ -57,12 +57,16 @@ under app/src/test/kotlin/:
      :viewer-data, and :media-audio data/sealed model referenced as a direct
      parameter in :app @Composable functions to be allowlisted (including
      `Type.*` for sealed types).
+ 15. Parameterless hudOverlaySurface() declarations or calls under
+     app/src/main/kotlin/ (enforcing look-aware hudOverlaySurface(look) usage
+     so Brutalist overlays stay opaque).
 """
 
 from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping
+import json
 import re
 import sys
 from pathlib import Path
@@ -90,8 +94,22 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
-RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist.txt")
+RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
+ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
 COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
+
+_ICON_REGISTRY_ROLE_OBJECT_NAMES: dict[str, str] = {
+    "action": "Action",
+    "avatar": "Avatar",
+    "communication": "Comms",
+    "inventory": "Inventory",
+    "layout": "Layout",
+    "media": "Media",
+    "navigation": "Nav",
+    "status": "Status",
+    "system": "System",
+    "world": "World",
+}
 
 EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
     {
@@ -111,7 +129,7 @@ EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
 ALLOWED_RAW_DIALOG_FILES = frozenset(
     {
         "components/ThemedDialog.kt",
-        "components/AccessibleControls.kt",
+        "components/AccessibleModalOverlayHost.kt",
     }
 )
 ALLOWED_RAW_CONTROLS_FILES = frozenset(
@@ -1346,50 +1364,158 @@ def find_material_icon_family_and_direction_violations(source: str, rel_ui_path:
     return violations
 
 
+def raw_material_icons_allowlist_shard_name(repo_rel_path: str) -> str:
+    """Return the deterministic lowercase ASCII shard filename for an allowlisted UI Kotlin file."""
+    ui_prefix = f"{UI_KOTLIN_REL_PATH.as_posix()}/"
+    trimmed = repo_rel_path.removeprefix(ui_prefix)
+    if trimmed.endswith(".kt"):
+        trimmed = trimmed[:-3]
+    normalized = trimmed.replace("/", "__").lower()
+    sanitized = re.sub(r"[^a-z0-9_-]+", "_", normalized).strip("_")
+    return f"{sanitized}.txt"
+
+
 def load_raw_material_icons_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
-    """Parse tools/ci/raw_material_icons_allowlist.txt into ({repo_rel_path: max_sites}, errors)."""
+    """Parse tools/ci/raw_material_icons_allowlist/ shards into ({repo_rel_path: max_sites}, errors)."""
     allowlist: dict[str, int] = {}
     errors: list[str] = []
-    rel_display = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
-    for line_no, raw_line in enumerate(allowlist_path.read_text(encoding="utf-8").splitlines(), start=1):
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        parts = stripped.split()
-        if len(parts) != 2:
+    if not allowlist_path.exists():
+        return allowlist, errors
+
+    rel_dir_display = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
+    if not allowlist_path.is_dir():
+        errors.append(
+            f"{rel_dir_display}: expected a directory of per-file allowlist shards"
+        )
+        return allowlist, errors
+
+    shard_entries = sorted(allowlist_path.iterdir(), key=lambda p: p.name)
+    for shard_path in shard_entries:
+        shard_display = f"{rel_dir_display}/{shard_path.name}"
+        if not shard_path.is_file():
             errors.append(
-                f"{rel_display}:{line_no}: malformed allowlist entry '{stripped}' "
-                f"(expected '<repo-relative-path> <positive-int>')"
+                f"{shard_display}: unexpected subdirectory inside {rel_dir_display}/ "
+                f"(store flat '<shard>.txt' files directly in {rel_dir_display}/)"
             )
             continue
-        file_path, budget_str = parts
-        try:
-            budget = int(budget_str)
-        except ValueError:
+        if shard_path.suffix != ".txt":
             errors.append(
-                f"{rel_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
-                f"(expected a positive integer)"
+                f"{shard_display}: unexpected non-.txt allowlist shard file"
             )
             continue
-        if budget <= 0:
+
+        file_entries: list[tuple[int, str, int]] = []
+        has_parse_error = False
+        for line_no, raw_line in enumerate(
+            shard_path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            parts = stripped.split()
+            if len(parts) != 2:
+                errors.append(
+                    f"{shard_display}:{line_no}: malformed allowlist entry '{stripped}' "
+                    f"(expected '<repo-relative-path> <positive-int>')"
+                )
+                has_parse_error = True
+                continue
+            file_path, budget_str = parts
+            try:
+                budget = int(budget_str)
+            except ValueError:
+                errors.append(
+                    f"{shard_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
+                    f"(expected a positive integer)"
+                )
+                has_parse_error = True
+                continue
+            if budget <= 0:
+                errors.append(
+                    f"{shard_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
+                    f"(got {budget}); delete {shard_display} instead"
+                )
+                has_parse_error = True
+                continue
+            file_entries.append((line_no, file_path, budget))
+
+        if not file_entries:
+            if not has_parse_error:
+                errors.append(
+                    f"{shard_display}: empty allowlist shard file; delete {shard_display}"
+                )
+            continue
+
+        if len(file_entries) > 1:
             errors.append(
-                f"{rel_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
-                f"(got {budget}); remove zero-count entries instead"
+                f"{shard_display}: allowlist shard must contain exactly 1 entry "
+                f"(found {len(file_entries)}); split entries into separate shard files"
             )
-            continue
-        if file_path in allowlist:
-            errors.append(f"{rel_display}:{line_no}: duplicate allowlist entry '{file_path}'")
-            continue
-        allowlist[file_path] = budget
+
+        for line_no, file_path, budget in file_entries:
+            expected_shard = raw_material_icons_allowlist_shard_name(file_path)
+            if shard_path.name != expected_shard:
+                errors.append(
+                    f"{shard_display}:{line_no}: shard filename '{shard_path.name}' does not match "
+                    f"expected '{expected_shard}' for '{file_path}'"
+                )
+            if file_path in allowlist:
+                errors.append(
+                    f"{shard_display}:{line_no}: duplicate allowlist entry '{file_path}'"
+                )
+                continue
+            allowlist[file_path] = budget
+
     return allowlist, errors
+
+
+def _to_pascal_case(slug: str) -> str:
+    return "".join(part[:1].upper() + part[1:] for part in slug.split("_") if part)
+
+
+def load_icon_registry_material_names(
+    icon_registry_path: Path,
+) -> tuple[dict[str, tuple[str, ...]], list[str]]:
+    """Parse icon-registry.v1.json into ({androidMaterial.name: (LinkpointIcons.*, ...)}, errors)."""
+    rel_display = ICON_REGISTRY_REL_PATH.as_posix()
+    try:
+        parsed = json.loads(icon_registry_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {}, [f"{rel_display}: failed to parse icon registry JSON ({exc})"]
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("icons"), list):
+        return {}, [f"{rel_display}: missing or invalid 'icons' array"]
+
+    mapping: dict[str, list[str]] = {}
+    for entry in parsed["icons"]:
+        if not isinstance(entry, dict):
+            continue
+        key = entry.get("key")
+        role = entry.get("semanticRole")
+        android_material = entry.get("androidMaterial")
+        if not isinstance(android_material, dict):
+            continue
+        mat_name = android_material.get("name")
+        if not isinstance(mat_name, str) or not mat_name.strip():
+            continue
+        mat_name = mat_name.strip()
+        suggestion = "LinkpointIcons"
+        if isinstance(key, str) and "." in key and isinstance(role, str):
+            obj_name = _ICON_REGISTRY_ROLE_OBJECT_NAMES.get(role.strip())
+            prop_name = _to_pascal_case(key.split(".", 1)[1].strip())
+            if obj_name and prop_name:
+                suggestion = f"LinkpointIcons.{obj_name}.{prop_name}"
+        mapping.setdefault(mat_name, []).append(suggestion)
+
+    return {name: tuple(sorted(set(targets))) for name, targets in mapping.items()}, []
 
 
 def find_raw_material_icons_violations(
     source: str,
     repo_rel_path: str,
     allowlist: Mapping[str, int] | None = None,
+    registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
 ) -> tuple[list[str], int]:
-    """Find forbidden or over-budget raw Icons.* references in a UI Kotlin file.
+    """Find forbidden, registry-mapped, or over-budget raw Icons.* references in a UI Kotlin file.
 
     Returns (violations, observed_ref_count).
     """
@@ -1399,10 +1525,26 @@ def find_raw_material_icons_violations(
     if count == 0:
         return [], 0
 
+    violations: list[str] = []
+    mapped_match_starts: set[int] = set()
+    if registry_material_names:
+        for match in matches:
+            icon_name = match.group(3)
+            targets = registry_material_names.get(icon_name)
+            if targets is not None:
+                mapped_match_starts.add(match.start())
+                line = source.count("\n", 0, match.start()) + 1
+                suggestion = " or ".join(targets) if targets else "LinkpointIcons"
+                violations.append(
+                    f"{repo_rel_path}:{line}: raw Material icon '{match.group(0)}' is already in "
+                    f"icon-registry.v1.json; use {suggestion} instead"
+                )
+
     budget = allowlist.get(repo_rel_path) if allowlist is not None else None
     if budget is None:
-        violations: list[str] = []
         for match in matches:
+            if match.start() in mapped_match_starts:
+                continue
             line = source.count("\n", 0, match.start()) + 1
             violations.append(
                 f"{repo_rel_path}:{line}: new UI code must use LinkpointIcons instead of raw "
@@ -1412,12 +1554,12 @@ def find_raw_material_icons_violations(
 
     if count > budget:
         first_line = source.count("\n", 0, matches[0].start()) + 1
-        return [
+        violations.append(
             f"{repo_rel_path}:{first_line}: raw Icons.* reference count ({count}) exceeds "
             f"allowlist budget ({budget}); use LinkpointIcons instead of adding raw Icons.* calls"
-        ], count
+        )
 
-    return [], count
+    return violations, count
 
 
 def find_stale_raw_material_icons_allowlist_entries(
@@ -1426,14 +1568,38 @@ def find_stale_raw_material_icons_allowlist_entries(
 ) -> list[str]:
     """Report allowlisted UI files that now have 0 raw Icons.* calls (or no longer exist)."""
     violations: list[str] = []
-    allowlist_rel = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
     for rel_path, budget in sorted(allowlist.items()):
         observed = observed_counts.get(rel_path, 0)
         if observed == 0:
+            shard_rel = (
+                RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+                / raw_material_icons_allowlist_shard_name(rel_path)
+            ).as_posix()
             violations.append(
                 f"{rel_path}: stale raw Icons.* allowlist entry (0 references remaining, budget={budget}); "
-                f"remove it from {allowlist_rel}"
+                f"delete {shard_rel}"
             )
+    return violations
+
+
+_PARAMETERLESS_HUD_OVERLAY_SURFACE_RE = re.compile(r"\bhudOverlaySurface\s*\(\s*\)")
+
+
+def find_parameterless_hud_overlay_surface_violations(
+    source: str,
+    rel_path: str,
+) -> list[str]:
+    """Reject parameterless hudOverlaySurface() declarations or calls."""
+    if "hudOverlaySurface" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    for match in _PARAMETERLESS_HUD_OVERLAY_SURFACE_RE.finditer(code):
+        line_no = code.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_path}:{line_no}: parameterless hudOverlaySurface() is forbidden "
+            f"(pass ResolvedLook via hudOverlaySurface(look) so Brutalist overlays stay opaque)"
+        )
     return violations
 
 
@@ -1442,6 +1608,7 @@ def check_repo(
     *,
     collect_as_state_allowlist: Mapping[str, int] | None = None,
     raw_material_icons_allowlist: Mapping[str, int] | None = None,
+    registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
 ) -> tuple[list[str], int, int]:
     """Run all fourteen static Kotlin source invariants.
 
@@ -1480,7 +1647,7 @@ def check_repo(
         effective_raw_icons_allowlist = raw_material_icons_allowlist
     else:
         raw_icons_allowlist_path = repo_root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-        if raw_icons_allowlist_path.is_file():
+        if raw_icons_allowlist_path.exists():
             parsed_raw_icons, raw_icons_errors = load_raw_material_icons_allowlist(
                 raw_icons_allowlist_path
             )
@@ -1488,6 +1655,20 @@ def check_repo(
             effective_raw_icons_allowlist = parsed_raw_icons
         else:
             effective_raw_icons_allowlist = {}
+
+    effective_registry_material_names: Mapping[str, tuple[str, ...]]
+    if registry_material_names is not None:
+        effective_registry_material_names = registry_material_names
+    else:
+        icon_registry_path = repo_root / ICON_REGISTRY_REL_PATH
+        if icon_registry_path.is_file():
+            parsed_registry_names, registry_errors = load_icon_registry_material_names(
+                icon_registry_path
+            )
+            violations.extend(registry_errors)
+            effective_registry_material_names = parsed_registry_names
+        else:
+            effective_registry_material_names = {}
 
     ui_files = sorted(
         (p for p in ui_dir.rglob("*.kt") if p.is_file()),
@@ -1505,7 +1686,10 @@ def check_repo(
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
-            source, rel_repo, effective_raw_icons_allowlist
+            source,
+            rel_repo,
+            effective_raw_icons_allowlist,
+            registry_material_names=effective_registry_material_names,
         )
         violations.extend(raw_icon_violations)
         if raw_icon_count > 0:
@@ -1537,6 +1721,7 @@ def check_repo(
         violations.extend(find_dialog_properties_insets_violations(source, rel_repo))
         violations.extend(find_scaffold_insets_violations(source, rel_repo))
         violations.extend(find_themed_bottom_sheet_archetype_violations(source, rel_repo))
+        violations.extend(find_parameterless_hud_overlay_surface_violations(source, rel_repo))
         collect_violations, collect_count = find_collect_as_state_violations(
             source, rel_repo, effective_allowlist
         )
@@ -1576,7 +1761,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 14 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 15 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

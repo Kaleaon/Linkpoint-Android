@@ -47,6 +47,10 @@ internal fun InventoryContextualActionSheetHost(
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    onMoveTargetToOtherPane: ((InventoryTarget, InventoryOtherPaneTarget) -> Unit)? = null,
+    onCopyItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
+    onPasteLinkItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     with(uiState) {
         if (showFilterSheet) {
@@ -127,6 +131,25 @@ internal fun InventoryContextualActionSheetHost(
                 inv = inv,
                 host = host,
                 mutationBusy = mutationBusy,
+                otherPaneTarget = otherPaneTarget,
+                onMoveToOtherPane = onMoveTargetToOtherPane?.let { handler ->
+                    { targetToMove, dest ->
+                        activeSheetTarget = null
+                        handler(targetToMove, dest)
+                    }
+                },
+                onCopyToOtherPane = onCopyItemToOtherPane?.let { handler ->
+                    { itemToCopy, dest ->
+                        activeSheetTarget = null
+                        handler(itemToCopy, dest)
+                    }
+                },
+                onPasteLinkToOtherPane = onPasteLinkItemToOtherPane?.let { handler ->
+                    { itemToLink, dest ->
+                        activeSheetTarget = null
+                        handler(itemToLink, dest)
+                    }
+                },
                 onDismiss = { activeSheetTarget = null },
                 onPrimaryLandmarkTeleport = { item ->
                     activeSheetTarget = null
@@ -407,6 +430,26 @@ internal fun InventoryContextualActionSheetHost(
                 onCopy = { item ->
                     activeSheetTarget = null
                     copyingTarget = item
+                },
+                onCopyToSuitcase = { item, suitcaseId ->
+                    activeSheetTarget = null
+                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                        outfitNotice = disconnectedMsg
+                    } else {
+                        runMutation(ctx.getString(R.string.inventory_copied_to_suitcase_notice, LocaleFormatters.isolateBidi(item.name))) {
+                            val _ = host.session.copyInventoryItemAsync(item.id, suitcaseId)
+                        }
+                    }
+                },
+                onMoveToSuitcase = { item, suitcaseId ->
+                    activeSheetTarget = null
+                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                        outfitNotice = disconnectedMsg
+                    } else {
+                        runMutation(ctx.getString(R.string.inventory_moved_to_suitcase_notice, LocaleFormatters.isolateBidi(item.name))) {
+                            host.session.moveInventoryItemAsync(item.id, suitcaseId)
+                        }
+                    }
                 },
                 onCopyToClipboard = { item ->
                     activeSheetTarget = null

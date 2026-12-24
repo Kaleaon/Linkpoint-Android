@@ -4,15 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -132,6 +131,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -275,6 +275,7 @@ fun LoginScreen(host: ViewerHost) {
     // accepted before login may assert agree_to_tos. Acceptance is per grid and persisted.
     var tosAccepted by rememberSaveable { mutableStateOf(prefs.tosAccepted(gridKey)) }
     var showAddGridDialog by rememberSaveable { mutableStateOf(false) }
+    var editingCustomGrid by remember { mutableStateOf<Grid?>(null) }
     var pendingRemoveAccount by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
     var pendingDeleteGrid by remember { mutableStateOf<Grid?>(null) }
     var scannedCustomGridUri by rememberSaveable { mutableStateOf("") }
@@ -321,6 +322,7 @@ fun LoginScreen(host: ViewerHost) {
         if (working) {
             pendingRemoveAccount = null
             pendingDeleteGrid = null
+            editingCustomGrid = null
         }
     }
     val requestSavedCredentialManagerLogin: (Boolean) -> Unit = { isAutoPrompt ->
@@ -600,6 +602,7 @@ fun LoginScreen(host: ViewerHost) {
         },
         onRequestRemoveAccount = { account, accGridLabel -> pendingRemoveAccount = account to accGridLabel },
         onSelectGrid = selectGridKey,
+        onEditCustomGrid = { editKey -> editingCustomGrid = customGrids.firstOrNull { it.key.equals(editKey, ignoreCase = true) } },
         onDeleteCustomGrid = { deletedKey -> pendingDeleteGrid = customGrids.firstOrNull { it.key.equals(deletedKey, ignoreCase = true) } },
         onRequestAddCustomGrid = { showAddGridDialog = true },
         onNameChange = { name = it },
@@ -753,6 +756,29 @@ fun LoginScreen(host: ViewerHost) {
             showAddGridDialog = false
             scannedCustomGridUri = ""
             scannedCustomGridLabel = ""
+        },
+        editingCustomGrid = editingCustomGrid,
+        onDismissEditGrid = { editingCustomGrid = null },
+        onUpdateCustomGrid = { existingKey, rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
+            val _ = host.updateCustomGrid(
+                existingKey = existingKey,
+                rawUri = rawUri,
+                customLabel = nickname,
+                allowCleartextCaps = allowCleartextCaps,
+                allowInsecureTls = allowInsecureTls,
+            )
+            editingCustomGrid = null
+        },
+        onRefreshCustomGrid = { existingKey, rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
+            val refreshed = host.refreshCustomGrid(
+                existingKey = existingKey,
+                rawUri = rawUri,
+                customLabel = nickname,
+                allowCleartextCaps = allowCleartextCaps,
+                allowInsecureTls = allowInsecureTls,
+            )
+            editingCustomGrid = refreshed
+            refreshed
         },
         pendingRemoveAccount = pendingRemoveAccount,
         onConfirmRemoveAccount = { profile ->
@@ -1207,9 +1233,12 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.FRUTIGER_AERO_GLOSS -> {
+            val badgeRadius = layout.cornerLarge
+            val badgeLabelColor = resolveAeroLoginHeaderLabelColor(cs)
             Box(
                 modifier = Modifier
-                    .frutigerAeroGloss(cornerRadius = 20.dp, tint = cs.primaryContainer)
+                    .clip(RoundedCornerShape(badgeRadius))
+                    .frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
                     .padding(horizontal = 12.dp, vertical = 5.dp)
                     .testTag("login_header_frutiger_aero"),
             ) {
@@ -1217,7 +1246,7 @@ private fun ColumnScope.LoginBrandHeader(
                     text = stringResource(R.string.shell_login_aero_glass_grid_access),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onPrimaryContainer,
+                    color = badgeLabelColor,
                 )
             }
         }
@@ -1582,7 +1611,7 @@ private fun ColumnScope.LoginStatusBanners(
             ) {
                 Icon(
                     imageVector = when {
-                        pendingInboundUpload != null -> Icons.Filled.Image
+                        pendingInboundUpload != null -> LinkpointIcons.Inventory.Texture
                         pendingInboundTextShare != null -> Icons.AutoMirrored.Filled.Chat
                         else -> LinkpointIcons.World.Compass
                     },
@@ -1844,6 +1873,7 @@ private fun ColumnScope.LoginGridSelectorField(
     customGrids: List<Grid>,
     working: Boolean,
     onSelectGrid: (String) -> Unit,
+    onEditCustomGrid: (String) -> Unit,
     onDeleteCustomGrid: (String) -> Unit,
     onRequestAddCustomGrid: () -> Unit,
 ) {
@@ -1908,6 +1938,18 @@ private fun ColumnScope.LoginGridSelectorField(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("login_custom_grid_${g.key}"),
                     )
+                    ThemedIconButton(
+                        onClick = { onEditCustomGrid(g.key) },
+                        enabled = !working,
+                        modifier = Modifier.size(48.dp).testTag("login_edit_grid_${g.key}"),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Action.Edit,
+                            contentDescription = stringResource(R.string.shell_login_edit_grid_cd, g.label),
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                     ThemedIconButton(
                         onClick = { onDeleteCustomGrid(g.key) },
                         enabled = !working,
@@ -2235,7 +2277,7 @@ private fun ColumnScope.LoginStartLocationSection(
         StartSelectionKind.LAST -> LinkpointIcons.Nav.History
         StartSelectionKind.HOME -> LinkpointIcons.Nav.Home
         StartSelectionKind.FAVORITE -> LinkpointIcons.Action.Favorite
-        StartSelectionKind.RECENT -> Icons.Filled.Schedule
+        StartSelectionKind.RECENT -> LinkpointIcons.Status.PresenceAway
         StartSelectionKind.CUSTOM -> LinkpointIcons.World.Compass
     }
     val startLeadingTint = when (startSelectionKind) {
@@ -2410,7 +2452,7 @@ private fun ColumnScope.LoginStartLocationSection(
                         selected = isSelected,
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Schedule,
+                                imageVector = LinkpointIcons.Status.PresenceAway,
                                 contentDescription = null,
                                 tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
                             )
@@ -3819,6 +3861,7 @@ private class LoginFormCallbacks(
     val onSelectCustomProfile: () -> Unit,
     val onRequestRemoveAccount: (SavedAccountProfile, String) -> Unit,
     val onSelectGrid: (String) -> Unit,
+    val onEditCustomGrid: (String) -> Unit,
     val onDeleteCustomGrid: (String) -> Unit,
     val onRequestAddCustomGrid: () -> Unit,
     val onNameChange: (String) -> Unit,
@@ -3943,6 +3986,7 @@ private fun LoginFormCard(
                 customGrids = state.customGrids,
                 working = state.working,
                 onSelectGrid = callbacks.onSelectGrid,
+                onEditCustomGrid = callbacks.onEditCustomGrid,
                 onDeleteCustomGrid = callbacks.onDeleteCustomGrid,
                 onRequestAddCustomGrid = callbacks.onRequestAddCustomGrid,
             )
@@ -4450,16 +4494,11 @@ internal fun LoginCardShell(
         }
 
         CardStyle.GLOSS -> {
-            val glossMod = if (glassEnabled) {
-                modifier.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
-            } else {
-                modifier
-            }
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                modifier = glossMod,
+                modifier = modifier,
                 shape = look.cardShape,
-                containerColor = if (glassEnabled) Color.Transparent else look.cardSurface,
+                containerColor = cs.surfaceContainerHigh,
                 contentColor = look.cardContentColor,
                 border = if (glassEnabled) null else look.cardBorder,
                 useDefaultBorder = false,
@@ -4475,14 +4514,9 @@ internal fun LoginCardShell(
 
         CardStyle.BEVEL -> {
             val isSharp = LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WIN95_CLASSIC
-            val bevelMod = if (isSharp) {
-                modifier.bevel3DFrame(raised = true, thickness = 2.dp)
-            } else {
-                modifier
-            }
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                modifier = bevelMod,
+                modifier = modifier,
                 shape = look.cardShape,
                 containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
@@ -4544,10 +4578,15 @@ internal fun LoginCardShell(
         }
 
         CardStyle.BOX, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
-            val decoratedMod = when (layout.navChrome) {
-                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+            val retroBevel = look.retroControlBevel
+            val decoratedMod = when {
+                retroBevel.enabled -> modifier.bevel3DFrame(
+                    raised = retroBevel.raisedPolarity,
+                    thickness = retroBevel.thickness,
+                    doubleBevel = retroBevel.doubleBevel,
+                )
 
-                NavChrome.STARGATE_COMMAND -> {
+                layout.navChrome == NavChrome.STARGATE_COMMAND -> {
                     val tactical = stargateTacticalColors(
                         colorScheme = cs,
                         accentColor = cs.primary,
@@ -4556,7 +4595,16 @@ internal fun LoginCardShell(
                     modifier.stargateTacticalFrame(
                         borderColor = tactical.border,
                         chevronColor = tactical.chevronActive,
-                        chamferSize = layout.cornerLarge,
+                        chamferSize = resolveLoginCardShellChamferSize(layout),
+                    )
+                }
+
+                layout.navChrome == NavChrome.CYBERPUNK -> {
+                    modifier.cyberpunkTacticalFrameForSurface(
+                        accentColor = cs.primary,
+                        containerColor = look.cardSurface,
+                        colorScheme = cs,
+                        cutSize = layout.cornerLarge,
                     )
                 }
 
@@ -4568,9 +4616,10 @@ internal fun LoginCardShell(
                 shape = look.cardShape,
                 containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
-                border = resolveLoginCardShellBorder(layout, look),
+                border = if (retroBevel.enabled) null else resolveLoginCardShellBorder(layout, look),
                 useDefaultBorder = false,
                 shadowElevation = look.cardElevation,
+                applySurfaceTreatment = !retroBevel.enabled,
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -4581,6 +4630,10 @@ internal fun LoginCardShell(
         }
     }
 }
+
+internal fun resolveLoginCardShellChamferSize(
+    layout: app.linkpoint.viewer.theme.LayoutPack,
+): Dp = layout.cornerMedium.coerceAtLeast(6.dp)
 
 internal fun resolveLoginCardShellBorder(
     layout: app.linkpoint.viewer.theme.LayoutPack,
@@ -4610,4 +4663,10 @@ internal fun resolveWinampLoginHeaderColors(colorScheme: ColorScheme): WinampLog
         colorScheme.surfaceContainerHighest,
         ColorContrast.WCAG_AA_TEXT,
     ),
+)
+
+internal fun resolveAeroLoginHeaderLabelColor(colorScheme: ColorScheme): Color = ColorContrast.bestOnGlossedColor(
+    base = colorScheme.primaryContainer,
+    highlight = ColorContrast.specularHighlightFor(colorScheme),
+    preferred = colorScheme.onPrimaryContainer,
 )

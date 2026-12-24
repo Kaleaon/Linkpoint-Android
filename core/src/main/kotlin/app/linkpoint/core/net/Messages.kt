@@ -389,13 +389,18 @@ sealed class Incoming {
         val ownerId: UUID? = null,
     ) : Incoming()
 
-    /** ScriptQuestion (Low 188): a script asking for runtime permissions (llRequestPermissions). */
+    /**
+     * ScriptQuestion (Low 188): a script asking for runtime permissions (`llRequestPermissions`)
+     * or Experience permissions (`llRequestExperiencePermissions`, identified by a non-nil
+     * trailing `Experience.ExperienceID`).
+     */
     data class ScriptQuestion(
         val taskId: UUID,
         val itemId: UUID,
         val objectName: String,
         val objectOwner: String,
         val questions: Int,
+        val experienceId: UUID? = null,
     ) : Incoming()
 
     /** One Data block entry in a ScriptControlChange (Low 189) packet. */
@@ -2626,6 +2631,25 @@ object Messages {
         true,
     )
 
+    /**
+     * General directory search (`DirFindQuery`, Low 31, NotTrusted, Zerocoded in `message_template.msg`).
+     * Used for People, Events, and Groups directory searches differentiated by `QueryFlags`.
+     */
+    fun dirFindQuery(
+        agentId: UUID,
+        sessionId: UUID,
+        queryId: UUID,
+        queryText: String,
+        queryFlags: Long,
+        queryStart: Int = 0,
+    ) = Outgoing(
+        Msg.DirFindQuery,
+        agentData(agentId, sessionId)
+            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
     fun dirPeopleQuery(
         agentId: UUID,
         sessionId: UUID,
@@ -2633,12 +2657,7 @@ object Messages {
         queryText: String,
         queryFlags: Long = 0x00000001L,
         queryStart: Int = 0,
-    ) = Outgoing(
-        Msg.DirPeopleQuery,
-        agentData(agentId, sessionId)
-            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
-        true,
-    )
+    ) = dirFindQuery(agentId, sessionId, queryId, queryText, queryFlags, queryStart)
 
     fun dirEventsQuery(
         agentId: UUID,
@@ -2647,12 +2666,7 @@ object Messages {
         queryText: String,
         queryFlags: Long = 0x00000401L,
         queryStart: Int = 0,
-    ) = Outgoing(
-        Msg.DirEventsQuery,
-        agentData(agentId, sessionId)
-            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
-        true,
-    )
+    ) = dirFindQuery(agentId, sessionId, queryId, queryText, queryFlags, queryStart)
 
     fun dirGroupsQuery(
         agentId: UUID,
@@ -2661,12 +2675,7 @@ object Messages {
         queryText: String,
         queryFlags: Long = 0x00000401L,
         queryStart: Int = 0,
-    ) = Outgoing(
-        Msg.DirGroupsQuery,
-        agentData(agentId, sessionId)
-            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
-        true,
-    )
+    ) = dirFindQuery(agentId, sessionId, queryId, queryText, queryFlags, queryStart)
 
     fun dirClassifiedQuery(
         agentId: UUID,
@@ -2850,6 +2859,13 @@ object Messages {
             .u8(1).s32(localId).f32(west).f32(south).f32(east).f32(north)
             .u8(1).f32((brushSize + 1) * 2f)
             .toByteArray(),
+        true,
+    )
+
+    /** Undo the agent's most recent terrain brush stroke (`UndoLand`, Low 77, NotTrusted, Unencoded). */
+    fun undoLand(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
+        Msg.UndoLand,
+        agentData(agentId, sessionId).toByteArray(),
         true,
     )
 
@@ -4304,6 +4320,9 @@ object Messages {
 
     fun logoutRequest(agentId: UUID, sessionId: UUID) = Outgoing(Msg.LogoutRequest, agentData(agentId, sessionId).toByteArray(), true)
 
+    /** Notifies the simulator that this UDP circuit is closing (`CloseCircuit`, Fixed 0xFFFFFFFD, Unencoded). */
+    fun closeCircuit() = Outgoing(Msg.CloseCircuit, ByteArray(0), reliable = false)
+
     /** Pause simulator world/object updates while backgrounded (`AgentPause`, Low 78). */
     fun agentPause(agentId: UUID, sessionId: UUID, serialNum: Int) = Outgoing(Msg.AgentPause, agentData(agentId, sessionId).u32(serialNum.toLong() and 0xFFFFFFFFL).toByteArray(), true)
 
@@ -4784,13 +4803,28 @@ object Messages {
                 Incoming.ScriptDialog(objectId, first, last, objectName, message, channel, imageId, buttons, ownerId)
             }
 
-            Msg.ScriptQuestion -> Incoming.ScriptQuestion(
-                taskId = r.uuid(),
-                itemId = r.uuid(),
-                objectName = r.str1(),
-                objectOwner = r.str1(),
-                questions = r.s32(),
-            )
+            Msg.ScriptQuestion -> {
+                val taskId = r.uuid()
+                val itemId = r.uuid()
+                val objectName = r.str1()
+                val objectOwner = r.str1()
+                val questions = r.s32()
+                // Second Life appends a trailing Experience Single block (ExperienceID LLUUID).
+                // Older simulators and OpenSim may omit it; a nil UUID denotes a standard script prompt.
+                val experienceId = if (r.remaining >= 16) {
+                    r.uuid().takeIf { it != Messages.NULL_UUID }
+                } else {
+                    null
+                }
+                Incoming.ScriptQuestion(
+                    taskId = taskId,
+                    itemId = itemId,
+                    objectName = objectName,
+                    objectOwner = objectOwner,
+                    questions = questions,
+                    experienceId = experienceId,
+                )
+            }
 
             Msg.ScriptControlChange -> {
                 val count = r.u8()

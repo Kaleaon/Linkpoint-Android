@@ -305,6 +305,7 @@ internal data class LinkpointSnackbarStyle(
     val actionContentColor: Color,
     val border: BorderStroke?,
     val elevation: Dp,
+    val tonalElevation: Dp = elevation,
 )
 
 internal fun resolveLinkpointSnackbarStyle(
@@ -312,25 +313,38 @@ internal fun resolveLinkpointSnackbarStyle(
     colorScheme: ColorScheme,
 ): LinkpointSnackbarStyle {
     val containerColor = colorScheme.inverseSurface
-    val contrastBackgrounds = if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
-        val opaqueContainer = containerColor.copy(alpha = 1f)
-        val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
-        val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
-        val frostedTint = ColorContrast.resolveLiquidGlassTint(
-            baseTint = opaqueContainer,
-            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-            highlight = highlight,
-            isLight = isLightBackdrop,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-        )
-        listOf(containerColor) + ColorContrast.liquidGlassCompositeEnvelope(
-            tint = frostedTint,
-            highlight = highlight,
-            isLight = isLightBackdrop,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-        )
-    } else {
-        listOf(containerColor)
+    val contrastBackgrounds = when (look.surfaceTreatment) {
+        SurfaceTreatment.FROSTED -> {
+            val opaqueContainer = containerColor.copy(alpha = 1f)
+            val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
+            val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
+            val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = opaqueContainer,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            listOf(containerColor) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedTint,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+        }
+
+        SurfaceTreatment.GLOSS -> {
+            val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
+            listOf(
+                containerColor,
+                ColorContrast.aeroGlossCompositedSurface(
+                    base = containerColor,
+                    highlight = glossHighlight,
+                ),
+            )
+        }
+
+        else -> listOf(containerColor)
     }
     val contentColor = ColorContrast.ensureMinContrastAgainstAll(
         colorScheme.inverseOnSurface,
@@ -357,6 +371,7 @@ internal fun resolveLinkpointSnackbarStyle(
         ShadowPolicy.BEVEL -> look.cardElevation
         ShadowPolicy.ELEVATED -> look.cardElevation.coerceAtLeast(6.dp)
     }
+    val tonalElevation = if (look.cardTonalElevation == 0.dp) 0.dp else elevation
     return LinkpointSnackbarStyle(
         shape = look.panelShape,
         containerColor = containerColor,
@@ -364,6 +379,7 @@ internal fun resolveLinkpointSnackbarStyle(
         actionContentColor = actionContentColor,
         border = border,
         elevation = elevation,
+        tonalElevation = tonalElevation,
     )
 }
 
@@ -466,7 +482,7 @@ fun LinkpointSnackbarHost(
                 contentColor = style.contentColor,
                 border = style.border,
                 useDefaultBorder = style.border != null,
-                tonalElevation = style.elevation,
+                tonalElevation = style.tonalElevation,
                 shadowElevation = style.elevation,
                 modifier = Modifier
                     .fillMaxWidth()

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -56,6 +57,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 internal const val HUD_LOUPE_ZOOM_FACTOR = 4f
@@ -104,19 +107,22 @@ internal fun computeHudLoupeCenterPx(
 }
 
 /**
- * Computed bitmap crop and lens-local crosshair projection for the 4x HUD precision loupe.
+ * Computed bitmap crop, destination bounds, and lens-local crosshair projection for the 4x HUD
+ * precision loupe.
  */
 internal data class HudLoupeProjection(
     val srcOffset: IntOffset,
     val srcSize: IntSize,
+    val dstOffset: IntOffset,
+    val dstSize: IntSize,
     val crosshairOffset: Offset,
 )
 
 /**
- * Pure-Kotlin solver that computes the normalized bitmap crop (`srcOffset`, `srcSize`) from
- * full-bleed viewport dimensions and projects (`reticleX`, `reticleY`) to the exact lens-local
- * crosshair offset so the crosshair stays locked to the committed pixel even when the crop clamps
- * near screen edges or corners.
+ * Pure-Kotlin solver that computes an unclamped source window centered on (`reticleX`, `reticleY`),
+ * clips it to bitmap bounds (`srcOffset`, `srcSize`), maps the valid in-bounds region to lens
+ * destination bounds (`dstOffset`, `dstSize`), and projects the crosshair so the target stays
+ * centered inside the circular lens with zero aiming drift even at viewport edges and corners.
  */
 internal fun computeHudLoupeProjection(
     reticleX: Float,
@@ -142,25 +148,35 @@ internal fun computeHudLoupeProjection(
     val targetBmpX = normX * safeBmpW
     val targetBmpY = normY * safeBmpH
 
-    val srcWidth = (safeBmpW / safeZoom * (safeLensW / safeViewportW))
-        .roundToInt()
-        .coerceIn(1, safeBmpW)
-    val srcHeight = (safeBmpH / safeZoom * (safeLensH / safeViewportH))
-        .roundToInt()
-        .coerceIn(1, safeBmpH)
-    val srcLeft = (targetBmpX - srcWidth * 0.5f)
-        .roundToInt()
-        .coerceIn(0, (safeBmpW - srcWidth).coerceAtLeast(0))
-    val srcTop = (targetBmpY - srcHeight * 0.5f)
-        .roundToInt()
-        .coerceIn(0, (safeBmpH - srcHeight).coerceAtLeast(0))
+    val windowW = (safeBmpW / safeZoom * (safeLensW / safeViewportW))
+        .coerceIn(1f, safeBmpW.toFloat())
+    val windowH = (safeBmpH / safeZoom * (safeLensH / safeViewportH))
+        .coerceIn(1f, safeBmpH.toFloat())
+    val winLeft = targetBmpX - windowW * 0.5f
+    val winTop = targetBmpY - windowH * 0.5f
 
-    val crosshairX = ((targetBmpX - srcLeft) / srcWidth.toFloat() * safeLensW).coerceIn(0f, safeLensW)
-    val crosshairY = ((targetBmpY - srcTop) / srcHeight.toFloat() * safeLensH).coerceIn(0f, safeLensH)
+    val srcLeft = floor(winLeft).toInt().coerceIn(0, safeBmpW - 1)
+    val srcRight = ceil(winLeft + windowW).toInt().coerceIn(srcLeft + 1, safeBmpW)
+    val srcTop = floor(winTop).toInt().coerceIn(0, safeBmpH - 1)
+    val srcBottom = ceil(winTop + windowH).toInt().coerceIn(srcTop + 1, safeBmpH)
+    val srcWidth = srcRight - srcLeft
+    val srcHeight = srcBottom - srcTop
+
+    val dstLeft = ((srcLeft - winLeft) / windowW * safeLensW).roundToInt()
+    val dstRight = ((srcRight - winLeft) / windowW * safeLensW).roundToInt()
+    val dstTop = ((srcTop - winTop) / windowH * safeLensH).roundToInt()
+    val dstBottom = ((srcBottom - winTop) / windowH * safeLensH).roundToInt()
+    val dstWidth = (dstRight - dstLeft).coerceAtLeast(1)
+    val dstHeight = (dstBottom - dstTop).coerceAtLeast(1)
+
+    val crosshairX = dstLeft + (targetBmpX - srcLeft) / srcWidth.toFloat() * dstWidth
+    val crosshairY = dstTop + (targetBmpY - srcTop) / srcHeight.toFloat() * dstHeight
 
     return HudLoupeProjection(
         srcOffset = IntOffset(srcLeft, srcTop),
         srcSize = IntSize(srcWidth, srcHeight),
+        dstOffset = IntOffset(dstLeft, dstTop),
+        dstSize = IntSize(dstWidth, dstHeight),
         crosshairOffset = Offset(crosshairX, crosshairY),
     )
 }
@@ -274,10 +290,6 @@ internal fun HudPrecisionLoupeOverlay(
             }
         }
         val lensCenter = Offset(loupeRadiusPx, loupeRadiusPx)
-        val dstSize = IntSize(
-            loupeDiameterPx.roundToInt().coerceAtLeast(1),
-            loupeDiameterPx.roundToInt().coerceAtLeast(1),
-        )
         val projection = computeHudLoupeProjection(
             reticleX = reticleX,
             reticleY = reticleY,
@@ -328,8 +340,8 @@ internal fun HudPrecisionLoupeOverlay(
                                 image = imageBitmap,
                                 srcOffset = projection.srcOffset,
                                 srcSize = projection.srcSize,
-                                dstOffset = IntOffset.Zero,
-                                dstSize = dstSize,
+                                dstOffset = projection.dstOffset,
+                                dstSize = projection.dstSize,
                             )
                         }
 
@@ -372,9 +384,9 @@ internal fun HudPrecisionLoupeOverlay(
                 // 4x magnification badge anchored near top of lens.
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.hudOverlaySurface(),
+                    containerColor = cs.hudOverlaySurface(look),
                     shape = look.badgeShape,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.55f),
+                    borderColor = cs.hudOverlayBorderColor(look),
                     modifier = Modifier
                         .padding(top = 8.dp)
                         .testTag("world_hud_loupe_zoom_badge"),
@@ -393,9 +405,9 @@ internal fun HudPrecisionLoupeOverlay(
             val densityTokens = look.densityTokens
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                containerColor = cs.hudOverlaySurface(),
+                containerColor = cs.hudOverlaySurface(look),
                 shape = look.chipShape,
-                borderColor = cs.outlineVariant.copy(alpha = 0.65f),
+                borderColor = cs.hudOverlayBorderColor(look),
                 modifier = Modifier
                     .padding(top = 4.dp)
                     .testTag("world_hud_loupe_action_pill"),
@@ -447,6 +459,7 @@ internal fun HudTapMacroNameDialog(
     confirmLabel: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    textFieldModifier: Modifier = Modifier,
 ) {
     var draftName by remember(initialLabel) { mutableStateOf(initialLabel) }
     val canConfirm = draftName.trim().isNotEmpty()
@@ -471,6 +484,7 @@ internal fun HudTapMacroNameDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(textFieldModifier)
                         .testTag("world_hud_macro_name_input"),
                 )
             }
