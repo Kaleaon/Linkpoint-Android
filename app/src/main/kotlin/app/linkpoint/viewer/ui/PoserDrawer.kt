@@ -161,10 +161,7 @@ fun PoserDrawer(
     val poseState = if (isSelfTarget) selfPoseState else multiPoseState.poseFor(effectiveTargetKey)
     val activeSpatialOffset = multiPoseState.spatialOffsetFor(effectiveTargetKey)
     val selectedTargetIsJellyDoll = !isSelfTarget && (complexityByAvatar[effectiveTargetKey]?.isJellyDoll == true)
-    val stagedAvatarCount = maxOf(
-        multiPoseState.stagedAvatarCount,
-        if (selfPoseState.enabled && selfPoseState.activeBoneCount > 0) 1 else 0,
-    )
+    val stagedAvatarCount = multiPoseState.stagedAvatarCountIncludingSelf(selfAvatarId, selfPoseState)
 
     LaunchedEffect(timelineState.isPlaying) {
         if (!timelineState.isPlaying) return@LaunchedEffect

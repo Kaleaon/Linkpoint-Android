@@ -455,6 +455,41 @@ class ViewerHostAvatarPoserControllerTest {
     }
 
     @Test
+    fun liveAlignmentScopeResetClearsRemoteStateAndHistoryButKeepsSelfDraft() {
+        val selfId = UUID.randomUUID()
+        val partnerId = UUID.randomUUID()
+        val selfState = MutableStateFlow(AvatarPoseState.INACTIVE)
+        val multiState = MutableStateFlow(MultiAvatarPoseState.EMPTY)
+        val controller = ViewerHostAvatarPoserController(
+            poseState = selfState,
+            customPosePresets = MutableStateFlow(emptyList()),
+            saveCustomPresetsJson = {},
+            multiPoseState = multiState,
+            selfAvatarIdProvider = { selfId },
+        )
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 10f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val _ = controller.addTimelineKeyframe(0f)
+        val selfDraft = selfState.value
+        val timelineDraft = controller.timelineState.value
+        controller.selectTargetAvatar(partnerId)
+        controller.setAvatarPoseBone("mChest", BoneRotationDeg(pitchDeg = 10f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        controller.setAvatarSpatialOffset(AvatarSpatialOffset(deltaX = 1f))
+        controller.commitAvatarPoseEdit()
+        controller.clearLiveAlignmentScope()
+        assertEquals(MultiAvatarPoseState.EMPTY, multiState.value)
+        assertEquals(selfDraft, selfState.value)
+        assertEquals(timelineDraft, controller.timelineState.value)
+        assertFalse(controller.undoAvatarPose())
+        assertFalse(controller.redoAvatarPose())
+        assertEquals(1, multiState.value.stagedAvatarCountIncludingSelf(selfId, selfDraft))
+        controller.selectTargetAvatar(partnerId)
+        controller.setAvatarSpatialOffset(AvatarSpatialOffset(deltaX = 1f))
+        assertEquals(2, multiState.value.stagedAvatarCountIncludingSelf(selfId, selfDraft))
+    }
+
+    @Test
     fun quickAlignFaceTargetAndMatchHeightComputeLocalOffsets() {
         val selfId = UUID.randomUUID()
         val partnerId = UUID.randomUUID()

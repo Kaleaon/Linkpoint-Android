@@ -576,6 +576,15 @@ internal class ViewerHostAvatarPoserController(
         saveCustomGroupPresetsJson(AvatarPoser.serializeGroupPresets(updated))
     }
 
+    /**
+     * End current live alignment scope. Saved presets and the legacy self pose/timeline remain
+     * local drafts, but resident-keyed overrides and history must not follow another scene.
+     */
+    fun clearLiveAlignmentScope() {
+        multiPoseState.value = MultiAvatarPoseState.EMPTY
+        clearAvatarPoseHistory()
+    }
+
     fun clearAvatarPoseHistory() {
         pendingDragBaseline = null
         history.clear()

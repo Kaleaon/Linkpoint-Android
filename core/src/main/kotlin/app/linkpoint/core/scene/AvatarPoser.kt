@@ -280,6 +280,16 @@ data class MultiAvatarPoseState(
     val stagedAvatarCount: Int
         get() = stagedAvatarIds.size
 
+    /** The self draft can outlive scene-scoped multi-avatar state. Count it exactly once. */
+    fun stagedAvatarCountIncludingSelf(selfAvatarId: UUID?, selfPose: AvatarPoseState): Int {
+        val selfKey = selfAvatarId ?: AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID
+        val ids = stagedAvatarIds.map { if (it == AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID) selfKey else it }.toMutableSet()
+        if (selfPose.enabled && selfPose.activeBoneCount > 0) {
+            val _ = ids.add(selfKey)
+        }
+        return ids.size
+    }
+
     val hasAnyActiveOverrides: Boolean
         get() = stagedAvatarCount > 0
 

@@ -300,10 +300,7 @@ fun PhototoolsDrawer(
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val multiAvatarPoseState by host.multiAvatarPoseState.collectAsStateWithLifecycle()
     val selfAvatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
-    val stagedAvatarCount = maxOf(
-        multiAvatarPoseState.stagedAvatarCount,
-        if (selfAvatarPoseState.enabled && selfAvatarPoseState.activeBoneCount > 0) 1 else 0,
-    )
+    val stagedAvatarCount = multiAvatarPoseState.stagedAvatarCountIncludingSelf(host.session.selfId, selfAvatarPoseState)
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val allowedSnapshotResolutions = remember(deviceTier) {
         SnapshotCapture.allowedResolutions(deviceTier)
