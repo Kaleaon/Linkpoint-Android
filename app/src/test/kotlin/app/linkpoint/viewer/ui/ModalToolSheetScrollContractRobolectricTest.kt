@@ -315,15 +315,19 @@ class ModalToolSheetScrollContractRobolectricTest {
     }
 
     @Test
-    @Config(fontScale = 2.0f)
     fun lslBridgeControlSheetPassesLayoutInvariantsAtPortrait360x640FontScale2x() {
         RuntimeEnvironment.setQualifiers("w360dp-h640dp-port")
-        assertLslBridgeSheetScrollContract(
-            configName = "phone_portrait_360x640_2x",
-            viewportWidthDp = 360f,
-            viewportHeightDp = 640f,
-            fontScale = 2.0f,
-        )
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            assertLslBridgeSheetScrollContract(
+                configName = "phone_portrait_360x640_2x",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 640f,
+                fontScale = 2.0f,
+            )
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 
     @Test
@@ -338,15 +342,19 @@ class ModalToolSheetScrollContractRobolectricTest {
     }
 
     @Test
-    @Config(fontScale = 2.0f)
     fun lovenseControlSheetPassesLayoutInvariantsAndPinsFooterAtPortrait360x640FontScale2x() {
         RuntimeEnvironment.setQualifiers("w360dp-h640dp-port")
-        assertLovenseSheetScrollAndPinnedFooterContract(
-            configName = "phone_portrait_360x640_2x",
-            viewportWidthDp = 360f,
-            viewportHeightDp = 640f,
-            fontScale = 2.0f,
-        )
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            assertLovenseSheetScrollAndPinnedFooterContract(
+                configName = "phone_portrait_360x640_2x",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 640f,
+                fontScale = 2.0f,
+            )
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 
     @Test
