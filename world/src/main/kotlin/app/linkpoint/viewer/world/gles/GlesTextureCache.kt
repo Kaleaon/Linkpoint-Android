@@ -325,7 +325,6 @@ class GlesTextureCache(
     private val applyAnisotropyOverride: ((glId: Int, level: Float) -> Unit)? = null,
     private val glOps: GlesTextureGlOps = DefaultGlesTextureGlOps,
     private val allowGpuMipmapGeneration: Boolean = true,
-    private val validateGlErrors: Boolean = (glOps !== DefaultGlesTextureGlOps),
 ) {
     val maxTextureSize: Int =
         if (maxTextureSize > 0) {
@@ -936,6 +935,9 @@ class GlesTextureCache(
         }
     }
 
+    // The GL result is a correctness signal, not debug-only telemetry: callers must
+    // not publish a failed texture handle or consume the retryable CPU payload.
+    // Drain stale context errors and check upload results in every build variant.
     private inline fun runCheckedTextureUpload(
         texId: Int,
         restoreUnpackAlignment: Boolean = false,
@@ -944,15 +946,9 @@ class GlesTextureCache(
         glOps.glActiveTexture(GLES20.GL_TEXTURE0)
         glOps.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
         return try {
-            if (validateGlErrors) {
-                drainGlErrors()
-            }
+            drainGlErrors()
             block()
-            if (validateGlErrors) {
-                glOps.glGetError()
-            } else {
-                GLES20.GL_NO_ERROR
-            }
+            glOps.glGetError()
         } finally {
             if (restoreUnpackAlignment) {
                 glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)

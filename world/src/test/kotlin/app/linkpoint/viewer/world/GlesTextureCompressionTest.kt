@@ -26,10 +26,7 @@ import app.linkpoint.viewer.world.gles.GlesTextureGlOps
 import app.linkpoint.viewer.world.gles.handleGlesTerrainDetailTextureDestroy
 import app.linkpoint.viewer.world.gles.reconcileGlesTerrainDetailSlots
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import app.linkpoint.viewer.world.shared.FilamentPreparationConfig
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
-import app.linkpoint.viewer.world.shared.SharedTextureStreamer
-import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -634,11 +631,10 @@ class GlesTextureCompressionTest {
         val texImageTypes = ArrayList<Int>()
         val staleErrors = ArrayDeque<Int>()
         var boundTextureId: Int = -1
-        var glGetErrorCalls: Int = 0
-        var compressedTexImageCalls: Int = 0
         var texImageError: Int = GLES20.GL_NO_ERROR
         var texImageErrorOnLevel: Int? = null
         var generateMipmapError: Int = GLES20.GL_NO_ERROR
+        var compressedUploadError: Int = GLES20.GL_NO_ERROR
         private var pendingError: Int = GLES20.GL_NO_ERROR
 
         override fun glGenTexture(): Int = nextHandle++
@@ -691,7 +687,9 @@ class GlesTextureCompressionTest {
             imageSize: Int,
             data: ByteBuffer,
         ) {
-            compressedTexImageCalls++
+            if (compressedUploadError != GLES20.GL_NO_ERROR && pendingError == GLES20.GL_NO_ERROR) {
+                pendingError = compressedUploadError
+            }
         }
 
         override fun glGenerateMipmap(target: Int) {
@@ -701,7 +699,6 @@ class GlesTextureCompressionTest {
         }
 
         override fun glGetError(): Int {
-            glGetErrorCalls++
             if (staleErrors.isNotEmpty()) {
                 return staleErrors.removeFirst()
             }
@@ -855,12 +852,12 @@ class GlesTextureCompressionTest {
     }
 
     @Test
-    fun validateGlErrorsFalseSkipsGlGetErrorAcrossAllTextureUploadPaths() {
+    fun compressedUploadFailureDoesNotPublishTextureAndCanRetry() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val fetcher = TextureFetcher(dummyHttp, scope, { null })
             val pool = SharedRenderResourcePool()
-            val glOps = FakeGlesTextureGlOps(nextHandle = 501)
+            val glOps = FakeGlesTextureGlOps(nextHandle = 401)
             val cache = GlesTextureCache(
                 fetcher = fetcher,
                 isEs3 = true,
@@ -870,129 +867,24 @@ class GlesTextureCompressionTest {
                     alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
                 ),
                 blockCompressor = null,
-                clockNs = { 0L },
                 glOps = glOps,
-                validateGlErrors = false,
             )
-            cache.beginFrame(AdaptiveFrameGovernor().currentSnapshot)
+            val textureId = UUID.randomUUID()
+            val _ = pool.putTexture(textureId, makeCompressedTextureData(16, 16, TexturePixelFormat.ETC2_EAC_RGBA8, hasAlpha = true))
+            glOps.compressedUploadError = GLES20.GL_OUT_OF_MEMORY
 
-            // 1. uploadTexture() — uncompressed RGBA8
-            val rgbaId = UUID.randomUUID()
-            val _ = pool.putTexture(rgbaId, makeUncompressedTextureData(32, 32, hasAlpha = true))
-            val rgbaUploaded = cache.get(rgbaId)
-            assertNotNull(rgbaUploaded)
-            assertEquals(501, rgbaUploaded!!.glId)
+            assertNull(cache.get(textureId))
+            assertEquals(listOf(401), glOps.deletedIds)
+            assertFalse(cache.isTopDownGlId(401))
+            assertNull(cache.peekResident(textureId))
+            assertEquals(0L, cache.textureBytesUsed)
             assertEquals(0, glOps.boundTextureId)
+            assertNotNull("Failed compressed upload must preserve the CPU payload", pool.peekTexture(textureId))
 
-            // 2. uploadPreparedUncompressedTexture() — prepared top-down RGBA8
-            val preparedRaw = TextureData(
-                width = 16,
-                height = 16,
-                hasAlpha = true,
-                levels = listOf(ByteArray(16 * 16 * 4) { 0x7F.toByte() }),
-                usage = TextureUsage.SRGB_COLOR,
-            )
-            val prepared = SharedTextureStreamer.prepareFilamentTexture(
-                decoded = preparedRaw,
-                allowCompactRgb565 = false,
-                config = FilamentPreparationConfig(
-                    preferCompactOpaqueRgb565 = false,
-                    supportsSrgb8A8 = true,
-                    supportsRgb565 = true,
-                    enabled = true,
-                ),
-            )!!
-            val preparedId = UUID.randomUUID()
-            val _ = pool.putTexture(preparedId, preparedRaw, prepared)
-            val preparedUploaded = cache.get(
-                preparedId,
-                usage = TextureUsage.SRGB_COLOR,
-                colorSpace = TextureColorSpace.SRGB,
-                allowCompactRgb565 = false,
-            )
-            assertNotNull(preparedUploaded)
-            assertEquals(502, preparedUploaded!!.glId)
-            assertTrue(preparedUploaded.isTopDown)
-            assertEquals(0, glOps.boundTextureId)
-
-            // 3. uploadNormalMipChainTexture() — RG8 tangent normal mip chain
-            val normalId = UUID.randomUUID()
-            val rg8Normal = TextureData(
-                width = 4,
-                height = 4,
-                hasAlpha = false,
-                levels = listOf(
-                    ByteArray(4 * 4 * 2),
-                    ByteArray(2 * 2 * 2),
-                    ByteArray(1 * 1 * 2),
-                ),
-                pixelFormat = TexturePixelFormat.RG8,
-                usage = TextureUsage.TANGENT_NORMAL,
-                isTopDown = true,
-            )
-            val _ = pool.putTexture(normalId, rg8Normal)
-            val normalUploaded = cache.get(normalId, usage = TextureUsage.TANGENT_NORMAL)
-            assertNotNull(normalUploaded)
-            assertEquals(503, normalUploaded!!.glId)
-            assertEquals(0, glOps.boundTextureId)
-
-            // 4. uploadCompressedTexture() — ETC2_EAC_RGBA8 compressed mip chain
-            val compressedId = UUID.randomUUID()
-            val _ = pool.putTexture(
-                compressedId,
-                makeCompressedTextureData(16, 16, TexturePixelFormat.ETC2_EAC_RGBA8, hasAlpha = true),
-            )
-            val compressedUploaded = cache.get(compressedId)
-            assertNotNull(compressedUploaded)
-            assertEquals(504, compressedUploaded!!.glId)
-            assertTrue("Expected compressed texture upload call", glOps.compressedTexImageCalls > 0)
-            assertEquals(0, glOps.boundTextureId)
-
-            // 5. uploadTexture() (RGB565) + uploadFallbackRgb565FromTopDownRgba() on CONSTRAINED tier
-            cache.beginFrame(AdaptiveFrameGovernor(deviceTier = DeviceTier.CONSTRAINED).currentSnapshot)
-
-            val rgb565Id = UUID.randomUUID()
-            val _ = pool.putTexture(rgb565Id, makeUncompressedTextureData(16, 16, hasAlpha = false))
-            glOps.unpackAlignments.clear()
-            val rgb565Uploaded = cache.get(rgb565Id)
-            assertNotNull(rgb565Uploaded)
-            assertEquals(505, rgb565Uploaded!!.glId)
-            assertEquals(listOf(2, 1), glOps.unpackAlignments)
-            assertEquals(0, glOps.boundTextureId)
-
-            val fallbackRaw = TextureData(
-                width = 16,
-                height = 16,
-                hasAlpha = false,
-                levels = listOf(ByteArray(16 * 16 * 4) { 0x7F.toByte() }),
-                usage = TextureUsage.SRGB_COLOR,
-            )
-            val fallbackPrepared = SharedTextureStreamer.prepareFilamentTexture(
-                decoded = fallbackRaw,
-                allowCompactRgb565 = true,
-                config = FilamentPreparationConfig(
-                    preferCompactOpaqueRgb565 = false,
-                    supportsSrgb8A8 = true,
-                    supportsRgb565 = true,
-                    enabled = true,
-                ),
-            )!!
-            val fallbackStripped = SharedTextureStreamer.stripRawLevels(fallbackRaw)
-            val fallbackId = UUID.randomUUID()
-            val _ = pool.putTexture(fallbackId, fallbackStripped, fallbackPrepared)
-            glOps.unpackAlignments.clear()
-            val fallbackUploaded = cache.get(fallbackId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true)
-            assertNotNull(fallbackUploaded)
-            assertEquals(506, fallbackUploaded!!.glId)
-            assertTrue(fallbackUploaded.isTopDown)
-            assertEquals(listOf(2, 1), glOps.unpackAlignments)
-            assertEquals(0, glOps.boundTextureId)
-
-            assertEquals(
-                "validateGlErrors = false must skip all glGetError() calls across every upload path",
-                0,
-                glOps.glGetErrorCalls,
-            )
+            glOps.compressedUploadError = GLES20.GL_NO_ERROR
+            assertEquals(402, cache.get(textureId)?.glId)
+            assertEquals(402, cache.peekResident(textureId)?.glId)
+            assertNull(pool.peekTexture(textureId))
         } finally {
             scope.cancel()
         }

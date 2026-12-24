@@ -1225,7 +1225,11 @@ fun AssignGamepadButtonDialog(
         onDismissRequest = onDismiss,
         scrollableBody = false,
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                fillMaxWidth = false,
+            ) {
                 if (currentAction != null) {
                     ThemedButton(
                         onClick = { onBindAction(null) },

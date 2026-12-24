@@ -37,7 +37,7 @@ name: OpenSim Live Tests
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, closed]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]
   merge_group:
   schedule:
     - cron: '0 4 * * *'
@@ -76,6 +76,12 @@ jobs:
     outputs:
       run_opensim: ${{ steps.decision.outputs.run_opensim }}
     steps:
+      - name: Fail closed on duplicate-pr label
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'duplicate-pr')
+        run: |
+          echo "::error::OpenSim Live Gate failed closed because this pull request carries the 'duplicate-pr' label. Remove 'duplicate-pr' after closing the canonical PR to re-run verification."
+          exit 1
+
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

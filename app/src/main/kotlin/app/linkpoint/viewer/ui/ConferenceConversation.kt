@@ -598,6 +598,7 @@ internal fun ConferenceConversationView(
                 participants.size,
             ),
             onClose = { showRoster = false },
+            scrollableBody = false,
             modifier = Modifier.testTag("conference_roster_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
             footer = {

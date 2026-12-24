@@ -1,30 +1,39 @@
 package app.linkpoint.viewer.world.gles
 
-import android.opengl.GLES20
+import android.opengl.GLES30
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
+import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.env.AuroraAtmosphere
+import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.RegionEnvironment
-import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AdaptiveExposure
+import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
+import app.linkpoint.core.scene.BounceLight
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.ResolvedPlanarMirror
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.SsaoQuality
-import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -36,6 +45,9 @@ import java.util.UUID
  * - [GlesPlanarMirrorPass.prepareMatrices] oblique near-plane reflection matrix derivation
  * - [GlesBrdfLutGenerator] split-sum GGX BRDF LUT integration & RG16F half-float packing
  * - [GlesPostBloomPass.resolveUniforms] and [GlesPostBloomPass.resolveBloomPyramid] per-frame planning
+ * - [syncGlesInteriorLighting] and [resolveGlesOffscreenPostProgram] EEP v2 exposure & offscreen post policy
+ * - [GlesTextureCache] hardware sRGB media texture setup (`createMediaTexture` / `GL_SRGB8_ALPHA8`)
+ * - [GlesEnvironmentPasses.resolveParticleSoftFadeMode] `BF_ONE` soft depth fade classification
  */
 class GlesRenderPassesBenchmarkTest {
     @Test
@@ -106,6 +118,140 @@ class GlesRenderPassesBenchmarkTest {
         )
         val refGrade = CinematicLook.resolve(CinematicLookSettings.DEFAULT)
 
+        // Fixtures for EEP v2 exposure & offscreen post policy benchmark.
+        val eepV2Sky = Env.normalizeSky(
+            mapOf(
+                "sky_version" to 2,
+                "hdr_tonemapper" to 3,
+                "hdr_tonemapper_amount" to 1.0,
+                "hdr_min" to -3.0,
+                "hdr_max" to 3.5,
+                "hdr_offset" to 1.25,
+            ),
+        )
+        val eepV2Grade = CinematicLook.resolveForSky(CinematicLookSettings.DEFAULT, eepV2Sky)
+        var nextProgramHandle = 100
+        val shaderLib = GlesShaderLibrary(
+            preferEs3 = true,
+            deviceTier = DeviceTier.STANDARD,
+            shadowDetail = 0,
+            compilerDelegate = { id ->
+                GlesProgram(id, nextProgramHandle++, "glsl_300_es", GlesShaderCatalog.MAX_GPU_BONES_ES3) to
+                    MaterialCompileRecord(id.programName, "glsl_300_es", 256, 1L, error = null)
+            },
+        )
+        shaderLib.beginFrame(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
+        val interiorLighting = Lighting().apply {
+            ambient = floatArrayOf(0.08f, 0.09f, 0.12f)
+            lightColor = floatArrayOf(0.25f, 0.24f, 0.22f)
+            sky = floatArrayOf(0.18f, 0.24f, 0.42f)
+        }
+        val bounceLight = BounceLight()
+        val adaptiveExposure = AdaptiveExposure()
+
+        // Fixtures for hardware sRGB media texture setup benchmark.
+        val mediaScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val mediaPool = SharedRenderResourcePool()
+        val noOpHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        var nextGlTexId = 1
+        var srgbTexUploads = 0L
+        val mediaGlOps = object : GlesTextureGlOps {
+            override fun glGenTexture(): Int = nextGlTexId++
+            override fun glDeleteTexture(glId: Int) = Unit
+            override fun glActiveTexture(texture: Int) = Unit
+            override fun glBindTexture(target: Int, texture: Int) = Unit
+            override fun glTexParameteri(target: Int, pname: Int, param: Int) = Unit
+            override fun glPixelStorei(pname: Int, param: Int) = Unit
+            override fun glTexImage2D(
+                target: Int,
+                level: Int,
+                internalFormat: Int,
+                width: Int,
+                height: Int,
+                border: Int,
+                format: Int,
+                type: Int,
+                pixels: ByteBuffer,
+            ) {
+                if (internalFormat == GLES30.GL_SRGB8_ALPHA8) {
+                    srgbTexUploads++
+                }
+            }
+
+            override fun glCompressedTexImage2D(
+                target: Int,
+                level: Int,
+                internalFormat: Int,
+                width: Int,
+                height: Int,
+                border: Int,
+                imageSize: Int,
+                data: ByteBuffer,
+            ) = Unit
+
+            override fun glGenerateMipmap(target: Int) = Unit
+            override fun glGetError(): Int = 0
+        }
+        val mediaTextureCache = GlesTextureCache(
+            fetcher = TextureFetcher(noOpHttp, mediaScope, { null }),
+            isEs3 = true,
+            sharedPool = mediaPool,
+            blockCompressor = null,
+            uploadMediaSubRectOverride = { _, _ -> },
+            glOps = mediaGlOps,
+        )
+        val mediaIds = Array(4) { idx -> UUID(0x9000L + idx, 0xA000L + idx) }
+        val mediaFrame = MediaFrame(
+            textureWidth = 64,
+            textureHeight = 64,
+            dirtyX = 0,
+            dirtyY = 0,
+            dirtyWidth = 16,
+            dirtyHeight = 16,
+            rgba = ByteArray(16 * 16 * 4) { 0x7F.toByte() },
+        )
+
+        // Fixtures for particle soft depth fade classification benchmark.
+        val particleBlendModes = intArrayOf(
+            ParticleParams.DEFAULT_BLEND_MODE,
+            ParticleParams.packBlendMode(ParticleParams.BF_ONE, ParticleParams.BF_ONE),
+            ParticleParams.packBlendMode(ParticleParams.BF_ONE, ParticleParams.BF_ONE_MINUS_SOURCE_ALPHA),
+            ParticleParams.packBlendMode(ParticleParams.BF_SOURCE_ALPHA, ParticleParams.BF_ONE),
+            ParticleParams.packBlendMode(ParticleParams.BF_ONE, ParticleParams.BF_ONE_MINUS_SOURCE_COLOR),
+            ParticleParams.packBlendMode(ParticleParams.BF_DEST_COLOR, ParticleParams.BF_ONE_MINUS_SOURCE_ALPHA),
+        )
+        assertEquals(
+            GlesEnvironmentPasses.PARTICLE_SOFT_FADE_RGB_AND_ALPHA,
+            GlesEnvironmentPasses.resolveParticleSoftFadeMode(useSceneDepth = true, blendMode = particleBlendModes[1]),
+            0f,
+        )
+        assertEquals(
+            GlesEnvironmentPasses.PARTICLE_SOFT_FADE_ALPHA,
+            GlesEnvironmentPasses.resolveParticleSoftFadeMode(useSceneDepth = true, blendMode = particleBlendModes[0]),
+            0f,
+        )
+        assertEquals(
+            GlesEnvironmentPasses.PARTICLE_SOFT_FADE_DISABLED,
+            GlesEnvironmentPasses.resolveParticleSoftFadeMode(useSceneDepth = false, blendMode = particleBlendModes[1]),
+            0f,
+        )
+
         val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
 
@@ -170,214 +316,182 @@ class GlesRenderPassesBenchmarkTest {
             return acc
         }
 
-        // Warmup JIT
-        repeat(8) {
-            blackhole.consume(runProbeAndMirrorBatch(iterations = 200))
-            blackhole.consume(runBrdfLutBatch())
-            blackhole.consume(runPostBloomUniformsBatch(iterations = 100))
-        }
-
-        val samples = 30
-        val probeMirrorSamplesNs = LongArray(samples)
-        val brdfLutSamplesNs = LongArray(samples)
-        val postBloomSamplesNs = LongArray(samples)
-
-        for (s in 0 until samples) {
-            val t0 = System.nanoTime()
-            val pmAcc = runProbeAndMirrorBatch(iterations = 2_000)
-            probeMirrorSamplesNs[s] = System.nanoTime() - t0
-            blackhole.consume(pmAcc)
-
-            val t1 = System.nanoTime()
-            val brdfAcc = runBrdfLutBatch()
-            brdfLutSamplesNs[s] = System.nanoTime() - t1
-            blackhole.consume(brdfAcc)
-
-            val t2 = System.nanoTime()
-            val bloomAcc = runPostBloomUniformsBatch(iterations = 500)
-            postBloomSamplesNs[s] = System.nanoTime() - t2
-            blackhole.consume(bloomAcc)
-        }
-
-        val flushed = blackhole.flush()
-        assertTrue("Expected blackhole consumption", blackhole.consumedCount >= samples * 3L)
-        assertNotEquals("Blackhole accumulator should advance", initialBlackholeState, flushed)
-
-        BenchmarkReporter.recordNanos(
-            suite = "GlesRenderPassesBenchmarkTest",
-            metric = "probe_crossfade_and_planar_mirror_2000_frames",
-            samplesNanos = probeMirrorSamplesNs,
-        )
-        BenchmarkReporter.recordNanos(
-            suite = "GlesRenderPassesBenchmarkTest",
-            metric = "brdf_lut_32x32x32_generate_and_pack_rg16f",
-            samplesNanos = brdfLutSamplesNs,
-        )
-        BenchmarkReporter.recordNanos(
-            suite = "GlesRenderPassesBenchmarkTest",
-            metric = "post_bloom_pyramid_and_uniforms_500_frames",
-            samplesNanos = postBloomSamplesNs,
-        )
-    }
-
-    @Test
-    fun benchmarkGlesTextureCacheUploadBurst() {
-        val dummyHttp = object : Http {
-            override suspend fun get(
-                url: String,
-                headers: Map<String, String>,
-                timeoutMs: Int,
-                maxResponseBytes: Int,
-            ): HttpResponse = HttpResponse(404, ByteArray(0))
-
-            override suspend fun post(
-                url: String,
-                body: ByteArray,
-                contentType: String,
-                headers: Map<String, String>,
-                timeoutMs: Int,
-                maxResponseBytes: Int,
-            ): HttpResponse = HttpResponse(404, ByteArray(0))
-        }
-
-        class CountingGlesTextureGlOps : GlesTextureGlOps {
-            var nextHandle: Int = 1
-            var glGetErrorCalls: Int = 0
-            var texImage2DCalls: Int = 0
-
-            override fun glGenTexture(): Int = nextHandle++
-            override fun glDeleteTexture(glId: Int) = Unit
-            override fun glActiveTexture(texture: Int) = Unit
-            override fun glBindTexture(target: Int, texture: Int) = Unit
-            override fun glTexParameteri(target: Int, pname: Int, param: Int) = Unit
-            override fun glPixelStorei(pname: Int, param: Int) = Unit
-            override fun glTexImage2D(
-                target: Int,
-                level: Int,
-                internalFormat: Int,
-                width: Int,
-                height: Int,
-                border: Int,
-                format: Int,
-                type: Int,
-                pixels: ByteBuffer,
-            ) {
-                texImage2DCalls++
-            }
-
-            override fun glCompressedTexImage2D(
-                target: Int,
-                level: Int,
-                internalFormat: Int,
-                width: Int,
-                height: Int,
-                border: Int,
-                imageSize: Int,
-                data: ByteBuffer,
-            ) = Unit
-
-            override fun glGenerateMipmap(target: Int) = Unit
-            override fun glGetError(): Int {
-                glGetErrorCalls++
-                return GLES20.GL_NO_ERROR
-            }
-        }
-
-        val burstSize = 8
-        val textureIds = Array(burstSize) { UUID(0x1000L, it.toLong() + 1L) }
-        val payload = ByteArray(64 * 64 * 4) { idx -> (idx and 0xFF).toByte() }
-        val textureData = TextureData(
-            width = 64,
-            height = 64,
-            hasAlpha = true,
-            levels = listOf(payload),
-        )
-
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val fetcher = TextureFetcher(dummyHttp, scope, { null })
-            val fullTierBudget = AdaptiveFrameGovernor().currentSnapshot
-
-            fun runUploadBurst(
-                validateGlErrors: Boolean,
-                glOps: CountingGlesTextureGlOps,
-            ): Long {
-                val pool = SharedRenderResourcePool()
-                val cache = GlesTextureCache(
-                    fetcher = fetcher,
-                    isEs3 = true,
-                    sharedPool = pool,
-                    blockCompressor = null,
-                    clockNs = { 0L },
-                    glOps = glOps,
-                    validateGlErrors = validateGlErrors,
+        val baseAmbient = floatArrayOf(0.08f, 0.09f, 0.12f)
+        fun runEepV2ExposureAndPostPolicyBatch(iterations: Int): Long {
+            var acc = 0L
+            val toneMapperActive = eepV2Grade.toneMapper != ToneMapperCurve.NEUTRAL
+            for (i in 0 until iterations) {
+                val adaptive = (i and 1) == 0
+                interiorLighting.ambient = baseAmbient
+                val ev = syncGlesInteriorLighting(
+                    lighting = interiorLighting,
+                    bounceLight = bounceLight,
+                    adaptiveExposure = adaptiveExposure,
+                    bounceLightLevel = BOUNCE_LIGHT_OFF,
+                    adaptiveExposureEnabled = adaptive,
+                    dtSeconds = 1f / 60f,
+                    sky = eepV2Sky,
+                    look = CinematicLookSettings.DEFAULT,
                 )
-                cache.beginFrame(fullTierBudget)
-                for (id in textureIds) {
-                    val _ = pool.putTexture(id, textureData)
-                }
-                var acc = 0L
-                for (id in textureIds) {
-                    val uploaded = cache.get(id)
-                    acc += uploaded?.glId?.toLong() ?: 0L
-                }
-                return acc
+                val program = resolveGlesOffscreenPostProgram(
+                    lib = shaderLib,
+                    isEs3 = true,
+                    fboBroken = false,
+                    bloomEnabled = false,
+                    gradeActive = eepV2Grade.active,
+                    allowOptionalPost = (i and 7) != 7,
+                    adaptiveExposureActive = adaptive,
+                    toneMapperActive = toneMapperActive,
+                    adaptiveExposureEv = ev,
+                )
+                acc += ev.toBits().toLong() + (program?.handle?.toLong() ?: 0L)
             }
+            return acc
+        }
 
-            val checkedOps = CountingGlesTextureGlOps()
-            val checkedAcc = runUploadBurst(validateGlErrors = true, glOps = checkedOps)
-            assertTrue("Expected >= 16 glGetError() calls for 8-texture burst with validation enabled", checkedOps.glGetErrorCalls >= 16)
-            assertEquals(burstSize, checkedOps.texImage2DCalls)
+        fun runSrgbMediaTextureSetupBatch(iterations: Int): Long {
+            var acc = 0L
+            for (i in 0 until iterations) {
+                val id = mediaIds[i % mediaIds.size]
+                val ok = mediaTextureCache.updateMediaFrame(
+                    id = id,
+                    frameData = mediaFrame,
+                    backgroundColorArgb = 0xFF202428.toInt(),
+                    clearFirst = true,
+                )
+                val srgbTex = mediaTextureCache.getResidentMedia(id, TextureColorSpace.SRGB)
+                acc += (if (ok) 1L else 0L) +
+                    (srgbTex?.glId?.toLong() ?: 0L) +
+                    if (srgbTex?.isSrgb == true) 1L else 0L
+            }
+            return acc
+        }
 
-            val uncheckedOps = CountingGlesTextureGlOps()
-            val uncheckedAcc = runUploadBurst(validateGlErrors = false, glOps = uncheckedOps)
-            assertEquals("Expected 0 glGetError() calls for 8-texture burst with validation disabled", 0, uncheckedOps.glGetErrorCalls)
-            assertEquals(burstSize, uncheckedOps.texImage2DCalls)
-            assertEquals(checkedAcc, uncheckedAcc)
+        fun runParticleSoftFadeBatch(iterations: Int): Long {
+            var acc = 0L
+            for (i in 0 until iterations) {
+                val blendMode = particleBlendModes[i % particleBlendModes.size]
+                val useSceneDepth = (i and 3) != 0
+                val fadeMode = GlesEnvironmentPasses.resolveParticleSoftFadeMode(useSceneDepth, blendMode)
+                val fogMode = GlesEnvironmentPasses.resolveParticleFogMode(blendMode)
+                acc += fadeMode.toBits().toLong() + fogMode.toBits().toLong()
+            }
+            return acc
+        }
 
-            val blackhole = BenchmarkBlackhole()
-            val initialBlackholeState = blackhole.flush()
+        try {
+            // Sanity check hardware sRGB media texture setup before timing.
+            val sanityMediaAcc = runSrgbMediaTextureSetupBatch(iterations = 1)
+            assertTrue("Expected positive media setup accumulator", sanityMediaAcc > 0L)
+            val residentSrgb = mediaTextureCache.getResidentMedia(mediaIds[0], TextureColorSpace.SRGB)
+            assertNotNull("Expected resident hardware sRGB media texture on ES3", residentSrgb)
+            assertTrue("Expected GL_SRGB8_ALPHA8 media texture flag", residentSrgb!!.isSrgb)
+            assertTrue("Expected GL_SRGB8_ALPHA8 upload call", srgbTexUploads > 0L)
 
             // Warmup JIT
-            repeat(8) {
-                blackhole.consume(runUploadBurst(validateGlErrors = true, glOps = CountingGlesTextureGlOps()))
-                blackhole.consume(runUploadBurst(validateGlErrors = false, glOps = CountingGlesTextureGlOps()))
+            repeat(12) {
+                blackhole.consume(runProbeAndMirrorBatch(iterations = 200))
+                blackhole.consume(runBrdfLutBatch())
+                blackhole.consume(runPostBloomUniformsBatch(iterations = 100))
+                blackhole.consume(runEepV2ExposureAndPostPolicyBatch(iterations = 1_000))
+                blackhole.consume(runSrgbMediaTextureSetupBatch(iterations = 8))
+                blackhole.consume(runParticleSoftFadeBatch(iterations = 50_000))
             }
 
             val samples = 30
-            val checkedSamplesNs = LongArray(samples)
-            val uncheckedSamplesNs = LongArray(samples)
+            val probeMirrorSamplesNs = LongArray(samples)
+            val brdfLutSamplesNs = LongArray(samples)
+            val postBloomSamplesNs = LongArray(samples)
+            val eepV2PolicySamplesNs = LongArray(samples)
+            val srgbMediaSamplesNs = LongArray(samples)
+            val particleSoftFadeSamplesNs = LongArray(samples)
+            val eepRepeatsPerSample = 8
+            val particleFadeRepeatsPerSample = 10
 
             for (s in 0 until samples) {
-                val checkedRunOps = CountingGlesTextureGlOps()
                 val t0 = System.nanoTime()
-                val acc0 = runUploadBurst(validateGlErrors = true, glOps = checkedRunOps)
-                checkedSamplesNs[s] = System.nanoTime() - t0
-                blackhole.consume(acc0 + checkedRunOps.glGetErrorCalls.toLong())
+                val pmAcc = runProbeAndMirrorBatch(iterations = 2_000)
+                probeMirrorSamplesNs[s] = System.nanoTime() - t0
+                blackhole.consume(pmAcc)
 
-                val uncheckedRunOps = CountingGlesTextureGlOps()
                 val t1 = System.nanoTime()
-                val acc1 = runUploadBurst(validateGlErrors = false, glOps = uncheckedRunOps)
-                uncheckedSamplesNs[s] = System.nanoTime() - t1
-                blackhole.consume(acc1 + uncheckedRunOps.glGetErrorCalls.toLong())
+                val brdfAcc = runBrdfLutBatch()
+                brdfLutSamplesNs[s] = System.nanoTime() - t1
+                blackhole.consume(brdfAcc)
+
+                val t2 = System.nanoTime()
+                val bloomAcc = runPostBloomUniformsBatch(iterations = 500)
+                postBloomSamplesNs[s] = System.nanoTime() - t2
+                blackhole.consume(bloomAcc)
+            }
+
+            for (s in 0 until samples) {
+                val t3 = System.nanoTime()
+                var eepAcc = 0L
+                repeat(eepRepeatsPerSample) {
+                    eepAcc += runEepV2ExposureAndPostPolicyBatch(iterations = 1_000)
+                }
+                eepV2PolicySamplesNs[s] = System.nanoTime() - t3
+                blackhole.consume(eepAcc)
+            }
+
+            for (s in 0 until samples) {
+                val t4 = System.nanoTime()
+                val mediaAcc = runSrgbMediaTextureSetupBatch(iterations = 50)
+                srgbMediaSamplesNs[s] = System.nanoTime() - t4
+                blackhole.consume(mediaAcc)
+            }
+
+            for (s in 0 until samples) {
+                val t5 = System.nanoTime()
+                var fadeAcc = 0L
+                repeat(particleFadeRepeatsPerSample) {
+                    fadeAcc += runParticleSoftFadeBatch(iterations = 50_000)
+                }
+                particleSoftFadeSamplesNs[s] = System.nanoTime() - t5
+                blackhole.consume(fadeAcc)
             }
 
             val flushed = blackhole.flush()
-            assertTrue("Expected blackhole consumption", blackhole.consumedCount >= samples * 2L)
+            assertTrue("Expected blackhole consumption", blackhole.consumedCount >= samples * 6L)
             assertNotEquals("Blackhole accumulator should advance", initialBlackholeState, flushed)
 
             BenchmarkReporter.recordNanos(
                 suite = "GlesRenderPassesBenchmarkTest",
-                metric = "gles_texture_cache_upload_burst_8_validate_gl_errors_true",
-                samplesNanos = checkedSamplesNs,
+                metric = "probe_crossfade_and_planar_mirror_2000_frames",
+                samplesNanos = probeMirrorSamplesNs,
             )
             BenchmarkReporter.recordNanos(
                 suite = "GlesRenderPassesBenchmarkTest",
-                metric = "gles_texture_cache_upload_burst_8_validate_gl_errors_false",
-                samplesNanos = uncheckedSamplesNs,
+                metric = "brdf_lut_32x32x32_generate_and_pack_rg16f",
+                samplesNanos = brdfLutSamplesNs,
+            )
+            BenchmarkReporter.recordNanos(
+                suite = "GlesRenderPassesBenchmarkTest",
+                metric = "post_bloom_pyramid_and_uniforms_500_frames",
+                samplesNanos = postBloomSamplesNs,
+            )
+            BenchmarkReporter.recordNanos(
+                suite = "GlesRenderPassesBenchmarkTest",
+                metric = "eep_v2_exposure_and_offscreen_post_policy_1000_frames",
+                samplesNanos = eepV2PolicySamplesNs,
+                scaleDivisor = 1_000_000.0 * eepRepeatsPerSample,
+            )
+            BenchmarkReporter.recordNanos(
+                suite = "GlesRenderPassesBenchmarkTest",
+                metric = "srgb_media_texture_setup_50_frames",
+                samplesNanos = srgbMediaSamplesNs,
+            )
+            BenchmarkReporter.recordNanos(
+                suite = "GlesRenderPassesBenchmarkTest",
+                metric = "particle_soft_fade_classification_50000_batches",
+                samplesNanos = particleSoftFadeSamplesNs,
+                scaleDivisor = 1_000_000.0 * particleFadeRepeatsPerSample,
             )
         } finally {
-            scope.cancel()
+            mediaTextureCache.clearMediaTextures()
+            mediaPool.shutdown()
+            mediaScope.cancel()
         }
     }
 }
