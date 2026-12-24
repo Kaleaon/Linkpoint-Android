@@ -1639,6 +1639,8 @@ string:world_world_performance_pacing_percentiles_jank
 
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
+string:outfits_hygiene_cleaned_combined
+string:outfits_hygiene_confirm_combined_body
 string:presence_widget_unread_im_badge
 string:settings_graphics_xr_runtime_android_xr
 string:social_recent_filter_im
@@ -1648,6 +1650,7 @@ string:world_chat_channel_label
 
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
+string:outfits_hygiene_confirm_combined_body
 string:presence_widget_unread_im_badge
 string:settings_graphics_xr_runtime_android_xr
 string:social_recent_filter_im
