@@ -345,6 +345,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.land.LandWatchdogController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpDockSlot
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpRect
@@ -383,6 +384,7 @@ import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryClipboardItem
+import app.linkpoint.viewer.ui.InventoryMultiPaneCoordinator
 import app.linkpoint.viewer.ui.InventoryNavigationHistoryState
 import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
@@ -5691,6 +5693,9 @@ class ViewerHost(
 
     /** Session-scoped bounded inventory Undo/Redo coordinator; never persisted. */
     internal val inventoryUndoCoordinator = InventoryUndoCoordinator()
+
+    /** Session-scoped per-instance inventory pane state and dual-pane coordinator; never persisted. */
+    internal val inventoryPaneCoordinator = InventoryMultiPaneCoordinator()
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
@@ -10025,6 +10030,8 @@ class ViewerHost(
         inventoryClipboard.value = emptyList()
         inventoryNavigationHistory.value = InventoryNavigationHistoryState()
         inventoryUndoCoordinator.clear()
+        inventoryPaneCoordinator.clear()
+        layoutPackController.closeAllInventoryFloaters()
         appearanceDraft.reset(selfId = null, appearance = null)
         clearSessionLocalTextureBindings()
     }
@@ -11750,6 +11757,30 @@ class ViewerHost(
 
     fun closeLayoutPanel(panelId: String) {
         layoutPackController.closePanel(panelId)
+        if (LpLayoutModel.isSecondaryInventoryPanelId(panelId)) {
+            inventoryPaneCoordinator.disposePane(panelId)
+        }
+    }
+
+    /**
+     * Opens a new desktop inventory floating window (`inventory`, then `inventory#2..#4`),
+     * automatically enabling desktop floaters mode when needed. Returns the opened panel id,
+     * or `null` if the maximum number of concurrent inventory floaters is already open.
+     */
+    fun openNewInventoryWindow(): String? {
+        if (!desktopFloatersEnabled.value) {
+            setDesktopFloatersEnabled(true)
+        }
+        return layoutPackController.openNewInventoryFloater()
+    }
+
+    /**
+     * Closes every open desktop inventory floating window and clears secondary pane state
+     * while preserving the primary inventory path.
+     */
+    fun closeAllInventoryWindows() {
+        layoutPackController.closeAllInventoryFloaters()
+        inventoryPaneCoordinator.disposeAllSecondaryPanes()
     }
 
     fun dockLayoutPanel(panelId: String, slot: LpDockSlot) {

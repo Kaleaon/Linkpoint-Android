@@ -205,6 +205,7 @@ internal fun FloaterWindowFrame(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onResetRect: (() -> Unit)? = null,
+    titleBarExtraAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -704,6 +705,7 @@ internal fun FloaterWindowFrame(
                             .linkpointHeading()
                             .testTag("floater_title_$panelId"),
                     )
+                    titleBarExtraAction?.invoke()
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

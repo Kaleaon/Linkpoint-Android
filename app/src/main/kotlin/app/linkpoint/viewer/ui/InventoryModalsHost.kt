@@ -80,6 +80,10 @@ internal fun InventoryScreenModalsHost(
     },
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    onMoveTargetToOtherPane: ((InventoryTarget, InventoryOtherPaneTarget) -> Unit)? = null,
+    onCopyItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
+    onPasteLinkItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     with(uiState) {
         InventoryCreateMenuHost(
@@ -174,6 +178,10 @@ internal fun InventoryScreenModalsHost(
             onPasteClipboardAsLink = onPasteClipboardAsLink,
             folders = folders,
             items = items,
+            otherPaneTarget = otherPaneTarget,
+            onMoveTargetToOtherPane = onMoveTargetToOtherPane,
+            onCopyItemToOtherPane = onCopyItemToOtherPane,
+            onPasteLinkItemToOtherPane = onPasteLinkItemToOtherPane,
         )
         linkManagerRequest?.let { req ->
             InventoryLinkManagerSheet(

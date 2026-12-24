@@ -88,6 +88,12 @@ internal fun ColumnScope.InventoryContentListSection(
     handlePrimaryItemTap: (InventoryItem) -> Unit,
     focusedEntryId: UUID? = null,
     leadingHeaderItems: List<InventoryScrollHeaderItem> = emptyList(),
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    isTargetForOtherPane: Boolean = false,
+    currentFolderName: String? = null,
+    onMoveSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    onCopySelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    onLinkSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
     val bulkVerbWearing = stringResource(R.string.inventory_bulk_verb_wearing)
@@ -420,6 +426,64 @@ internal fun ColumnScope.InventoryContentListSection(
                 },
                 onShare = { showBulkSharePicker = true },
                 onPermissions = { showBulkPermissionsSheet = true },
+                otherPaneTarget = otherPaneTarget,
+                canCopyToOtherPane = selectedTargets.any { target ->
+                    val item = (target as? InventoryTarget.Item)?.item ?: return@any false
+                    item.canOwnerCopy && !item.isLink
+                },
+                canLinkToOtherPane = selectedTargets.any { target ->
+                    val item = (target as? InventoryTarget.Item)?.item ?: return@any false
+                    !item.isLink
+                },
+                onMoveToOtherPane = otherPaneTarget?.let { target ->
+                    onMoveSelectionToOtherPane?.let { cb -> { cb(target) } }
+                },
+                onCopyToOtherPane = otherPaneTarget?.let { target ->
+                    onCopySelectionToOtherPane?.let { cb -> { cb(target) } }
+                },
+                onLinkToOtherPane = otherPaneTarget?.let { target ->
+                    onLinkSelectionToOtherPane?.let { cb -> { cb(target) } }
+                },
+            )
+        } else if (isTargetForOtherPane && !currentFolderName.isNullOrBlank()) {
+            InventoryTargetFolderBanner(folderName = currentFolderName)
+        }
+    }
+}
+
+@Composable
+private fun InventoryTargetFolderBanner(
+    folderName: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val itemSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("inventory_target_folder_banner"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Inventory.FolderImport,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = stringResource(R.string.inventory_target_folder_banner, folderName),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
             )
         }
     }
@@ -442,6 +506,12 @@ internal fun InventoryBulkActionBar(
     onDetach: () -> Unit,
     onShare: () -> Unit,
     onPermissions: () -> Unit,
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    canCopyToOtherPane: Boolean = false,
+    canLinkToOtherPane: Boolean = false,
+    onMoveToOtherPane: (() -> Unit)? = null,
+    onCopyToOtherPane: (() -> Unit)? = null,
+    onLinkToOtherPane: (() -> Unit)? = null,
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -480,6 +550,67 @@ internal fun InventoryBulkActionBar(
                     )
                 }
                 ThemedFlowActionRow {
+                    if (otherPaneTarget != null) {
+                        val targetLabel = otherPaneTarget.displayLabel.ifBlank {
+                            otherPaneTarget.folder.name.ifBlank {
+                                stringResource(R.string.social_info_my_inventory)
+                            }
+                        }
+                        if (onMoveToOtherPane != null) {
+                            ThemedButton(
+                                onClick = onMoveToOtherPane,
+                                enabled = !busy && capabilities.canMove,
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_bulk_move_to_other_pane"),
+                            ) {
+                                Icon(
+                                    LinkpointIcons.Inventory.FolderImport,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.inventory_action_move_to_pane, targetLabel))
+                            }
+                        }
+                        if (onCopyToOtherPane != null) {
+                            ThemedButton(
+                                onClick = onCopyToOtherPane,
+                                enabled = !busy && canCopyToOtherPane,
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_bulk_copy_to_other_pane"),
+                            ) {
+                                Icon(
+                                    LinkpointIcons.Action.Copy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.inventory_action_copy_to_pane, targetLabel))
+                            }
+                        }
+                        if (onLinkToOtherPane != null) {
+                            ThemedButton(
+                                onClick = onLinkToOtherPane,
+                                enabled = !busy && canLinkToOtherPane,
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_bulk_link_to_other_pane"),
+                            ) {
+                                Icon(
+                                    LinkpointIcons.Action.LinkSlurl,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.inventory_action_link_to_pane, targetLabel))
+                            }
+                        }
+                    }
                     ThemedButton(
                         onClick = onMove,
                         enabled = !busy && capabilities.canMove,
