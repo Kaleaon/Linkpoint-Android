@@ -125,6 +125,9 @@ import app.linkpoint.core.tools.LovenseEffect
 import app.linkpoint.core.tools.LovenseEngine
 import app.linkpoint.core.tools.LovenseStandardApiClient
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.LslBridgeConfig
+import app.linkpoint.core.tools.LslBridgeStatusSnapshot
+import app.linkpoint.core.tools.LslClientBridgeController
 import app.linkpoint.core.tools.LureReplyEvent
 import app.linkpoint.core.tools.MapBlockChunkScheduler
 import app.linkpoint.core.tools.MapTiles
@@ -2768,6 +2771,43 @@ class ViewerSession(
         lovense.updateConfig(config)
     }
 
+    /**
+     * Firestorm-compatible LSL Client Bridge controller for Flight Assist (up to 4096m) and
+     * anti-push MoveLock over the deterministic negative bridge channel (never channel 0).
+     */
+    val lslBridge: LslClientBridgeController = LslClientBridgeController(
+        scope = scope,
+        clock = clock,
+        initialConfig = LslBridgeConfig(enabled = false),
+        onSendCommand = { channel, message ->
+            if (channel < 0 && _state.value == ConnectionState.CONNECTED) {
+                val id = snapshotSessionIdentity() ?: return@LslClientBridgeController
+                circuit?.send(Messages.chatFromViewer(id.agentId, id.sessionId, message, ChatType.NORMAL, channel))
+            }
+        },
+    )
+
+    /** Reactive LSL Client Bridge status for World HUD and Settings. */
+    val lslBridgeStatus: StateFlow<LslBridgeStatusSnapshot> = lslBridge.status
+
+    fun configureLslBridge(config: LslBridgeConfig) {
+        lslBridge.updateConfig(config)
+    }
+
+    fun setLslBridgeFlightAssist(enabled: Boolean) {
+        lslBridge.setFlightAssistEnabled(enabled)
+    }
+
+    fun setLslBridgeMoveLock(enabled: Boolean) {
+        lslBridge.setMoveLockEnabled(enabled)
+    }
+
+    fun setLslBridgeMoveLockAutoRelease(enabled: Boolean) {
+        lslBridge.setMoveLockAutoRelease(enabled)
+    }
+
+    fun reconnectLslBridge(): Boolean = lslBridge.probeBridge()
+
     fun setRlvaEnabled(enabled: Boolean) {
         rlva.enabled = enabled
         if (!enabled) rlva.clearAll()
@@ -4969,7 +5009,9 @@ class ViewerSession(
     /**
      * Focus a single object media face (`(objectId, faceIndex)`), clearing focus on any other
      * previously focused impl in [mediaImpls]. If a [MediaEntry] exists on the object without a
-     * [MediaImplState] yet, creates and focuses the impl.
+     * [MediaImplState] yet, creates and focuses the impl. When the focused impl is `IDLE` or
+     * `STOPPED` and has a non-blank effective URL, starts loading it locally without posting to
+     * `ObjectMediaNavigate`.
      */
     fun focusObjectMedia(objectId: UUID, faceIndex: Int) {
         val targetKey = objectId to faceIndex
@@ -4981,16 +5023,17 @@ class ViewerSession(
             }
         }
         val _ = mediaImpls.compute(targetKey) { _, previous ->
+            val obj = scene.findByFullId(objectId)
+            val entry = obj?.mediaEntries?.getOrNull(faceIndex)
             if (previous != null) {
-                ObjectMediaPlayback.focus(previous)
+                ObjectMediaPlayback.focusAndLoad(previous, entry)
             } else {
-                val obj = scene.findByFullId(objectId) ?: return@compute null
-                val entry = obj.mediaEntries.getOrNull(faceIndex) ?: return@compute null
+                if (obj == null || entry == null) return@compute null
                 val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex)
                     ?.takeIf { it != FaceAppearance.NULL_ID }
                     ?: UUID.randomUUID()
                 val maxMediaDim = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
-                ObjectMediaPlayback.focus(
+                ObjectMediaPlayback.focusAndLoad(
                     ObjectMediaPlayback.newImpl(
                         objectId = objectId,
                         faceIndex = faceIndex,
@@ -4998,9 +5041,34 @@ class ViewerSession(
                         entry = entry,
                         maxTextureDimension = maxMediaDim,
                     ),
+                    entry,
                 )
             }
         }
+    }
+
+    /**
+     * Resolve `(isOwner, isGroupMember)` for [obj] relative to the local resident.
+     *
+     * When [assumeWornHudOwner] is true (worn HUD attachments), treats the local wearer as owner
+     * unless cached [ObjectPropertiesInfo] or [SimObject.ownerId] explicitly reports another owner.
+     */
+    fun mediaActorRelationFor(
+        obj: SimObject,
+        fullId: UUID? = obj.fullId,
+        assumeWornHudOwner: Boolean = false,
+    ): Pair<Boolean, Boolean> {
+        val props = objectPropertiesFor(obj.localId, fullId)
+        val selfId = this.selfId
+        val ownerId = (props?.ownerId ?: obj.ownerId)?.takeIf { it != ObjectMedia.NULL_ID }
+        val isOwner = when {
+            ownerId != null -> selfId != null && selfId == ownerId
+            assumeWornHudOwner -> true
+            else -> false
+        }
+        val groupId = props?.groupId?.takeIf { it != ObjectMedia.NULL_ID }
+        val isGroupMember = groupId != null && _groups.value.any { it.id == groupId }
+        return isOwner to isGroupMember
     }
 
     /** Clear first-click focus on all active object media impls. */
@@ -5291,6 +5359,7 @@ class ViewerSession(
         onEvictedFaces = ::restoreLocalTextureFaces,
         externalTextureExists = { id -> studioLocalAssets?.contains(id) == true },
         onEvictedPbrFaces = ::restoreLocalPbrFaces,
+        onClearedBomSlots = { scene.notifyAppearanceRevision() },
     )
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
@@ -5761,6 +5830,7 @@ class ViewerSession(
             )
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
+            agentIdBacking?.let { lslBridge.onSessionConnected(it) }
             if (matchingSnapshot != null) {
                 val clearedSnapshot = synchronized(reconnectSnapshotLock) {
                     if (reconnectSnapshot === matchingSnapshot) {
@@ -6646,6 +6716,7 @@ class ViewerSession(
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
             keepFollowCamIds to keepPromptIds
         }
+        resetAppearanceEditingDirty()
         if (releasedRlvaOnRegionChange) {
             _rlvaRestrictions.value = rlva.activeRestrictions()
             _rlvaVisionSphere.value = rlva.visionSphereState()
@@ -8591,6 +8662,9 @@ class ViewerSession(
                     _parcelOverlaySnapshot.value = parcelOverlayState.snapshot()
                 }
                 _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
+                val parcelAllowsScripts = (info.parcelFlags and ParcelFlags.ALLOW_OTHER_SCRIPTS) != 0L ||
+                    (selfId != null && info.ownerId == selfId)
+                lslBridge.onParcelScriptsChanged(parcelAllowsScripts)
                 val old = _parcelMedia.value
                 _parcelMedia.value = info.media
                 if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
@@ -8901,6 +8975,13 @@ class ViewerSession(
                 // out of chat; anything else falls through as ordinary object chat.
                 if (m.sourceType == 2 && m.chatType == 8 &&
                     lovense.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, "", m.message)
+                ) {
+                    return
+                }
+                // Firestorm/Linkpoint LSL Client Bridge OwnerSay interception: owner-verified
+                // bridge protocol frames update bridge state and are filtered out of local chat.
+                if (m.sourceType == 2 && m.chatType == 8 &&
+                    lslBridge.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, m.message)
                 ) {
                     return
                 }
@@ -17184,6 +17265,15 @@ class ViewerSession(
         val response: Incoming.AvatarSitResponse? = null,
         val awaitingAutoPilotArrival: Boolean = false,
         val rlvaForced: Boolean = false,
+        val requiresFreshSitRequest: Boolean = false,
+        val reRequestCount: Int = 0,
+    )
+
+    private data class SitReRequest(
+        val targetId: UUID,
+        val offset: Vec3,
+        val rlvaForced: Boolean,
+        val reRequestCount: Int,
     )
 
     private fun cancelPendingSit(stopWalkToSitAutoPilot: Boolean = false) {
@@ -17196,7 +17286,12 @@ class ViewerSession(
         }
     }
 
-    private fun requestSitInternal(targetId: UUID, offset: Vec3, rlvaForced: Boolean = false) {
+    private fun requestSitInternal(
+        targetId: UUID,
+        offset: Vec3,
+        rlvaForced: Boolean = false,
+        reRequestCount: Int = 0,
+    ) {
         val c = circuit ?: return
         synchronized(sitStateLock) {
             stopAutoPilot()
@@ -17211,6 +17306,7 @@ class ViewerSession(
                 requestedAtMs = now,
                 deadlineMs = now + SIT_REQUEST_TIMEOUT_MS,
                 rlvaForced = rlvaForced,
+                reRequestCount = reRequestCount,
             )
         }
         c.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
@@ -17220,71 +17316,92 @@ class ViewerSession(
         ?.let { scene.worldTransform(it) }
         ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(sitPosition) }
 
+    private fun failPendingSitRequest() {
+        synchronized(sitStateLock) {
+            pendingSitRequest = null
+            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+            val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
+            if (!stillSeatedOnObject) {
+                if (pendingSitTarget == PendingSitTarget.OBJECT) {
+                    pendingSitTarget = null
+                    pendingSitUntilMs = 0L
+                    pendingObjectSit = null
+                }
+                _sitCamera.value = null
+            }
+        }
+        _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
+    }
+
     private fun onAvatarSitResponse(m: Incoming.AvatarSitResponse) {
         if (m.targetId == Messages.NULL_UUID) {
-            synchronized(sitStateLock) {
-                pendingSitRequest = null
-                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
-                if (!stillSeatedOnObject) {
-                    if (pendingSitTarget == PendingSitTarget.OBJECT) {
-                        pendingSitTarget = null
-                        pendingSitUntilMs = 0L
-                        pendingObjectSit = null
-                    }
-                    _sitCamera.value = null
-                }
-            }
-            _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
+            failPendingSitRequest()
             return
         }
         if (m.autoPilot) {
             val targetPos = resolveSitTargetWorldPosition(m.targetId, m.sitPosition)
-            if (targetPos != null) {
-                var emitUnsitNotice = false
-                synchronized(sitStateLock) {
-                    val now = monotonicClock()
-                    val priorRequest = pendingSitRequest
-                    val priorOffset = priorRequest?.offset ?: Vec3.ZERO
-                    val isRlvaForced = priorRequest?.rlvaForced == true
-                    val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                    if (_isSeated.value || parented) {
-                        if (!isRlvaForced && !rlva.canUnsit()) {
-                            pendingSitRequest = null
-                            emitUnsitNotice = true
-                            return@synchronized
-                        }
-                        val triggeredStandTeleport = standUpInternal()
-                        if (triggeredStandTeleport) {
-                            return@synchronized
-                        }
-                    }
-                    pendingSitRequest = PendingSitRequest(
-                        targetId = m.targetId,
-                        offset = priorOffset,
-                        requestedAtMs = now,
-                        deadlineMs = now + SIT_AUTOPILOT_TIMEOUT_MS,
-                        response = m,
-                        awaitingAutoPilotArrival = true,
-                        rlvaForced = isRlvaForced,
-                    )
-                    val targetLabel = _objectProperties.value[m.targetId]?.name?.takeIf { it.isNotBlank() }
-                        ?: names[m.targetId]?.takeIf { it.isNotBlank() }
-                        ?: "Sit target"
-                    val _ = startAutoPilotTo(
-                        x = targetPos.x,
-                        y = targetPos.y,
-                        z = targetPos.z,
-                        label = targetLabel,
-                        stopDistanceMeters = 1.5f,
-                        announce = false,
-                    )
-                }
-                if (emitUnsitNotice) {
-                    _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
-                }
+            if (targetPos == null) {
+                failPendingSitRequest()
                 return
             }
+            var emitUnsitNotice = false
+            var failReRequestCap = false
+            synchronized(sitStateLock) {
+                val now = monotonicClock()
+                val priorRequest = pendingSitRequest
+                val priorOffset = priorRequest?.offset ?: Vec3.ZERO
+                val isRlvaForced = priorRequest?.rlvaForced == true
+                val priorReRequestCount = priorRequest?.reRequestCount ?: 0
+                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                val needsStandUp = _isSeated.value || parented
+                if (needsStandUp) {
+                    if (!isRlvaForced && !rlva.canUnsit()) {
+                        pendingSitRequest = null
+                        emitUnsitNotice = true
+                        return@synchronized
+                    }
+                    if (priorReRequestCount >= MAX_SIT_AUTOPILOT_RE_REQUESTS) {
+                        pendingSitRequest = null
+                        failReRequestCap = true
+                        return@synchronized
+                    }
+                    val triggeredStandTeleport = standUpInternal()
+                    if (triggeredStandTeleport) {
+                        return@synchronized
+                    }
+                }
+                pendingSitRequest = PendingSitRequest(
+                    targetId = m.targetId,
+                    offset = priorOffset,
+                    requestedAtMs = now,
+                    deadlineMs = now + SIT_AUTOPILOT_TIMEOUT_MS,
+                    response = m,
+                    awaitingAutoPilotArrival = true,
+                    rlvaForced = isRlvaForced,
+                    requiresFreshSitRequest = needsStandUp,
+                    reRequestCount = priorReRequestCount,
+                )
+                val targetLabel = _objectProperties.value[m.targetId]?.name?.takeIf { it.isNotBlank() }
+                    ?: names[m.targetId]?.takeIf { it.isNotBlank() }
+                    ?: "Sit target"
+                val started = startAutoPilotTo(
+                    x = targetPos.x,
+                    y = targetPos.y,
+                    z = targetPos.z,
+                    label = targetLabel,
+                    stopDistanceMeters = 1.5f,
+                    announce = false,
+                )
+                if (!started) {
+                    pendingSitRequest = null
+                }
+            }
+            if (emitUnsitNotice) {
+                _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+            } else if (failReRequestCap) {
+                failPendingSitRequest()
+            }
+            return
         }
         confirmSit(m)
     }
@@ -23803,7 +23920,10 @@ class ViewerSession(
     ): ByteArray {
         val dirtyState = currentAppearanceDirtyState()
         return when {
-            dirtyState.allSlotsLegacy -> ByteArray(0)
+            dirtyState.allSlotsLegacy -> {
+                val local = scene.avatarAppearance(avatarId)?.visualParams
+                if (local != null && local.isNotEmpty()) ByteArray(0) else incoming
+            }
 
             dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
                 incoming = incoming,
@@ -31731,13 +31851,9 @@ class ViewerSession(
      * original server texture UUIDs locally (no simulator packets sent).
      */
     fun removeLocalTexture(localTextureId: UUID) {
-        val hadBom = localTextures.bomBindingsForTexture(localTextureId).isNotEmpty()
         val restores = localTextures.removeTexture(localTextureId)
         val _ = studioLocalAssets?.removeTexture(localTextureId)
         restoreLocalTextureFaces(restores)
-        if (hadBom) {
-            scene.notifyAppearanceRevision()
-        }
     }
 
     /**
@@ -31750,16 +31866,9 @@ class ViewerSession(
      */
     fun handleStudioLocalTexturesEvicted(evictedIds: Collection<UUID>) {
         if (evictedIds.isEmpty()) return
-        var hadAnyBom = false
         for (evictedId in evictedIds) {
-            if (localTextures.bomBindingsForTexture(evictedId).isNotEmpty()) {
-                hadAnyBom = true
-            }
             val restores = localTextures.removeTexture(evictedId)
             restoreLocalTextureFaces(restores)
-        }
-        if (hadAnyBom) {
-            scene.notifyAppearanceRevision()
         }
     }
 
@@ -31773,9 +31882,6 @@ class ViewerSession(
         val result = localTextures.trimMemory(aggressive = aggressive)
         restoreLocalTextureFaces(result.faceRestores)
         restoreLocalPbrFaces(result.pbrFaceRestores)
-        if (result.clearedBomSlots.isNotEmpty()) {
-            scene.notifyAppearanceRevision()
-        }
         val studioResult = studioLocalAssets?.trimMemory(aggressive = aggressive)
         return if (studioResult == null || studioResult.evictedTextureIds.isEmpty()) {
             result.evictedTextureIds
@@ -31941,24 +32047,10 @@ class ViewerSession(
      * Clear only transient online prim-face and BoM local texture bindings without deleting
      * persisted [studioLocalAssets] files on disk.
      */
-    fun clearLocalTextureBindings(): Set<UUID> {
-        val hadBom = localTextures.activeBomBindings.value.isNotEmpty()
-        val cleared = localTextures.clearFaceBindings()
-        if (hadBom) {
-            scene.notifyAppearanceRevision()
-        }
-        return cleared
-    }
+    fun clearLocalTextureBindings(): Set<UUID> = localTextures.clearFaceBindings()
 
     /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
-    fun clearLocalTextures(): Set<UUID> {
-        val hadBom = localTextures.activeBomBindings.value.isNotEmpty()
-        val cleared = localTextures.clear()
-        if (hadBom) {
-            scene.notifyAppearanceRevision()
-        }
-        return cleared
-    }
+    fun clearLocalTextures(): Set<UUID> = localTextures.clear()
 
     /**
      * Enable, update, or clear an object's point light (`ObjectExtraParams`, Low 99,
@@ -38876,6 +38968,8 @@ class ViewerSession(
     ) {
         var systemMessage: String? = null
         var sitToConfirm: Incoming.AvatarSitResponse? = null
+        var sitToReRequest: SitReRequest? = null
+        var emitUnableToSitNotice = false
         synchronized(sitStateLock) {
             synchronized(autoPilotLock) {
                 if (initialStopDistance != null) {
@@ -39013,9 +39107,43 @@ class ViewerSession(
                                 if (initialState != null) _autoPilot.value = initialState
                                 val sitResp = activeSitWalk?.response
                                 if (sitResp != null) {
-                                    pendingSitRequest = null
-                                    stopAutoPilot()
-                                    sitToConfirm = sitResp
+                                    if (activeSitWalk.requiresFreshSitRequest) {
+                                        val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                                        if (parented || standUpLatchUntilMs != 0L) {
+                                            setMovement(
+                                                forward = 0,
+                                                strafe = 0,
+                                                up = 0,
+                                                yaw = yaw,
+                                                fly = canFly && wasFlying,
+                                                fromAutoPilot = true,
+                                            )
+                                            emitAutoPilotYawIfChanged(yaw)
+                                            _autoPilot.value = ap.copy(
+                                                targetX = tx,
+                                                targetY = ty,
+                                                targetZ = tz,
+                                                distanceMeters = totalDist,
+                                            )
+                                            return@synchronized
+                                        }
+                                        pendingSitRequest = null
+                                        stopAutoPilot()
+                                        if (activeSitWalk.reRequestCount >= MAX_SIT_AUTOPILOT_RE_REQUESTS) {
+                                            emitUnableToSitNotice = true
+                                        } else {
+                                            sitToReRequest = SitReRequest(
+                                                targetId = activeSitWalk.targetId,
+                                                offset = activeSitWalk.offset,
+                                                rlvaForced = activeSitWalk.rlvaForced,
+                                                reRequestCount = activeSitWalk.reRequestCount + 1,
+                                            )
+                                        }
+                                    } else {
+                                        pendingSitRequest = null
+                                        stopAutoPilot()
+                                        sitToConfirm = sitResp
+                                    }
                                 } else {
                                     stopAutoPilot()
                                     systemMessage = "Arrived at ${ap.label}"
@@ -39087,6 +39215,17 @@ class ViewerSession(
             }
         }
         sitToConfirm?.let { confirmSit(it) }
+        sitToReRequest?.let { req ->
+            requestSitInternal(
+                targetId = req.targetId,
+                offset = req.offset,
+                rlvaForced = req.rlvaForced,
+                reRequestCount = req.reRequestCount,
+            )
+        }
+        if (emitUnableToSitNotice) {
+            _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
+        }
         systemMessage?.let { system(it) }
     }
 
@@ -39290,6 +39429,7 @@ class ViewerSession(
             rlva.clearAll()
             _rlvaRestrictions.value = emptyList()
             _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
+            lslBridge.onSessionDisconnected()
             _teleportSession.value = null
             _teleportHistory.value = TeleportHistoryState()
             synchronized(autoPilotLock) {
@@ -39849,6 +39989,12 @@ class ViewerSession(
             // Publish isFlying last (see applyReconciledFlightStateLocked).
             _isFlying.value = enabled
         }
+        lslBridge.onFlightStateChanged(
+            isFlying = enabled,
+            isSeated = _isSeated.value,
+            rlvaCanFly = rlva.canFly(),
+            altitudeMeters = _agentPosition.value?.z,
+        )
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
     }
 
@@ -40124,6 +40270,12 @@ class ViewerSession(
             // Publish isFlying last (see applyReconciledFlightStateLocked).
             _isFlying.value = false
         }
+        lslBridge.onFlightStateChanged(
+            isFlying = false,
+            isSeated = _isSeated.value,
+            rlvaCanFly = rlva.canFly(),
+            altitudeMeters = _agentPosition.value?.z,
+        )
     }
 
     private fun applyReconciledFlightStateLocked(flying: Boolean) {
@@ -40454,6 +40606,18 @@ class ViewerSession(
             _isFlying.value = effectiveFly
             flags
         }
+        lslBridge.onFlightStateChanged(
+            isFlying = _isFlying.value,
+            isSeated = _isSeated.value,
+            rlvaCanFly = rlvaCanFly,
+            altitudeMeters = _agentPosition.value?.z,
+        )
+        if (!fromAutoPilot) {
+            lslBridge.onIntentionalMovementChanged(
+                isMoving = forward != 0 || strafe != 0 || up != 0,
+                isSeated = _isSeated.value,
+            )
+        }
         if (_state.value == ConnectionState.CONNECTED) {
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
@@ -40753,6 +40917,12 @@ class ViewerSession(
             val z = worldPos.z
             if (p == null || kotlin.math.abs(p.x - x) >= 0.01f || kotlin.math.abs(p.y - y) >= 0.01f || kotlin.math.abs(p.z - z) >= 0.01f) {
                 _agentPosition.value = Vec3(x, y, z)
+                lslBridge.onAltitudeChanged(
+                    altitudeMeters = z,
+                    isFlying = _isFlying.value,
+                    isSeated = seated,
+                    rlvaCanFly = rlva.canFly(),
+                )
             }
         }
         val nextSwimming = computeIsSwimming(
@@ -40966,6 +41136,7 @@ class ViewerSession(
         private const val SIT_TRANSITION_GRACE_MS = 3_000L
         private const val SIT_REQUEST_TIMEOUT_MS = 5_000L
         private const val SIT_AUTOPILOT_TIMEOUT_MS = 15_000L
+        internal const val MAX_SIT_AUTOPILOT_RE_REQUESTS = 2
         private const val FLY_TRANSITION_GRACE_MS = 3_000L
         private const val STAND_UP_LATCH_MS = 600L
         private const val SIT_ON_GROUND_LATCH_MS = 600L
