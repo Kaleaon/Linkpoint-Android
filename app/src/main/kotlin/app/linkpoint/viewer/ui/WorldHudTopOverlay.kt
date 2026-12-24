@@ -671,6 +671,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     assetTelemetryProvider = host::assetPipelineTelemetrySnapshot,
                                     streamerStatsProvider = host::textureStreamerTelemetrySnapshot,
                                     networkTelemetryProvider = host::networkTelemetrySnapshot,
+                                    avatarComplexityProvider = host::avatarComplexitySummarySnapshot,
                                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                                     maxOverlayHeight = perfLagMaxHeightDp,
                                 )

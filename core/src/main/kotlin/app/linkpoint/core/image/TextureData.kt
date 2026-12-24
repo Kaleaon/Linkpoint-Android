@@ -1799,6 +1799,7 @@ class TextureFetcher(
                     isPartialTarget = cachedCompressed.isPreviewMip
                     cachedCompressed
                 } else {
+                    telemetry.recordMiss()
                     var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
                     var stagedBytes = 0L
                     if (diskCache != null && diskCache.enabled) {
@@ -2016,6 +2017,7 @@ class TextureFetcher(
             val reqGen = generation.get()
             return runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                telemetry.recordMiss()
                 var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
                 var stagedBytes = 0L
                 val rawSize = rawBytes!!.size.toLong()
@@ -2226,6 +2228,7 @@ class TextureFetcher(
                     isPreview = cachedCompressed.isPreviewMip
                     cachedCompressed
                 } else {
+                    telemetry.recordMiss()
                     var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = true)
                     var stagedBytes = 0L
                     if (diskCache != null && diskCache.enabled) {
@@ -2798,8 +2801,11 @@ class TextureFetcher(
                                 telemetry.beginHttpRequest()
                                 val httpStartNs = System.nanoTime()
                                 try {
-                                    http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes).also {
-                                        telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+                                    http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes).also { response ->
+                                        telemetry.recordHttpFetchNanos(
+                                            elapsedNanos = System.nanoTime() - httpStartNs,
+                                            responseBytes = response.body.size.toLong(),
+                                        )
                                     }
                                 } catch (e: CancellationException) {
                                     throw e
@@ -2816,8 +2822,11 @@ class TextureFetcher(
                             telemetry.beginHttpRequest()
                             val httpStartNs = System.nanoTime()
                             try {
-                                http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes).also {
-                                    telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+                                http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes).also { response ->
+                                    telemetry.recordHttpFetchNanos(
+                                        elapsedNanos = System.nanoTime() - httpStartNs,
+                                        responseBytes = response.body.size.toLong(),
+                                    )
                                 }
                             } catch (e: CancellationException) {
                                 throw e
@@ -2860,11 +2869,11 @@ class TextureFetcher(
     ): ByteArray {
         if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
         synchronized(rawMemLock) { rawMemLru[id] }?.let {
-            telemetry.recordRamHit()
+            telemetry.recordRawRamHit()
             return it
         }
         readDiskCachedRaw(cacheKey)?.let {
-            telemetry.recordDiskHit()
+            telemetry.recordRawDiskHit()
             return it
         }
 
@@ -2881,11 +2890,11 @@ class TextureFetcher(
             runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 synchronized(rawMemLock) { rawMemLru[id] }?.let {
-                    telemetry.recordRamHit()
+                    telemetry.recordRawRamHit()
                     return@runCatching it
                 }
                 readDiskCachedRaw(cacheKey)?.let {
-                    telemetry.recordDiskHit()
+                    telemetry.recordRawDiskHit()
                     return@runCatching it
                 }
                 if (_sceneFetchPaused) {
@@ -2895,7 +2904,6 @@ class TextureFetcher(
                     ?: throw NoCapabilityException("No capability for Texture $id")
                 val expectedDirGen = diskCache?.dirGeneration()
                 val url = capabilityAssetUrl(activeCap, "texture_id", id)
-                telemetry.recordMiss()
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 if (diskCache != null && diskCache.enabled) {

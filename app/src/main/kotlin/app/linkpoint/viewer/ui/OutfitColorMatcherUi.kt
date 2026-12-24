@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 
 private val EXTENDED_MANUAL_SWATCHES: List<Pair<String, Int>> = listOf(
@@ -82,7 +81,7 @@ internal fun presetColorSwatchLabel(swatch: PresetColorSwatch): String = when (s
 
 /**
  * Horizontal color-matcher bar displaying an optional "Match Color" camera pill button followed
- * by circular preset hue swatches (and any active custom camera-sampled swatch).
+ * by preset hue swatches (and any active custom camera-sampled swatch).
  */
 @Composable
 internal fun OutfitColorSwatchFilterBar(
@@ -93,6 +92,7 @@ internal fun OutfitColorSwatchFilterBar(
     onMatchColorClick: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val swatchShape = LocalLinkpointLook.current.swatchShape
     val normalizedSelected = selectedColorArgb?.let(OutfitColorPalette::toOpaqueArgb)
     val isPresetSelected = normalizedSelected != null &&
         PresetColorSwatch.entries.any { OutfitColorPalette.toOpaqueArgb(it.argb) == normalizedSelected }
@@ -156,22 +156,26 @@ internal fun OutfitColorSwatchFilterBar(
                 Box(
                     modifier = Modifier
                         .size(if (isSelected) 36.dp else 32.dp)
-                        .clip(CircleShape)
+                        .clip(swatchShape)
                         .then(
                             if (isSelected) {
                                 Modifier
-                                    .border(2.dp, cs.secondary, CircleShape)
+                                    .themedBorder(
+                                        width = 2.dp,
+                                        color = cs.secondary,
+                                        shape = swatchShape,
+                                    )
                                     .padding(3.dp)
                             } else {
                                 Modifier
                             },
                         )
-                        .clip(CircleShape)
+                        .clip(swatchShape)
                         .background(Color(presetOpaque))
-                        .border(
+                        .themedBorder(
                             width = 1.dp,
                             color = cs.outlineVariant.copy(alpha = 0.5f),
-                            shape = CircleShape,
+                            shape = swatchShape,
                         ),
                 )
             }
@@ -192,6 +196,7 @@ internal fun OutfitDominantPaletteRow(
 ) {
     if (dominantColors.isEmpty()) return
     val cs = MaterialTheme.colorScheme
+    val swatchShape = LocalLinkpointLook.current.swatchShape
     val matchPercent = remember(dominantColors, targetColorArgb) {
         targetColorArgb?.let { target ->
             OutfitColorPalette.minCieLabDistance(target, dominantColors)
@@ -214,12 +219,12 @@ internal fun OutfitDominantPaletteRow(
                 Box(
                     modifier = Modifier
                         .size(10.dp)
-                        .clip(CircleShape)
+                        .clip(swatchShape)
                         .background(Color(OutfitColorPalette.toOpaqueArgb(argb)))
-                        .border(
+                        .themedBorder(
                             width = 0.5.dp,
                             color = cs.outlineVariant.copy(alpha = 0.6f),
-                            shape = CircleShape,
+                            shape = swatchShape,
                         ),
                 )
             }
@@ -247,7 +252,9 @@ internal fun ManualColorSwatchPickerDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val swatchShape = look.swatchShape
     val normalizedSelected = selectedColorArgb?.let(OutfitColorPalette::toOpaqueArgb)
 
     ThemedDialog(
@@ -306,19 +313,27 @@ internal fun ManualColorSwatchPickerDialog(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .clip(CircleShape)
+                                .clip(swatchShape)
                                 .then(
                                     if (isSelected) {
                                         Modifier
-                                            .border(2.dp, cs.primary, CircleShape)
+                                            .themedBorder(
+                                                width = 2.dp,
+                                                color = cs.primary,
+                                                shape = swatchShape,
+                                            )
                                             .padding(3.dp)
                                     } else {
                                         Modifier
                                     },
                                 )
-                                .clip(CircleShape)
+                                .clip(swatchShape)
                                 .background(Color(opaque))
-                                .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape),
+                                .themedBorder(
+                                    width = 1.dp,
+                                    color = cs.outlineVariant.copy(alpha = 0.6f),
+                                    shape = swatchShape,
+                                ),
                         )
                     }
                 }
