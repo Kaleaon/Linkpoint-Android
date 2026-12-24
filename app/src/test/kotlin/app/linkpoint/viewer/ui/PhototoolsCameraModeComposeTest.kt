@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -177,5 +178,35 @@ class PhototoolsCameraModeComposeTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_cam_free_pan").assertIsSelected()
         val _ = composeRule.onNodeWithTag("phototools_cam_mouselook").assertIsNotSelected()
+    }
+
+    @Test
+    fun cameraTabExposesRollAndFovSlidersAndResetRestoresDefaults() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rig = CameraRig().apply {
+            fovDegrees = 42f
+            rollDegrees = 18f
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PhototoolsDrawer(
+                    host = host,
+                    cameraRig = rig,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("phototools_tab_camera").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("phototools_fov_slider").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("phototools_roll_slider").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("phototools_reset_cam").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(60f, rig.fovDegrees, 1e-4f)
+        assertEquals(0f, rig.rollDegrees, 1e-4f)
     }
 }

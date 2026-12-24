@@ -983,6 +983,7 @@ class SplitSpecularPackerTest {
         )
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun splitSpecularRefusesNullBomAndInvisibleSourceIdsInEitherSlot() = runTest {

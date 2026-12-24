@@ -5672,6 +5672,21 @@ private fun MetroPivotShell(
 
 internal fun resolveRuleAndRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 104.dp else 56.dp
 
+internal fun resolveRuleAndRailMinHeaderHeight(
+    mergeHeaderIntoRail: Boolean,
+    fontScale: Float = 1f,
+): Dp {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    // Compressed header column: 2dp top padding + 2-line labelSmall wordmark (32dp * fontScale)
+    // + 2dp spacer + 2dp accent bar + 2dp spacer.
+    val compressedWordmarkBlockHeight = 8.dp + 32.dp * safeFontScale
+    return if (mergeHeaderIntoRail) {
+        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + compressedWordmarkBlockHeight
+    } else {
+        compressedWordmarkBlockHeight
+    }
+}
+
 /** 5. Art Deco: architectural left rail on wide screens and double-ruled bottom bar on phones. */
 @Composable
 private fun RuleAndRailShell(
@@ -5698,6 +5713,14 @@ private fun RuleAndRailShell(
             .testTag("shell_rule_rail"),
     ) {
         if (compactPolicy.useStartRail) {
+            val ruleRailMinHeaderHeight = resolveRuleAndRailMinHeaderHeight(
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                fontScale = currentEffectiveFontScale(),
+            )
+            val ruleRailBaseHeaderHeight = maxOf(
+                resolveRuleAndRailBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
+                ruleRailMinHeaderHeight,
+            )
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
@@ -5710,8 +5733,8 @@ private fun RuleAndRailShell(
                 contentPadding = PaddingValues(vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 10.dp)),
                 baseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp),
                 baseItemHeight = 68.dp,
-                baseHeaderHeight = resolveRuleAndRailBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
-                extraFixedHeight = 76.dp,
+                baseHeaderHeight = ruleRailBaseHeaderHeight,
+                minHeaderHeight = ruleRailMinHeaderHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {

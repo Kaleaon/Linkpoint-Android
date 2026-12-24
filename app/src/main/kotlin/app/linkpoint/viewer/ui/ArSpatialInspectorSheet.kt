@@ -10,7 +10,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -78,6 +77,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
@@ -746,8 +746,7 @@ private fun ArInspectorMetricCallouts(
         val density = LocalLinkpointLook.current.densityTokens
         val useCompactRow = isCompactHeight || maxHeight < 120.dp
         if (useCompactRow) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            LinkpointHorizontalScrollStrip(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -934,10 +933,9 @@ private fun ArInspectorBottomDock(
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    Row(
+                    LinkpointHorizontalScrollStrip(
                         modifier = Modifier
                             .weight(1f)
-                            .horizontalScroll(rememberScrollState())
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                     ) {
@@ -964,10 +962,9 @@ private fun ArInspectorBottomDock(
             }
 
             // Row 3: Action Buttons (48dp touch targets; hides AR surface controls in 3D fallback)
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .testTag("ar_spatial_inspector_actions_row"),
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {

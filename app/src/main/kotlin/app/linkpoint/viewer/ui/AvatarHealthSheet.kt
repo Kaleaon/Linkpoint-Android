@@ -384,6 +384,7 @@ fun AvatarHealthSheet(
                         } else {
                             entries.take(5)
                         }
+                        val inventory by host.session.inventory.collectAsStateWithLifecycle()
                         val detachLabel = stringResource(R.string.world_avatar_health_complexity_detach)
                         for ((idx, entry) in visibleEntries.withIndex()) {
                             if (idx > 0) {
@@ -392,7 +393,7 @@ fun AvatarHealthSheet(
                             val resolvedName = resolveComplexityAttachmentName(
                                 entry = entry,
                                 host = host,
-                                inv = host.session.inventory.value,
+                                inv = inventory,
                             )
                             val pointLabel = if (entry.attachmentPoint > 0) {
                                 AttachmentPoints.nameOf(entry.attachmentPoint)

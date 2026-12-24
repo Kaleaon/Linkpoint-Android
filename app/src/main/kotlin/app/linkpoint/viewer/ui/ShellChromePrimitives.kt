@@ -2392,6 +2392,7 @@ internal fun DecoratedScrollableShellRail(
     baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
     baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
     baseHeaderHeight: Dp = 0.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
     minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
@@ -2427,6 +2428,7 @@ internal fun DecoratedScrollableShellRail(
             baseItemHeight = baseItemHeight,
             baseSubItemHeight = baseSubItemHeight,
             baseHeaderHeight = baseHeaderHeight,
+            minHeaderHeight = minHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
             minHeaderHeight = minHeaderHeight,
@@ -2688,6 +2690,9 @@ internal fun AdaptiveM3NavigationRail(
     itemCount: Int = NavDestination.ALL_ITEMS.size,
     baseItemHeight: Dp = 68.dp,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+    baseHeaderHeight: Dp = 0.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+    extraFixedHeight: Dp = 4.dp,
     overflowFadeColor: Color = containerColor,
     content: @Composable AdaptiveShellRailScope.() -> Unit,
 ) {
@@ -2743,9 +2748,11 @@ internal fun AdaptiveM3NavigationRail(
                 availableHeight = availableHeight,
                 itemCount = itemCount,
                 baseItemHeight = baseItemHeight,
+                baseHeaderHeight = baseHeaderHeight,
                 baseGap = baseGap,
                 primaryItemMinHeight = primaryItemMinHeight,
-                extraFixedHeight = 4.dp,
+                minHeaderHeight = minHeaderHeight,
+                extraFixedHeight = extraFixedHeight,
             )
             val isOverflowing = fitMetrics.requiresScroll || showTopOverflow || showBottomOverflow
             val overflowClearance = if (showTopOverflow || showBottomOverflow) {
@@ -2875,7 +2882,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             modifier = modifier
                 .railItemModifier(selected = selected, minHeight = itemHeight)
                 .heightIn(min = itemHeight)
-                .widthIn(min = 56.dp, max = 108.dp)
+                .widthIn(min = 56.dp)
                 .padding(horizontal = 4.dp),
         ) {
             Row(
