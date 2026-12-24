@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.Locale
@@ -2043,6 +2044,7 @@ internal fun PspXmbShell(
 internal data class MacAquaTabGelStyle(
     val base: Color,
     val highlight: Color,
+    val contentColor: Color,
     val cornerRadius: Dp,
     val activeDotColor: Color,
 )
@@ -2052,33 +2054,35 @@ internal fun resolveMacAquaTabGelStyle(
     primaryContainer: Color,
     primary: Color,
     specularHighlight: Color,
+    onPrimaryContainer: Color,
+    onPrimary: Color = Color.White,
+    scrim: Color = Color.Black,
     baseAlpha: Float = 1f,
 ): MacAquaTabGelStyle {
-    val isLightContainer = ColorContrast.relativeLuminance(primaryContainer) >= 0.45
-    val groundedBase = if (isLightContainer) {
-        ColorContrast.blend(primaryContainer, primary, 0.16f)
+    val containerWithAlpha = if (baseAlpha < 1f) {
+        primaryContainer.copy(alpha = baseAlpha) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
     } else {
         primaryContainer
     }
-    val adjustedHighlight = if (isLightContainer) {
-        specularHighlight.copy(alpha = 0.50f)
-    } else {
-        specularHighlight
-    }
-    val resolvedBase = if (baseAlpha < 1f) {
-        groundedBase.copy(alpha = baseAlpha) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-    } else {
-        groundedBase
-    }
+    val gel = resolveMacAquaGelStyle(
+        containerColor = containerWithAlpha,
+        primary = primary,
+        scrim = scrim,
+        specularHighlight = specularHighlight,
+        foreground = onPrimaryContainer,
+        alternateForeground = onPrimary,
+        cornerRadius = layout.navIndicatorRadius.topStart,
+    )
     val activeDotColor = ColorContrast.ensureMinContrast(
         fg = primary,
-        bg = groundedBase,
+        bg = gel.base.copy(alpha = 1f),
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
     return MacAquaTabGelStyle(
-        base = resolvedBase,
-        highlight = adjustedHighlight,
-        cornerRadius = layout.navIndicatorRadius.topStart,
+        base = gel.base,
+        highlight = gel.highlight,
+        contentColor = requireNotNull(gel.contentColor),
+        cornerRadius = gel.cornerRadius,
         activeDotColor = activeDotColor,
     )
 }
@@ -2102,12 +2106,18 @@ internal fun MacAquaShell(
         primaryContainer = cs.primaryContainer,
         primary = cs.primary,
         specularHighlight = lp.specularHighlight,
+        onPrimaryContainer = cs.onPrimaryContainer,
+        onPrimary = cs.onPrimary,
+        scrim = cs.scrim,
     )
     val dockTabGelStyle = resolveMacAquaTabGelStyle(
         layout = layout,
         primaryContainer = cs.primaryContainer,
         primary = cs.primary,
         specularHighlight = lp.specularHighlight,
+        onPrimaryContainer = cs.onPrimaryContainer,
+        onPrimary = cs.onPrimary,
+        scrim = cs.scrim,
         baseAlpha = 0.92f,
     )
     val spacingUnit = layout.spacingUnit
@@ -2200,14 +2210,14 @@ internal fun MacAquaShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    tint = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    color = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
                                     maxLines = 2,
@@ -2224,14 +2234,14 @@ internal fun MacAquaShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    tint = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     iconSize = 20.dp,
                                     active = active,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    color = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
                                     maxLines = 2,
@@ -2348,7 +2358,7 @@ internal fun MacAquaShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    tint = if (active) dockTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     iconSize = 19.dp,
                                     active = active,
                                 )
@@ -2356,7 +2366,7 @@ internal fun MacAquaShell(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    color = if (active) dockTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,

@@ -3142,7 +3142,7 @@ object LookResolver {
 
     /**
      * Pure, JVM-testable resolver for [DesktopMenuBarTokens] (all 6 fields).
-     * Enforces at least `24.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for WCAG 2.2 SC 2.5.8 compliance.
+     * Enforces at least `48.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for Android 48dp touch-target compliance.
      */
     fun resolveDesktopMenuBarChrome(
         desktopAdaptation: DesktopAdaptation,
@@ -3161,7 +3161,7 @@ object LookResolver {
             isChamfer = isChamfer,
         )
         return ResolvedDesktopMenuBarChrome(
-            height = menuBar.height.coerceAtLeast(24.dp),
+            height = menuBar.height.coerceAtLeast(48.dp),
             fontSize = menuBar.fontSize,
             letterSpacingEm = menuBar.letterSpacingEm,
             textTransform = menuBar.textTransform,
@@ -3179,7 +3179,7 @@ object LookResolver {
 
     /**
      * Pure, JVM-testable resolver for [DesktopTaskbarTokens] (all 4 fields).
-     * Enforces at least `24.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for WCAG 2.2 SC 2.5.8 compliance.
+     * Enforces at least `48.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for Android 48dp touch-target compliance.
      */
     fun resolveDesktopTaskbarChrome(
         desktopAdaptation: DesktopAdaptation,
@@ -3188,7 +3188,7 @@ object LookResolver {
     ): ResolvedDesktopTaskbarChrome {
         val taskbar = desktopAdaptation.taskbar
         return ResolvedDesktopTaskbarChrome(
-            height = taskbar.height.coerceAtLeast(24.dp),
+            height = taskbar.height.coerceAtLeast(48.dp),
             buttonRadius = taskbar.buttonRadius,
             buttonShape = resolveDesktopCornerShape(
                 radius = taskbar.buttonRadius,
@@ -3248,6 +3248,8 @@ object LookResolver {
 
     private fun isSwissGridLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.SWISS_GRID || (layout.look.head == HeadStyle.STACK && layout.look.card == CardStyle.RULE)
 
+    private fun isBrutalistLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.BRUTALIST
+
     fun resolveFloaterChrome(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -3264,25 +3266,28 @@ object LookResolver {
         val sweep = desktopAdaptation.sweep
         val isEditorialPress = isPressEditorialLayout(layout)
         val isSwissGrid = isSwissGridLayout(layout)
+        val isBrutalist = isBrutalistLayout(layout)
         val rawHeaderStyle = when {
             isEditorialPress -> DesktopHeaderStyle.EDITORIAL
             isSwissGrid -> DesktopHeaderStyle.RULE
+            isBrutalist -> DesktopHeaderStyle.FLAT
             else -> wc.headerStyle
         }
         val cornerStyle = when {
             isEditorialPress -> DesktopCornerStyle.QUIET
-            isSwissGrid -> DesktopCornerStyle.SHARP
+            isSwissGrid || isBrutalist -> DesktopCornerStyle.SHARP
             else -> wc.cornerStyle
         }
-        val effectivePanelRadius = if (isSwissGrid) 0.dp else wc.panelRadius
-        val effectiveControlRadius = if (isSwissGrid) 0.dp else wc.controlRadius
-        val effectiveTitleCapRadius = if (isSwissGrid) 0.dp else sweep.titleCapRadius
+        val effectivePanelRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.panelRadius
+        val effectiveControlRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.controlRadius
+        val effectiveTitleCapRadius = if (isSwissGrid || isBrutalist) 0.dp else sweep.titleCapRadius
         val surfaceTreatment = surfaceTreatmentFor(layout)
         val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
         val isFrostedTreatment = surfaceTreatment == SurfaceTreatment.FROSTED
         val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
         val isSweepDesk = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             (
                 layout.look.head == HeadStyle.SWEEP ||
                     (!isGlossTreatment && !isAquaPorcelainTreatment && rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW)
@@ -3300,6 +3305,7 @@ object LookResolver {
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
         val isMacAquaChrome = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
@@ -3316,6 +3322,7 @@ object LookResolver {
         val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
         val isGeometricStepped = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             (isArtDecoRuleLayout || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
             !isBevelFrame &&
             !isTitlebarChrome &&
@@ -3325,6 +3332,7 @@ object LookResolver {
         val headerStyle = if (isGeometricStepped) DesktopHeaderStyle.GEOMETRIC_STEPPED else rawHeaderStyle
         val isGlassChrome = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
@@ -3333,7 +3341,7 @@ object LookResolver {
             (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment || isFrostedTreatment)
 
         val shape: Shape = when {
-            isBevelFrame || isSharpFlatOverlay || isSwissGrid -> RectangleShape
+            isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist -> RectangleShape
 
             isMacAquaChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
@@ -3437,7 +3445,7 @@ object LookResolver {
                 }
             }
 
-            isFlatOverlay -> DesktopShadowSpec.NONE
+            isFlatOverlay || isBrutalist -> DesktopShadowSpec.NONE
 
             !wc.shadow.enabled -> DesktopShadowSpec.NONE
 
@@ -3450,7 +3458,7 @@ object LookResolver {
                 color = wc.shadow.color.copy(alpha = (wc.shadow.color.alpha * 0.65f).coerceIn(0f, 1f)),
             )
         }
-        val elevation: Dp = if (isBevelFrame || isFlatOverlay) {
+        val elevation: Dp = if (isBevelFrame || isFlatOverlay || isBrutalist) {
             0.dp
         } else {
             resolveDesktopShadowElevation(
@@ -3643,9 +3651,10 @@ object LookResolver {
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
         val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
-        val showElbowBar = !isEditorialPress && !isSwissGrid && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
+        val showElbowBar = !isEditorialPress && !isSwissGrid && !isBrutalist && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
         val elbowBadgeVisible = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             (
                 (isSweepDesk && (layout.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
                     (sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER)
@@ -3679,7 +3688,7 @@ object LookResolver {
         }
         val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
         val actionButtonShape = when {
-            isTitlebarChrome || isBevelFrame || isSharpFlatOverlay || isGeometricStepped || isSwissGrid -> RectangleShape
+            isTitlebarChrome || isBevelFrame || isSharpFlatOverlay || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
             isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
             effectiveControlRadius <= 0.dp -> RectangleShape
             else -> RoundedCornerShape(effectiveControlRadius)
@@ -3765,7 +3774,8 @@ object LookResolver {
         val resolvedDesktopAdaptation = if (
             layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
             isPressEditorialLayout(layout) ||
-            isSwissGridLayout(layout)
+            isSwissGridLayout(layout) ||
+            isBrutalistLayout(layout)
         ) {
             layout.desktopAdaptation
         } else {
@@ -4664,13 +4674,9 @@ object LookResolver {
         }
         val isCyberpunkOrWireframeHud = usesWireframeHud || layout.navChrome == NavChrome.CYBERPUNK
         val hudOverlayBorderWidth = if (usesWireframeHud) controlBorderWidth else 1.5.dp
-        val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else 0.94f
+        val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudBannerSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
-        val hudMacroStripSurfaceAlpha = when {
-            isBrutalist -> 1.0f
-            isCyberpunkOrWireframeHud -> HUD_OVERLAY_SURFACE_ALPHA
-            else -> 0.82f
-        }
+        val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudBorderSurfaces = listOf(
             cardContrastSurface,
             panelSurface,
