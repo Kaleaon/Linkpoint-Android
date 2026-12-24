@@ -266,10 +266,21 @@ internal object InventorySharePickerLogic {
         state: InventoryState,
         item: InventoryItem,
         rlvaAllowsShare: Boolean = true,
+        activeWornItemIds: Set<UUID> = emptySet(),
     ): InventoryShareCandidateEvaluation {
         val target = InventoryTarget.Item(item)
-        val caps = InventoryActionLogic.capabilitiesFor(state, target, rlvaAllowsShare = rlvaAllowsShare)
-        val validationError = InventoryActionLogic.shareValidationError(state, target, rlvaAllowsShare = rlvaAllowsShare)
+        val caps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = target,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
+        val validationError = InventoryActionLogic.shareValidationError(
+            state = state,
+            target = target,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
         val canGive = InventoryActionLogic.canGiveItem(item)
         val blockedReason = validationError
             ?: if (!canGive) {
@@ -297,10 +308,21 @@ internal object InventorySharePickerLogic {
         state: InventoryState,
         folder: InventoryFolder,
         rlvaAllowsShare: Boolean = true,
+        activeWornItemIds: Set<UUID> = emptySet(),
     ): InventoryShareCandidateEvaluation {
         val target = InventoryTarget.Folder(folder)
-        val caps = InventoryActionLogic.capabilitiesFor(state, target, rlvaAllowsShare = rlvaAllowsShare)
-        val validationError = InventoryActionLogic.shareValidationError(state, target, rlvaAllowsShare = rlvaAllowsShare)
+        val caps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = target,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
+        val validationError = InventoryActionLogic.shareValidationError(
+            state = state,
+            target = target,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
         val blockedReason = validationError
             ?: if (!caps.canShare) {
                 InventoryShareBlockedReason.FOLDER_CANNOT_BE_SHARED
@@ -331,6 +353,14 @@ internal fun InventorySharePickerSheet(
 ) {
     val session = host.session
     val inv by session.inventory.collectAsStateWithLifecycle()
+    val wornWearables by session.wornWearables.collectAsStateWithLifecycle()
+    val wornAttachmentIds by session.wornAttachmentIds.collectAsStateWithLifecycle()
+    val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+        inv.activeWornItemIds(
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachmentIds,
+        )
+    }
     val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
@@ -363,6 +393,7 @@ internal fun InventorySharePickerSheet(
             selfId = session.selfId,
             recipientId = target.recipientId,
             recipientName = target.recipientName,
+            activeWornItemIds = activeWornItemIds,
             rlvaAllowsShare = rlvaAllowsShare,
             rlvaInventoryLocked = rlvaInventoryLocked,
             onRlvaEmergencyClear = { session.clearRlvaRestrictions() },
@@ -540,6 +571,7 @@ internal fun InventorySharePickerSheetContent(
     modifier: Modifier = Modifier,
     searchFieldModifier: Modifier = Modifier,
     isCrawling: Boolean = false,
+    activeWornItemIds: Set<UUID> = emptySet(),
     rlvaAllowsShare: Boolean = true,
     rlvaInventoryLocked: Boolean = false,
     onRlvaEmergencyClear: () -> Unit = {},
@@ -586,7 +618,12 @@ internal fun InventorySharePickerSheetContent(
             inlineFeedback = AsyncActionFeedback.Error(guardMessage)
             return
         }
-        val eval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
+        val eval = InventorySharePickerLogic.evaluateItem(
+            state = inv,
+            item = item,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
         if (!eval.canShare) {
             inlineFeedback = AsyncActionFeedback.Error(
                 eval.blockedReason?.let { context.getString(it.messageResId) } ?: shareFailedMsg,
@@ -616,7 +653,12 @@ internal fun InventorySharePickerSheetContent(
             inlineFeedback = AsyncActionFeedback.Error(guardMessage)
             return
         }
-        val eval = InventorySharePickerLogic.evaluateFolder(inv, folder, rlvaAllowsShare = rlvaAllowsShare)
+        val eval = InventorySharePickerLogic.evaluateFolder(
+            state = inv,
+            folder = folder,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
         if (!eval.canShare) {
             inlineFeedback = AsyncActionFeedback.Error(
                 eval.blockedReason?.let { context.getString(it.messageResId) } ?: shareFailedMsg,
@@ -651,8 +693,13 @@ internal fun InventorySharePickerSheetContent(
     pendingTarget?.takeUnless { rlvaInventoryLocked }?.let { target ->
         when (target) {
             is InventoryTarget.Item -> {
-                val eval = remember(inv, target.item, rlvaAllowsShare) {
-                    InventorySharePickerLogic.evaluateItem(inv, target.item, rlvaAllowsShare = rlvaAllowsShare)
+                val eval = remember(inv, target.item, rlvaAllowsShare, activeWornItemIds) {
+                    InventorySharePickerLogic.evaluateItem(
+                        state = inv,
+                        item = target.item,
+                        rlvaAllowsShare = rlvaAllowsShare,
+                        activeWornItemIds = activeWornItemIds,
+                    )
                 }
                 val blocked = guardMessage ?: eval.blockedReason?.let { stringResource(it.messageResId) }
                 val showNoCopyWarning = blocked == null && eval.requiresNoCopyConfirm
@@ -743,8 +790,13 @@ internal fun InventorySharePickerSheetContent(
             }
 
             is InventoryTarget.Folder -> {
-                val eval = remember(inv, target.folder, rlvaAllowsShare) {
-                    InventorySharePickerLogic.evaluateFolder(inv, target.folder, rlvaAllowsShare = rlvaAllowsShare)
+                val eval = remember(inv, target.folder, rlvaAllowsShare, activeWornItemIds) {
+                    InventorySharePickerLogic.evaluateFolder(
+                        state = inv,
+                        folder = target.folder,
+                        rlvaAllowsShare = rlvaAllowsShare,
+                        activeWornItemIds = activeWornItemIds,
+                    )
                 }
                 var subtreeLoadInProgress by remember(target.id) { mutableStateOf(false) }
                 var subtreeLoadError by remember(target.id) { mutableStateOf<String?>(null) }
@@ -881,7 +933,12 @@ internal fun InventorySharePickerSheetContent(
         onDismiss = onDismiss,
         itemActionEnabled = recipientEligible && !sending,
         evaluateItem = { item ->
-            val eval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
+            val eval = InventorySharePickerLogic.evaluateItem(
+                state = inv,
+                item = item,
+                rlvaAllowsShare = rlvaAllowsShare,
+                activeWornItemIds = activeWornItemIds,
+            )
             InventoryPickerItemPresentation(
                 isEligible = eval.canShare,
                 blockedReason = eval.blockedReason?.let { context.getString(it.messageResId) },
@@ -889,7 +946,12 @@ internal fun InventorySharePickerSheetContent(
         },
         onItemClick = { item ->
             if (!sending) {
-                val itemEval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
+                val itemEval = InventorySharePickerLogic.evaluateItem(
+                    state = inv,
+                    item = item,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    activeWornItemIds = activeWornItemIds,
+                )
                 inlineFeedback = AsyncActionFeedback.Error(
                     guardMessage
                         ?: itemEval.blockedReason?.let { context.getString(it.messageResId) }
@@ -898,7 +960,12 @@ internal fun InventorySharePickerSheetContent(
             }
         },
         itemActionFor = { item ->
-            val itemEval = InventorySharePickerLogic.evaluateItem(inv, item, rlvaAllowsShare = rlvaAllowsShare)
+            val itemEval = InventorySharePickerLogic.evaluateItem(
+                state = inv,
+                item = item,
+                rlvaAllowsShare = rlvaAllowsShare,
+                activeWornItemIds = activeWornItemIds,
+            )
             InventoryPickerItemAction(
                 canTrigger = itemEval.canShare && recipientEligible,
                 enabled = !sending && recipientEligible,
@@ -922,7 +989,12 @@ internal fun InventorySharePickerSheetContent(
             )
         },
         folderActionFor = { folder ->
-            val folderEval = InventorySharePickerLogic.evaluateFolder(inv, folder, rlvaAllowsShare = rlvaAllowsShare)
+            val folderEval = InventorySharePickerLogic.evaluateFolder(
+                state = inv,
+                folder = folder,
+                rlvaAllowsShare = rlvaAllowsShare,
+                activeWornItemIds = activeWornItemIds,
+            )
             InventoryPickerFolderAction(
                 canTrigger = folderEval.canShare && recipientEligible,
                 enabled = !sending && recipientEligible,
