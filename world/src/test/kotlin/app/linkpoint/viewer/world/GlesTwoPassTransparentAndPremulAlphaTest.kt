@@ -142,7 +142,7 @@ class GlesTwoPassTransparentAndPremulAlphaTest {
 
             // F0 must be computed from un-premultiplied albedoLin before pbrPremulScale scales albedoLin.
             val f0Idx = fs.indexOf("vec3 F0 = mix(dielectricF0, albedoLin, metallic);")
-            val premulIdx = fs.indexOf("float pbrPremulScale = (uPremulAlpha > 0.5) ? base.a : 1.0;")
+            val premulIdx = fs.indexOf("float pbrPremulScale = (uPremulAlpha > 0.5 && uToneMapEnabled <= 0.5) ? base.a : 1.0;")
             val albedoScaleIdx = fs.indexOf("albedoLin *= pbrPremulScale;")
             val emissiveScaleIdx = fs.indexOf("emissive *= pbrPremulScale;")
             val directIdx = fs.indexOf("vec3 direct = evalPbrLightF0(")
@@ -160,17 +160,26 @@ class GlesTwoPassTransparentAndPremulAlphaTest {
                 "return color * D + waterFogRgb * (L * gFogInscatterAlpha);" in fs,
             )
 
-            // Non-PBR ES3 branch sets gFogInscatterAlpha = 1.0 and premultiplies final outCol by base.a.
+            // Non-PBR ES3 branch sets gFogInscatterAlpha = 1.0 and premultiplies final outCol by base.a;
+            // direct tone-mapped PBR also defers premultiplication until after linearToSrgb(acesFilm(outCol)).
             assertTrue("$id ES3 non-PBR branch must reset gFogInscatterAlpha = 1.0", "gFogInscatterAlpha = 1.0;" in fs)
             assertTrue(
-                "$id ES3 must premultiply non-PBR outCol without double-multiplying PBR",
-                "if (uPremulAlpha > 0.5 && uPbrParams.z <= 0.5) outCol *= base.a;" in fs,
+                "$id ES3 must premultiply non-PBR and direct tone-mapped PBR outCol without double-multiplying HDR PBR",
+                "if (uPremulAlpha > 0.5 && (uPbrParams.z <= 0.5 || uToneMapEnabled > 0.5)) outCol *= base.a;" in fs,
             )
         }
 
         // Instanced ES3 PRIM_LIT inherits the same premultiplied fragment shader.
         val instancedLitFs = requireNotNull(GlesShaderCatalog.instancedShaderPair(GlesShaderProgramId.PRIM_LIT)).fragmentSource
         assertTrue("Instanced PRIM_LIT must declare uPremulAlpha", "uniform float uPremulAlpha;" in instancedLitFs)
+        assertTrue(
+            "Instanced PRIM_LIT must gate linear pbrPremulScale on uToneMapEnabled <= 0.5",
+            "float pbrPremulScale = (uPremulAlpha > 0.5 && uToneMapEnabled <= 0.5) ? base.a : 1.0;" in instancedLitFs,
+        )
+        assertTrue(
+            "Instanced PRIM_LIT must premultiply non-PBR and direct tone-mapped PBR after sRGB encode",
+            "if (uPremulAlpha > 0.5 && (uPbrParams.z <= 0.5 || uToneMapEnabled > 0.5)) outCol *= base.a;" in instancedLitFs,
+        )
     }
 
     @Test

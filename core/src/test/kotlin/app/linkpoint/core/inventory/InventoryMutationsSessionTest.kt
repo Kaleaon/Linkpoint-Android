@@ -1880,7 +1880,7 @@ class InventoryMutationsSessionTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsBatchesCofLinksIntoSingleAisPost(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultBatchesCofLinksIntoSingleAisPost(): Unit = runBlocking {
         val shoppingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000091")
         val itemIds = (1..5).map { UUID.fromString("50000000-0000-4000-8000-0000000004%02x".format(it)) }
         val folders = skeletonFolders() + InventoryFolder(shoppingFolderId, rootId, "New Gear", -1, 1)
@@ -1950,8 +1950,9 @@ class InventoryMutationsSessionTest {
                 session.fetchInventoryFolder(shoppingFolderId)
                 session.fetchInventoryFolder(currentOutfitId)
 
-                val count = session.wearFolderOutfitItems(shoppingFolderId)
-                assertEquals(5, count)
+                val result = session.wearFolderOutfitItemsResult(shoppingFolderId)
+                assertTrue("Expected Success wearing folder items, got $result", result is OutfitActionResult.Success)
+                assertEquals(5, (result as OutfitActionResult.Success).itemCount)
 
                 postSignal.awaitCondition(what = "COF link POST") {
                     calls.any { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$currentOutfitId?tid=") }
@@ -1959,7 +1960,7 @@ class InventoryMutationsSessionTest {
                 val postCall = calls.first { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$currentOutfitId?tid=") }
                 delay(50)
                 val allPosts = calls.filter { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$currentOutfitId?tid=") }
-                assertEquals("wearFolderOutfitItems must batch all 5 COF links into 1 POST", 1, allPosts.size)
+                assertEquals("wearFolderOutfitItemsResult must batch all 5 COF links into 1 POST", 1, allPosts.size)
                 assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, postCall.contentType)
                 val postedLinks = Llsd.parseXml(postCall.body!!).asLlsdMap()!!["links"].asLlsdList()!!
                 assertEquals(5, postedLinks.size)

@@ -11,7 +11,8 @@
       "ms": 150.0,
       "MiB": 8.0
     },
-    "minSamples": 5
+    "minSamples": 5,
+    "maxP95ToMedianRatio": 4.0
   },
   "commit": {
     "sha": "1ccbe86f4921812fcd1f87025dcd0976e0882f74",
