@@ -6,6 +6,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentAerialFogPlan
 import app.linkpoint.core.scene.PlanarMirrorBindingState
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
@@ -992,6 +993,96 @@ class WaterFogStateCache {
         ks = l.fogKS
         waterHeight = l.waterHeight
         return true
+    }
+}
+
+/**
+ * Pure-Kotlin dirty cache for the Z-up above-water aerial perspective uniforms
+ * (`uAerialFogParams`, `uAerialFogColor`, `uAerialFogInscatterColor`, `uAerialFogLightDirPower`).
+ * Eye position is read directly in-shader via Filament's `getWorldCameraPosition()`,
+ * so camera movement never invalidates this cache.
+ */
+class AerialFogStateCache {
+    var ready: Boolean = false
+        private set
+    var density: Float = 0f
+        private set
+    var heightFalloff: Float = 0f
+        private set
+    var startDistance: Float = 36f
+        private set
+    var maxOpacity: Float = 0f
+        private set
+    val color = FloatArray(3)
+    val inscatterColor = FloatArray(3)
+    val lightDir = floatArrayOf(0f, 0f, 1f)
+    var inscatterPower: Float = 6.5f
+        private set
+
+    /** Returns `true` and updates cached values if any aerial fog uniform changed beyond epsilon. */
+    fun updateIfChanged(plan: FilamentAerialFogPlan, activeLightDir: FloatArray): Boolean {
+        val targetDensity = if (plan.enabled) plan.density else 0f
+        val targetFalloff = if (plan.enabled) plan.heightFalloff else 0f
+        val targetStart = plan.startDistance
+        val targetMaxOpacity = if (plan.enabled) plan.maxOpacity else 0f
+        val lx = activeLightDir.getOrElse(0) { 0f }
+        val ly = activeLightDir.getOrElse(1) { 0f }
+        val lz = activeLightDir.getOrElse(2) { 1f }
+        val len = kotlin.math.sqrt((lx * lx + ly * ly + lz * lz).toDouble()).toFloat()
+        val nx = if (len > 1e-5f) lx / len else 0f
+        val ny = if (len > 1e-5f) ly / len else 0f
+        val nz = if (len > 1e-5f) lz / len else 1f
+        val linColorR = srgbChannelToLinear(plan.colorR)
+        val linColorG = srgbChannelToLinear(plan.colorG)
+        val linColorB = srgbChannelToLinear(plan.colorB)
+        val linInscatterR = srgbChannelToLinear(plan.inscatterR)
+        val linInscatterG = srgbChannelToLinear(plan.inscatterG)
+        val linInscatterB = srgbChannelToLinear(plan.inscatterB)
+        if (ready &&
+            kotlin.math.abs(density - targetDensity) < 1e-5f &&
+            kotlin.math.abs(heightFalloff - targetFalloff) < 1e-5f &&
+            kotlin.math.abs(startDistance - targetStart) < 1e-3f &&
+            kotlin.math.abs(maxOpacity - targetMaxOpacity) < 1e-4f &&
+            kotlin.math.abs(color[0] - linColorR) < 1e-4f &&
+            kotlin.math.abs(color[1] - linColorG) < 1e-4f &&
+            kotlin.math.abs(color[2] - linColorB) < 1e-4f &&
+            kotlin.math.abs(inscatterColor[0] - linInscatterR) < 1e-4f &&
+            kotlin.math.abs(inscatterColor[1] - linInscatterG) < 1e-4f &&
+            kotlin.math.abs(inscatterColor[2] - linInscatterB) < 1e-4f &&
+            kotlin.math.abs(lightDir[0] - nx) < 1e-4f &&
+            kotlin.math.abs(lightDir[1] - ny) < 1e-4f &&
+            kotlin.math.abs(lightDir[2] - nz) < 1e-4f &&
+            kotlin.math.abs(inscatterPower - plan.inscatterPower) < 1e-3f
+        ) {
+            return false
+        }
+        ready = true
+        density = targetDensity
+        heightFalloff = targetFalloff
+        startDistance = targetStart
+        maxOpacity = targetMaxOpacity
+        color[0] = linColorR
+        color[1] = linColorG
+        color[2] = linColorB
+        inscatterColor[0] = linInscatterR
+        inscatterColor[1] = linInscatterG
+        inscatterColor[2] = linInscatterB
+        lightDir[0] = nx
+        lightDir[1] = ny
+        lightDir[2] = nz
+        inscatterPower = plan.inscatterPower
+        return true
+    }
+
+    companion object {
+        private fun srgbChannelToLinear(c: Float): Float {
+            val clamped = c.coerceAtLeast(0f)
+            return if (clamped <= 0.04045f) {
+                clamped / 12.92f
+            } else {
+                Math.pow(((clamped + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+            }
+        }
     }
 }
 
@@ -2428,6 +2519,7 @@ class Materials(
 
     // Cached environment fog state so unchanged fog skips uniform broadcasts across all blend/masked instances.
     private val fogStateCache = WaterFogStateCache()
+    private val aerialFogStateCache = AerialFogStateCache()
     private var lastLighting: Lighting = Lighting()
 
     // Cached amblit state applied automatically to newly created lit/masked instances.
@@ -2979,6 +3071,12 @@ class Materials(
         mi.setParameter("uWaterFogDensity", 0f)
         mi.setParameter("uWaterFogKS", 1f)
         mi.setParameter("uWaterHeight", -1e6f)
+        if (mi.material.hasParameter("uAerialFogParams")) {
+            mi.setParameter("uAerialFogParams", 0f, 0f, 36f, 0f)
+            mi.setParameter("uAerialFogColor", 0f, 0f, 0f)
+            mi.setParameter("uAerialFogInscatterColor", 0f, 0f, 0f)
+            mi.setParameter("uAerialFogLightDirPower", 0f, 0f, 1f, 6.5f)
+        }
         applyCachedLitGlobals(mi, includeFog = true)
     }
 
@@ -3823,6 +3921,9 @@ class Materials(
         if (includeFog && fogStateCache.ready) {
             applyPrimWaterFog(mi, fogStateCache.color, fogStateCache.density, fogStateCache.ks, fogStateCache.waterHeight)
         }
+        if (includeFog && aerialFogStateCache.ready) {
+            applyAerialFogParams(mi)
+        }
         if (localBoxProbeState.hasBoundProbe) {
             applyLocalBoxProbeToInstance(mi, localBoxProbeState.currentTexture, localBoxProbeState.currentUniforms)
         }
@@ -3850,6 +3951,53 @@ class Materials(
 
     private fun applyFogParams(mi: MaterialInstance, l: Lighting) {
         applyPrimWaterFog(mi, fogStateCache.color, l.fogDensity, l.fogKS, l.waterHeight)
+    }
+
+    /**
+     * Broadcast Z-up above-water aerial perspective uniforms to all active and retired lit prim,
+     * terrain, and mirror material instances whenever any parameter changes beyond epsilon.
+     */
+    fun reaerialFog(plan: FilamentAerialFogPlan, activeLightDir: FloatArray) {
+        if (!aerialFogStateCache.updateIfChanged(plan, activeLightDir)) {
+            return
+        }
+        forEachLitAndMaskedInstance { mi -> applyAerialFogParams(mi) }
+        for (mi in mirrorInstances.values) {
+            if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
+        }
+        for (mi in retiredMirrorInstances) {
+            if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
+        }
+    }
+
+    private fun applyAerialFogParams(mi: MaterialInstance) {
+        if (!mi.material.hasParameter("uAerialFogParams")) return
+        mi.setParameter(
+            "uAerialFogParams",
+            aerialFogStateCache.density,
+            aerialFogStateCache.heightFalloff,
+            aerialFogStateCache.startDistance,
+            aerialFogStateCache.maxOpacity,
+        )
+        mi.setParameter(
+            "uAerialFogColor",
+            aerialFogStateCache.color[0],
+            aerialFogStateCache.color[1],
+            aerialFogStateCache.color[2],
+        )
+        mi.setParameter(
+            "uAerialFogInscatterColor",
+            aerialFogStateCache.inscatterColor[0],
+            aerialFogStateCache.inscatterColor[1],
+            aerialFogStateCache.inscatterColor[2],
+        )
+        mi.setParameter(
+            "uAerialFogLightDirPower",
+            aerialFogStateCache.lightDir[0],
+            aerialFogStateCache.lightDir[1],
+            aerialFogStateCache.lightDir[2],
+            aerialFogStateCache.inscatterPower,
+        )
     }
 
     /**
@@ -4498,6 +4646,9 @@ class Materials(
                         fogStateCache.ks,
                         fogStateCache.waterHeight,
                     )
+                }
+                if (aerialFogStateCache.ready && mat.hasParameter("uAerialFogParams")) {
+                    applyAerialFogParams(created)
                 }
 
                 val isActive = mirrorBindingState.isActiveFor(mirrorLocalId)

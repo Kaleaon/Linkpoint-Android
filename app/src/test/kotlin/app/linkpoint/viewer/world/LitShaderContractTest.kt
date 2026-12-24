@@ -222,7 +222,7 @@ class LitShaderContractTest {
         assertTrue(
             "terrain.mat: must scale material.postLightingColor RGB by getExposure()",
             terrainSrc.contains("float exposure = getExposure();") &&
-                terrainSrc.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"),
+                terrainSrc.contains("material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);"),
         )
     }
 
@@ -1070,6 +1070,74 @@ class LitShaderContractTest {
                     paramsByName[paramName]?.precision,
                 )
             }
+        }
+    }
+
+    @Test
+    fun allLitWorldMaterialsEvaluateZUpAerialPerspectiveWithFogVariantFilterAndZeroExtraSamplers() {
+        val transparentPostLitMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_low.mat",
+            "prim_lit_mask_low.mat",
+            "terrain.mat",
+            "terrain_low.mat",
+            "prim_mirror.mat",
+        )
+        val additivePostLitMaterials = listOf(
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+        )
+        val allNineLitMaterials = transparentPostLitMaterials + additivePostLitMaterials
+        val expectedAerialParams = mapOf(
+            "uAerialFogParams" to "float4",
+            "uAerialFogColor" to "float3",
+            "uAerialFogInscatterColor" to "float3",
+            "uAerialFogLightDirPower" to "float4",
+        )
+
+        for (fileName in allNineLitMaterials) {
+            val parsed = MatFileParser.parse(mat(fileName))
+            assertTrue(
+                "$fileName must filter built-in Filament 'fog' variant",
+                parsed.variantFilter.any { it.equals("fog", ignoreCase = true) },
+            )
+            assertFalse(
+                "$fileName must never filter 'ssr' variant",
+                parsed.variantFilter.any { it.equals("ssr", ignoreCase = true) },
+            )
+            assertFalse(
+                "$fileName must never filter 'vsm' variant",
+                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+            )
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            for ((paramName, expectedType) in expectedAerialParams) {
+                assertEquals(
+                    "$fileName must declare $paramName as $expectedType",
+                    expectedType,
+                    paramsByName[paramName]?.type,
+                )
+            }
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertTrue(
+                "$fileName must remain within Filament FL1 9-sampler limit (got $samplerCount)",
+                samplerCount <= 9,
+            )
+            val filterMask = MobileMaterialCompiler.mapVariantFilterMask(parsed.variantFilter)
+            assertTrue(
+                "$fileName variantFilter mask must set UserVariantFilterBit.FOG",
+                (filterMask and Material.UserVariantFilterBit.FOG) != 0,
+            )
+            assertEquals(
+                "$fileName variantFilter mask must not set UserVariantFilterBit.SSR",
+                0,
+                filterMask and Material.UserVariantFilterBit.SSR,
+            )
+            assertEquals(
+                "$fileName variantFilter mask must not set UserVariantFilterBit.VSM",
+                0,
+                filterMask and Material.UserVariantFilterBit.VSM,
+            )
         }
     }
 }
