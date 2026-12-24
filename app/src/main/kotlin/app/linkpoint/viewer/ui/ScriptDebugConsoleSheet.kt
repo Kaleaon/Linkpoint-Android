@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import kotlinx.coroutines.flow.StateFlow
@@ -213,10 +214,11 @@ fun ScriptDebugConsoleSheet(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("script_debug_clear_all_button"),
             ) {
+                val stateTokens = rememberThemedControlStateTokens()
                 Icon(
                     imageVector = Icons.Filled.ClearAll,
                     contentDescription = stringResource(R.string.world_script_debug_action_clear_all_cd),
-                    tint = if (state.entries.isNotEmpty()) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                    tint = if (state.entries.isNotEmpty()) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
             ThemedToolPanelCollapseButton(

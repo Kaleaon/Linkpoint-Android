@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -32,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 /**
@@ -460,5 +464,47 @@ class UriInspectorsRecoveryComposeRobolectricTest {
         val _ = composeRule
             .onNodeWithText(app.getString(R.string.uri_agent_confirm_resident_fallback))
             .assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun uriInspectorErrorSheetKeepsCloseAndRetryPinnedAt360dpAnd2xFontScale() {
+        var retried = false
+        var dismissed = false
+        val longError = (1..12).joinToString("\n\n") { idx ->
+            "Error detail $idx: Simulator capability request failed while loading URI inspector metadata."
+        }
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 2.0f)) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    UriInspectorErrorSheet(
+                        title = "Experience Profile",
+                        message = longError,
+                        fallbackMessage = "Unavailable",
+                        onRetry = { retried = true },
+                        onDismiss = { dismissed = true },
+                        sheetTestTag = "uri_error_landscape_sheet",
+                        retryTestTag = "uri_error_landscape_retry",
+                        closeTestTag = "uri_error_landscape_close",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("uri_error_landscape_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("uri_error_landscape_close")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(dismissed)
+
+        val _ = composeRule.onNodeWithTag("uri_error_landscape_retry")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(retried)
     }
 }
