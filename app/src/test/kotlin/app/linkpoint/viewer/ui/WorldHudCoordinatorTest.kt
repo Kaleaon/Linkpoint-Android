@@ -3509,4 +3509,95 @@ class WorldHudCoordinatorTest {
             }
         }
     }
+
+    @Test
+    fun oneHandedSlotResolutionProvidesPhysicalEdgeAlignmentsForRtlSafety() {
+        for (placement in ThumbstickPlacement.entries) {
+            val rightSlots = WorldHudSlotLayout.resolve(placement, OneHandedHudMode.RIGHT_THUMB)
+            assertEquals(androidx.compose.ui.AbsoluteAlignment.BottomRight, rightSlots.physicalMovementPadAlignment)
+            assertEquals(androidx.compose.ui.AbsoluteAlignment.Right, rightSlots.physicalMovementPadHorizontalAlignment)
+            assertEquals(androidx.compose.ui.AbsoluteAlignment.BottomRight, rightSlots.physicalCamFlyAlignment)
+            assertEquals(androidx.compose.ui.AbsoluteAlignment.Right, rightSlots.physicalCamFlyHorizontalAlignment)
+
+            val leftSlots = WorldHudSlotLayout.resolve(placement, OneHandedHudMode.LEFT_THUMB)
+            assertEquals(androidx.compose.ui.AbsoluteAlignment.BottomLeft, leftSlots.physicalMovementPadAlignment)
+            assertEquals(androidx.compose.ui.AbsoluteAlignment.Left, leftSlots.physicalMovementPadHorizontalAlignment)
+            assertEquals(androidx.compose.ui.AbsoluteAlignment.BottomLeft, leftSlots.physicalCamFlyAlignment)
+            assertEquals(androidx.compose.ui.AbsoluteAlignment.Left, leftSlots.physicalCamFlyHorizontalAlignment)
+        }
+    }
+
+    @Test
+    fun solveOneHandedSlotsAt140PercentWithBannersAndWornHudEditModePreservesRailWidthAndBannerClearance() {
+        val viewports = listOf(360f to 640f, 440f to 800f)
+        val modes = listOf(OneHandedHudMode.RIGHT_THUMB, OneHandedHudMode.LEFT_THUMB)
+        val hudTopClearance = computeHudTopClearance(0.dp)
+
+        for ((width, height) in viewports) {
+            for (mode in modes) {
+                val label = "${width.toInt()}x${height.toInt()} $mode"
+                val settings = HudOverlayLayoutSettings.DEFAULT
+                    .withOneHandedMode(mode)
+                    .copy(
+                        actionClusterScale = 1.40f,
+                        topEssentialsScale = 1.40f,
+                    )
+
+                val geom = requireNotNull(
+                    WorldHudSlotLayout.solveOneHandedSlots(
+                        viewportWidthDp = width,
+                        viewportHeightDp = height,
+                        layoutSettings = settings,
+                        isFlying = true,
+                        hasWornHud = true,
+                        hudAdjustActive = true,
+                        chatBarVisible = true,
+                        bannerActive = true,
+                        bannerHeightDp = 56f,
+                        mcpKillSwitchVisible = true,
+                        systemTopInsetDp = hudTopClearance.value,
+                    ),
+                )
+
+                val pad = geom.movementPadBounds
+                val action = geom.actionClusterBounds
+                val rail = geom.utilityRailBounds
+                val banner = requireNotNull(geom.bannerBounds)
+                val chat = requireNotNull(geom.chatBarBounds)
+
+                assertTrue("Utility rail width (${rail.width}) must be >= 48dp ($label)", rail.width >= HUD_ONE_HANDED_UTILITY_RAIL_MIN_WIDTH.value)
+                assertTrue("Utility rail must stay inside horizontal viewport ($label)", rail.left >= 0f && rail.right <= width)
+                assertTrue("Movement pad height (${pad.height}) must remain >= 48dp ($label)", pad.height >= HUD_MIN_TOUCH_TARGET.value)
+                assertTrue("Action cluster height (${action.height}) must remain >= 48dp ($label)", action.height >= HUD_MIN_TOUCH_TARGET.value)
+                assertFalse("Action cluster must not overlap movement pad ($label)", action.overlaps(pad))
+                assertFalse("Utility rail must not overlap movement pad ($label)", rail.overlaps(pad))
+                assertFalse("Utility rail must not overlap action cluster ($label)", rail.overlaps(action))
+                assertFalse("Banner must not overlap utility rail ($label)", banner.overlaps(rail))
+                assertFalse("Banner must not overlap action cluster ($label)", banner.overlaps(action))
+                assertFalse("Banner must not overlap movement pad ($label)", banner.overlaps(pad))
+                assertFalse("Movement pad must not overlap chat bar ($label)", pad.overlaps(chat))
+                assertTrue("Banner must sit >= 8dp above utility rail ($label)", banner.verticalGapTo(rail) >= HUD_SLOT_VERTICAL_GUTTER.value - 0.01f)
+                assertTrue("Banner must sit >= 8dp above action cluster ($label)", banner.verticalGapTo(action) >= HUD_SLOT_VERTICAL_GUTTER.value - 0.01f)
+                assertTrue("Banner top (${banner.top}) must stay below hudTopClearance ($label)", banner.top >= hudTopClearance.value)
+
+                val bannerBottomPadding = computeOneHandedThumbDockBannerBottomPadding(
+                    maxHeightDp = height.dp,
+                    hudTopClearance = hudTopClearance,
+                    hudBottomClearance = (height - pad.bottom).dp,
+                    measuredMovementPadHeight = pad.height.dp,
+                    measuredActionClusterHeight = action.height.dp,
+                    measuredUtilityRailHeight = rail.height.dp,
+                    zenMode = false,
+                    imeVisible = false,
+                    oneHandedLayout = geom,
+                    measuredBannerHeight = 56.dp,
+                )
+                val liveBannerBottomY = height - bannerBottomPadding.value
+                assertTrue(
+                    "Live banner bottom ($liveBannerBottomY) must clear thumbDockTopY (${geom.thumbDockTopY}) ($label)",
+                    liveBannerBottomY <= geom.thumbDockTopY - HUD_SLOT_VERTICAL_GUTTER.value + 0.01f,
+                )
+            }
+        }
+    }
 }

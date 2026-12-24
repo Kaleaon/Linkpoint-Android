@@ -255,8 +255,8 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             detachedSessionHuds = emptyList()
         }
     }
-    LaunchedEffect(displayedHud) {
-        if (displayedHud == null && hudLowerOffsetActive) {
+    LaunchedEffect(displayedHud, isSuppressingHudForSnapshot) {
+        if (displayedHud == null && !isSuppressingHudForSnapshot && hudLowerOffsetActive) {
             hudLowerOffsetActive = false
         }
     }
