@@ -377,6 +377,17 @@
         </service>
 
         <service
+            android:name="app.linkpoint.viewer.tiles.LinkpointPocketModeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_pocket_mode"
+            android:label="@string/qs_tile_pocket_mode_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name="app.linkpoint.viewer.wear.LinkpointWearableListenerService"
             android:exported="true">
             <intent-filter>

@@ -315,8 +315,10 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.data.OutfitWearHistory
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RentLeaseStore
@@ -347,6 +349,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.land.LandWatchdogController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpDockSlot
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpRect
@@ -386,6 +389,7 @@ import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryClipboardItem
+import app.linkpoint.viewer.ui.InventoryMultiPaneCoordinator
 import app.linkpoint.viewer.ui.InventoryNavigationHistoryState
 import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
@@ -2863,6 +2867,10 @@ class ViewerHost(
 
     val privacyShieldState: StateFlow<PrivacyShieldState> = privacyShieldController.state
 
+    /** Persistent Pocket 3D-Off mode: unmounts 3D viewport, pauses scene downloads, and lowers simulator throttle. */
+    private val _pocketModeEnabled = MutableStateFlow(prefs.pocketModeEnabled)
+    val pocketModeEnabled: StateFlow<Boolean> = _pocketModeEnabled.asStateFlow()
+
     /** Strictly in-memory one-tap Grief Panic Shield controller (never persisted to Prefs). */
     private val griefPanicShieldController = GriefPanicShieldController().also {
         griefPanicShieldControllerRef = it
@@ -3485,6 +3493,8 @@ class ViewerHost(
         }
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val outfitTagsByFolder = MutableStateFlow<Map<UUID, List<OutfitTag>>>(emptyMap())
+    val outfitColorsByFolder = MutableStateFlow<Map<UUID, List<Int>>>(emptyMap())
+    val outfitWearHistoryByFolder = MutableStateFlow<Map<UUID, app.linkpoint.viewer.data.OutfitWearHistory>>(emptyMap())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
     val vipFriendIds = MutableStateFlow(prefs.loadVipFriendIds(activeAccountKey()))
     val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
@@ -3500,7 +3510,13 @@ class ViewerHost(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
         awaitWearablesSynced = { timeoutMs -> session.awaitWearablesSynced(timeoutMs) },
-        wearOutfitFolder = { folderId, replace -> session.wearOutfitFolderResult(folderId, replace) },
+        wearOutfitFolder = { folderId, replace ->
+            val res = session.wearOutfitFolderResult(folderId, replace)
+            if (res.isSuccess) {
+                recordOutfitWear(folderId, fallbackName = session.inventory.value.folders[folderId]?.name)
+            }
+            res
+        },
         formatOutcome = { result ->
             val localizedContext = LocalizedContextProvider.wrap(app)
             InventoryActionLogic.formatOutfitActionOutcome(
@@ -4358,6 +4374,7 @@ class ViewerHost(
             previous.onSelfComplexityUpdated = null
             previous.onNearbyComplexityUpdated = null
         }
+        engine?.pocketModeEnabled = _pocketModeEnabled.value
         _activeWorldRenderEngine.value = engine
         if (engine != null) {
             engine.onSelfComplexityUpdated = ::updateSelfAvatarComplexity
@@ -4719,7 +4736,7 @@ class ViewerHost(
         synchronized(backgroundWorldTeardownLock) {
             backgroundWorldTeardownJob?.cancel()
             backgroundWorldTeardownJob = null
-            if (appInForeground.value || keepWorldSceneInBackground.value) {
+            if (appInForeground.value || keepWorldSceneInBackground.value || _pocketModeEnabled.value) {
                 _backgroundWorldTeardownActive.value = false
                 return
             }
@@ -4760,6 +4777,7 @@ class ViewerHost(
             scheduleBackgroundWorldTeardown()
         }
         if (inForeground) {
+            syncPocketModeFromPrefs()
             clearForegroundServiceTimeoutState()
             cancelBackgroundWorldTeardown()
             displayPowerMonitor.start()
@@ -5785,6 +5803,9 @@ class ViewerHost(
 
     /** Session-scoped bounded inventory Undo/Redo coordinator; never persisted. */
     internal val inventoryUndoCoordinator = InventoryUndoCoordinator()
+
+    /** Session-scoped per-instance inventory pane state and dual-pane coordinator; never persisted. */
+    internal val inventoryPaneCoordinator = InventoryMultiPaneCoordinator()
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
@@ -6276,6 +6297,7 @@ class ViewerHost(
         startGroupNoticeChatLogging()
         startRadarPresenceAlertRouting()
         bindForegroundLifecycle(scope, appInForeground, session)
+        applyPocketModeRuntime(_pocketModeEnabled.value)
         scope.launch {
             kotlinx.coroutines.flow.combine(
                 networkMonitor.isMetered,
@@ -6430,6 +6452,8 @@ class ViewerHost(
                     onlineFriendNames = enriched.onlineFriendNames,
                     nearbyContactSetIds = enriched.nearbyContactSetIds,
                     onlineContactSetIds = enriched.onlineContactSetIds,
+                    nearbyContactSetMemberIds = enriched.nearbyContactSetMemberIds,
+                    onlineContactSetMemberIds = enriched.onlineContactSetMemberIds,
                     localMinuteOfDay = enriched.localMinuteOfDay,
                     localDayOfWeek = enriched.localDayOfWeek,
                 )
@@ -6623,6 +6647,8 @@ class ViewerHost(
                         parcelAudio.bindAccountScope(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
+                        outfitColorsByFolder.value = outfitLookbookStore.loadOutfitDominantColors(accountKey)
+                        outfitWearHistoryByFolder.value = outfitLookbookStore.loadOutfitWearHistory(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
                         val loadedVipIds = prefs.loadVipFriendIds(accountKey)
                         vipFriendIds.value = loadedVipIds
@@ -7265,14 +7291,26 @@ class ViewerHost(
         scope.launch {
             session.teleportHistory.collect { hist ->
                 if (hist.recentLocations.isEmpty()) return@collect
-                val activeGrid = prefs.gridKey
+                val sessionGridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }.trim()
+                if (sessionGridKey.isEmpty()) return@collect
                 val merged = TeleportHistoryFilter.mergeRecent(
                     incoming = hist.recentLocations,
-                    existing = prefs.loadRecentTeleportLocations(activeGrid),
+                    existing = prefs.loadRecentTeleportLocations(sessionGridKey),
                 )
-                prefs.saveRecentTeleportLocations(activeGrid, merged)
-                recentTeleportLocations.value = merged
-                scheduleAppSearchLandmarksSync()
+                prefs.saveRecentTeleportLocations(sessionGridKey, merged)
+                if (prefs.canonicalGridCacheKey(sessionGridKey) == prefs.canonicalGridCacheKey(resolveActiveGrid().key)) {
+                    recentTeleportLocations.value = merged
+                }
+                val residentName = activeSessionResidentName.trim()
+                    .ifEmpty { session.selfName?.trim().orEmpty() }
+                    .ifEmpty { prefs.rememberedName.trim() }
+                if (residentName.isNotEmpty()) {
+                    scheduleAppSearchLandmarksSync(
+                        accountScope = prefs.canonicalAccountScope(sessionGridKey, residentName),
+                        gridKey = sessionGridKey,
+                        residentName = residentName,
+                    )
+                }
             }
         }
         scope.launch {
@@ -7758,6 +7796,18 @@ class ViewerHost(
             }.collect { hideLoc ->
                 parcelAudioHideLocation.value = hideLoc
             }
+        }
+        // Silently re-redact active background notification cards and summary when Privacy Shield activates.
+        val _ = scope.launch {
+            privacyShieldState
+                .map { it.isActive }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { active ->
+                    if (active) {
+                        backgroundNotifications.onPrivacyShieldStateChanged(true)
+                    }
+                }
         }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
         scope.launch {
@@ -9183,6 +9233,19 @@ class ViewerHost(
                 .asSequence()
                 .filter { it.tags.isNotEmpty() }
                 .associate { it.folderId to it.tags }
+            outfitColorsByFolder.value = merged
+                .asSequence()
+                .filter { it.dominantColors.isNotEmpty() }
+                .associate { it.folderId to it.dominantColors }
+            outfitWearHistoryByFolder.value = merged
+                .asSequence()
+                .filter { it.wearCount > 0 || (it.lastWornAtMs ?: 0L) > 0L }
+                .associate {
+                    it.folderId to OutfitWearHistory(
+                        wearCount = it.wearCount,
+                        lastWornAtMs = it.lastWornAtMs,
+                    )
+                }
             outfitThumbnailRevision.value += 1L
             scheduleAppSearchOutfitsSync(targetScope)
         }
@@ -9341,6 +9404,8 @@ class ViewerHost(
         }
         pinnedOutfitIds.value = emptySet()
         outfitTagsByFolder.value = emptyMap()
+        outfitColorsByFolder.value = emptyMap()
+        outfitWearHistoryByFolder.value = emptyMap()
         session.setUserProtectedFolderIds(emptySet())
         vipFriendIds.value = emptySet()
         session.setVipFriendIds(emptySet())
@@ -10274,6 +10339,8 @@ class ViewerHost(
         inventoryClipboard.value = emptyList()
         inventoryNavigationHistory.value = InventoryNavigationHistoryState()
         inventoryUndoCoordinator.clear()
+        inventoryPaneCoordinator.clear()
+        layoutPackController.closeAllInventoryFloaters()
         appearanceDraft.reset(selfId = null, appearance = null)
         appearanceBomPreview.clearAll()
         clearSessionLocalTextureBindings()
@@ -12001,6 +12068,30 @@ class ViewerHost(
 
     fun closeLayoutPanel(panelId: String) {
         layoutPackController.closePanel(panelId)
+        if (LpLayoutModel.isSecondaryInventoryPanelId(panelId)) {
+            inventoryPaneCoordinator.disposePane(panelId)
+        }
+    }
+
+    /**
+     * Opens a new desktop inventory floating window (`inventory`, then `inventory#2..#4`),
+     * automatically enabling desktop floaters mode when needed. Returns the opened panel id,
+     * or `null` if the maximum number of concurrent inventory floaters is already open.
+     */
+    fun openNewInventoryWindow(): String? {
+        if (!desktopFloatersEnabled.value) {
+            setDesktopFloatersEnabled(true)
+        }
+        return layoutPackController.openNewInventoryFloater()
+    }
+
+    /**
+     * Closes every open desktop inventory floating window and clears secondary pane state
+     * while preserving the primary inventory path.
+     */
+    fun closeAllInventoryWindows() {
+        layoutPackController.closeAllInventoryFloaters()
+        inventoryPaneCoordinator.disposeAllSecondaryPanes()
     }
 
     fun dockLayoutPanel(panelId: String, slot: LpDockSlot) {
@@ -12217,6 +12308,53 @@ class ViewerHost(
 
     internal fun syncPrivacyShieldFromPrefs() {
         privacyShieldController.syncFromPersistedManualEnabled(prefs.privacyShieldManualEnabled)
+    }
+
+    /**
+     * Enables or disables Pocket 3D-Off mode, persisting the choice without altering saved Wi-Fi
+     * graphics preferences (`maxTextureDimension`, `keepWorldSceneInBackground`, etc.).
+     */
+    fun setPocketModeEnabled(enabled: Boolean) {
+        prefs.pocketModeEnabled = enabled
+        val changed = _pocketModeEnabled.value != enabled
+        applyPocketModeRuntime(enabled)
+        _pocketModeEnabled.value = enabled
+        if (enabled) {
+            cancelBackgroundWorldTeardown()
+        } else if (!appInForeground.value && !keepWorldSceneInBackground.value) {
+            scheduleBackgroundWorldTeardown()
+        }
+        if (changed) {
+            bugReporter.recordBreadcrumb("lifecycle", if (enabled) "Pocket 3D-Off enabled" else "Pocket 3D-Off disabled")
+        }
+        requestQuickSettingsTilesRefresh(app)
+    }
+
+    fun togglePocketMode(): Boolean {
+        val next = !_pocketModeEnabled.value
+        setPocketModeEnabled(next)
+        return next
+    }
+
+    internal fun syncPocketModeFromPrefs() {
+        val persisted = prefs.pocketModeEnabled
+        if (_pocketModeEnabled.value != persisted) {
+            applyPocketModeRuntime(persisted)
+            _pocketModeEnabled.value = persisted
+            if (persisted) {
+                cancelBackgroundWorldTeardown()
+            }
+            requestQuickSettingsTilesRefresh(app)
+        }
+    }
+
+    private fun applyPocketModeRuntime(enabled: Boolean) {
+        // Update the mounted engine before publishing the host state that unmounts WorldScreen.
+        // A composable effect can otherwise be disposed before it suppresses headless warmup.
+        currentActiveWorldRenderEngine()?.pocketModeEnabled = enabled
+        textures.setSceneFetchPaused(enabled)
+        meshes.setSceneFetchPaused(enabled)
+        session.setPocketModeEnabled(enabled)
     }
 
     fun setAntiAliasingMode(mode: AntiAliasingMode) {
@@ -15656,7 +15794,7 @@ class ViewerHost(
     fun addCameraRail(rail: CameraRail) {
         if (!rail.isValid) return
         val updated = cameraRails.updateAndGet { list ->
-            val filtered = list.filterNot { it.id == rail.id || it.name.equals(rail.name, ignoreCase = true) }
+            val filtered = list.filterNot { it.id == rail.id }
             (filtered + rail).takeLast(CameraRail.MAX_SAVED_RAILS)
         }
         prefs.saveCameraRails(updated)
@@ -16708,6 +16846,8 @@ class ViewerHost(
         val accountScope = activeAccountKey()
         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountScope)
         outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountScope)
+        outfitColorsByFolder.value = outfitLookbookStore.loadOutfitDominantColors(accountScope)
+        outfitWearHistoryByFolder.value = outfitLookbookStore.loadOutfitWearHistory(accountScope)
         outfitThumbnailRevision.value += 1L
         if (syncAppSearch) {
             scheduleAppSearchOutfitsSync(accountScope)
@@ -16742,18 +16882,52 @@ class ViewerHost(
         scheduleAppSearchOutfitsSync(accountScope)
     }
 
+    fun updateOutfitDominantColorsInMemory(
+        folderId: UUID,
+        colors: List<Int>,
+    ) {
+        val normalized = OutfitColorPalette.normalizeSwatches(colors)
+        if (normalized.isEmpty()) return
+        if (outfitColorsByFolder.value[folderId] == normalized) return
+        outfitColorsByFolder.value = outfitColorsByFolder.value + (folderId to normalized)
+    }
+
+    fun recordOutfitWear(
+        folderId: UUID,
+        fallbackName: String? = null,
+        wornAtMs: Long = System.currentTimeMillis(),
+    ) {
+        val accountScope = activeAccountKey()
+        val resolvedName = fallbackName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: session.inventory.value.folders[folderId]?.name
+        val updated = outfitLookbookStore.recordOutfitWear(
+            accountScope = accountScope,
+            folderId = folderId,
+            fallbackName = resolvedName,
+            wornAtMs = wornAtMs,
+        )
+        outfitWearHistoryByFolder.value = outfitWearHistoryByFolder.value + (folderId to updated)
+    }
+
     fun saveOutfitThumbnail(
         folderId: UUID,
         bitmap: android.graphics.Bitmap,
         overriddenRemoteAssetId: UUID? = null,
     ): Boolean {
+        val accountScope = activeAccountKey()
+        val fallbackName = session.inventory.value.folders[folderId]?.name
         val ok = outfitLookbookStore.saveThumbnail(
-            accountScope = activeAccountKey(),
+            accountScope = accountScope,
             folderId = folderId,
             source = bitmap,
             overriddenRemoteAssetId = overriddenRemoteAssetId,
+            fallbackName = fallbackName,
         )
         if (ok) {
+            val colors = outfitLookbookStore.loadOutfitDominantColors(accountScope)[folderId]
+            if (!colors.isNullOrEmpty()) {
+                outfitColorsByFolder.value = outfitColorsByFolder.value + (folderId to colors)
+            }
             outfitThumbnailRevision.value += 1L
         }
         return ok
@@ -16764,8 +16938,20 @@ class ViewerHost(
         assetId: UUID,
         bitmap: android.graphics.Bitmap,
     ): Boolean {
-        val ok = outfitLookbookStore.saveSyncedThumbnail(activeAccountKey(), folderId, assetId, bitmap)
+        val accountScope = activeAccountKey()
+        val fallbackName = session.inventory.value.folders[folderId]?.name
+        val ok = outfitLookbookStore.saveSyncedThumbnail(
+            accountScope = accountScope,
+            folderId = folderId,
+            assetId = assetId,
+            source = bitmap,
+            fallbackName = fallbackName,
+        )
         if (ok) {
+            val colors = outfitLookbookStore.loadOutfitDominantColors(accountScope)[folderId]
+            if (!colors.isNullOrEmpty()) {
+                outfitColorsByFolder.value = outfitColorsByFolder.value + (folderId to colors)
+            }
             outfitThumbnailRevision.value += 1L
         }
         return ok
@@ -16828,6 +17014,8 @@ class ViewerHost(
         val accountScope = activeAccountKey()
         pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(accountScope, folderId)
         outfitTagsByFolder.value = outfitTagsByFolder.value - folderId
+        outfitColorsByFolder.value = outfitColorsByFolder.value - folderId
+        outfitWearHistoryByFolder.value = outfitWearHistoryByFolder.value - folderId
         outfitThumbnailRevision.value += 1L
         scheduleAppSearchOutfitsSync(accountScope)
     }

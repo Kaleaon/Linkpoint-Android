@@ -71,9 +71,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
-import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -461,78 +461,74 @@ fun GridSplashPanel(
             paneTitle = dialogTitle,
             onDismiss = { openWebDialogTab = null },
             overlayTestTag = "grid_splash_web_dialog_overlay",
+            scrimTestTag = "grid_splash_web_dialog_scrim",
         ) { headerFocusRequester, dismissOverlay ->
-            HingeSafeModalFrame(
-                paneContentAlignment = Alignment.Center,
-                fillWindowWhenUnconstrained = false,
-                paneTestTag = "hinge_safe_grid_splash_web_dialog_pane",
-            ) { activePane ->
-                val bounds = resolveTabletModalBounds(
-                    windowWidthDp = windowWidthDp,
-                    windowHeightDp = windowHeightDp,
-                    safePaneWidthDp = if (activePane.isConstrained) activePane.paneWidthDp else Dp.Unspecified,
-                    safePaneHeightDp = if (activePane.isConstrained) activePane.paneHeightDp else Dp.Unspecified,
-                    tabletMaxWidthDp = 720.dp,
-                    desktopMaxWidthDp = 840.dp,
-                    tabletMaxHeightDp = tabletMaxHeightDp,
-                    phoneMaxHeightDp = Dp.Unspecified,
-                )
-                Box(
+            val activePane = LocalHingeSafeModalPaneMetrics.current
+            val bounds = resolveTabletModalBounds(
+                windowWidthDp = windowWidthDp,
+                windowHeightDp = windowHeightDp,
+                safePaneWidthDp = if (activePane?.isConstrained == true) activePane.paneWidthDp else Dp.Unspecified,
+                safePaneHeightDp = if (activePane?.isConstrained == true) activePane.paneHeightDp else Dp.Unspecified,
+                tabletMaxWidthDp = 720.dp,
+                desktopMaxWidthDp = 840.dp,
+                tabletMaxHeightDp = tabletMaxHeightDp,
+                phoneMaxHeightDp = Dp.Unspecified,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeAreaChromePadding()
+                    .padding(if (bounds.isBoundedTabletModal) 24.dp else 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                ThemedToolPanel(
+                    title = dialogTitle,
+                    subtitle = stringResource(R.string.shell_grid_splash_web_dialog_subtitle),
+                    onClose = dismissOverlay,
+                    headerFocusRequester = headerFocusRequester,
+                    fillHeight = true,
+                    headerActions = {
+                        ThemedIconButton(
+                            onClick = { webController.goBack() },
+                            enabled = webController.canGoBack,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("grid_splash_webview_back"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.Back,
+                                contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
+                            )
+                        }
+                    },
                     modifier = Modifier
+                        .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
+                        .then(if (bounds.maxHeight != Dp.Unspecified) Modifier.heightIn(max = bounds.maxHeight) else Modifier)
                         .fillMaxSize()
-                        .safeAreaChromePadding()
-                        .padding(if (bounds.isBoundedTabletModal) 24.dp else 12.dp),
-                    contentAlignment = Alignment.Center,
+                        .semantics { isTraversalGroup = true }
+                        .pointerInput(Unit) {
+                            detectTapGestures {}
+                        }
+                        .testTag("grid_splash_web_dialog"),
                 ) {
-                    ThemedToolPanel(
-                        title = dialogTitle,
-                        subtitle = stringResource(R.string.shell_grid_splash_web_dialog_subtitle),
-                        onClose = dismissOverlay,
-                        headerFocusRequester = headerFocusRequester,
-                        fillHeight = true,
-                        headerActions = {
-                            ThemedIconButton(
-                                onClick = { webController.goBack() },
-                                enabled = webController.canGoBack,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("grid_splash_webview_back"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Nav.Back,
-                                    contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
-                                )
-                            }
+                    SlurlWebView(
+                        url = targetUrl,
+                        reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
+                        gridCacheKey = GridCacheKey.fromGrid(grid),
+                        webViewStorage = host.webViewStorage,
+                        audioFocusCoordinator = host.audioFocusCoordinator,
+                        controller = webController,
+                        contentDescription = webViewDescription,
+                        appLanguageTag = appLanguageTag,
+                        onSlurlSelected = { dest ->
+                            onSelectDestination(dest)
+                            dismissOverlay()
                         },
                         modifier = Modifier
-                            .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
-                            .then(if (bounds.maxHeight != Dp.Unspecified) Modifier.heightIn(max = bounds.maxHeight) else Modifier)
-                            .fillMaxSize()
-                            .semantics { isTraversalGroup = true }
-                            .pointerInput(Unit) {
-                                detectTapGestures {}
-                            }
-                            .testTag("grid_splash_web_dialog"),
-                    ) {
-                        SlurlWebView(
-                            url = targetUrl,
-                            reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
-                            gridCacheKey = GridCacheKey.fromGrid(grid),
-                            webViewStorage = host.webViewStorage,
-                            audioFocusCoordinator = host.audioFocusCoordinator,
-                            controller = webController,
-                            contentDescription = webViewDescription,
-                            appLanguageTag = appLanguageTag,
-                            onSlurlSelected = { dest ->
-                                onSelectDestination(dest)
-                                dismissOverlay()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .testTag(webTag),
-                        )
-                    }
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag(webTag),
+                    )
                 }
             }
         }
