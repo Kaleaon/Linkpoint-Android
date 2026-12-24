@@ -95,7 +95,7 @@ internal fun MeshUploadStudioCard(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLowest,
-        borderColor = cs.outlineVariant.copy(alpha = 0.7f),
+        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("upload_mesh_lod_breakdown"),
@@ -994,7 +994,7 @@ private fun MeshStudioSummaryStrip(
         role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.7f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mesh_studio_summary_strip"),

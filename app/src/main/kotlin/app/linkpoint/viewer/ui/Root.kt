@@ -3359,7 +3359,7 @@ internal fun HeaderActionIcons(
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
                         containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
-                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.5f), width = LocalLinkpointLayout.current.borderWidth),
+                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, width = LocalLinkpointLayout.current.borderWidth),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -3910,7 +3910,7 @@ private fun PolishedGlassShell(
         PaddingValues(bottom = bottomOverlayInsetDp)
     }
     val dockFallbackBorder = chromeBorder ?: LocalLinkpointLook.current.borderStroke(
-        cs.outlineVariant.copy(alpha = 0.7f),
+        cs.outlineVariant,
         width = chromeRuleWidth,
     )
     val dockBorder = resolveChromeSurfaceBorder(
@@ -4041,13 +4041,16 @@ private fun PolishedGlassShell(
                     containerColor = cs.surfaceContainer,
                 ) {
                     val subscreenHeader = state.subscreenHeader
-                    if (compactPolicy.collapseHeaderToSingleLine) {
+                    val useFlexibleHeaderRow =
+                        compactPolicy.collapseHeaderToSingleLine || currentEffectiveFontScale() >= 1.75f
+                    if (useFlexibleHeaderRow) {
                         ShellHeaderRow(
                             state = state,
                             titleText = subscreenHeader?.title ?: state.title,
                             subtitleText = if (subscreenHeader != null) "" else state.subtitle,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = cs.onSurface,
+                            collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
                             leadingContent = if (subscreenHeader != null) {
                                 {
                                     ThemedIconButton(

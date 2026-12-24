@@ -509,6 +509,25 @@ class GriefGuardCoordinator(
         }
     }
 
+    /**
+     * Reverses a prior [markSessionExempt] or [restoreIncident] exemption when the resident
+     * undoes an accidental restore, allowing the target to be quarantined again if abusive
+     * behavior resumes during the current session.
+     */
+    fun revokeSessionExempt(targetId: UUID): Boolean {
+        if (!exemptIds.remove(targetId)) return false
+        synchronized(stateLock) {
+            for (i in incidentList.indices) {
+                val inc = incidentList[i]
+                if (inc.targetId == targetId && inc.restored) {
+                    incidentList[i] = inc.copy(restored = false)
+                }
+            }
+            publishStateLocked()
+        }
+        return true
+    }
+
     /** Records that the user promoted a staged quarantine incident to the permanent blacklist. */
     fun markPromotedPermanent(targetId: UUID) {
         synchronized(stateLock) {
