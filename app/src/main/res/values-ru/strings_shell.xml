@@ -1405,6 +1405,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · В сети</string>
     <string name="shell_crystal_loader_content_description">Загрузка</string>
     <string name="shell_crystal_logo_content_description">Кристаллический логотип Linkpoint</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d к/с</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Не в сети</string>
+    <string name="shell_cyberpunk_telemetry_status_online">В сети</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Переподключение</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Задержка симулятора</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Симулятор стабилен</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Предупреждение симулятора</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Подключение</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Частота кадров: %1$s, Состояние: %2$s, Регион: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Недоступно</string>
     <string name="shell_design_pack_chevron">ШЕВРОН %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // ЗАБЛОК.</string>
     <string name="shell_design_pack_link">ЛИНК</string>

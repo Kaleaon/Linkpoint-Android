@@ -1925,7 +1925,7 @@ private fun Messages(
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
                     contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
                     items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
                         ConferenceInvitationBanner(

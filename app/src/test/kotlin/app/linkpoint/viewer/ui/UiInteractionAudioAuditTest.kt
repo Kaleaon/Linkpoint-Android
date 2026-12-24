@@ -16,12 +16,12 @@ class UiInteractionAudioAuditTest {
 
     @Test
     fun zeroRawClickableSelectableOrToggleableInUiScreens() {
-        val uiRoot = UiInteractionAudioScanner.resolveUiRoot()
-        val violations = UiInteractionAudioScanner.scanDirectory(uiRoot)
+        val viewerRoot = UiInteractionAudioScanner.resolveViewerRoot()
+        val violations = UiInteractionAudioScanner.scanDirectory(viewerRoot)
 
         assertTrue(
-            "Raw .clickable/.combinedClickable/.selectable/.toggleable modifiers found in " +
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/ outside allowlisted audio primitives " +
+            "Raw .clickable/.combinedClickable/.selectable/.toggleable modifiers or raw Material 3 controls found in " +
+                "app/src/main/kotlin/app/linkpoint/viewer/ outside allowlisted audio primitives " +
                 "(${UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES}):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -286,6 +286,124 @@ class UiInteractionAudioAuditTest {
             listOf(UiInteractionAudioScanner.RAW_POPUP_VIOLATION, UiInteractionAudioScanner.DIRECT_SKIN_SLIDER_VIOLATION),
             UiInteractionAudioScanner.scanSource("components/ParcelAudioBar.kt", bypassSample)
                 .map { it.modifierName },
+        )
+        for (allowedFile in UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES) {
+            assertTrue(
+                "Allowlisted primitive ui/$allowedFile must be exempt when scanning viewer root",
+                UiInteractionAudioScanner.scanSource("ui/$allowedFile", bypassSample).isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    fun scannerMasksCharacterLiteralsContainingQuotesWithoutInvertingSubsequentCode() {
+        // Modeled after LslScriptEditorDialog.kt:L3586-L3667 where an odd count of '"' char
+        // literals previously opened a bogus double-quoted string span and hid raw controls.
+        val fixtureWithCharLiterals =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.Modifier
+            fun LexerAndDialogSample(ch: Char, c: Char) {
+                val isDoubleQuote = ch == '"'
+                val isEscapedDoubleQuote = ch == '\"'
+                val isSingleQuote = ch == '\''
+                val isBackslash = ch == '\\'
+                val matchesTriple = ch == '"' || c == '"' || ch == '\'' || ch == '`'
+                Button(onClick = {}) {}
+                val modifier = Modifier.clickable(onClick = {})
+                val hiddenInString = "TextButton(onClick = {}) {}"
+                OutlinedButton(onClick = {}) {}
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanSource(
+            "ui/LslScriptEditorDialogFixture.kt",
+            fixtureWithCharLiterals,
+        )
+        assertEquals(
+            listOf("Button", "clickable", "OutlinedButton"),
+            violations.map { it.modifierName },
+        )
+    }
+
+    @Test
+    fun scannerFlagsAllFifteenNewlyTrackedMaterial3ControlsWithThemedGuidance() {
+        val screenWithFifteenControls =
+            """
+            package app.linkpoint.viewer.ui
+            fun SampleFifteenNewControls() {
+                ExposedDropdownMenuBox(expanded = true, onExpandedChange = {}) {}
+                ExposedDropdownMenu(expanded = true, onDismissRequest = {}) {}
+                Tab(selected = true, onClick = {}) {}
+                IconToggleButton(checked = true, onCheckedChange = {}) {}
+                FilledIconButton(onClick = {}) {}
+                FilledTonalIconButton(onClick = {}) {}
+                OutlinedIconButton(onClick = {}) {}
+                ElevatedButton(onClick = {}) {}
+                InputChip(selected = true, onClick = {}, label = {})
+                SuggestionChip(onClick = {}, label = {})
+                TriStateCheckbox(state = ToggleableState.On, onClick = {})
+                RangeSlider(value = 0f..1f, onValueChange = {})
+                SegmentedButton(selected = true, onClick = {}, shape = RectangleShape) {}
+                BasicAlertDialog(onDismissRequest = {}) {}
+                NavigationDrawerItem(label = {}, selected = true, onClick = {})
+            }
+            """.trimIndent()
+
+        val expectedControls = listOf(
+            "ExposedDropdownMenuBox",
+            "ExposedDropdownMenu",
+            "Tab",
+            "IconToggleButton",
+            "FilledIconButton",
+            "FilledTonalIconButton",
+            "OutlinedIconButton",
+            "ElevatedButton",
+            "InputChip",
+            "SuggestionChip",
+            "TriStateCheckbox",
+            "RangeSlider",
+            "SegmentedButton",
+            "BasicAlertDialog",
+            "NavigationDrawerItem",
+        )
+        val violations = UiInteractionAudioScanner.scanSource(
+            "ui/SampleFifteenNewControls.kt",
+            screenWithFifteenControls,
+        )
+        assertEquals(expectedControls, violations.map { it.modifierName })
+        assertTrue(
+            "Every newly added control violation must include Themed* guidance: $violations",
+            violations.all { it.toString().contains("Themed") },
+        )
+    }
+
+    @Test
+    fun scannerCoversViewerUpdatePackageAndFlagsRawControlsInUpdateGate() {
+        val viewerRoot = UiInteractionAudioScanner.resolveViewerRoot()
+        val updateGateFile = viewerRoot.resolve("update/UpdateGate.kt")
+        assertTrue(
+            "Expected resolveViewerRoot() to include update/UpdateGate.kt",
+            updateGateFile.isFile,
+        )
+        assertTrue(
+            "Production update/UpdateGate.kt must have zero audio scanner violations",
+            UiInteractionAudioScanner.scanDirectory(viewerRoot.resolve("update")).isEmpty(),
+        )
+
+        val regressedUpdateGate =
+            """
+            package app.linkpoint.viewer.update
+            fun UpdateGateRegression() {
+                Button(onClick = {}) {}
+                TextButton(onClick = {}) {}
+                OutlinedButton(onClick = {}) {}
+            }
+            """.trimIndent()
+        val violations = UiInteractionAudioScanner.scanSource("update/UpdateGate.kt", regressedUpdateGate)
+        assertEquals(
+            listOf("Button", "TextButton", "OutlinedButton"),
+            violations.map { it.modifierName },
         )
     }
 }

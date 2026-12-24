@@ -321,6 +321,7 @@ class CapabilityAssetCacheTest {
                 assertNull(sound.failure(id))
                 assertTrue("sentinel $id must not be a ready sound", !sound.isReady(id))
                 assertTrue(sound.fetch(id).isFailure)
+                assertTrue("sentinel $id must not name a text asset", isSentinelTextAssetId(id))
             }
             assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())

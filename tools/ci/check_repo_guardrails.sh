@@ -1695,6 +1695,7 @@ else
           tools/ci/*.py
           tools/ci/*.sh
           tools/ci/filament_matc.sha256
+          tools/ci/ccache.sha256
           tools/opensim/
           tools/compile_materials.sh
           build.gradle.kts

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +37,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -105,9 +106,6 @@ internal fun WardrobeHygieneDrawer(
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.large,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
         modifier = modifier
             .fillMaxWidth()
             .testTag("wardrobe_hygiene_drawer"),
@@ -250,7 +248,7 @@ internal fun WardrobeHygieneDrawer(
                         }
                     }
                 }
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                 HygieneCategoryRow(
                     label = stringResource(R.string.outfits_hygiene_empty_folders_row, report.emptyFolders.size),
@@ -300,7 +298,7 @@ internal fun WardrobeHygieneDrawer(
                         }
                     }
                 }
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                 HygieneCategoryRow(
                     label = stringResource(R.string.outfits_hygiene_duplicates_row, report.duplicateGroups.size),
@@ -342,7 +340,7 @@ internal fun WardrobeHygieneDrawer(
                         }
                     }
                 }
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                 HygieneCategoryRow(
                     label = stringResource(R.string.outfits_hygiene_unworn_row, report.unwornOutfits.size),
