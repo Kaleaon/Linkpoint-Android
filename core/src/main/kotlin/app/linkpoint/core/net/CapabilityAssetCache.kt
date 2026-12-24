@@ -426,12 +426,11 @@ internal class CapabilityAssetCache<T>(
         return value
     }
 
-    fun failure(id: UUID): Throwable? =
-        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
-            null
-        } else {
-            cache[id]?.completedFailureOrNull() ?: failures.get(id)
-        }
+    fun failure(id: UUID): Throwable? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
+        null
+    } else {
+        cache[id]?.completedFailureOrNull() ?: failures.get(id)
+    }
 
     fun completedEntries(): Map<UUID, T> {
         val result = LinkedHashMap<UUID, T>()

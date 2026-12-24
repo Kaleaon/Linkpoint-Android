@@ -762,7 +762,7 @@ private fun TerrainGroundSurfacesCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = cs.surfaceContainerHigh,
-                    contentPadding = PaddingValues(10.dp),
+                    contentPadding = PaddingValues(LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("estate_terrain_pbr_unavailable_note"),
@@ -944,7 +944,7 @@ private fun TerrainElevationRangesCard(
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
                             containerColor = cs.surfaceContainerLow,
-                            contentPadding = PaddingValues(10.dp),
+                            contentPadding = PaddingValues(LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
                             modifier = Modifier.weight(1f),
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
@@ -1188,7 +1188,7 @@ private fun TerrainSurfaceSwatch(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Layout.Layers,
@@ -1232,7 +1232,7 @@ private fun TerrainSurfaceSwatch(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(cs.hudOverlaySurface(look))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = 6.dp),
             ) {
                 Text(
                     text = slotLabel,
@@ -1418,7 +1418,7 @@ private fun InventoryMaterialPickerDialog(
                     text = stringResource(R.string.settings_estate_admin_terrain_material_picker_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 12.dp),
+                    modifier = Modifier.padding(vertical = LocalLinkpointLook.current.densityTokens.cardPadding),
                 )
             } else {
                 LazyColumn(
@@ -1430,7 +1430,10 @@ private fun InventoryMaterialPickerDialog(
                     items(filtered, key = { it.item.id }) { entry ->
                         ThemedCard(
                             onClick = { onSelectMaterial(entry.assetId) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(
+                                horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                                vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

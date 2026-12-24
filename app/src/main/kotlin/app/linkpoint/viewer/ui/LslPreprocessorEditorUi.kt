@@ -38,6 +38,7 @@ import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -195,7 +196,7 @@ internal fun LslPreprocessorSummaryStrip(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
             .testTag("lsl_preprocessor_summary_strip"),
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
@@ -374,7 +375,7 @@ internal fun LslPreprocessedPreviewPane(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(previewVScroll)
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 ) {
                     Text(
                         text = lineNumbersText,
@@ -384,7 +385,7 @@ internal fun LslPreprocessedPreviewPane(
                         ),
                         modifier = Modifier
                             .width(44.dp)
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                     )
                     Box(
                         modifier = Modifier
@@ -395,7 +396,7 @@ internal fun LslPreprocessedPreviewPane(
                     SelectionContainer(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing),
                     ) {
                         Text(
                             text = highlighted,
@@ -413,7 +414,7 @@ internal fun LslPreprocessedPreviewPane(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(cs.surfaceContainerLow)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
                 .testTag("lsl_preprocessed_status_bar"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -480,7 +481,7 @@ internal fun LslPreprocessedPreviewPane(
                 color = cs.outline,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp),
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding),
             )
         }
     }

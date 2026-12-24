@@ -50,6 +50,7 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
@@ -166,7 +167,7 @@ fun SearchableTeleportHistoryDropdown(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -231,7 +232,7 @@ fun SearchableTeleportHistoryDropdown(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(10.dp),
+                        .padding(LocalLinkpointDensity.current.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
@@ -318,7 +319,7 @@ fun SearchableTeleportHistoryDropdown(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 12.dp, horizontal = 8.dp),
+                                    .padding(vertical = LocalLinkpointDensity.current.cardPadding, horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
@@ -345,7 +346,7 @@ fun SearchableTeleportHistoryDropdown(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    .padding(vertical = LocalLinkpointDensity.current.rowVerticalPadding, horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
@@ -393,7 +394,7 @@ fun SearchableTeleportHistoryDropdown(
                                                 setExpanded(false)
                                                 onSelectEntry(entry)
                                             }
-                                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                             .testTag("${itemTagPrefix}_$idx"),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

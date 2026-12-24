@@ -56,6 +56,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
@@ -145,13 +146,13 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 Modifier
                     .align(bottomSlots.camFlyAlignment)
                     .padding(
-                        start = 12.dp + extraHudPadH,
+                        start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
                         end = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
-                            maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                            maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
                         } else {
-                            12.dp + extraHudPadH
+                            LocalLinkpointDensity.current.screenPadding + extraHudPadH
                         },
-                        top = 12.dp,
+                        top = LocalLinkpointDensity.current.cardPadding,
                         bottom = hudBottomClearance,
                     )
             }
@@ -665,7 +666,7 @@ internal fun VerticalMovementButton(
         enabled = enabled,
         interactionSource = interactionSource,
         shape = shape,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         modifier = Modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
             .semantics { contentDescription = label }

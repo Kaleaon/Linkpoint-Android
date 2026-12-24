@@ -572,7 +572,7 @@ internal fun rememberBuildStudioUndoJournal(
     val filesDir = context.filesDir
     return remember(filesDir, tierDefaults.tier) {
         BuildStudioUndoJournal(
-            store = LocalGridRuntime.studioProjectStore(filesDir, tierDefaults),
+            store = LocalGridRuntime.studioUndoJournalStore(filesDir, tierDefaults),
             maxTrackedObjects = tierDefaults.buildStudioMaxTrackedUndoObjects,
         )
     }

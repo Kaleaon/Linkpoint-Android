@@ -66,6 +66,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -616,7 +617,7 @@ fun SnapshotPreviewSheet(
                 )
                 .testTag("snapshot_preview_sheet")
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             // Header: title + Retake + Close
@@ -1765,7 +1766,7 @@ private fun SnapshotPreviewStatusBanner(
             text = inlineStatus,
             style = MaterialTheme.typography.bodySmall,
             color = bannerColors.content,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         )
     }
 }
@@ -1804,7 +1805,7 @@ private fun SnapshotPreviewHeader(
             variant = ThemedButtonVariant.TONAL,
             enabled = retakeEnabled,
             contentPadding = PaddingValues(
-                horizontal = 14.dp,
+                horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
                 vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
             ),
         ) {
@@ -2178,7 +2179,7 @@ private fun SnapshotPreviewFeeAndStatusSection(
                 text = inlineStatus,
                 style = MaterialTheme.typography.bodySmall,
                 color = bannerColors.content,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             )
         }
     }
@@ -2274,11 +2275,16 @@ private fun SnapshotPreviewImageCard(
                     isAnimatedLoop = isAnimatedLoop,
                     modifier = Modifier
                         .align(Alignment.TopStart)
+                        // guardrail-allow-literal-padding: split-curtain header bar clearance
                         .padding(
-                            start = 8.dp,
-                            top = if (splitCurtainActive) 40.dp else 8.dp,
-                            end = 8.dp,
-                            bottom = 8.dp,
+                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            top = if (splitCurtainActive) {
+                                40.dp
+                            } else {
+                                LocalLinkpointDensity.current.menuItemVerticalPadding
+                            },
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
                         ),
                 )
             }
@@ -2289,7 +2295,7 @@ private fun SnapshotPreviewImageCard(
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(8.dp)
+                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .clip(segShape)
                     .background(cs.hudOverlaySurface(look))
                     .themedBorder(color = cs.outlineVariant, shape = segShape)
@@ -2313,7 +2319,7 @@ private fun SnapshotPreviewImageCard(
                                 role = Role.RadioButton,
                                 onClick = { onFramingModeChange(mode) },
                             )
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
                             .testTag("snapshot_preview_frame_${mode.name.lowercase()}"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -2357,7 +2363,7 @@ private fun SnapshotPreviewMotionBadge(
             .clip(shape)
             .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
             .themedBorder(color = cs.outlineVariant, shape = shape)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
             .testTag("snapshot_preview_motion_badge"),
         contentAlignment = Alignment.Center,
     ) {

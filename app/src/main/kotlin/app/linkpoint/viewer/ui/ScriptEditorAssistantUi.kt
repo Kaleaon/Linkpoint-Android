@@ -35,6 +35,7 @@ import app.linkpoint.core.script.ScriptSignatureHint
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -92,7 +93,7 @@ internal fun ScriptLintStatusBadge(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(badgeGap),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
             ) {
                 Icon(
                     imageVector = if (issueCount > 0) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Confirm,
@@ -163,7 +164,7 @@ internal fun ScriptSignatureHintBar(
         modifier = modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
             .semantics(mergeDescendants = true) { contentDescription = cdText }
             .testTag("lsl_signature_hint_bar"),
     ) {
@@ -197,7 +198,7 @@ internal fun ScriptAutocompleteStrip(
         modifier = modifier
             .fillMaxWidth()
             .background(cs.surfaceContainer)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
             .testTag("lsl_autocomplete_bar"),
         horizontalArrangement = Arrangement.spacedBy(chipGap),
         verticalAlignment = Alignment.CenterVertically,
@@ -223,7 +224,7 @@ internal fun ScriptAutocompleteStrip(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                 ) {
                     Text(
                         text = item.displayName,

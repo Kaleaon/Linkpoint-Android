@@ -56,6 +56,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -381,7 +382,7 @@ fun ScriptDebugConsoleSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.hudOverlaySurface(look))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -413,7 +414,7 @@ fun ScriptDebugConsoleSheet(
                 style = MaterialTheme.typography.labelMedium,
                 color = lp.ok,
                 modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp)
                     .testTag("script_debug_copied_feedback"),
             )
         }
@@ -431,7 +432,7 @@ fun ScriptDebugConsoleSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 24.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                             .testTag("script_debug_empty_state"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -446,7 +447,7 @@ fun ScriptDebugConsoleSheet(
                             text = stringResource(R.string.world_script_debug_empty_title),
                             style = MaterialTheme.typography.titleSmall,
                             color = cs.onSurface,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         )
                         Text(
                             text = stringResource(R.string.world_script_debug_empty_body),
@@ -469,7 +470,7 @@ fun ScriptDebugConsoleSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("script_debug_entry_${entry.id}"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top,
@@ -477,7 +478,7 @@ fun ScriptDebugConsoleSheet(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(end = 8.dp),
+                                .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Row(
@@ -529,7 +530,7 @@ fun ScriptDebugConsoleSheet(
                         }
                     }
                     ThemedHorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
                         style = ThemedDividerStyle.SUBTLE,
                     )
                 }
@@ -585,7 +586,7 @@ private fun ScriptDebugTabItem(
                 sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
                 onClick = onClick,
             )
-            .padding(vertical = 8.dp),
+            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         verticalArrangement = Arrangement.Center,
     ) {
         Row(
@@ -652,7 +653,7 @@ private fun ScriptDebugSwitchRow(
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -662,7 +663,7 @@ private fun ScriptDebugSwitchRow(
             color = cs.onSurfaceVariant,
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 12.dp),
+                .padding(end = LocalLinkpointDensity.current.screenPadding),
         )
         ThemedSwitch(
             checked = checked,

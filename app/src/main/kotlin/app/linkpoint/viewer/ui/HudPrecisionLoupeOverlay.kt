@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -392,7 +393,7 @@ internal fun HudPrecisionLoupeOverlay(
                     shape = look.badgeShape,
                     borderColor = cs.hudOverlayBorderColor(look),
                     modifier = Modifier
-                        .padding(top = 8.dp)
+                        .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("world_hud_loupe_zoom_badge"),
                 ) {
                     Text(
@@ -419,7 +420,7 @@ internal fun HudPrecisionLoupeOverlay(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.world_hud_loupe_release_to_tap),

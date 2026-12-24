@@ -178,7 +178,7 @@ internal fun PhototoolsCameraTabContent(
                             R.string.phototools_gyro_lock_framing
                         },
                     ),
-                    icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else LinkpointIcons.System.AuthKey,
+                    icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else LinkpointIcons.Action.Pin,
                     checked = gyroViewfinderState.locked,
                     accent = cs.tertiary,
                     onClick = onToggleGyroLock,
