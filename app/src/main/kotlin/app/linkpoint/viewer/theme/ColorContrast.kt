@@ -777,6 +777,24 @@ object ColorContrast {
     }
 
     /**
+     * Returns the monochrome anchor ink (black for light surfaces, white for dark surfaces)
+     * without requiring raw `Color.Black` / `Color.White` literals in UI files.
+     */
+    fun anchorInk(isLight: Boolean): Color = if (isLight) Color.Black else Color.White
+
+    /**
+     * Picks whichever monochrome extreme (white or black) has higher WCAG contrast against [bg].
+     */
+    fun highestContrastAnchor(bg: Color): Color {
+        val opaqueBg = bg.copy(alpha = 1f)
+        return if (contrastRatio(Color.White, opaqueBg) >= contrastRatio(Color.Black, opaqueBg)) {
+            Color.White
+        } else {
+            Color.Black
+        }
+    }
+
+    /**
      * Picks the best legible foreground on [container]: keeps [preferred] if it meets
      * [minRatio], otherwise tries [alternate], otherwise adjusts [preferred] via [ensureMinContrast].
      */
@@ -795,33 +813,6 @@ object ColorContrast {
         }
         return ensureMinContrast(pref, bg, minRatio)
     }
-
-    /**
-     * Returns the achromatic anchor (`Color.White` or `Color.Black`) with higher WCAG contrast
-     * against [background], used when pushing a container color away from an outer backdrop.
-     */
-    fun maxContrastAnchor(background: Color): Color = if (
-        contrastRatio(Color.White, background) >= contrastRatio(Color.Black, background)
-    ) {
-        Color.White
-    } else {
-        Color.Black
-    }
-
-    /**
-     * Returns the achromatic foreground ink anchor (`Color.Black` for light themes, `Color.White` for dark themes).
-     */
-    fun anchorInk(isLight: Boolean): Color = if (isLight) Color.Black else Color.White
-
-    /**
-     * Returns the achromatic surface tint anchor (`Color.White` for light themes, `Color.Black` for dark themes).
-     */
-    fun anchorSurface(isLight: Boolean): Color = if (isLight) Color.White else Color.Black
-
-    /**
-     * Returns true when dark ink (`Color.Black`) has higher WCAG contrast than light ink (`Color.White`) on [background].
-     */
-    fun isLightBackground(background: Color): Boolean = contrastRatio(Color.Black, background) > contrastRatio(Color.White, background)
 
     private fun lerpSrgb(fg: Color, target: Color, t: Float): Color {
         val f = t.coerceIn(0f, 1f)

@@ -73,6 +73,7 @@ fun PoseStandControlCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val poseStand by host.poseStandState.collectAsStateWithLifecycle()
     val aoRuntime by host.aoRuntime.collectAsStateWithLifecycle()
 
@@ -86,7 +87,7 @@ fun PoseStandControlCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -100,7 +101,7 @@ fun PoseStandControlCard(
                     ThemedClickableSurface(
                         onClick = host::togglePoseStand,
                         shape = look.chipShape,
-                        color = if (poseStand.active) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainer,
+                        color = if (poseStand.active) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (poseStand.active) cs.primary else cs.onSurface,
                         borderColor = if (poseStand.active) cs.primary else cs.outlineVariant,
                         modifier = Modifier
@@ -177,7 +178,7 @@ fun PoseStandControlCard(
                     ThemedClickableSurface(
                         onClick = { host.selectPoseStandStance(stance) },
                         shape = look.chipShape,
-                        color = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainer,
+                        color = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
                         borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                         modifier = Modifier

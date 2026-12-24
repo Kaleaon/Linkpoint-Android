@@ -1078,4 +1078,113 @@ class ExternalStorageGovernanceTest {
         assertEquals(0, studioStore.size)
         assertTrue(studioStore.activeEntries.value.isEmpty())
     }
+
+    @Test
+    fun overviewRespectsExplicitSharedReclaimableBytesAcrossNullZeroPartialNegativeAndOverflowSnapshots() {
+        val mib = AssetCacheManager.BYTES_PER_MIB
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "explicit-shared-reclaimable"),
+            initialTotalLimitBytes = 512L * mib,
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+            externalStorageContributors = listOf(
+                // Explicit 0L shared reclaimable (e.g. WebView shared app_webview overhead + reclaimable per-grid profiles).
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
+                    purgePriority = 0,
+                    snapshotProvider = {
+                        ExternalStorageSnapshot(
+                            sharedBytes = 4L * mib,
+                            perGridBytes = mapOf(
+                                agniKey to 6L * mib,
+                                osgridKey to 5L * mib,
+                            ),
+                            sharedReclaimableBytes = 0L,
+                        )
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                ),
+                // Explicit partial shared reclaimable (e.g. ML Kit: 3 packs total, 1 pack evictable).
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
+                    purgePriority = 1,
+                    snapshotProvider = {
+                        ExternalStorageSnapshot(
+                            sharedBytes = 90L * mib,
+                            sharedReclaimableBytes = 30L * mib,
+                        )
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                ),
+                // Null sharedReclaimableBytes falls back to clearLifecycle (CLEARED_ON_ALL_GRIDS_CLEAR -> full reclaimable).
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_UPDATE_APKS,
+                    purgePriority = 2,
+                    snapshotProvider = {
+                        ExternalStorageSnapshot(
+                            sharedBytes = 8L * mib,
+                            sharedReclaimableBytes = null,
+                        )
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                ),
+                // Null sharedReclaimableBytes falls back to clearLifecycle (PRESERVED_ON_MANUAL_CLEAR -> full preserved).
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_FILAMAT_CACHE,
+                    purgePriority = 3,
+                    snapshotProvider = {
+                        ExternalStorageSnapshot(
+                            sharedBytes = 12L * mib,
+                            sharedReclaimableBytes = null,
+                        )
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+                // Explicit value exceeding sharedBytes clamps to sharedBytes (0 preserved).
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_SHARED_EXPORTS,
+                    purgePriority = 4,
+                    snapshotProvider = {
+                        ExternalStorageSnapshot(
+                            sharedBytes = 3L * mib,
+                            sharedReclaimableBytes = 9L * mib,
+                        )
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                ),
+                // Explicit negative value clamps to 0L (full sharedBytes preserved).
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_UI_SOUNDS,
+                    purgePriority = 5,
+                    snapshotProvider = {
+                        ExternalStorageSnapshot(
+                            sharedBytes = 2L * mib,
+                            sharedReclaimableBytes = -5L * mib,
+                        )
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                ),
+            ),
+        )
+        manager.textures.putImmediate("agni-tex", ByteArray(4096) { 7 })
+
+        val ov = manager.overview()
+        val expectedAllGrids = 4096L + (6L + 5L) * mib
+        val expectedSharedTotal = (4L + 90L + 8L + 12L + 3L + 2L) * mib
+        val expectedSharedReclaimable = (0L + 30L + 8L + 0L + 3L + 0L) * mib
+        val expectedSharedPreserved = (4L + 60L + 0L + 12L + 0L + 2L) * mib
+
+        assertEquals(expectedSharedTotal, ov.sharedExternalBytesUsed)
+        assertEquals(4L * mib, ov.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES])
+        assertEquals(90L * mib, ov.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS])
+        assertEquals(expectedSharedReclaimable, ov.sharedReclaimableExternalBytes)
+        assertEquals(expectedSharedPreserved, ov.sharedPreservedExternalBytes)
+        assertEquals(expectedSharedTotal, ov.sharedReclaimableExternalBytes + ov.sharedPreservedExternalBytes)
+        assertEquals(expectedAllGrids, ov.allGridsReclaimableBytes)
+        assertEquals(expectedAllGrids + expectedSharedReclaimable, ov.clearAllReclaimableBytes)
+        assertEquals(expectedAllGrids + expectedSharedTotal, ov.enforcedGlobalBytesUsed)
+    }
 }

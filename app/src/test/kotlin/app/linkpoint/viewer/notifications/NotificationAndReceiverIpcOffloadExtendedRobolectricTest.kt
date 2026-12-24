@@ -315,6 +315,7 @@ class NotificationAndReceiverIpcOffloadExtendedRobolectricTest {
             )
             val bubbleId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(bubblePeer))!!.notificationId
             val normalId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(normalPeer))!!.notificationId
+            runBlocking { manager.awaitPendingIpc() }
 
             // Clear threads recorded during background posting.
             callerThreads.clear()

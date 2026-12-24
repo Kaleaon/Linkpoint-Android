@@ -1283,26 +1283,25 @@ class ReportBenchmarksTest(unittest.TestCase):
                             "P99": 103.3,
                             "runs": [[18.3, 23.3, 63.3, 103.3]] * 5,
                         },
-                    }
-                    if gpu_val == 0.0:
-                        sampled_metrics["rendererFrameDurationMs"] = {
+                        "rendererFrameDurationMs": {
                             "P50": 35.0,
                             "P95": 70.0,
                             "P99": 100.0,
                             "runs": [[30.0, 35.0, 70.0, 100.0]] * 5,
-                        }
-                        sampled_metrics["rendererRenderDurationMs"] = {
+                        },
+                        "rendererRenderDurationMs": {
                             "P50": 25.0,
                             "P95": 50.0,
                             "P99": 75.0,
                             "runs": [[20.0, 25.0, 50.0, 75.0]] * 5,
-                        }
-                        sampled_metrics["rendererGpuSubmitSwapDurationMs"] = {
+                        },
+                        "rendererGpuSubmitSwapDurationMs": {
                             "P50": 8.0,
                             "P95": 15.0,
                             "P99": 22.0,
                             "runs": [[6.0, 8.0, 15.0, 22.0]] * 5,
-                        }
+                        },
+                    }
                     _write_json(
                         report_path,
                         {
@@ -3935,6 +3934,26 @@ jobs:
         self.assertIn("tools/ci/macrobenchmark_baseline_physical.json", text)
         self.assertIn("tools/ci/report_benchmarks.py", text)
         self.assertIn("tools/ci/report_junit.py", text)
+        # Hardened job separation, environment isolation, input validation, and OIDC credential shredding.
+        for job_id in (
+            "build-instrumentation-apks:",
+            "build-benchmark-apks:",
+            "ftl-instrumentation:",
+            "ftl-macrobenchmark:",
+            "ftl-baseline-profile:",
+            "report-instrumentation:",
+            "report-macrobenchmark:",
+        ):
+            self.assertIn(job_id, text)
+        self.assertIn("environment: physical-device-lab", text)
+        self.assertIn("github.ref == 'refs/heads/main'", text)
+        self.assertNotIn("github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'", text)
+        self.assertIn("^[a-zA-Z0-9._-]{1,64}$", text)
+        self.assertIn("^[0-9]{2,3}$", text)
+        self.assertIn("^([1-9]|[1-3][0-9]|4[0-5])m$", text)
+        self.assertIn("umask 077", text)
+        self.assertIn("shred -u -z -n 3", text)
+        self.assertIn("actions/download-artifact@", text)
 
     def test_p05_tail_gating_and_persistence_for_higher_is_better_metrics(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -4556,6 +4575,381 @@ jobs:
         self.assertIn("build/reports/benchmarks-spread-rerun/**/*.json", wf_text)
         self.assertIn("--require-commit", wf_text)
         self.assertIn("--require-run-provenance", wf_text)
+
+    @staticmethod
+    def _build_synthetic_macrobenchmark_payload(
+        baseline_doc: dict[str, object],
+        *,
+        tier: str = "full",
+        gpu_backed: bool = True,
+    ) -> dict[str, object]:
+        benchmarks_map = baseline_doc["benchmarks"]
+        assert isinstance(benchmarks_map, dict)
+        startup_by_case: dict[str, dict[str, float]] = {}
+        frame_cases: dict[str, dict[str, dict[str, float]]] = {}
+        for entry in benchmarks_map.values():
+            assert isinstance(entry, dict)
+            if tier == "pr" and entry.get("tier") == "full":
+                continue
+            suite = str(entry["suite"])
+            metric = str(entry["metric"])
+            median = float(entry["median"])
+            if suite == "StartupBenchmark":
+                case_name, metric_name = metric.split(".", 1)
+                startup_by_case.setdefault(case_name, {})[metric_name] = median
+            elif suite == "FrameTimingBenchmark":
+                case_name, metric_name, pct = metric.split(".")
+                frame_cases.setdefault(case_name, {}).setdefault(metric_name, {})[pct] = median
+
+        benchmarks_payload: list[dict[str, object]] = []
+        for case_name, metrics_map in startup_by_case.items():
+            benchmarks_payload.append({
+                "name": case_name,
+                "className": "app.linkpoint.macrobenchmark.StartupBenchmark",
+                "repeatIterations": 5,
+                "metrics": {
+                    m_name: {
+                        "minimum": val * 0.9,
+                        "maximum": val * 1.1,
+                        "median": val,
+                        "runs": [val] * 5,
+                    }
+                    for m_name, val in metrics_map.items()
+                },
+            })
+        gpu_val = 1.0 if gpu_backed else 0.0
+        fallback_val = 0.0 if gpu_backed else 1.0
+        for case_name, metrics_map in frame_cases.items():
+            sampled_metrics: dict[str, object] = {}
+            for m_name, pcts in metrics_map.items():
+                p50 = pcts["P50"]
+                p95 = pcts["P95"]
+                p99 = pcts["P99"]
+                sampled_metrics[m_name] = {
+                    "P50": p50,
+                    "P90": (p50 + p95) / 2.0,
+                    "P95": p95,
+                    "P99": p99,
+                    "runs": [[p50] * 114 + [p95] * 4 + [p99] * 2],
+                }
+            benchmarks_payload.append({
+                "name": case_name,
+                "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                "repeatIterations": 5,
+                "metrics": {
+                    "frameTimingGpuBacked": {
+                        "minimum": gpu_val,
+                        "maximum": gpu_val,
+                        "median": gpu_val,
+                        "runs": [gpu_val] * 5,
+                    },
+                    "frameTimingCpuFallback": {
+                        "minimum": fallback_val,
+                        "maximum": fallback_val,
+                        "median": fallback_val,
+                        "runs": [fallback_val] * 5,
+                    },
+                },
+                "sampledMetrics": sampled_metrics,
+            })
+        return {"benchmarks": benchmarks_payload}
+
+    @staticmethod
+    def _renderer_trace_fixture(legacy_doc):
+        """Synthetic distributions for unit tests only; never use as a real baseline."""
+        result = json.loads(json.dumps(legacy_doc))
+        benchmarks = result["benchmarks"]
+        for key, cpu in list(benchmarks.items()):
+            if ".frameDurationCpuMs." not in key or not cpu["metric"].startswith("viewport"):
+                continue
+            for trace_metric, factor in (
+                ("rendererFrameDurationMs", 0.9),
+                ("rendererRenderDurationMs", 0.58),
+                ("rendererGpuSubmitSwapDurationMs", 0.22),
+            ):
+                metric = cpu["metric"].replace("frameDurationCpuMs", trace_metric)
+                pct = metric.rsplit(".", 1)[1]
+                p95_key = key.rsplit(".", 1)[0] + ".P95"
+                median = round(cpu["median"] * factor, 4)
+                p95 = round(benchmarks[p95_key]["median"] * factor, 4) if pct == "P50" else median
+                benchmarks[key.replace("frameDurationCpuMs", trace_metric)] = {
+                    "suite": cpu["suite"], "metric": metric, "unit": "ms",
+                    "direction": "lower_is_better", "sampleCount": cpu["sampleCount"],
+                    "median": median, "p95": p95, "tier": cpu["tier"],
+                    **({"allowBimodalSpread": cpu["allowBimodalSpread"]} if "allowBimodalSpread" in cpu else {}),
+                }
+        return result
+
+    def test_require_renderer_trace_baselines_validates_fixture_and_rejects_missing(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        emulator_baseline = os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline.json")
+        physical_baseline = os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline_physical.json")
+        for baseline_path in (emulator_baseline, physical_baseline):
+            with tempfile.TemporaryDirectory() as tmp:
+                with open(baseline_path, encoding="utf-8") as fh:
+                    legacy = json.load(fh)
+                fixture_path = os.path.join(tmp, "test_fixture.json")
+                _write_json(fixture_path, self._renderer_trace_fixture(legacy))
+                with mock.patch.object(sys, "stdout", io.StringIO()):
+                    rc = report_benchmarks.main([
+                        "--validate-baseline", fixture_path, "--require-commit",
+                        "--require-max-spread", "--require-renderer-trace-baselines",
+                    ])
+                self.assertEqual(rc, 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(emulator_baseline, encoding="utf-8") as fh:
+                dropped_doc = self._renderer_trace_fixture(json.load(fh))
+            missing_key = (
+                "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming."
+                "rendererGpuSubmitSwapDurationMs.P99"
+            )
+            del dropped_doc["benchmarks"][missing_key]
+            dropped_path = os.path.join(tmp, "dropped_renderer.json")
+            _write_json(dropped_path, dropped_doc)
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_dropped = report_benchmarks.main([
+                    "--validate-baseline", dropped_path,
+                    "--require-commit",
+                    "--require-max-spread",
+                    "--require-renderer-trace-baselines",
+                ])
+            self.assertEqual(rc_dropped, 1)
+            self.assertIn(missing_key, stderr_buf.getvalue())
+
+            no_viewport_doc = {
+                **dropped_doc,
+                "benchmarks": {
+                    k: v
+                    for k, v in dropped_doc["benchmarks"].items()
+                    if not k.startswith("FrameTimingBenchmark::viewport")
+                },
+            }
+            no_viewport_path = os.path.join(tmp, "no_viewport.json")
+            _write_json(no_viewport_path, no_viewport_doc)
+
+            stderr_no_vp = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_no_vp):
+                rc_no_vp = report_benchmarks.main([
+                    "--validate-baseline", no_viewport_path,
+                    "--require-commit",
+                    "--require-max-spread",
+                    "--require-renderer-trace-baselines",
+                ])
+            self.assertEqual(rc_no_vp, 1)
+            self.assertIn("--require-renderer-trace-baselines", stderr_no_vp.getvalue())
+
+    def test_renderer_trace_metrics_fail_on_new_and_regressions_across_emulator_and_physical(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        scenarios = (
+            (
+                "emulator-pr",
+                os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline.json"),
+                "pr",
+                False,
+                "viewportFilamentDensePbrFrameTiming",
+                "rendererRenderDurationMs",
+            ),
+            (
+                "emulator-full",
+                os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline.json"),
+                "full",
+                False,
+                "viewportGlesCrowdedAvatarsFrameTiming",
+                "rendererGpuSubmitSwapDurationMs",
+            ),
+            (
+                "physical-full",
+                os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline_physical.json"),
+                "full",
+                True,
+                "viewportFilamentVulkanDensePbrFrameTiming",
+                "rendererFrameDurationMs",
+            ),
+        )
+        for label, baseline_path, tier, gpu_backed, target_case, target_metric in scenarios:
+            with self.subTest(scenario=label), tempfile.TemporaryDirectory() as tmp:
+                with open(baseline_path, encoding="utf-8") as fh:
+                    baseline_doc = self._renderer_trace_fixture(json.load(fh))
+                fixture_path = os.path.join(tmp, "synthetic_test_baseline.json")
+                _write_json(fixture_path, baseline_doc)
+                payload = self._build_synthetic_macrobenchmark_payload(
+                    baseline_doc,
+                    tier=tier,
+                    gpu_backed=gpu_backed,
+                )
+                ok_path = os.path.join(tmp, "ok-benchmarkData.json")
+                summary_path = os.path.join(tmp, "summary.md")
+                _write_json(ok_path, payload)
+
+                cli_base = [
+                    "--title", f"Renderer Gate ({label})",
+                    "--baseline", fixture_path,
+                    "--tier", tier,
+                    "--fail-on-new",
+                    "--summary-file", summary_path,
+                ]
+                if gpu_backed:
+                    cli_base.append("--require-gpu-backed")
+
+                with mock.patch.object(sys, "stdout", io.StringIO()):
+                    rc_ok = report_benchmarks.main([*cli_base, "--results", ok_path])
+                self.assertEqual(rc_ok, 0)
+
+                # Hard regression on a renderer* metric must fail.
+                reg_payload = json.loads(json.dumps(payload))
+                for entry in reg_payload["benchmarks"]:
+                    if entry["name"] == target_case:
+                        entry["sampledMetrics"][target_metric]["P50"] *= 3.0
+                        entry["sampledMetrics"][target_metric]["P95"] *= 3.0
+                        entry["sampledMetrics"][target_metric]["P99"] *= 3.0
+                reg_path = os.path.join(tmp, "reg-benchmarkData.json")
+                _write_json(reg_path, reg_payload)
+
+                stdout_reg = io.StringIO()
+                with mock.patch.object(sys, "stdout", stdout_reg):
+                    rc_reg = report_benchmarks.main([*cli_base, "--results", reg_path])
+                self.assertEqual(rc_reg, 1)
+                self.assertIn(f"{target_case}.{target_metric}.P50", stdout_reg.getvalue())
+
+                # An unbaselined metric must fail under --fail-on-new.
+                new_payload = json.loads(json.dumps(payload))
+                new_payload["benchmarks"].append({
+                    "name": "viewportUnbaselinedExperimentFrameTiming",
+                    "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                    "repeatIterations": 5,
+                    "metrics": {
+                        "frameTimingGpuBacked": {
+                            "minimum": 1.0 if gpu_backed else 0.0,
+                            "maximum": 1.0 if gpu_backed else 0.0,
+                            "median": 1.0 if gpu_backed else 0.0,
+                            "runs": [1.0 if gpu_backed else 0.0] * 5,
+                        },
+                        "frameTimingCpuFallback": {
+                            "minimum": 0.0 if gpu_backed else 1.0,
+                            "maximum": 0.0 if gpu_backed else 1.0,
+                            "median": 0.0 if gpu_backed else 1.0,
+                            "runs": [0.0 if gpu_backed else 1.0] * 5,
+                        },
+                    },
+                    "sampledMetrics": {
+                        "frameDurationCpuMs": {
+                            "P50": 10.0,
+                            "P95": 15.0,
+                            "P99": 20.0,
+                            "runs": [[10.0] * 114 + [15.0] * 4 + [20.0] * 2],
+                        },
+                        "rendererFrameDurationMs": {
+                            "P50": 8.5,
+                            "P95": 12.5,
+                            "P99": 16.5,
+                            "runs": [[8.5] * 114 + [12.5] * 4 + [16.5] * 2],
+                        },
+                        "rendererRenderDurationMs": {
+                            "P50": 5.5,
+                            "P95": 8.5,
+                            "P99": 11.5,
+                            "runs": [[5.5] * 114 + [8.5] * 4 + [11.5] * 2],
+                        },
+                        "rendererGpuSubmitSwapDurationMs": {
+                            "P50": 2.2,
+                            "P95": 3.5,
+                            "P99": 4.8,
+                            "runs": [[2.2] * 114 + [3.5] * 4 + [4.8] * 2],
+                        },
+                    },
+                })
+                new_path = os.path.join(tmp, "new-benchmarkData.json")
+                _write_json(new_path, new_payload)
+
+                stdout_new = io.StringIO()
+                with mock.patch.object(sys, "stdout", stdout_new):
+                    rc_new = report_benchmarks.main([*cli_base, "--results", new_path])
+                self.assertEqual(rc_new, 1)
+                self.assertIn("viewportUnbaselinedExperimentFrameTiming", stdout_new.getvalue())
+
+    def test_write_baseline_inherits_sibling_tier_for_new_renderer_trace_entries(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        emulator_baseline = os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline.json")
+        with open(emulator_baseline, encoding="utf-8") as fh:
+            full_doc = self._renderer_trace_fixture(json.load(fh))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # Strip renderer* keys from two viewport cases (one 'pr', one 'full') to simulate
+            # refreshing a baseline that predates renderer trace entries.
+            selected_cases = (
+                ("viewportFilamentDensePbrFrameTiming", "pr"),
+                ("viewportFilamentCrowdedAvatarsFrameTiming", "full"),
+            )
+            legacy_benchmarks = {
+                k: v
+                for k, v in full_doc["benchmarks"].items()
+                if any(k.startswith(f"FrameTimingBenchmark::{case}.") for case, _ in selected_cases)
+                and ".renderer" not in k
+            }
+            legacy_baseline = {**full_doc, "benchmarks": legacy_benchmarks}
+            legacy_baseline_path = os.path.join(tmp, "legacy_baseline.json")
+            _write_json(legacy_baseline_path, legacy_baseline)
+
+            scoped_full = {
+                **full_doc,
+                "benchmarks": {
+                    k: v
+                    for k, v in full_doc["benchmarks"].items()
+                    if any(k.startswith(f"FrameTimingBenchmark::{case}.") for case, _ in selected_cases)
+                },
+            }
+            payload = self._build_synthetic_macrobenchmark_payload(
+                scoped_full,
+                tier="full",
+                gpu_backed=False,
+            )
+            report_path = os.path.join(tmp, "refresh-benchmarkData.json")
+            candidate_path = os.path.join(tmp, "candidate.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            _write_json(report_path, payload)
+
+            commit_sha = "1234567890abcdef1234567890abcdef12345678"
+            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False), mock.patch.object(
+                sys, "stdout", io.StringIO()
+            ):
+                rc = report_benchmarks.main([
+                    "--title", "Macrobenchmark Tier Inheritance",
+                    "--results", report_path,
+                    "--baseline", legacy_baseline_path,
+                    "--tier", "full",
+                    "--write-baseline", candidate_path,
+                    "--provenance-workflow", "Macrobenchmark Baseline Refresh",
+                    "--provenance-run-id", "987654321",
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_val = report_benchmarks.main([
+                    "--validate-baseline", candidate_path,
+                    "--require-commit",
+                    "--require-run-provenance",
+                    "--require-max-spread",
+                    "--require-renderer-trace-baselines",
+                ])
+            self.assertEqual(rc_val, 0)
+
+            with open(candidate_path, encoding="utf-8") as fh:
+                candidate = json.load(fh)
+            for case_name, expected_tier in selected_cases:
+                for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                    for pct in report_benchmarks.MACROBENCHMARK_PERCENTILES:
+                        key = f"FrameTimingBenchmark::{case_name}.{trace_metric}.{pct}"
+                        self.assertIn(key, candidate["benchmarks"])
+                        self.assertEqual(
+                            candidate["benchmarks"][key].get("tier"),
+                            expected_tier,
+                            f"{key} should inherit tier={expected_tier!r} from sibling frameDurationCpuMs",
+                        )
 
 
 if __name__ == "__main__":

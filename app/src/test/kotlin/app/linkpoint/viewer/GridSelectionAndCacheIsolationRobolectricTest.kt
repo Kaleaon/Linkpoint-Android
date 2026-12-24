@@ -1476,16 +1476,8 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.selectActiveGrid(added.key)
             awaitActiveGridCacheKey(host, customGridKey)
 
-            val customAliceProfile = SavedAccountProfile(
-                gridKey = added.key,
-                gridLabel = added.label,
-                residentName = "Alice Builder",
-            )
-            val customBobProfile = SavedAccountProfile(
-                gridKey = added.key,
-                gridLabel = added.label,
-                residentName = "Bob Builder",
-            )
+            val customAliceProfile = SavedAccountProfile(gridKey = added.key, gridLabel = added.label, residentName = "Alice Builder")
+            val customBobProfile = SavedAccountProfile(gridKey = added.key, gridLabel = added.label, residentName = "Bob Builder")
             val _ = host.prefs.upsertSavedAccount(customAliceProfile)
             val _ = host.prefs.upsertSavedAccount(customBobProfile)
 
