@@ -12,6 +12,7 @@ import android.media.RingtoneManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -98,7 +99,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
@@ -589,33 +589,32 @@ internal fun NotificationsSettingsPanel(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
 
     fun openIncomingVoiceCallChannelSettings() {
-        var effectiveRevision = incomingVoiceCallChannelRevision
+        val activeRevision = incomingVoiceCallChannelRevision
             .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
         val toneUri = incomingVoiceCallRingtoneUri
-        scope.launch {
-            withContext(Dispatchers.IO) {
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = {
                 val nm = ctx.getSystemService(NotificationManager::class.java)
                 if (nm != null) {
                     VoiceCallNotifications.ensureChannels(
                         context = ctx,
                         nm = nm,
-                        incomingRevision = effectiveRevision,
+                        incomingRevision = activeRevision,
                         incomingToneUri = toneUri,
-                        onIncomingRevisionUpdated = { effectiveRevision = it },
                     )
                 }
-            }
-            val _ = runCatching {
-                val intent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+            },
+            buildIntent = {
+                VoiceCallNotifications.buildIncomingChannelSettingsIntent(
                     packageName = ctx.packageName,
-                    revision = effectiveRevision,
+                    revision = host.incomingVoiceCallChannelRevision.value
+                        .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION),
                 )
-                if (ctx !is Activity) {
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                ctx.startActivity(intent)
-            }
-        }
+            },
+            ioDispatcher = ioDispatcher,
+        )
     }
 
     fun openAppNotificationSettings() {
@@ -628,14 +627,13 @@ internal fun NotificationsSettingsPanel(
         }
     }
 
+    val activity = LocalActivity.current
     val canRequestRuntimePermission = shouldRequestRuntimeNotificationPermission(
         sdkInt = Build.VERSION.SDK_INT,
         postNotificationsGranted = postNotificationsGranted,
         alreadyRequested = host.hasRequestedNotificationPermission(),
         shouldShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            (ctx as? Activity)?.let {
-                it.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
-            } == true,
+            activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true,
     )
     ThemedToolPanel(
         title = stringResource(R.string.settings_notifications_panel_title),

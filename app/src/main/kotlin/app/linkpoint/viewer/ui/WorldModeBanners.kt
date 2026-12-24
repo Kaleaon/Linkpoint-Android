@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -50,6 +51,7 @@ internal fun HudAdjustModeBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = look.buttonShape,
@@ -63,12 +65,12 @@ internal fun HudAdjustModeBanner(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier
@@ -143,7 +145,11 @@ internal fun DiagnosticPickModeBanner(
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = look.borderStroke(cs.tertiary, width = look.hudOverlayBorderWidth),
+        border = if (look.look.card == CardStyle.TONAL) {
+            null
+        } else {
+            look.borderStroke(cs.tertiary, width = look.hudOverlayBorderWidth)
+        },
         modifier = Modifier
             .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
             .testTag("world_diagnostic_pick_banner"),

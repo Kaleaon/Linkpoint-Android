@@ -196,6 +196,10 @@
     <string name="automation_trigger_thermal">発熱制御</string>
     <string name="automation_undo_button">元に戻す</string>
     <string name="automation_update_step_button">ステップを更新</string>
+    <string name="block_keypad_bounds_max_error">%1$s以下の値を入力してください</string>
+    <string name="block_keypad_bounds_min_error">%1$s以上の値を入力してください</string>
+    <string name="block_keypad_bounds_range_error">%1$s〜%2$sの値を入力してください</string>
+    <string name="block_keypad_clear_value_cd">値をクリア</string>
     <string name="bom_layer_channel_clear_local_preview">プレビューをクリア</string>
     <string name="bom_layer_channel_local_preview_active">ローカルプレビュー有効 (L$0・クライアントのみ)</string>
     <string name="bom_layer_sketch_bom">BoM をスケッチ</string>
@@ -724,12 +728,35 @@
     <string name="teleport_milestone_prepare">準備</string>
     <string name="teleport_milestone_resolve">解決</string>
     <string name="teleport_progress_cd">テレポートの進行状況</string>
+    <string name="teleport_readiness_action_cancel">キャンセル</string>
+    <string name="teleport_readiness_action_normal">通常どおりテレポート</string>
+    <string name="teleport_readiness_action_safe_arrival">セーフアライバル（推奨）</string>
+    <string name="teleport_readiness_action_skip_retry">スキップして後で再試行</string>
+    <string name="teleport_readiness_badge_busy">リージョン内 %1$d 人 · 混雑</string>
+    <string name="teleport_readiness_badge_crowded">リージョン内 %1$d 人 · 過密</string>
+    <string name="teleport_readiness_kicker_busy">混雑リージョンのお知らせ</string>
+    <string name="teleport_readiness_kicker_crowded">過密リージョンの警告</string>
+    <string name="teleport_readiness_level_busy">混雑</string>
+    <string name="teleport_readiness_level_crowded">過密</string>
+    <string name="teleport_readiness_protections_draw_distance">描画距離 64 m</string>
+    <string name="teleport_readiness_protections_impostors">混雑時のインポスターアバター表示</string>
+    <string name="teleport_readiness_protections_particles">保存済みの設定を変更せずにパーティクルを一時停止</string>
+    <string name="teleport_readiness_protections_title">セーフアライバル保護機能</string>
+    <plurals name="teleport_readiness_warning_busy">
+        <item quantity="other">このリージョンには %1$d 人の住人がアクティブで、このデバイスでの初回読み込みが遅くなる可能性があります。</item>
+    </plurals>
+    <plurals name="teleport_readiness_warning_crowded">
+        <item quantity="other">%1$d 人の住人がこのデバイスのセーフアライバル上限を超えており、読み込み中にフリーズする可能性があります。</item>
+    </plurals>
     <string name="teleport_recovery_attempt_badge">試行 #%1$d</string>
     <string name="teleport_recovery_dismiss_cd">テレポート復旧アラートを閉じる</string>
     <string name="teleport_recovery_pane_title">テレポート復旧アラート</string>
     <string name="teleport_recovery_retry_transfer">転送を再試行</string>
     <string name="teleport_recovery_target_label">移動先: %1$s</string>
     <string name="teleport_recovery_timed_out_title">テレポートがタイムアウトしました</string>
+    <string name="teleport_safe_arrival_banner_body">描画距離 64 m · 混雑インポスター · パーティクル一時停止中</string>
+    <string name="teleport_safe_arrival_banner_restore">通常の表示に戻す</string>
+    <string name="teleport_safe_arrival_banner_title">セーフアライバル有効</string>
     <string name="teleport_screen_agents_in_region">リージョン内 %1$d 人</string>
     <string name="teleport_screen_current_region_label">現在のリージョン: %1$s</string>
     <string name="teleport_screen_filter_all">すべて</string>
@@ -980,6 +1007,41 @@
     <string name="world_ao_confirm_delete_set_title">AOセットを削除する?</string>
     <string name="world_ao_cycle_chip">循環</string>
     <string name="world_ao_cycle_interval_label">循環間隔</string>
+    <string name="world_ao_dance_add_chip">ダンスを追加</string>
+    <string name="world_ao_dance_add_picker_title">デッキにダンスを追加</string>
+    <string name="world_ao_dance_auto_tempo">自動</string>
+    <plurals name="world_ao_dance_beats_chip">
+        <item quantity="other">%1$d ビート</item>
+    </plurals>
+    <string name="world_ao_dance_bpm_manual">%1$d BPM · タップテンポ</string>
+    <string name="world_ao_dance_bpm_parcel_stream">%1$d BPM · パーセル音声</string>
+    <string name="world_ao_dance_bpm_waiting">— BPM · パーセル音声</string>
+    <string name="world_ao_dance_pause">一時停止</string>
+    <string name="world_ao_dance_play">デッキ開始</string>
+    <string name="world_ao_dance_queue_empty">キューにダンスがありません。「ダンスを追加」をタップして追加してください。</string>
+    <string name="world_ao_dance_queue_header">ダンスキュー (%1$d)</string>
+    <string name="world_ao_dance_remove_cd">ダンスキューから %1$s を削除</string>
+    <string name="world_ao_dance_resume">再開</string>
+    <string name="world_ao_dance_status_previewing">プレビュー中</string>
+    <string name="world_ao_dance_status_queued">待機中</string>
+    <string name="world_ao_dance_subtitle_locked">ダンスデッキ · %1$d BPM · ロック済み</string>
+    <string name="world_ao_dance_subtitle_manual">ダンスデッキ · %1$d BPM · 手動</string>
+    <string name="world_ao_dance_subtitle_waiting">ダンスデッキ · ビート待機中</string>
+    <string name="world_ao_dance_sync_decline">辞退</string>
+    <string name="world_ao_dance_sync_fallback_solo">グループ同期が終了しました — ソロのビート同期ダンスを継続します。</string>
+    <string name="world_ao_dance_sync_idle_summary">近くのLinkpointフレンドとビートに合わせてダンス切替を同期</string>
+    <string name="world_ao_dance_sync_invite_nearby">近くを招待</string>
+    <string name="world_ao_dance_sync_invite_received">%1$s から同期ダンスセッションへの招待が届きました</string>
+    <string name="world_ao_dance_sync_invite_title">近くの住人を同期ダンスに招待</string>
+    <string name="world_ao_dance_sync_join">参加する</string>
+    <string name="world_ao_dance_sync_leave">同期を終了</string>
+    <string name="world_ao_dance_sync_no_nearby">このパーセルに近くの住人が見つかりません。</string>
+    <string name="world_ao_dance_sync_start">グループ同期</string>
+    <plurals name="world_ao_dance_sync_status">
+        <item quantity="other">%1$d 人同期中 · 次の切替: %2$d 小節目</item>
+    </plurals>
+    <string name="world_ao_dance_sync_title">同期グループダンス</string>
+    <string name="world_ao_dance_tap_tempo">タップテンポ</string>
     <string name="world_ao_delete_active_set_cd">アクティブな AO セットを削除</string>
     <string name="world_ao_hud_fallback">HUDアニメーター</string>
     <string name="world_ao_import_generic_error">エラー</string>
@@ -994,6 +1056,9 @@
     <string name="world_ao_panel_title">アニメーションオーバーライダー</string>
     <string name="world_ao_play_anim_cd">%1$sを再生</string>
     <string name="world_ao_prev_anim_cd">前のアニメーション</string>
+    <string name="world_ao_preview_anim_cd">%1$s をローカルプレビュー</string>
+    <string name="world_ao_preview_banner_text">ローカルプレビュー中: %1$s（自分にのみ表示）</string>
+    <string name="world_ao_preview_stop_action">停止</string>
     <string name="world_ao_remove_from_slot_cd">%2$s から %1$s を削除</string>
     <string name="world_ao_rename_set_cd">アクティブなAOセット名を変更</string>
     <string name="world_ao_rename_set_save">保存</string>
@@ -1007,6 +1072,7 @@
     <string name="world_ao_sit_mode_off_summary">家具の座りポーズを上書きせず、着席時は AO を一時停止します</string>
     <string name="world_ao_sit_mode_smart">スマート</string>
     <string name="world_ao_sit_mode_smart_summary">スクリプトのない椅子では AO を再生し、スクリプト家具には譲ります</string>
+    <string name="world_ao_stop_preview_anim_cd">%1$s のローカルプレビューを停止</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD競合（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">マウスルック中は一時停止</string>
     <string name="world_ao_subtitle_no_override">アクティブ · %1$s（オーバーライド未割り当て）</string>
@@ -1017,6 +1083,8 @@
     <string name="world_ao_subtitle_yielded">%1$s に譲歩中</string>
     <string name="world_ao_subtitle_yielded_furniture">スクリプト家具に譲っています</string>
     <string name="world_ao_subtitle_yielded_furniture_named">%1$s に譲っています</string>
+    <string name="world_ao_tab_dance_deck">ダンスデッキ</string>
+    <string name="world_ao_tab_slots">AOスロット</string>
     <string name="world_ao_transport_idle_format">有効: %1$s</string>
     <string name="world_ao_transport_off">クライアントAO オフ</string>
     <string name="world_ao_yield_hud_summary">装着中のスクリプト HUD がアバターを動かす際にクライアント AO を一時停止します</string>
@@ -1567,6 +1635,14 @@
     <string name="world_build_studio_features_section_physics">物理</string>
     <string name="world_build_studio_features_section_projector">ライトプロジェクター</string>
     <string name="world_build_studio_features_section_reflection_probe">反射プローブ</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">最大距離</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">制限: %1$sm</string>
+    <string name="world_build_studio_filter_movable_chip">移動可能</string>
+    <string name="world_build_studio_filter_my_objects_chip">自分のオブジェクト</string>
+    <string name="world_build_studio_filter_rejected_generic">有効な選択フィルターによりスキップされました</string>
+    <string name="world_build_studio_filter_rejected_not_movable">スキップ: ロック中または移動不可のオブジェクトです</string>
+    <string name="world_build_studio_filter_rejected_not_owned">スキップ: 所有していないオブジェクトです</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">スキップ: 選択距離の上限 (%1$sm) を超えています</string>
     <string name="world_build_studio_fix_invalid_numbers_status">適用する前に無効な数値フィールドを修正してください</string>
     <string name="world_build_studio_flag_locked">ロック</string>
     <string name="world_build_studio_flag_phantom">ファントム</string>
@@ -1583,13 +1659,14 @@
     <string name="world_build_studio_grid_frame_world">ワールド</string>
     <string name="world_build_studio_grid_options">グリッド設定</string>
     <string name="world_build_studio_grid_options_saved_status">グリッド設定を保存しました</string>
-    <string name="world_build_studio_grid_options_title">グリッド設定</string>
+    <string name="world_build_studio_grid_options_title">グリッドと選択オプション</string>
     <string name="world_build_studio_grid_precision_dec_cd">小数点以下の桁数を減らす</string>
     <string name="world_build_studio_grid_precision_inc_cd">小数点以下の桁数を増やす</string>
     <string name="world_build_studio_grid_reference_label">参照オブジェクト</string>
     <string name="world_build_studio_grid_reference_none">参照にするプリムを選択</string>
     <string name="world_build_studio_grid_rotation_step_label">回転ステップ (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">0.01〜359.99の値を入力してください</string>
+    <string name="world_build_studio_grid_section_title">グリッド</string>
     <string name="world_build_studio_grid_snap_off">スナップ</string>
     <string name="world_build_studio_grid_snap_on">スナップ: %1$sm</string>
     <string name="world_build_studio_grid_sub_units_label">サブ単位にスナップ</string>
@@ -1601,6 +1678,7 @@
     <string name="world_build_studio_invalid_number_error">無効な数値</string>
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
     <string name="world_build_studio_legacy_tint_color">ティントカラー</string>
+    <string name="world_build_studio_limit_select_distance_label">選択距離を制限</string>
     <string name="world_build_studio_link">リンク集</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="other">%1$d個のプリムをリンクしました（ルート #%2$d）</item>
@@ -1635,6 +1713,9 @@
     <string name="world_build_studio_mapping">マッピング</string>
     <string name="world_build_studio_mapping_default">デフォルト</string>
     <string name="world_build_studio_mapping_planar">平面</string>
+    <string name="world_build_studio_max_select_distance_label">最大選択距離 (m)</string>
+    <string name="world_build_studio_max_select_distance_range_error">1 から 256 の値を入力してください</string>
+    <string name="world_build_studio_max_select_distance_range_hint">範囲: アバターから 1〜256 m</string>
     <string name="world_build_studio_media_active_title">アクティブメディア · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">アクティブメディア · 自動サイズ</string>
     <string name="world_build_studio_media_align_uv">UV整列</string>
@@ -1878,6 +1959,11 @@
     <plurals name="world_build_studio_scripts_stop_all_status">
         <item quantity="other">%2$s 内の %1$d 件のスクリプトを停止しました</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">移動可能なオブジェクトのみ選択</string>
+    <string name="world_build_studio_select_movable_only_summary">ロック中または移動不可のオブジェクトをスキップします</string>
+    <string name="world_build_studio_select_owned_only_label">自分のオブジェクトのみ選択</string>
+    <string name="world_build_studio_select_owned_only_summary">他の住人が所有するプリムを無視します</string>
+    <string name="world_build_studio_selection_filters_section_title">選択フィルター</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="other">%1$d プリズム 選択・ルート #%2$d</item>
     </plurals>
@@ -2394,6 +2480,9 @@
     <string name="world_hud_complexity_xray_cd">ライブARC複雑度バッジを切り替え</string>
     <string name="world_hud_complexity_xray_chip">ARC X線</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
+    <string name="world_hud_detach_all">すべて取り外す</string>
+    <string name="world_hud_detach_all_confirm_body">装着中のすべての HUD を一度に取り外します。ボディ装着物と RLVa でロックされた HUD は装着されたままになります。</string>
+    <string name="world_hud_detach_all_confirm_title">すべての HUD を取り外しますか？</string>
     <string name="world_hud_detached_section">取り外し済み</string>
     <string name="world_hud_drop_confirm_action">HUDをドロップ</string>
     <string name="world_hud_drop_confirm_body">「%1$s」を地面にドロップしますか？区画で建築が許可されている場合、ワールド内で回収または再装着できます。</string>
@@ -2637,7 +2726,9 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">複数行文字列リテラルが閉じられていません</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">SLua ブロックコメントが閉じられていません</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">文字列リテラルが閉じられていません</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' は引数を %2$d 個受け取りますが、%3$d 個指定されました: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="other">\'%1$s\' は引数を %2$d 個受け取りますが、%3$d 個指定されました: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. サーバー上のライブスクリプトは変更されません。</string>
     <string name="world_lsl_script_editor_load_error_fallback">シミュレータ資産のダウンロードが失敗しました</string>
     <string name="world_lsl_script_editor_load_error_title">スクリプトのソースをロードできませんでした</string>
@@ -2745,6 +2836,9 @@
     <string name="world_map_jump_go">移動</string>
     <string name="world_map_jump_grid_x">グリッド X（0–65535）</string>
     <string name="world_map_jump_grid_y">グリッド Y（0–65535）</string>
+    <string name="world_map_jump_to_coordinates">座標 &lt;%1$d, %2$d, %3$d&gt; に移動</string>
+    <string name="world_map_jump_to_coordinates_current_region">現在のリージョン · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">選択中のリージョン · %1$s</string>
     <string name="world_map_landmark_create_failed">ランドマークを作成できませんでした</string>
     <string name="world_map_landmark_created_inventory">インベントリにランドマークを作成しました</string>
     <string name="world_map_landmark_saved_pinned">ランドマークを保存してお気に入りに固定しました</string>

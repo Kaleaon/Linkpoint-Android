@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.LocalPbrFacePromotion
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.PromotionDispatchStatus
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.viewer.ui.AndroidLocalTexturePngCodec
@@ -91,10 +92,10 @@ internal class ViewerHostLocalTextureController(
     fun completeLocalTexturePromotion(
         localTextureId: UUID,
         serverAssetId: UUID,
-    ): Int {
-        val updatedCount = host.session.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
+    ): PromotionDispatchStatus {
+        val dispatch = host.session.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
         evictLocalTextureIds(listOf(localTextureId))
-        return updatedCount
+        return dispatch
     }
 
     /**

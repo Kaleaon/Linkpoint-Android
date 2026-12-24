@@ -1,6 +1,5 @@
 import app.linkpoint.buildlogic.BenchmarkNativeJ2kTask
 import app.linkpoint.buildlogic.BenchmarkNativeTexcompTask
-import app.linkpoint.buildlogic.BenchmarkNativeVoiceApmTask
 import app.linkpoint.buildlogic.BenchmarkNativeVorbisTask
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import app.linkpoint.buildlogic.CompileFilamentMaterialsTask
@@ -20,6 +19,7 @@ import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
 import app.linkpoint.buildlogic.VerifyDesignTokensParityTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
@@ -31,6 +31,7 @@ plugins {
     id("linkpoint.build-logic")
     id("linkpoint.lint-limiter")
     id("linkpoint.kotlin-compile-limiter")
+    id("linkpoint.robolectric-test-limiter")
     alias(libs.plugins.android.application)
     // AGP 9 has built-in Kotlin support: applying the
     // org.jetbrains.kotlin.android plugin is a hard error since AGP 9.0
@@ -130,23 +131,93 @@ val generateAppFunctionsSchema =
         outputAssetsDir.set(layout.buildDirectory.dir("generated/assets/appFunctionsSchema"))
     }
 
-val robolectricSdk =
+val prepareSharedRobolectricDependencies =
     if (hasAnyUnitTestSources) {
-        configurations.create("robolectricSdk") {
-            isCanBeConsumed = false
-            isCanBeResolved = true
-        }
+        findSharedRobolectricDependenciesTask(project)
     } else {
         null
     }
 
-val prepareRobolectricDependencies =
-    robolectricSdk?.let { sdkConfig ->
-        tasks.register<Sync>("prepareRobolectricDependencies") {
-            from(sdkConfig)
-            into(layout.buildDirectory.dir("robolectric-deps"))
+val supportedNdkAbis = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+val rawDebugAbis = providers.gradleProperty("linkpoint.debugAbis").orNull
+val explicitDebugAbis =
+    if (rawDebugAbis == null) {
+        null
+    } else {
+        val parsed =
+            rawDebugAbis
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        if (parsed.isEmpty()) {
+            throw org.gradle.api.GradleException(
+                "linkpoint.debugAbis must specify at least one supported ABI " +
+                    "(${supportedNdkAbis.sorted().joinToString(", ")}).",
+            )
         }
+        val invalid = parsed.filterNot { it in supportedNdkAbis }
+        if (invalid.isNotEmpty()) {
+            throw org.gradle.api.GradleException(
+                "Unsupported ABI(s) in linkpoint.debugAbis: ${invalid.joinToString(", ")}. " +
+                    "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
+            )
+        }
+        parsed
     }
+val injectedBuildAbi =
+    providers
+        .gradleProperty("android.injected.build.abi")
+        .orNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+val recognizedInjectedAbis =
+    injectedBuildAbi
+        ?.split(",")
+        ?.map { it.trim() }
+        ?.filter { it in supportedNdkAbis }
+        ?.distinct()
+        .orEmpty()
+val debugAbis =
+    explicitDebugAbis
+        ?: if (injectedBuildAbi == null) {
+            listOf("arm64-v8a", "x86_64")
+        } else {
+            emptyList()
+        }
+val rawBenchmarkAbis = providers.gradleProperty("linkpoint.benchmarkAbis").orNull
+val explicitBenchmarkAbis =
+    if (rawBenchmarkAbis == null) {
+        null
+    } else {
+        val parsed =
+            rawBenchmarkAbis
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        if (parsed.isEmpty()) {
+            throw org.gradle.api.GradleException(
+                "linkpoint.benchmarkAbis must specify at least one supported ABI " +
+                    "(${supportedNdkAbis.sorted().joinToString(", ")}).",
+            )
+        }
+        val invalid = parsed.filterNot { it in supportedNdkAbis }
+        if (invalid.isNotEmpty()) {
+            throw org.gradle.api.GradleException(
+                "Unsupported ABI(s) in linkpoint.benchmarkAbis: ${invalid.joinToString(", ")}. " +
+                    "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
+            )
+        }
+        parsed
+    }
+val benchmarkAbis =
+    explicitBenchmarkAbis
+        ?: if (injectedBuildAbi == null) {
+            listOf("arm64-v8a", "x86_64")
+        } else {
+            emptyList()
+        }
 
 android {
     namespace = "app.linkpoint.viewer"
@@ -255,80 +326,6 @@ android {
             }
         }
     }
-
-    val supportedNdkAbis = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-    val rawDebugAbis = providers.gradleProperty("linkpoint.debugAbis").orNull
-    val explicitDebugAbis =
-        if (rawDebugAbis == null) {
-            null
-        } else {
-            val parsed =
-                rawDebugAbis
-                    .split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-            if (parsed.isEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "linkpoint.debugAbis must specify at least one supported ABI " +
-                        "(${supportedNdkAbis.sorted().joinToString(", ")}).",
-                )
-            }
-            val invalid = parsed.filterNot { it in supportedNdkAbis }
-            if (invalid.isNotEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "Unsupported ABI(s) in linkpoint.debugAbis: ${invalid.joinToString(", ")}. " +
-                        "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
-                )
-            }
-            parsed
-        }
-    val injectedBuildAbi =
-        providers
-            .gradleProperty("android.injected.build.abi")
-            .orNull
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-    val debugAbis =
-        explicitDebugAbis
-            ?: if (injectedBuildAbi == null) {
-                listOf("arm64-v8a", "x86_64")
-            } else {
-                emptyList()
-            }
-    val rawBenchmarkAbis = providers.gradleProperty("linkpoint.benchmarkAbis").orNull
-    val explicitBenchmarkAbis =
-        if (rawBenchmarkAbis == null) {
-            null
-        } else {
-            val parsed =
-                rawBenchmarkAbis
-                    .split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-            if (parsed.isEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "linkpoint.benchmarkAbis must specify at least one supported ABI " +
-                        "(${supportedNdkAbis.sorted().joinToString(", ")}).",
-                )
-            }
-            val invalid = parsed.filterNot { it in supportedNdkAbis }
-            if (invalid.isNotEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "Unsupported ABI(s) in linkpoint.benchmarkAbis: ${invalid.joinToString(", ")}. " +
-                        "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
-                )
-            }
-            parsed
-        }
-    val benchmarkAbis =
-        explicitBenchmarkAbis
-            ?: if (injectedBuildAbi == null) {
-                listOf("arm64-v8a", "x86_64")
-            } else {
-                emptyList()
-            }
 
     buildTypes {
         debug {
@@ -508,7 +505,7 @@ android {
                 "-XX:+UseG1GC",
                 "-XX:SoftRefLRUPolicyMSPerMB=50",
             )
-            prepareRobolectricDependencies?.let { robolectricTask ->
+            prepareSharedRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
                 test.jvmArgumentProviders.add(
                     RobolectricOfflineArgProvider(
@@ -688,6 +685,39 @@ androidComponents {
                 StampManifestBugReportKeyTask::updatedManifest,
             ).toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
     }
+
+    fun jniLibExcludesForSelectedAbis(selectedAbis: Collection<String>): List<String> {
+        if (selectedAbis.isEmpty()) return emptyList()
+        val unselectedAbis = (supportedNdkAbis - selectedAbis.toSet()).sorted()
+        return unselectedAbis.flatMap { abi ->
+            listOf(
+                "**/$abi/*.so",
+                "lib/$abi/**",
+            )
+        }
+    }
+
+    val debugJniLibExcludes =
+        jniLibExcludesForSelectedAbis(
+            debugAbis.ifEmpty { recognizedInjectedAbis },
+        )
+    val benchmarkJniLibExcludes =
+        jniLibExcludesForSelectedAbis(
+            benchmarkAbis.ifEmpty { recognizedInjectedAbis },
+        )
+
+    onVariants(selector().withBuildType("debug")) { variant ->
+        if (debugJniLibExcludes.isNotEmpty()) {
+            variant.packaging.jniLibs.excludes.addAll(debugJniLibExcludes)
+        }
+    }
+    if (!isImportBuild) {
+        onVariants { variant ->
+            if (variant.buildType == "benchmark" && benchmarkJniLibExcludes.isNotEmpty()) {
+                variant.packaging.jniLibs.excludes.addAll(benchmarkJniLibExcludes)
+            }
+        }
+    }
 }
 
 dependencies {
@@ -763,7 +793,6 @@ dependencies {
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
-        "robolectricSdk"(libs.robolectric.android.all)
     }
     if (hasAnyUnitTestSources || hasAndroidTestSources) {
         debugImplementation(platform(libs.compose.bom))
@@ -773,6 +802,9 @@ dependencies {
         androidTestImplementation(platform(libs.compose.bom))
         androidTestImplementation(libs.junit)
         androidTestImplementation(libs.kotlinx.coroutines.test)
+        if (hasWorldTestFixtures) {
+            androidTestImplementation(testFixtures(project(":world")))
+        }
         androidTestImplementation(libs.androidx.test.core.ktx)
         androidTestImplementation(libs.androidx.test.ext.junit)
         androidTestImplementation(libs.androidx.test.runner)
@@ -880,9 +912,11 @@ if (!isImportBuild) {
     tasks.register<TestSkinContractsVerifierTask>("testSkinContractsVerifier") {
         group = "verification"
         description =
-            "Runs self-tests for SkinContractsVerifier covering exact chrome enum sets and upstream sourceContentHash provenance."
+            "Runs self-tests for SkinContractsVerifier and IconRegistryCodegen covering exact chrome enum sets " +
+            "and offline/upstream sourceContentHash provenance."
         snapshotFile.set(canonicalTokensSnapshot)
         skinContractsFile.set(skinContractsSnapshot)
+        iconRegistryFile.set(iconRegistrySnapshot)
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
 }
@@ -1027,8 +1061,6 @@ if (!isImportBuild) {
     val nativeTexcompBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_benchmark.cpp")
     val nativeJ2kBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_benchmark.cpp")
     val nativeVorbisBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_vorbis_benchmark.cpp")
-    val nativeVoiceApmBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_voice_apm_benchmark.cpp")
-    val nativeHostStubsDir = layout.projectDirectory.dir("src/test/cpp/host_stubs")
 
     if (nativeTexcompBenchmarkSource.asFile.isFile) {
         tasks.register<BenchmarkNativeTexcompTask>("benchmarkNativeTexcomp") {
@@ -1093,25 +1125,6 @@ if (!isImportBuild) {
             mustRunAfter(tasks.matching { it.name == "benchmarkTest" })
         }
     }
-
-    if (nativeVoiceApmBenchmarkSource.asFile.isFile && nativeHostStubsDir.asFile.isDirectory) {
-        tasks.register<BenchmarkNativeVoiceApmTask>("benchmarkNativeVoiceApm") {
-            group = "verification"
-            description = "Compiles (-O3) and runs host C++17 benchmarks for linkpoint_voice_apm, emitting schema v1 JSON."
-            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_voice_apm.cpp"))
-            benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
-            benchmarkSourceFile.set(nativeVoiceApmBenchmarkSource)
-            hostStubsDir.set(nativeHostStubsDir)
-            cxxCompilerExecutable.set(hostCxxCompilerProvider)
-            cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
-            hostOsName.set(hostOsNameProvider)
-            hostOsArch.set(hostOsArchProvider)
-            outputDir.set(layout.buildDirectory.dir("native-benchmarks/voice-apm"))
-            reportFile.set(nativeBenchmarkReportDir.map { it.file("NativeVoiceApmBenchmark.json") })
-            outputs.upToDateWhen { false }
-            mustRunAfter(tasks.matching { it.name == "benchmarkTest" })
-        }
-    }
 }
 
 if (hasAppBenchmarkTestSources) {
@@ -1142,7 +1155,7 @@ if (hasAppBenchmarkTestSources) {
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
-        prepareRobolectricDependencies?.let { robolectricTask ->
+        prepareSharedRobolectricDependencies?.let { robolectricTask ->
             dependsOn(robolectricTask)
             jvmArgumentProviders.add(
                 RobolectricOfflineArgProvider(

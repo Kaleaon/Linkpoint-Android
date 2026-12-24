@@ -1879,11 +1879,38 @@ internal class ViewerSessionInventoryFetchHandler(
                         }
                     }
                 }
+                val staleItemIdsByPriorFolder = HashMap<UUID, HashSet<UUID>>()
                 for ((fid, list) in combinedNewItems) {
                     for (item in list) {
+                        if (item.id == Messages.NULL_UUID) continue
+                        val priorFolder = index[item.id]
+                        if (priorFolder != null && priorFolder != fid && priorFolder !in removedFolders) {
+                            val _ = staleItemIdsByPriorFolder.getOrPut(priorFolder) { HashSet() }.add(item.id)
+                        }
                         index[item.id] = fid
                         val _ = allNewItemIds.add(item.id)
                         val _ = confirmedMissingInventoryItemIds.remove(item.id)
+                    }
+                }
+                val strippedPriorFolders = if (staleItemIdsByPriorFolder.isEmpty()) {
+                    emptyMap()
+                } else {
+                    LinkedHashMap<UUID, List<InventoryItem>>(staleItemIdsByPriorFolder.size).apply {
+                        for ((priorFolder, staleIds) in staleItemIdsByPriorFolder) {
+                            val sourceList = combinedNewItems[priorFolder] ?: st.items[priorFolder] ?: continue
+                            val filtered = sourceList.filterNot { it.id in staleIds }
+                            if (filtered.size != sourceList.size) {
+                                this[priorFolder] = filtered
+                            }
+                        }
+                    }
+                }
+                val updatedFolders: Map<UUID, List<InventoryItem>> = if (strippedPriorFolders.isEmpty()) {
+                    combinedNewItems
+                } else {
+                    LinkedHashMap<UUID, List<InventoryItem>>(combinedNewItems.size + strippedPriorFolders.size).apply {
+                        putAll(combinedNewItems)
+                        putAll(strippedPriorFolders)
                     }
                 }
 
@@ -1941,13 +1968,13 @@ internal class ViewerSessionInventoryFetchHandler(
                     }
                 }
 
-                val nextItems = if (removedFolders.isEmpty() && combinedNewItems.isEmpty()) {
+                val nextItems = if (removedFolders.isEmpty() && updatedFolders.isEmpty()) {
                     st.items
                 } else {
-                    LinkedHashMap<UUID, List<InventoryItem>>(st.items.size + combinedNewItems.size).apply {
+                    LinkedHashMap<UUID, List<InventoryItem>>(st.items.size + updatedFolders.size).apply {
                         putAll(st.items)
                         for (fid in removedFolders) remove(fid)
-                        putAll(combinedNewItems)
+                        putAll(updatedFolders)
                     }
                 }
 
@@ -1973,7 +2000,7 @@ internal class ViewerSessionInventoryFetchHandler(
                     items = nextItems,
                     loaded = nextLoaded,
                     removedFolderIds = removedFolders,
-                    updatedFolders = combinedNewItems,
+                    updatedFolders = updatedFolders,
                     removedTreeFolderIds = removedFolders,
                     updatedTreeFolderIds = mergedFolders.keys,
                     addedLoadedIds = allRefreshedParents,

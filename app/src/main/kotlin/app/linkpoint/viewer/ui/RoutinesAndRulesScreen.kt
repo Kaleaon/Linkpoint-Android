@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.nfc.NfcAdapter
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,9 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Nfc
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -952,10 +948,10 @@ private fun AutomationRuleCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = onEdit,
@@ -1054,7 +1050,7 @@ private fun RoutineManageCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_routine_run_${routine.id}"),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Media.Play, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(stringResource(R.string.automation_run_button))
                 }
             }
@@ -1787,7 +1783,7 @@ private fun RoutineBuilderSheet(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("routine_builder_update_step_button"),
                     ) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(stringResource(R.string.automation_update_step_button))
                     }
                 }
@@ -2071,6 +2067,7 @@ private fun AutomationRuleEditorSheet(
     var triggerType by remember(initialRule) { mutableStateOf(defaults.triggerType) }
     var selectedCategory by remember(initialRule) { mutableStateOf(defaults.triggerType.category) }
     var matchValue by remember(initialRule) { mutableStateOf(defaults.matchValue) }
+    var triggerEditorRevision by remember(initialRule) { mutableIntStateOf(0) }
     var conditions by remember(initialRule) { mutableStateOf(defaults.conditions) }
     var conditionMatchMode by remember(initialRule) { mutableStateOf(defaults.conditionMatchMode) }
     var showGuardComposer by remember(initialRule) { mutableStateOf(false) }
@@ -2078,6 +2075,7 @@ private fun AutomationRuleEditorSheet(
     var draftGuardMatchValue by remember(initialRule) {
         mutableStateOf(defaultMatchValueForCondition(AutomationConditionType.LOCAL_SCHEDULE))
     }
+    var guardEditorRevision by remember(initialRule) { mutableIntStateOf(0) }
     var selectedRoutineId by remember(initialRule, allRoutines) { mutableStateOf(defaults.selectedRoutineId) }
     var debounceMs by remember(initialRule) { mutableLongStateOf(defaults.debounceMs) }
     var cooldownMs by remember(initialRule) { mutableLongStateOf(defaults.cooldownMs) }
@@ -2182,6 +2180,7 @@ private fun AutomationRuleEditorSheet(
                         val firstInCategory = AutomationTriggerType.entries.first { it.category == nextCategory }
                         triggerType = firstInCategory
                         matchValue = defaultMatchValueForTrigger(firstInCategory)
+                        triggerEditorRevision += 1
                         debounceMs = firstInCategory.defaultDebounceMs
                         showCustomDebounceInput = false
                         customDebounceText = (firstInCategory.defaultDebounceMs / 1_000L).toString()
@@ -2206,6 +2205,7 @@ private fun AutomationRuleEditorSheet(
                             if (triggerType != type) {
                                 triggerType = type
                                 matchValue = defaultMatchValueForTrigger(type)
+                                triggerEditorRevision += 1
                                 debounceMs = type.defaultDebounceMs
                                 showCustomDebounceInput = false
                                 customDebounceText = (type.defaultDebounceMs / 1_000L).toString()
@@ -2224,6 +2224,7 @@ private fun AutomationRuleEditorSheet(
                 matchValue = matchValue,
                 onMatchValueChange = { matchValue = it },
                 availableContactSets = availableContactSets,
+                editorKey = Pair(initialRule, triggerEditorRevision),
             )
 
             // Guard conditions (Optional)
@@ -2317,6 +2318,7 @@ private fun AutomationRuleEditorSheet(
                                         onClick = {
                                             draftGuardType = condType
                                             draftGuardMatchValue = defaultMatchValueForCondition(condType)
+                                            guardEditorRevision += 1
                                         },
                                         label = { Text(conditionTypeLabel(condType)) },
                                         modifier = Modifier
@@ -2331,6 +2333,7 @@ private fun AutomationRuleEditorSheet(
                                 matchValue = draftGuardMatchValue,
                                 onMatchValueChange = { draftGuardMatchValue = it },
                                 availableContactSets = availableContactSets,
+                                editorKey = Pair(draftGuardType, guardEditorRevision),
                             )
 
                             val draftGuardValid = draftGuardType != AutomationConditionType.LOCAL_SCHEDULE ||
@@ -2382,6 +2385,7 @@ private fun AutomationRuleEditorSheet(
                             onClick = {
                                 draftGuardType = AutomationConditionType.LOCAL_SCHEDULE
                                 draftGuardMatchValue = defaultMatchValueForCondition(AutomationConditionType.LOCAL_SCHEDULE)
+                                guardEditorRevision += 1
                                 showGuardComposer = true
                             },
                             variant = ThemedButtonVariant.OUTLINED,
@@ -2674,6 +2678,7 @@ private fun TriggerParameterEditor(
     matchValue: String,
     onMatchValueChange: (String) -> Unit,
     availableContactSets: List<ContactSet>,
+    editorKey: Any = Unit,
 ) {
     when (triggerType) {
         AutomationTriggerType.REGION_ENTER,
@@ -2741,6 +2746,7 @@ private fun TriggerParameterEditor(
                     onMatchValueChange = onMatchValueChange,
                     availableContactSets = availableContactSets,
                     tagPrefix = "rule",
+                    editorKey = editorKey,
                 )
             }
         }
@@ -2761,6 +2767,7 @@ private fun TriggerParameterEditor(
                     matchValue = matchValue,
                     onMatchValueChange = onMatchValueChange,
                     tagPrefix = "rule_schedule",
+                    editorKey = editorKey,
                 )
             }
         }
@@ -2775,6 +2782,7 @@ private fun GuardConditionParameterEditor(
     matchValue: String,
     onMatchValueChange: (String) -> Unit,
     availableContactSets: List<ContactSet>,
+    editorKey: Any = Unit,
 ) {
     when (conditionType) {
         AutomationConditionType.LOCAL_SCHEDULE -> {
@@ -2782,6 +2790,7 @@ private fun GuardConditionParameterEditor(
                 matchValue = matchValue,
                 onMatchValueChange = onMatchValueChange,
                 tagPrefix = "guard_schedule",
+                editorKey = editorKey,
             )
         }
 
@@ -2801,6 +2810,7 @@ private fun GuardConditionParameterEditor(
                 onMatchValueChange = onMatchValueChange,
                 availableContactSets = availableContactSets,
                 tagPrefix = "guard",
+                editorKey = editorKey,
             )
         }
 
@@ -2920,10 +2930,11 @@ private fun FriendOrContactSetEditor(
     onMatchValueChange: (String) -> Unit,
     availableContactSets: List<ContactSet>,
     tagPrefix: String,
+    editorKey: Any = Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val selectedSetId = AutomationContactSetMatch.extractContactSetId(matchValue)
-    var mode by remember(matchValue) {
+    var mode by remember(editorKey) {
         mutableIntStateOf(
             when {
                 selectedSetId != null -> 1
@@ -3056,23 +3067,24 @@ private fun ScheduleWindowEditor(
     matchValue: String,
     onMatchValueChange: (String) -> Unit,
     tagPrefix: String,
+    editorKey: Any = Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val parsed = AutomationScheduleWindow.parse(matchValue)
-    var startText by remember(matchValue) {
+    val initialParsed = remember(editorKey) { AutomationScheduleWindow.parse(matchValue) }
+    var startText by remember(editorKey) {
         mutableStateOf(
-            parsed?.let { AutomationScheduleWindow.formatMinute(it.startMinuteOfDay) }
+            initialParsed?.let { AutomationScheduleWindow.formatMinute(it.startMinuteOfDay) }
                 ?: matchValue.substringBefore('-').ifBlank { "20:00" },
         )
     }
-    var endText by remember(matchValue) {
+    var endText by remember(editorKey) {
         mutableStateOf(
-            parsed?.let { AutomationScheduleWindow.formatMinute(it.endMinuteOfDay) }
+            initialParsed?.let { AutomationScheduleWindow.formatMinute(it.endMinuteOfDay) }
                 ?: matchValue.substringAfter('-', "02:00").substringBefore('@').ifBlank { "02:00" },
         )
     }
-    var selectedDays by remember(matchValue) {
-        mutableStateOf(parsed?.daysOfWeek ?: emptySet())
+    var selectedDays by remember(editorKey) {
+        mutableStateOf(initialParsed?.daysOfWeek ?: emptySet())
     }
 
     fun emitEncoded(start: String, end: String, days: Set<Int>) {
@@ -3223,7 +3235,7 @@ private fun formatGuardConditionDescription(
     AutomationConditionType.REGION_MATURITY -> {
         val tiers = AutomationMaturityMatcher.parseTiers(condition.matchValue)
         val label = if (tiers.isEmpty()) {
-            stringResource(R.string.automation_maturity_moderate)
+            stringResource(R.string.automation_maturity_any)
         } else {
             AutomationMaturityMatcher.SELECTABLE_TIERS
                 .filter { it in tiers }
@@ -3431,12 +3443,6 @@ private fun triggerTypeLabel(type: AutomationTriggerType): String = when (type) 
     AutomationTriggerType.CAR_MODE_DISCONNECTED -> stringResource(R.string.automation_trigger_car_disconnected)
 }
 
-private tailrec fun Context.findActivityForRoutineNfc(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivityForRoutineNfc()
-    else -> null
-}
-
 @Composable
 private fun RoutineNfcWriteDialog(
     routine: QuickRoutine,
@@ -3447,6 +3453,7 @@ private fun RoutineNfcWriteDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val targetUri = remember(routine.id) { PairingPayloadCodec.encodeRoutineTrigger(routine.id).orEmpty() }
     var nfcEnabled by remember(context) {
@@ -3455,8 +3462,7 @@ private fun RoutineNfcWriteDialog(
         mutableStateOf(enabled)
     }
 
-    DisposableEffect(routine.id, targetUri, context, lifecycleOwner) {
-        val activity = context.findActivityForRoutineNfc()
+    DisposableEffect(routine.id, targetUri, context, activity, lifecycleOwner) {
         val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
         if (activity == null || adapter == null || targetUri.isEmpty()) {
             return@DisposableEffect onDispose {}
