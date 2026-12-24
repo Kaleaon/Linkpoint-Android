@@ -475,6 +475,68 @@ class ForegroundAlertRouter(
         }
     }
 
+    /**
+     * Routes a live IM received on a headless companion alt session through [AlertEventClassifier]
+     * using an account-scoped conversation key so companion alerts never collide with the primary session.
+     */
+    fun onCompanionIncomingIm(
+        accountScope: String,
+        entry: ChatEntry,
+    ) {
+        if (entry.isHistorical) return
+        val classification = AlertEventClassifier.classifyChat(
+            entry,
+            keywordMatcher = keywordMatcherProvider(),
+            isVipFriend = isVipFriend,
+        )
+        val targetId = entry.fromId ?: entry.sessionId
+        val convoKey = if (targetId != null) {
+            BackgroundNotificationManager.companionImKey(accountScope, targetId)
+        } else {
+            BackgroundNotificationManager.companionImNameKey(accountScope, entry.fromName)
+        }
+        dispatch(classification, bubbleConversationKey = convoKey)
+        if (classification != null) {
+            onSpokenAlert(SpokenAlertEvent.Chat(entry = entry, classification = classification))
+        }
+    }
+
+    /** Routes a live inventory offer received on a headless companion alt session. */
+    fun onCompanionInventoryOffer(
+        accountScope: String,
+        offer: PendingOffer.InventoryOffer,
+    ) {
+        val classification = AlertEventClassifier.classifyOffer(offer)
+        dispatch(
+            classification,
+            bubbleConversationKey = BackgroundNotificationManager.companionInventoryOfferKey(accountScope),
+        )
+    }
+
+    /** Routes a live payment notice received on a headless companion alt session. */
+    fun onCompanionPaymentNotice(
+        accountScope: String,
+        notice: PaymentNotice,
+    ) {
+        if (notice.status != PaymentStatus.RECEIVED && notice.status != PaymentStatus.CONFIRMED) return
+        dispatch(
+            AlertEventClassifier.classifyPaymentNotice(notice),
+            bubbleConversationKey = BackgroundNotificationManager.companionPaymentKey(accountScope),
+        )
+    }
+
+    /** Routes a live group notice received on a headless companion alt session. */
+    fun onCompanionGroupNotice(
+        accountScope: String,
+        notice: GroupNotice,
+    ) {
+        if (isGroupMuted(notice.groupId)) return
+        dispatch(
+            AlertEventClassifier.classifyGroupNotice(notice),
+            bubbleConversationKey = BackgroundNotificationManager.companionGroupNoticeKey(accountScope, notice.groupId),
+        )
+    }
+
     companion object {
         internal fun dialogKey(dialog: ScriptDialog): String = "dlg:${dialog.objectId}:${dialog.channel}:${dialog.receivedAt}"
 
