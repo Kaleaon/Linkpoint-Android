@@ -959,7 +959,7 @@ class NotificationAlertsDndUiRobolectricTest {
             }
         }
         composeRule.waitUntil(timeoutMillis = 5_000L) {
-            composeRule.onAllNodesWithTag("sound_notif_vip_friend_im_dnd_required")
+            composeRule.onAllNodesWithTag("sound_notif_vip_dnd_status")
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
@@ -1000,19 +1000,9 @@ class NotificationAlertsDndUiRobolectricTest {
             )
         }
 
-        // 3. VipDndOverrideStatusBanner (required state in Sound settings): Polite live region + heading title.
-        val requiredBanner = composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_required")
-        val _ = requiredBanner.performScrollTo()
-        assertEquals(
-            LiveRegionMode.Polite,
-            requiredBanner.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
-        )
-        val requiredTitle = composeRule.onNodeWithText(app.getString(R.string.notif_vip_dnd_override_required_title))
-        val _ = requiredTitle.performScrollTo()
-        assertNotNull(
-            "Expected Heading semantics on notif_vip_dnd_override_required_title",
-            requiredTitle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Heading),
-        )
+        // 3. Duplicate VipDndOverrideStatusBanner is not rendered in Sound settings (tested separately for FriendDetailSheet).
+        composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_required").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_active").assertDoesNotExist()
     }
 
     @Test

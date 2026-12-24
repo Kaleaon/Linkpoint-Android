@@ -61,6 +61,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import java.util.Locale
@@ -68,6 +70,8 @@ import java.util.Locale
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
 internal const val PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP = 520f
+internal const val PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP = 180f
+internal const val PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP = 360f
 
 /** Display mode for the persistent Radar and Map side pane on non-detail destinations. */
 enum class PersistentSidePaneMode {
@@ -327,6 +331,30 @@ internal fun NonWorldSplitHost(
         destination = destination,
         activeMoreSubscreen = activeMoreSubscreen,
     )
+    val dualPaneInventoryEnabled by host.inventoryPaneCoordinator.dualPaneEnabled.collectAsStateWithLifecycle()
+    val isDualPaneInventoryActive = splitMode != SplitCockpitMode.NONE &&
+        effectiveDestination == NavDestination.INVENTORY &&
+        dualPaneInventoryEnabled
+    val canToggleDualPaneInventory = splitMode != SplitCockpitMode.NONE &&
+        effectiveDestination == NavDestination.INVENTORY
+    val inventoryHostContext = InventoryHostContext(
+        canToggleDualPane = canToggleDualPaneInventory,
+        isDualPaneActive = isDualPaneInventoryActive,
+        onToggleDualPane = if (canToggleDualPaneInventory) {
+            {
+                val next = host.inventoryPaneCoordinator.toggleDualPane()
+                if (next && !sidePaneVisible) {
+                    onToggleSidePaneVisible()
+                }
+            }
+        } else {
+            null
+        },
+        canOpenNewWindow = true,
+        hasMultipleWindows = isDualPaneInventoryActive,
+        onOpenNewWindow = { host.openNewInventoryWindow() },
+        onCloseAllWindows = { host.closeAllInventoryWindows() },
+    )
     val isBookMode = splitMode == SplitCockpitMode.BOOK
     val isTabletopMode = splitMode == SplitCockpitMode.TABLETOP
     val isPortraitStackedMode = splitMode == SplitCockpitMode.PORTRAIT_STACKED
@@ -339,12 +367,16 @@ internal fun NonWorldSplitHost(
         if (isTabletopMode) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
     val isSplitDetailActive = splitMode != SplitCockpitMode.NONE &&
         sidePaneVisible &&
+        !isDualPaneInventoryActive &&
         effectiveDestination.isDetailSplitDestination()
     SideEffect {
         selectionState.isSplitDetailPaneActive = isSplitDetailActive
     }
     val wrappedPrimaryContent: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalNonWorldSplitSelection provides selectionState) {
+        CompositionLocalProvider(
+            LocalNonWorldSplitSelection provides selectionState,
+            LocalInventoryHostContext provides inventoryHostContext,
+        ) {
             primaryContent()
         }
     }
@@ -352,8 +384,18 @@ internal fun NonWorldSplitHost(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
+        )
+    } else {
+        null
+    }
+    val cyberpunkColors = if (isCyberpunk) {
+        cyberpunkTacticalColors(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.panelSurface,
@@ -401,16 +443,24 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleRail: @Composable () -> Unit = {
-        val railBackground = if (isStargate) look.panelSurface else cs.surfaceContainerLow
-        val railFrameModifier = if (stargateColors != null) {
-            Modifier.stargateTacticalFrame(
+        val railBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
+        val railFrameModifier = when {
+            stargateColors != null -> Modifier.stargateTacticalFrame(
                 borderColor = stargateColors.border,
                 chevronColor = stargateColors.chevronActive,
                 chamferSize = 5.dp,
                 showChevronNotches = false,
             )
-        } else {
-            Modifier
+
+            isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
+                accentColor = cs.primary,
+                containerColor = railBackground,
+                colorScheme = cs,
+                cutSize = 5.dp,
+                showTopEdgeTicks = false,
+            )
+
+            else -> Modifier
         }
         Box(
             modifier = Modifier
@@ -451,23 +501,31 @@ internal fun NonWorldSplitHost(
                             R.string.shell_side_pane_show
                         },
                     ),
-                    tint = stargateColors?.labelColor ?: cs.onSurfaceVariant,
+                    tint = stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: cs.onSurfaceVariant,
                 )
             }
         }
     }
 
     val sidePaneToggleBar: @Composable () -> Unit = {
-        val barBackground = if (isStargate) look.panelSurface else cs.surfaceContainerLow
-        val barFrameModifier = if (stargateColors != null) {
-            Modifier.stargateTacticalFrame(
+        val barBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
+        val barFrameModifier = when {
+            stargateColors != null -> Modifier.stargateTacticalFrame(
                 borderColor = stargateColors.border,
                 chevronColor = stargateColors.chevronActive,
                 chamferSize = 5.dp,
                 showChevronNotches = false,
             )
-        } else {
-            Modifier
+
+            isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
+                accentColor = cs.primary,
+                containerColor = barBackground,
+                colorScheme = cs,
+                cutSize = 5.dp,
+                showTopEdgeTicks = false,
+            )
+
+            else -> Modifier
         }
         Box(
             modifier = Modifier
@@ -508,23 +566,31 @@ internal fun NonWorldSplitHost(
                             R.string.shell_side_pane_show
                         },
                     ),
-                    tint = stargateColors?.labelColor ?: cs.onSurfaceVariant,
+                    tint = stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: cs.onSurfaceVariant,
                 )
             }
         }
     }
 
-    val verticalBorderColor = stargateColors?.divider ?: Color.Unspecified
-    val horizontalHingeDividerColor = stargateColors?.divider ?: cs.outlineVariant
-    val hingeSpacerModifier = if (stargateColors != null) {
-        Modifier.stargateTacticalFrame(
+    val verticalBorderColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: Color.Unspecified
+    val horizontalHingeDividerColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: cs.outlineVariant
+    val hingeSpacerModifier = when {
+        stargateColors != null -> Modifier.stargateTacticalFrame(
             borderColor = stargateColors.border,
             chevronColor = stargateColors.chevronActive,
             chamferSize = 4.dp,
             showChevronNotches = false,
         )
-    } else {
-        Modifier
+
+        isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
+            accentColor = cs.primary,
+            containerColor = look.panelSurface,
+            colorScheme = cs,
+            cutSize = 4.dp,
+            showTopEdgeTicks = false,
+        )
+
+        else -> Modifier
     }
     val tabletopHingeCenter: (@Composable BoxScope.() -> Unit)? =
         if (stargateColors != null) {
@@ -578,7 +644,31 @@ internal fun NonWorldSplitHost(
                 Box(
                     modifier = paneModifier.testTag("non_world_split_secondary_pane"),
                 ) {
-                    if (effectiveDestination.isDetailSplitDestination()) {
+                    if (isDualPaneInventoryActive) {
+                        CompositionLocalProvider(
+                            LocalInventoryHostContext provides InventoryHostContext(
+                                canToggleDualPane = false,
+                                isDualPaneActive = true,
+                                onToggleDualPane = { host.inventoryPaneCoordinator.setDualPaneEnabled(false) },
+                                canOpenNewWindow = true,
+                                hasMultipleWindows = true,
+                                onOpenNewWindow = { host.openNewInventoryWindow() },
+                                onCloseAllWindows = { host.closeAllInventoryWindows() },
+                            ),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("inventory_dual_pane_secondary_host"),
+                            ) {
+                                InventoryScreen(
+                                    host = host,
+                                    instanceId = InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID,
+                                    showInlineTabs = true,
+                                )
+                            }
+                        }
+                    } else if (effectiveDestination.isDetailSplitDestination()) {
                         NonWorldDetailSidePane(
                             host = host,
                             destination = effectiveDestination,
@@ -970,11 +1060,6 @@ internal fun PersistentRadarMapPane(
         inChatCount,
     )
     val bothChipLabel = "$radarLabel · $mapLabel"
-    val activeChipLabel = when (effectiveMode) {
-        PersistentSidePaneMode.BOTH -> bothChipLabel
-        PersistentSidePaneMode.RADAR -> radarLabel
-        PersistentSidePaneMode.MAP -> mapLabel
-    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -1013,20 +1098,22 @@ internal fun PersistentRadarMapPane(
                 horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 6.dp),
             ) {
-                ThemedChip(
-                    selected = true,
-                    onClick = onCyclePaneMode,
-                    label = {
-                        Text(
-                            text = activeChipLabel,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("persistent_pane_mode_chip"),
-                )
+                if (PersistentSidePaneMode.BOTH in allowedModes) {
+                    ThemedChip(
+                        selected = effectiveMode == PersistentSidePaneMode.BOTH,
+                        onClick = { onSelectPaneMode(PersistentSidePaneMode.BOTH) },
+                        label = {
+                            Text(
+                                text = bothChipLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("persistent_pane_mode_chip"),
+                    )
+                }
                 if (PersistentSidePaneMode.RADAR in allowedModes) {
                     ThemedChip(
                         selected = effectiveMode == PersistentSidePaneMode.RADAR,
@@ -1144,17 +1231,33 @@ internal fun PersistentRadarMapPane(
                                 }
                             }
                         } else {
+                            val useScrollableVerticalBoth = maxHeight.value < PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .then(
+                                        if (useScrollableVerticalBoth) {
+                                            Modifier.verticalScroll(rememberScrollState())
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .padding(contentPadding),
                                 verticalArrangement = Arrangement.spacedBy(contentPadding),
                             ) {
-                                Box(
-                                    modifier = Modifier
+                                val radarSectionModifier = if (useScrollableVerticalBoth) {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP.dp)
+                                        .testTag("persistent_pane_radar_section")
+                                } else {
+                                    Modifier
                                         .weight(1f)
                                         .fillMaxWidth()
-                                        .testTag("persistent_pane_radar_section"),
+                                        .testTag("persistent_pane_radar_section")
+                                }
+                                Box(
+                                    modifier = radarSectionModifier,
                                 ) {
                                     RadarScope(
                                         host = host,

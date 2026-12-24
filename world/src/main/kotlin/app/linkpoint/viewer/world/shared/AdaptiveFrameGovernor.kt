@@ -103,6 +103,16 @@ class AdaptiveFrameGovernor(
         } else {
             RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY
         },
+        val maxMorphedRemoteAvatarsCeiling: Int = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSERVE_MAX_MORPHED_REMOTE_AVATARS
+        } else {
+            RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS
+        },
+        val avatarMorphMaxDistanceCeilingMeters: Float = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS
+        } else {
+            RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS
+        },
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,

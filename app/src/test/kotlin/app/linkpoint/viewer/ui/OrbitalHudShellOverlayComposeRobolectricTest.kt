@@ -1,12 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -19,9 +23,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -33,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
+import androidx.core.graphics.createBitmap
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
@@ -43,8 +50,10 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationState
@@ -62,6 +71,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -655,14 +665,291 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     }
 
     @Test
-    fun orbitalRailBaseHeaderHeightBudgetsMergedHeaderAndBeaconDot() {
-        val standardHeight = resolveOrbitalRailBaseHeaderHeight(mergeHeaderIntoRail = false)
-        val mergedHeight = resolveOrbitalRailBaseHeaderHeight(mergeHeaderIntoRail = true)
-        assertEquals(10.dp, standardHeight)
+    fun orbitalRailChromeBudgetPreventsUnderBudgetingAcross390To760Dp() {
+        val pack = orbitalLayout()
+        val packGeometry = LpLayoutModel.geometryFor(pack.key)
+        val railBaseGap = packGeometry.panelGapDp.dp.coerceIn(4.dp, 10.dp)
+        val dividerThickness = resolveShellRuleWidth(pack.borderWidth)
+        val verticalPadding = (pack.spacingUnit * 0.7f).coerceIn(6.dp, 10.dp) * 2
+
+        val unmerged = resolveOrbitalRailChromeBudget(
+            baseGap = railBaseGap,
+            mergeHeaderIntoRail = false,
+            dividerThickness = dividerThickness,
+        )
+        assertEquals(10.dp, unmerged.baseHeaderHeight)
+        assertEquals(10.dp, unmerged.minHeaderHeight)
+        assertEquals(0.dp, unmerged.extraFixedHeight)
+
+        val merged = resolveOrbitalRailChromeBudget(
+            baseGap = railBaseGap,
+            mergeHeaderIntoRail = true,
+            dividerThickness = dividerThickness,
+        )
+        assertEquals(58.dp, merged.baseHeaderHeight)
+        assertEquals(58.dp, merged.minHeaderHeight)
+        assertEquals(dividerThickness + railBaseGap * 2, merged.extraFixedHeight)
+
+        val clampedMerged = resolveOrbitalRailChromeBudget(
+            baseGap = (-4).dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = (-1).dp,
+        )
+        assertEquals(58.dp, clampedMerged.baseHeaderHeight)
+        assertEquals(58.dp, clampedMerged.minHeaderHeight)
+        assertEquals(0.dp, clampedMerged.extraFixedHeight)
+
+        val itemCount = NavDestination.ALL_ITEMS.size
+        val maxConservativeOverBudget = (railBaseGap - SHELL_FIT_RAIL_MIN_GAP).coerceAtLeast(0.dp) * 2
+        val heightsDp = listOf(390, 412, 480, 560, 640, 650, 660, 700, 720, 760)
+        for (viewportHeightDp in heightsDp) {
+            val availableHeight = viewportHeightDp.dp - verticalPadding
+            val metrics = computeFitRailMetrics(
+                availableHeight = availableHeight,
+                itemCount = itemCount,
+                baseItemHeight = 68.dp,
+                baseHeaderHeight = merged.baseHeaderHeight,
+                baseGap = railBaseGap,
+                minHeaderHeight = merged.minHeaderHeight,
+                extraFixedHeight = merged.extraFixedHeight,
+            )
+            // Actual children: ShellCompactRailHeaderSection (48dp), divider, 10dp beacon, and
+            // itemCount nav items -> (itemCount + 3) children with (itemCount + 2) Column gaps.
+            val actualContentHeight =
+                SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT +
+                    dividerThickness +
+                    10.dp +
+                    metrics.itemHeight * itemCount +
+                    metrics.itemSpacing * (itemCount + 2)
+            assertEquals(
+                "Merged Orbital rail must preserve 58dp header budget at ${viewportHeightDp}dp",
+                58.dp,
+                metrics.headerHeight,
+            )
+            assertTrue(
+                "Merged Orbital rail at ${viewportHeightDp}dp must not under-budget " +
+                    "(budgeted=${metrics.totalHeight}, actual=$actualContentHeight)",
+                metrics.totalHeight >= actualContentHeight,
+            )
+            assertTrue(
+                "Merged Orbital rail conservative over-budget at ${viewportHeightDp}dp " +
+                    "(${metrics.totalHeight - actualContentHeight}) must stay within $maxConservativeOverBudget",
+                metrics.totalHeight - actualContentHeight <= maxConservativeOverBudget,
+            )
+            if (actualContentHeight > availableHeight) {
+                assertTrue(
+                    "Merged Orbital rail at ${viewportHeightDp}dp must report requiresScroll=true " +
+                        "when actual content ($actualContentHeight) exceeds available ($availableHeight)",
+                    metrics.requiresScroll,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun orbitalMergedRailAt640DpShowsBottomOverflowAndPreserves48DpHeader() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h640dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pack = orbitalLayout()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                Box(Modifier.size(width = 1024.dp, height = 640.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            isCompactHeight = true,
+                            viewportWidthDp = 1024.dp,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = pack,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("shell_compact_rail_header").assertIsDisplayed()
+        val headerTriggerBounds = composeRule
+            .onNodeWithTag("shell_rail_header_actions_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertIsDisplayed()
+
         assertTrue(
-            "Merged Orbital rail baseHeaderHeight ($mergedHeight) must exceed standard ($standardHeight) " +
-                "to budget ShellCompactRailHeaderSection (48dp) plus the 10dp beacon dot",
-            mergedHeight >= 58.dp && mergedHeight > standardHeight,
+            "Merged Orbital rail header trigger height (${headerTriggerBounds.height}) must preserve 48dp minimum",
+            headerTriggerBounds.height.value >= 48f - 0.5f,
+        )
+        assertTrue(
+            "Merged Orbital rail header trigger ($headerTriggerBounds) must sit inside rail ($railBounds)",
+            headerTriggerBounds.top.value >= railBounds.top.value - 0.5f &&
+                headerTriggerBounds.bottom.value <= railBounds.bottom.value + 0.5f,
+        )
+    }
+
+    @Test
+    fun orbitalDockAtLargeFontScaleShowsMatchedSurfaceContainerHighOverflowFade() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port")
+        RuntimeEnvironment.setFontScale(1.5f)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pack = orbitalLayout()
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, pack)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = pack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.ORBITAL_HUD,
+                            state = ShellChromeState(
+                                title = "Chat",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                viewportWidthDp = 360.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.CHAT,
+                                onSelectDestination = {},
+                                layout = pack,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val overflowEndNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+        val _ = overflowEndNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+
+        val overflowEndBounds = overflowEndNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Orbital dock overflow end fade ($overflowEndBounds) must sit inside dock bounds ($dockBounds)",
+            overflowEndBounds.left.value >= dockBounds.left.value - 0.5f &&
+                overflowEndBounds.right.value <= dockBounds.right.value + 0.5f &&
+                overflowEndBounds.top.value >= dockBounds.top.value - 0.5f &&
+                overflowEndBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+        )
+
+        val endChevronBounds = composeRule
+            .onNodeWithTag("adaptive_nav_overflow_end_chevron")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val endChevronInsetDp = dockBounds.right.value - endChevronBounds.right.value
+        assertTrue(
+            "Orbital dock end overflow chevron must be inset 8dp from 999dp capsule edge (inset=${endChevronInsetDp}dp)",
+            endChevronInsetDp >= 7.5f &&
+                endChevronBounds.right.value <= dockBounds.right.value + 0.5f,
+        )
+
+        val fadeBitmap = captureNodeBitmap(rootView, "adaptive_nav_overflow_end")
+        val sampleX = (fadeBitmap.width * 0.72f).roundToInt().coerceIn(0, fadeBitmap.width - 1)
+        val sampleY = (fadeBitmap.height * 0.25f).roundToInt().coerceIn(0, fadeBitmap.height - 1)
+        val sampledColor = Color(fadeBitmap.getPixel(sampleX, sampleY))
+        val distToContainerHigh = colorDistance(sampledColor, scheme.surfaceContainerHigh)
+        val distToSurface = colorDistance(sampledColor, scheme.surface)
+        assertTrue(
+            "Orbital dock end overflow fade pixel ($sampledColor) should match surfaceContainerHigh " +
+                "(${scheme.surfaceContainerHigh}, dist=$distToContainerHigh) closer than surface " +
+                "(${scheme.surface}, dist=$distToSurface)",
+            distToContainerHigh <= 0.08f && distToContainerHigh <= distToSurface,
+        )
+    }
+
+    @Test
+    fun orbitalDockAtLargeFontScaleWithGlassEnabledUsesFrostedMaskAndInsetsChevron() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port")
+        RuntimeEnvironment.setFontScale(1.5f)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pack = orbitalLayout()
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, pack)
+        val vividBackdrop = Color(0xFF00E5FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = pack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.ORBITAL_HUD,
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                viewportWidthDp = 360.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = pack,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().background(vividBackdrop))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val overflowEndNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+        val _ = overflowEndNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+
+        val endChevronBounds = composeRule
+            .onNodeWithTag("adaptive_nav_overflow_end_chevron")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val endChevronInsetDp = dockBounds.right.value - endChevronBounds.right.value
+        assertTrue(
+            "Frosted Orbital dock end overflow chevron must be inset 8dp from 999dp capsule edge (inset=${endChevronInsetDp}dp)",
+            endChevronInsetDp >= 7.5f &&
+                endChevronBounds.right.value <= dockBounds.right.value + 0.5f,
+        )
+
+        val fadeBitmap = captureNodeBitmap(rootView, "adaptive_nav_overflow_end")
+        val sampleX = (fadeBitmap.width * 0.72f).roundToInt().coerceIn(0, fadeBitmap.width - 1)
+        val sampleY = (fadeBitmap.height * 0.25f).roundToInt().coerceIn(0, fadeBitmap.height - 1)
+        val sampledColor = Color(fadeBitmap.getPixel(sampleX, sampleY))
+        val distToContainerHigh = colorDistance(sampledColor, scheme.surfaceContainerHigh)
+        assertTrue(
+            "Frosted Orbital dock end overflow pixel ($sampledColor) must not be an opaque surfaceContainerHigh slab " +
+                "(${scheme.surfaceContainerHigh}, dist=$distToContainerHigh)",
+            distToContainerHigh > 0.20f,
         )
     }
 
@@ -1623,4 +1910,24 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             ),
         )
     }
+
+    private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private fun colorDistance(a: Color, b: Color): Float = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)
 }

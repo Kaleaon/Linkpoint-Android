@@ -92,7 +92,7 @@ jobs:
           SAMPLES: ${{ inputs.samples || '3' }}
         run: |
           set -euo pipefail
-          if ! [[ "${SAMPLES}" =~ ^[1-9][0-9]*$ ]]; then
+          if ! [[ "${SAMPLES}" =~ ^([3-9]|10)$ ]]; then
             echo "Invalid samples count: ${SAMPLES}" >&2
             exit 1
           fi
@@ -108,6 +108,7 @@ jobs:
       - name: Generate and validate candidate OpenSim live latency baseline JSON
         env:
           STEP_OUTCOME: ${{ steps.run-opensim-live.outcome }}
+          SAMPLES: ${{ inputs.samples || '3' }}
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '50' }}
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '150' }}
           MIN_DELTA_MS: ${{ inputs.min_delta_ms || '250' }}
@@ -119,6 +120,7 @@ jobs:
             --title "Nightly OpenSim Live Latency Baseline Candidate" \
             --results-dir core/build/test-results/liveTest \
             --latency-dir build/opensim-live-latency-samples \
+            --require-latency-samples "${SAMPLES}" \
             --latency-baseline tools/ci/opensim_live_latency_baseline.json \
             --write-latency-baseline build/reports/opensim_live_latency_baseline_candidate.json \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
@@ -136,11 +138,11 @@ jobs:
             --require-run-provenance
 
       - name: Upload candidate OpenSim live latency baseline and raw reports
-        if: ${{ !cancelled() }}
+        if: ${{ success() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opensim-live-latency-baseline-candidate-${{ github.run_attempt }}
           path: |
             build/reports/opensim_live_latency_baseline_candidate.json
             build/opensim-live-latency-samples/**/*.json
-          if-no-files-found: ignore
+          if-no-files-found: error
