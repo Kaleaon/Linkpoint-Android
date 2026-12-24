@@ -263,7 +263,10 @@ data class WindowLayoutClass(
     fun canUseInternalTwoPaneSplit(
         containerWidthDp: Dp,
         splitSelection: NonWorldSplitSelectionState? = null,
-    ): Boolean = if (splitSelection?.isSplitDetailPaneActive == true) {
+    ): Boolean = if (
+        splitSelection?.isSplitSecondaryPaneVisible == true ||
+        splitSelection?.isSplitDetailPaneActive == true
+    ) {
         false
     } else {
         supportsTwoPaneForContainer(containerWidthDp)
