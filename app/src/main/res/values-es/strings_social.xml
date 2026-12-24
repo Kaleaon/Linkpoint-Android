@@ -26,7 +26,6 @@
     <string name="alt_monitor_title">Monitor de alts</string>
     <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Abrir monitor de alts</string>
-    <string name="alt_monitor_topbar_badge_unread">Alts · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="one">%1$d sin leer</item>
         <item quantity="many">%1$d sin leer</item>
@@ -617,7 +616,11 @@
     <string name="social_accounts_grid_active">%1$s · Activa</string>
     <string name="social_accounts_remove_resident_cd">Eliminar a %1$s</string>
     <string name="social_accounts_saved_password_cd">Contraseña guardada</string>
-    <string name="social_alt_monitor_limit_reached">Se pueden supervisar hasta 2 alts acompañantes a la vez.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">Se puede supervisar hasta %1$d alt acompañante a la vez.</item>
+        <item quantity="many">Se pueden supervisar hasta %1$d alts acompañantes a la vez.</item>
+        <item quantity="other">Se pueden supervisar hasta %1$d alts acompañantes a la vez.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">Guarda la contraseña de esta cuenta para supervisarla en segundo plano.</string>
     <string name="social_alt_monitor_tos_required">Acepta los términos de servicio de esta red antes de supervisar.</string>
     <string name="social_alt_switch_biometric_cancelled">Desbloqueo biométrico cancelado. Cambio de cuenta cancelado.</string>

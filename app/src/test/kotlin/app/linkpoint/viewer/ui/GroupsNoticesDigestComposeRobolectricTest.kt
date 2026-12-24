@@ -226,6 +226,9 @@ class GroupsNoticesDigestComposeRobolectricTest {
 
         // Disconnecting resets active sub-views; re-opening Notices while disconnected keeps attachment actions disabled.
         setSessionFlow(app.host.session, "_state", ConnectionState.DISCONNECTED)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_GROUPS) != "notices"
+        }
         composeRule.waitForIdle()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "notices")
         composeRule.waitForIdle()
