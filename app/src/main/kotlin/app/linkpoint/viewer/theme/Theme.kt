@@ -355,6 +355,26 @@ fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color {
 }
 
 /**
+ * Returns a look-aware, scene-safe HUD backdrop fill using [baseColor] and
+ * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor.
+ */
+fun ColorScheme.hudOverlaySurface(
+    look: ResolvedLook,
+    baseColor: Color,
+): Color = baseColor.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA))
+
+/**
+ * Returns a look-aware, scene-safe HUD backdrop fill for disabled floating 3D HUD controls
+ * (defaults to [ColorScheme.surfaceContainerLow]), enforcing at least [HUD_OVERLAY_SURFACE_ALPHA]
+ * (`0.95f`, or `1.0f` in Brutalist mode) so bright 3D viewports cannot wash out disabled labels
+ * or icons while tonal surface step and muted border/foreground tokens convey the disabled state.
+ */
+fun ColorScheme.hudDisabledOverlaySurface(
+    look: ResolvedLook,
+    baseColor: Color = surfaceContainerLow,
+): Color = hudOverlaySurface(look = look, baseColor = baseColor)
+
+/**
  * Returns a look-aware, contrast-verified HUD overlay border color using
  * [ResolvedLook.hudOverlayBorderAlpha].
  *

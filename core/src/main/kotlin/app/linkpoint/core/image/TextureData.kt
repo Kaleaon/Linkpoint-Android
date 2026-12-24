@@ -1225,8 +1225,7 @@ class TextureFetcher(
     val decodedMipBytes: Long get() = synchronized(decodedLock) { mipDecodedBytes }
 
     /** Full-resolution decoded texture, or null while downloading/decoding or failed. */
-    private fun isNullUuid(id: UUID): Boolean =
-        id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
+    private fun isNullUuid(id: UUID): Boolean = id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
 
     fun peek(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): TextureData? {
         if (isNullUuid(id)) return null
@@ -2073,8 +2072,7 @@ class TextureFetcher(
     }
 
     /** Currently requested target max dimension for [id], or null if not yet requested. */
-    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? =
-        if (isNullUuid(id)) null else getRequestedTarget(UsageCacheKey(id, usage))
+    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? = if (isNullUuid(id)) null else getRequestedTarget(UsageCacheKey(id, usage))
 
     /**
      * Start (or join) a distance-targeted full-resolution async stream for [id] and invoke
