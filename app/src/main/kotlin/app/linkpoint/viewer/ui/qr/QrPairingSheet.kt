@@ -1,11 +1,9 @@
 package app.linkpoint.viewer.ui.qr
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.nfc.NfcAdapter
 import android.view.Window
 import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -120,6 +118,7 @@ fun QrPairingSheet(
     val look = LocalLinkpointLook.current
     val panelShape = look.panelShape
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var showSecretsWarningDialog by remember { mutableStateOf(false) }
     var copiedFeedback by remember { mutableStateOf(false) }
@@ -132,8 +131,7 @@ fun QrPairingSheet(
         nfcAvailabilityChecker.isNfcAvailable(context)
     }
 
-    DisposableEffect(waitingForNfcTag, qrPayload, context, lifecycleOwner) {
-        val activity = context.findActivity()
+    DisposableEffect(waitingForNfcTag, qrPayload, context, activity, lifecycleOwner) {
         val adapter = if (waitingForNfcTag) {
             runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
         } else {
@@ -776,12 +774,12 @@ private fun QrMatrixCanvas(
 @Composable
 internal fun SecureWindowEffect(enabled: Boolean) {
     val view = LocalView.current
-    val context = LocalContext.current
-    DisposableEffect(enabled, view, context) {
+    val activity = LocalActivity.current
+    DisposableEffect(enabled, view, activity) {
         val windows =
             buildList<Window> {
                 (view.parent as? DialogWindowProvider)?.window?.let(::add)
-                context.findActivity()?.window?.let { hostWindow ->
+                activity?.window?.let { hostWindow ->
                     if (none { it === hostWindow }) add(hostWindow)
                 }
             }
@@ -803,10 +801,4 @@ internal fun SecureWindowEffect(enabled: Boolean) {
             }
         }
     }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

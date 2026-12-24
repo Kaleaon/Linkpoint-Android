@@ -484,6 +484,8 @@ internal fun AdaptiveCompactNavBar(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     forceScroll: Boolean = false,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
+    overflowChevronInset: Dp = 0.dp,
+    surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
 ) {
     val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
@@ -495,12 +497,22 @@ internal fun AdaptiveCompactNavBar(
     val showEndOverflow by remember(scrollState, isScrollable) {
         derivedStateOf { isScrollable && scrollState.canScrollForward }
     }
+    val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
+    val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
+    val frostedFadeMaskModifier = adaptiveNavBarFrostedFadeMaskModifier(
+        useFrostedMask = useFrostedMask,
+        showStart = showStartOverflow,
+        showEnd = showEndOverflow,
+        maskColor = overflowFadeColor,
+        fadeWidth = 26.dp + resolvedChevronInset,
+    )
 
     Box(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .focusGroup()
+                .then(frostedFadeMaskModifier)
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
                 .padding(contentPadding)
                 .selectableGroup(),
@@ -546,6 +558,8 @@ internal fun AdaptiveCompactNavBar(
             showEnd = showEndOverflow,
             fadeColor = overflowFadeColor,
             modifier = Modifier.matchParentSize(),
+            useFrostedMask = useFrostedMask,
+            chevronInset = resolvedChevronInset,
         )
     }
 }
@@ -577,6 +591,8 @@ internal fun <T> AdaptiveCompactNavBar(
     minScrollItemWidth: Dp = 48.dp,
     forceScroll: Boolean = false,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
+    overflowChevronInset: Dp = 0.dp,
+    surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
@@ -589,12 +605,22 @@ internal fun <T> AdaptiveCompactNavBar(
     val showEndOverflow by remember(scrollState, isScrollable) {
         derivedStateOf { isScrollable && scrollState.canScrollForward }
     }
+    val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
+    val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
+    val frostedFadeMaskModifier = adaptiveNavBarFrostedFadeMaskModifier(
+        useFrostedMask = useFrostedMask,
+        showStart = showStartOverflow,
+        showEnd = showEndOverflow,
+        maskColor = overflowFadeColor,
+        fadeWidth = 26.dp + resolvedChevronInset,
+    )
 
     Box(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .focusGroup()
+                .then(frostedFadeMaskModifier)
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
                 .padding(contentPadding)
                 .selectableGroup(),
@@ -642,8 +668,57 @@ internal fun <T> AdaptiveCompactNavBar(
             showEnd = showEndOverflow,
             fadeColor = overflowFadeColor,
             modifier = Modifier.matchParentSize(),
+            useFrostedMask = useFrostedMask,
+            chevronInset = resolvedChevronInset,
         )
     }
+}
+
+private fun adaptiveNavBarFrostedFadeMaskModifier(
+    useFrostedMask: Boolean,
+    showStart: Boolean,
+    showEnd: Boolean,
+    maskColor: Color,
+    fadeWidth: Dp,
+): Modifier {
+    if (!useFrostedMask || (!showStart && !showEnd)) return Modifier
+    val maskOpaqueColor = maskColor.copy(alpha = 1f)
+    return Modifier
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val fadeWidthPx = fadeWidth.toPx().coerceAtMost(size.width * 0.45f)
+            if (fadeWidthPx > 0f) {
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val fadeLeft = if (isRtl) showEnd else showStart
+                val fadeRight = if (isRtl) showStart else showEnd
+                if (fadeLeft) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, maskOpaqueColor),
+                            startX = 0f,
+                            endX = fadeWidthPx,
+                        ),
+                        topLeft = Offset.Zero,
+                        size = Size(fadeWidthPx, size.height),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+                if (fadeRight) {
+                    val rightStartX = (size.width - fadeWidthPx).coerceAtLeast(0f)
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(maskOpaqueColor, Color.Transparent),
+                            startX = rightStartX,
+                            endX = size.width,
+                        ),
+                        topLeft = Offset(rightStartX, 0f),
+                        size = Size(size.width - rightStartX, size.height),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+            }
+        }
 }
 
 /**
@@ -705,11 +780,15 @@ private fun AdaptiveNavBarOverflowOverlay(
     showEnd: Boolean,
     fadeColor: Color,
     modifier: Modifier = Modifier,
+    useFrostedMask: Boolean = false,
+    chevronInset: Dp = 0.dp,
 ) {
     if (!showStart && !showEnd) return
     val cs = MaterialTheme.colorScheme
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val chevronTint = cs.primary.copy(alpha = 0.88f)
+    val resolvedChevronInset = chevronInset.coerceAtLeast(0.dp)
+    val overlayWidth = 26.dp + resolvedChevronInset
     val startColors = listOf(
         fadeColor.copy(alpha = 0.94f),
         fadeColor.copy(alpha = 0.58f),
@@ -727,8 +806,14 @@ private fun AdaptiveNavBarOverflowOverlay(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
-                    .width(26.dp)
-                    .background(Brush.horizontalGradient(if (isRtl) endColors else startColors))
+                    .width(overlayWidth)
+                    .then(
+                        if (useFrostedMask) {
+                            Modifier
+                        } else {
+                            Modifier.background(Brush.horizontalGradient(if (isRtl) endColors else startColors))
+                        },
+                    )
                     .testTag("adaptive_nav_overflow_start"),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -736,7 +821,10 @@ private fun AdaptiveNavBarOverflowOverlay(
                     imageVector = LinkpointIcons.Nav.ChevronLeft,
                     contentDescription = null,
                     tint = chevronTint,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier
+                        .padding(start = resolvedChevronInset)
+                        .testTag("adaptive_nav_overflow_start_chevron")
+                        .size(16.dp),
                 )
             }
         }
@@ -745,8 +833,14 @@ private fun AdaptiveNavBarOverflowOverlay(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .width(26.dp)
-                    .background(Brush.horizontalGradient(if (isRtl) startColors else endColors))
+                    .width(overlayWidth)
+                    .then(
+                        if (useFrostedMask) {
+                            Modifier
+                        } else {
+                            Modifier.background(Brush.horizontalGradient(if (isRtl) startColors else endColors))
+                        },
+                    )
                     .testTag("adaptive_nav_overflow_end"),
                 contentAlignment = Alignment.CenterEnd,
             ) {
@@ -754,7 +848,10 @@ private fun AdaptiveNavBarOverflowOverlay(
                     imageVector = LinkpointIcons.Nav.ChevronRight,
                     contentDescription = null,
                     tint = chevronTint,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier
+                        .padding(end = resolvedChevronInset)
+                        .testTag("adaptive_nav_overflow_end_chevron")
+                        .size(16.dp),
                 )
             }
         }
@@ -1033,6 +1130,25 @@ internal fun shouldCollectShellTelemetry(
         else -> false
     }
 }
+
+/**
+ * Resolves whether the Polished bottom-dock shell should lift [MoreScreen] subscreen
+ * navigation into its top app bar instead of letting [MoreScreen] render an inline header.
+ *
+ * When [ShellCompactHeightPolicy.mergeHeaderIntoRail] is true (wide compact-height viewports
+ * such as landscape phones), the shell omits its top bar in favor of compact rail actions, so
+ * shell hosting must be disabled to keep the inline More back button, title, and return chip
+ * visible.
+ */
+internal fun shouldHostMoreHeaderInShell(
+    effectiveNavChrome: NavChrome,
+    isDesktopShellActive: Boolean,
+    zenMode: Boolean,
+    compactPolicy: ShellCompactHeightPolicy,
+): Boolean = effectiveNavChrome == NavChrome.BOTTOM_DOCK &&
+    !isDesktopShellActive &&
+    !zenMode &&
+    !compactPolicy.mergeHeaderIntoRail
 
 @Composable
 internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
@@ -2172,7 +2288,6 @@ internal fun DecoratedScrollableShellRail(
     baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
     baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
     baseHeaderHeight: Dp = 0.dp,
-    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
@@ -2207,7 +2322,6 @@ internal fun DecoratedScrollableShellRail(
             baseItemHeight = baseItemHeight,
             baseSubItemHeight = baseSubItemHeight,
             baseHeaderHeight = baseHeaderHeight,
-            minHeaderHeight = minHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
@@ -2674,10 +2788,16 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
     }
 }
 
+internal val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
+
 /**
  * Shared rail-header action section for wide compact-height viewports (`state.isWide &&
  * state.isCompactHeight`) where the top header bar is omitted and global header actions
  * (Balance, Notifications, Theme & Layout, My Profile, Log Out) fold into the start rail.
+ *
+ * When [topContent] is provided, it renders centered above the overflow trigger inside a single
+ * semantic heading [Column] so narrow slim rails (such as LCARS `76.dp`) give badges the full
+ * rail width while keeping the `48.dp` overflow touch target intact.
  */
 @Composable
 internal fun ShellCompactRailHeaderSection(
@@ -2687,6 +2807,8 @@ internal fun ShellCompactRailHeaderSection(
     triggerTestTag: String = "shell_rail_header_actions_button",
     menuTestTag: String = "shell_rail_header_actions_menu",
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    topContent: (@Composable ColumnScope.() -> Unit)? = null,
+    topContentSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ) {
     val unreadCount by state.host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
@@ -2730,21 +2852,56 @@ internal fun ShellCompactRailHeaderSection(
         ),
     )
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .linkpointHeading()
-            .testTag(headerTestTag),
-        horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        leadingContent?.invoke(this)
-        ThemedOverflowActionMenu(
-            actions = railHeaderActions,
-            contentDescription = stringResource(R.string.inventory_preview_more_actions),
-            triggerTestTag = triggerTestTag,
-            menuTestTag = menuTestTag,
-        )
+    if (topContent != null) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(topContentSpacing),
+        ) {
+            topContent()
+            if (leadingContent != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    leadingContent()
+                    ThemedOverflowActionMenu(
+                        actions = railHeaderActions,
+                        contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                        triggerTestTag = triggerTestTag,
+                        menuTestTag = menuTestTag,
+                    )
+                }
+            } else {
+                ThemedOverflowActionMenu(
+                    actions = railHeaderActions,
+                    contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                    triggerTestTag = triggerTestTag,
+                    menuTestTag = menuTestTag,
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leadingContent?.invoke(this)
+            ThemedOverflowActionMenu(
+                actions = railHeaderActions,
+                contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                triggerTestTag = triggerTestTag,
+                menuTestTag = menuTestTag,
+            )
+        }
     }
 
     if (showLogoutConfirm) {
@@ -2772,18 +2929,16 @@ internal fun ShellCompactMergedHeaderContent(
     merged: Boolean,
     content: @Composable () -> Unit,
 ) {
-    if (merged) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+    Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+        if (merged) {
             ShellTopBarFrame(
                 host = host,
                 applyStatusBarsPadding = false,
             ) {}
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                content()
-            }
         }
-    } else {
-        content()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            content()
+        }
     }
 }
 

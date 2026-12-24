@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -65,6 +64,7 @@ import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.PromotionDispatchKind
 import app.linkpoint.core.image.SynthesizedPbrMaps
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
@@ -1422,15 +1422,39 @@ fun AssetUploadScreen(
                 val resolvedFolderLabel = inventory.folders[result.folderId]?.name ?: targetFolderName
                 val activeLocalId = promotingLocalTextureId
                 if (activeLocalId != null) {
-                    val updatedPrims = host.completeLocalTexturePromotion(activeLocalId, result.assetId)
+                    val dispatch = host.completeLocalTexturePromotion(activeLocalId, result.assetId)
                     promotingLocalTextureId = null
                     promotingLocalTextureName = null
-                    statusNotice = ctx.resources.getQuantityString(
-                        R.plurals.upload_local_texture_promoted_status,
-                        updatedPrims,
-                        quote.name,
-                        updatedPrims,
-                    )
+                    when (dispatch.kind) {
+                        PromotionDispatchKind.FULLY_DISPATCHED -> {
+                            statusNotice = ctx.resources.getQuantityString(
+                                R.plurals.upload_local_texture_promoted_status,
+                                dispatch.dispatchedPrims,
+                                quote.name,
+                                dispatch.dispatchedPrims,
+                            )
+                        }
+
+                        PromotionDispatchKind.NOTHING_BOUND -> {
+                            statusNotice = ctx.getString(
+                                R.string.commerce_upload_notice_uploaded,
+                                quote.name,
+                                resolvedFolderLabel,
+                            )
+                        }
+
+                        PromotionDispatchKind.PARTIALLY_DISPATCHED,
+                        PromotionDispatchKind.NONE_DISPATCHED,
+                        -> {
+                            uploadError = ctx.resources.getQuantityString(
+                                R.plurals.upload_local_texture_promotion_shortfall_status,
+                                dispatch.boundPrims,
+                                quote.name,
+                                dispatch.dispatchedPrims,
+                                dispatch.boundPrims,
+                            )
+                        }
+                    }
                 } else {
                     statusNotice = ctx.getString(R.string.commerce_upload_notice_uploaded, quote.name, resolvedFolderLabel)
                 }
@@ -2574,7 +2598,7 @@ private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
     UploadAssetKind.ANIMATION -> Icons.Filled.Animation
     UploadAssetKind.SOUND -> Icons.Filled.AudioFile
-    UploadAssetKind.MATERIAL -> Icons.Filled.AutoAwesome
+    UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
 }
 

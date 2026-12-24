@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -10,7 +12,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -33,6 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -541,5 +546,69 @@ class WornAttachmentActionSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("inventory_sheet_touch_item").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("inventory_sheet_edit_item").assertIsNotEnabled()
         val _ = composeRule.onNodeWithText("Silver Signet Ring").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun wornAttachmentActionSheetScrollsToLowerActionsAt360dpAnd2xFontScale() {
+        var foundOriginalId: UUID? = null
+        var dropped = false
+        var takenOff = false
+        val entry = MergedWornAttachment(
+            key = "worn_$hairCofLinkId",
+            name = "Valerie Mesh Hair",
+            inventoryItem = hairCofLink,
+            detachItemId = hairItemId,
+            localId = 5501L,
+            attachmentPoint = 2,
+            testTagId = hairCofLinkId.toString(),
+            isTemporary = false,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 2.0f)) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WornAttachmentActionSheet(
+                        entry = entry,
+                        slotLabel = "Skull",
+                        fallbackSlotLabel = "Attachment",
+                        liveLocalId = 5501L,
+                        isConnected = true,
+                        isOutfitMutationBusy = false,
+                        onDismiss = {},
+                        onTouch = {},
+                        onEditInBuildStudio = {},
+                        onAttachTo = {},
+                        onFindOriginal = { foundOriginalId = it },
+                        onTakeOff = { takenOff = true },
+                        onDrop = { dropped = true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("worn_attachment_action_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("cof_find_original_$hairCofLinkId")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(hairCofLinkId, foundOriginalId)
+
+        val _ = composeRule.onNodeWithTag("worn_attachment_action_drop")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(dropped)
+
+        val _ = composeRule.onNodeWithTag("worn_attachment_action_take_off")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(takenOff)
     }
 }

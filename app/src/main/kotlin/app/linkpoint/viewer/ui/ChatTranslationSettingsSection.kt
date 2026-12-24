@@ -307,6 +307,7 @@ internal fun TranslationTargetLanguageSheet(
         title = title ?: stringResource(R.string.settings_chat_translation_picker_title),
         subtitle = stringResource(R.string.settings_chat_translation_picker_subtitle),
         onClose = onDismiss,
+        scrollableBody = false,
         modifier = Modifier.testTag("translation_language_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -429,6 +430,7 @@ internal fun OfflineLanguagePacksSheet(
         title = stringResource(R.string.settings_chat_translation_packs_title),
         subtitle = stringResource(R.string.settings_chat_translation_packs_subtitle),
         onClose = onDismiss,
+        scrollableBody = false,
         modifier = Modifier.testTag("offline_language_packs_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.nfc.NfcAdapter
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -3429,12 +3427,6 @@ private fun triggerTypeLabel(type: AutomationTriggerType): String = when (type) 
     AutomationTriggerType.CAR_MODE_DISCONNECTED -> stringResource(R.string.automation_trigger_car_disconnected)
 }
 
-private tailrec fun Context.findActivityForRoutineNfc(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivityForRoutineNfc()
-    else -> null
-}
-
 @Composable
 private fun RoutineNfcWriteDialog(
     routine: QuickRoutine,
@@ -3445,6 +3437,7 @@ private fun RoutineNfcWriteDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val targetUri = remember(routine.id) { PairingPayloadCodec.encodeRoutineTrigger(routine.id).orEmpty() }
     var nfcEnabled by remember(context) {
@@ -3453,8 +3446,7 @@ private fun RoutineNfcWriteDialog(
         mutableStateOf(enabled)
     }
 
-    DisposableEffect(routine.id, targetUri, context, lifecycleOwner) {
-        val activity = context.findActivityForRoutineNfc()
+    DisposableEffect(routine.id, targetUri, context, activity, lifecycleOwner) {
         val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
         if (activity == null || adapter == null || targetUri.isEmpty()) {
             return@DisposableEffect onDispose {}
