@@ -284,7 +284,8 @@ internal fun ArSpatialInspectorSheet(
     }
 
     val currentRenderer by rememberUpdatedState(activeRenderer)
-    LaunchedEffect(trimEventFlow) {
+    LaunchedEffect(trimEventFlow, registerAsActiveEngine) {
+        if (registerAsActiveEngine != null) return@LaunchedEffect
         val events = trimEventFlow ?: return@LaunchedEffect
         events.drop(1).collect { event ->
             currentRenderer?.trimMemory(event.tier)
