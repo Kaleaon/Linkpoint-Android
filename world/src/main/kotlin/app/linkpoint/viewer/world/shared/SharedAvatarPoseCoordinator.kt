@@ -35,6 +35,9 @@ class SharedAvatarPoseCoordinator(
         var cachedHoverZ: Float = 0f,
         var cachedScaleZ: Float = 0f,
         var shapeMorph: AvatarShapeMorph = AvatarShapeMorph.IDENTITY,
+        var cachedBodyMorphWeights: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL,
+        var cachedBodyCompactedMesh: MeshSkinner.CompactedRiggedMesh = AvatarBodyMesh.COMPACTED_MESH,
+        var vertexMorphRevision: Long = 0L,
         var complexity: AvatarComplexityReport? = null,
         var jellyDolled: Boolean = false,
         var baseJellyDolled: Boolean = false,
@@ -1049,6 +1052,9 @@ class SharedAvatarPoseCoordinator(
                 useWorkspaceAnim = useWorkspaceAnim,
                 pelvisOffsetZ = pelvisOffsetZ,
             )
+            val initialVertexMorphs = morph.vertexMorphs
+            val initialBodyMesh = AvatarBodyMesh.compactedMeshFor(initialVertexMorphs)
+            val initialVertexMorphRev = if (initialVertexMorphs.isNeutral) 0L else 1L
             states[o.localId] = AvatarState(
                 localId = o.localId,
                 fullId = o.fullId,
@@ -1065,6 +1071,9 @@ class SharedAvatarPoseCoordinator(
                 cachedHoverZ = hoverZ,
                 cachedScaleZ = scaleZ,
                 shapeMorph = morph,
+                cachedBodyMorphWeights = initialVertexMorphs,
+                cachedBodyCompactedMesh = initialBodyMesh,
+                vertexMorphRevision = initialVertexMorphRev,
                 complexity = report,
                 jellyDolled = report.isJellyDoll,
                 baseJellyDolled = baseJelly,
@@ -1221,6 +1230,12 @@ class SharedAvatarPoseCoordinator(
                 if (vpHash != existing.cachedParamsHash) {
                     existing.cachedParamsHash = vpHash
                     existing.shapeMorph = VisualParams.decode(vpBytes)
+                    val newVertexMorphs = existing.shapeMorph.vertexMorphs
+                    if (newVertexMorphs != existing.cachedBodyMorphWeights) {
+                        existing.cachedBodyMorphWeights = newVertexMorphs
+                        existing.cachedBodyCompactedMesh = AvatarBodyMesh.compactedMeshFor(newVertexMorphs)
+                        existing.vertexMorphRevision++
+                    }
                     morphChanged = true
                 }
             }

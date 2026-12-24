@@ -310,6 +310,7 @@ class GlesSsaoSsrBounceExposureTest {
         assertTrue(ssaoOnly.allocateDepthTexture)
         assertTrue(ssaoOnly.allocateSsaoFbos)
         assertFalse(ssaoOnly.allocateSsrFbo)
+        assertFalse(ssaoOnly.allocateMaterialMask)
         assertFalse(ssaoOnly.allocateDofFbos)
         assertFalse(ssaoOnly.allocateBloomFbos)
         assertTrue(ssaoOnly.preferHdrColorTarget)
@@ -329,9 +330,10 @@ class GlesSsaoSsrBounceExposureTest {
         assertTrue(ssrOnly.allocateDepthTexture)
         assertFalse(ssrOnly.allocateSsaoFbos)
         assertTrue(ssrOnly.allocateSsrFbo)
+        assertTrue(ssrOnly.allocateMaterialMask)
         assertTrue(ssrOnly.preferHdrColorTarget)
 
-        // Driver rejects depth texture: falls back to bloom/grading without SSAO/SSR FBOs.
+        // Driver rejects depth texture: falls back to bloom/grading without SSAO/SSR FBOs or MRT mask.
         val depthRejected = GlesPostBloomPass.resolveAllocationPlan(
             isEs3 = true,
             fboBroken = false,
@@ -350,8 +352,9 @@ class GlesSsaoSsrBounceExposureTest {
         assertFalse(depthRejected.allocateDofFbos)
         assertFalse(depthRejected.allocateSsaoFbos)
         assertFalse(depthRejected.allocateSsrFbo)
+        assertFalse(depthRejected.allocateMaterialMask)
 
-        // ES 2.0 allocates nothing.
+        // ES 2.0 and broken FBO allocate nothing (zero MRT allocations).
         val es2Plan = GlesPostBloomPass.resolveAllocationPlan(
             isEs3 = false,
             fboBroken = false,
@@ -367,6 +370,57 @@ class GlesSsaoSsrBounceExposureTest {
         assertFalse(es2Plan.allocateDepthTexture)
         assertFalse(es2Plan.allocateSsaoFbos)
         assertFalse(es2Plan.allocateSsrFbo)
+        assertFalse(es2Plan.allocateMaterialMask)
+
+        val brokenPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = true,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = true,
+            wantDofDepth = true,
+            wantSsao = true,
+            wantSsr = true,
+        )
+        assertFalse(brokenPlan.allocateSceneFbo)
+        assertFalse(brokenPlan.allocateMaterialMask)
+        assertFalse(brokenPlan.allocateSsrFbo)
+
+        // Toggling SSR triggers sceneFbo reallocation to attach/detach GL_COLOR_ATTACHMENT1.
+        assertTrue(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 1080,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = true,
+                plan = ssrOnly,
+                materialMaskAllocated = false,
+            ),
+        )
+        assertFalse(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 1080,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = true,
+                plan = ssrOnly,
+                materialMaskAllocated = true,
+            ),
+        )
+        assertTrue(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 1080,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = true,
+                plan = ssaoOnly,
+                materialMaskAllocated = true,
+            ),
+        )
     }
 
     @Test
@@ -548,6 +602,81 @@ class GlesSsaoSsrBounceExposureTest {
                 ssrActive = true,
             ),
         )
+
+        // Post-SSR invalidation discards GL_COLOR_ATTACHMENT1 on ES 3.0 only.
+        val color1 = GlesFramebufferInvalidationPolicy.GL_COLOR_ATTACHMENT1
+        assertArrayEquals(
+            intArrayOf(color1),
+            GlesFramebufferInvalidationPolicy.scenePostSsrAttachments(
+                isEs3 = true,
+                materialMaskActive = true,
+            ),
+        )
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePostSsrAttachments(
+                isEs3 = true,
+                materialMaskActive = false,
+            ),
+        )
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePostSsrAttachments(
+                isEs3 = false,
+                materialMaskActive = true,
+            ),
+        )
+        assertArrayEquals(
+            intArrayOf(color0, color1, depth),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(
+                isEs3 = true,
+                dofActive = false,
+                ssaoActive = false,
+                ssrActive = true,
+                materialMaskActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun materialMaskFormatPolicyPrefersRg8AtSixBytesPerPixelCombinedWithHdrSceneColor() {
+        assertEquals(
+            listOf(GlesOffscreenFormatPolicy.SPEC_RG8, GlesOffscreenFormatPolicy.SPEC_RGBA8),
+            GlesOffscreenFormatPolicy.materialMaskTargetCandidates(isEs3 = true),
+        )
+        assertTrue(GlesOffscreenFormatPolicy.materialMaskTargetCandidates(isEs3 = false).isEmpty())
+
+        // HDR sceneColorTex stays on GL_R11F_G11F_B10F (4 BPP) + GL_RG8 (2 BPP) = 6 BPP total.
+        val primaryColor = GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3 = true, requireHdr = true).first()
+        val primaryMask = GlesOffscreenFormatPolicy.materialMaskTargetCandidates(isEs3 = true).first()
+        assertEquals(GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F, primaryColor)
+        assertEquals(GlesOffscreenFormatPolicy.SPEC_RG8, primaryMask)
+        assertEquals(6, primaryColor.bytesPerPixel + primaryMask.bytesPerPixel)
+
+        // Exact byte accounting for 1000x500 scene with R11F_G11F_B10F (4 BPP) + RG8 (2 BPP) + DEPTH24 (3 BPP).
+        val bytesWithRg8 = GlesPostBloomPass.computeAllocatedTargetBytes(
+            fboWidth = 1000,
+            fboHeight = 500,
+            hasSceneColor = true,
+            colorBytesPerPixel = primaryColor.bytesPerPixel,
+            hasSceneDepth = true,
+            sceneDepthBytesPerPixel = 3,
+            hasMaterialMask = true,
+            materialMaskBytesPerPixel = primaryMask.bytesPerPixel,
+        )
+        assertEquals(500_000L * (4L + 2L + 3L), bytesWithRg8)
+
+        val bytesWithRgba8Fallback = GlesPostBloomPass.computeAllocatedTargetBytes(
+            fboWidth = 1000,
+            fboHeight = 500,
+            hasSceneColor = true,
+            colorBytesPerPixel = primaryColor.bytesPerPixel,
+            hasSceneDepth = true,
+            sceneDepthBytesPerPixel = 3,
+            hasMaterialMask = true,
+            materialMaskBytesPerPixel = GlesOffscreenFormatPolicy.SPEC_RGBA8.bytesPerPixel,
+        )
+        assertEquals(500_000L * (4L + 4L + 3L), bytesWithRgba8Fallback)
     }
 
     @Test
@@ -589,6 +718,7 @@ class GlesSsaoSsrBounceExposureTest {
         assertFalse("Must not require vendor GL extensions", es3Fs.contains("#extension"))
         assertTrue(es3Fs.contains("uniform sampler2D uSsaoTex;"))
         assertTrue(es3Fs.contains("uniform sampler2D uSsrTex;"))
+        assertTrue(es3Fs.contains("uniform sampler2D uMaterialMaskTex;"))
         assertTrue(es3Fs.contains("uniform float uAdaptiveExposureEv;"))
         assertTrue(es3Fs.contains("uniform highp vec2 uProjScale;"))
         assertTrue(es3Fs.contains("uniform vec4 uSsaoParams;"))
@@ -600,6 +730,13 @@ class GlesSsaoSsrBounceExposureTest {
         assertTrue(es3Fs.contains("uPassMode == 7"))
         assertTrue(es3Fs.contains("uPassMode == 8"))
         assertTrue(es3Fs.contains("reconstructViewNormal"))
+        assertTrue("Pass 8 must sample uMaterialMaskTex for (roughness, metallic)", es3Fs.contains("texture(uMaterialMaskTex, vUv).rg"))
+        assertTrue("Pass 8 must early-out on rough matte surfaces", es3Fs.contains("roughness >= ssrMaxRoughness"))
+        assertTrue("Pass 8 must weight Fresnel by metallic F0 and smoothness", es3Fs.contains("float f0 = mix(0.04, 0.85, metallic);"))
+        assertTrue("Pass 8 must apply per-pixel dither jitter", es3Fs.contains("gl_FragCoord.xy") && es3Fs.contains("jitter"))
+        assertTrue("Pass 8 must bound hit thickness below thin-wall depth", es3Fs.contains("clamp(stepLen * 0.45, 0.08, 0.45)"))
+        assertTrue("Pass 8 must refine hits with binary search", es3Fs.contains("for (int b = 0; b < 5; b++)"))
+        assertTrue("Pass 8 must keep 0.45 SSR alpha cap", es3Fs.contains("clamp(ssr.a, 0.0, 0.45)"))
         assertTrue("Pass 8 must compress fallback SSR hits reversibly", es3Fs.contains("sqrt(safeHit / (vec3(1.0) + safeHit))"))
         assertTrue("Pass 8 must premultiply SSR output by hitWeight", es3Fs.contains("vec4(ssrRgb * hitWeight, hitWeight)"))
         assertTrue(
@@ -653,11 +790,24 @@ class GlesSsaoSsrBounceExposureTest {
         setField("fboHeight", 360)
         setField("sceneFbo", 100)
         setField("sceneColorTex", 101)
+        setField("sceneMaterialTex", 103)
+        setField("materialMaskAllocated", true)
         setField("sceneDepthTex", 102)
         setField("depthTexAllocated", true)
         setField("ssrFbo", 501)
         setField("ssrTex", 502)
         setField("activeColorTarget", GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F)
+        setField("activeMaterialMaskTarget", GlesOffscreenFormatPolicy.SPEC_RG8)
+
+        // Verify allocatedTargetBytes includes RG8 material mask (640x360 * 2 BPP).
+        val expectedSceneAndMask = 640L * 360L * (4L + 2L)
+        assertEquals(expectedSceneAndMask, pass.allocatedTargetBytes)
+
+        // Missing material mask disables isSsrReady cleanly (MRT driver rejection fallback).
+        setField("materialMaskAllocated", false)
+        assertFalse(pass.isSsrReady)
+        setField("materialMaskAllocated", true)
+        assertTrue(pass.isSsrReady)
 
         // HDR RGBA16F SSR target uploads uSsrHdrTarget = 1f.
         setField("activeSsrTarget", GlesOffscreenFormatPolicy.SPEC_RGBA16F)
@@ -693,6 +843,7 @@ class GlesSsaoSsrBounceExposureTest {
     fun finishAndCompositeExecutesSsaoAndSsrPassesWithoutTextureFeedbackLoops() {
         val sceneColorTexId = 101
         val sceneDepthTexId = 102
+        val sceneMaterialTexId = 103
         val ssaoFboAId = 401
         val ssaoTexAId = 402
         val ssaoFboBId = 403
@@ -714,6 +865,7 @@ class GlesSsaoSsrBounceExposureTest {
         val locSsr = 15
         val locMode = 16
         val locToneMapper = 17
+        val locMaterialMask = 18
 
         val postProgram = GlesProgram(
             id = GlesShaderProgramId.POST_BLOOM,
@@ -732,6 +884,7 @@ class GlesSsaoSsrBounceExposureTest {
             "uDofTex" to locDof,
             "uSsaoTex" to locSsao,
             "uSsrTex" to locSsr,
+            "uMaterialMaskTex" to locMaterialMask,
             "uPassMode" to locMode,
             "uToneMapper" to locToneMapper,
         )) {
@@ -773,6 +926,7 @@ class GlesSsaoSsrBounceExposureTest {
                         "uDofTex" to locDof,
                         "uSsaoTex" to locSsao,
                         "uSsrTex" to locSsr,
+                        "uMaterialMaskTex" to locMaterialMask,
                     )) {
                         val unit = uniformInts[loc] ?: 0
                         val sampledTex = boundTextures.getOrElse(unit) { 0 }
@@ -798,6 +952,8 @@ class GlesSsaoSsrBounceExposureTest {
         setField("fboHeight", 360)
         setField("sceneFbo", 100)
         setField("sceneColorTex", sceneColorTexId)
+        setField("sceneMaterialTex", sceneMaterialTexId)
+        setField("materialMaskAllocated", true)
         setField("sceneDepthTex", sceneDepthTexId)
         setField("depthTexAllocated", true)
         setField("ssaoFboA", ssaoFboAId)
