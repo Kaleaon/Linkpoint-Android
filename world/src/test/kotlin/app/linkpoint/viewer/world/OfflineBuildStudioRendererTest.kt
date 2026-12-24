@@ -60,6 +60,7 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 class OfflineBuildStudioRendererTest {
 
@@ -3205,5 +3206,248 @@ class OfflineBuildStudioRendererTest {
         assertFalse(result.shouldLaunchNextBatch)
         assertFalse(queue.hasPending)
         assertFalse(oversizedId in queue.attemptedTextureIds)
+    }
+
+    @Test
+    fun resolveBuildStudioStageAnchorHandlesEmptyDefaultLinksetHighAltitudeAndNonFiniteScenes() {
+        // 1. Empty scene falls back to camera target with snapped floor XY.
+        val emptyScene = SceneStore()
+        val emptyAnchor = resolveBuildStudioStageAnchor(
+            scene = emptyScene,
+            cameraTarget = Vec3(128f, 128f, 25f),
+        )
+        assertFalse(emptyAnchor.hasActivePrims)
+        assertEquals(Vec3(130f, 130f, 25f), emptyAnchor.floorOrigin)
+        assertEquals(Vec3(128f, 128f, 25f), emptyAnchor.lightCenter)
+        assertEquals(25f + BUILD_STUDIO_SHADOW_FLOOR_Z, emptyAnchor.shadowFloorZ, 1e-5f)
+
+        // 2. Default prim at (128, 128, 25) anchors floor beneath prim bottom and lights at center.
+        val defaultScene = SceneStore()
+        defaultScene.putObject(
+            SimObject(
+                localId = 1001L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+                params = PrimParams(),
+            ),
+        )
+        val defaultAnchor = resolveBuildStudioStageAnchor(
+            scene = defaultScene,
+            cameraTarget = Vec3.ZERO,
+        )
+        assertTrue(defaultAnchor.hasActivePrims)
+        assertEquals(Vec3(130f, 130f, 24.75f), defaultAnchor.floorOrigin)
+        assertEquals(Vec3(128f, 128f, 25f), defaultAnchor.lightCenter)
+        assertEquals(24.75f + BUILD_STUDIO_SHADOW_FLOOR_Z, defaultAnchor.shadowFloorZ, 1e-5f)
+
+        // Small prim drag keeps snapped floor XY stationary so grid lines do not slide.
+        defaultScene.putObject(
+            SimObject(
+                localId = 1001L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128.6f, 128.4f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+                params = PrimParams(),
+            ),
+        )
+        val draggedAnchor = resolveBuildStudioStageAnchor(
+            scene = defaultScene,
+            cameraTarget = Vec3(128.6f, 128.4f, 25f),
+        )
+        assertEquals(130f, draggedAnchor.floorOrigin.x, 1e-5f)
+        assertEquals(130f, draggedAnchor.floorOrigin.y, 1e-5f)
+        assertEquals(24.75f, draggedAnchor.floorOrigin.z, 1e-5f)
+        assertEquals(128.6f, draggedAnchor.lightCenter.x, 1e-4f)
+        assertEquals(128.4f, draggedAnchor.lightCenter.y, 1e-4f)
+
+        // 3. Multi-prim linkset resolves child world transforms and lowest bottom elevation.
+        val linksetScene = SceneStore()
+        linksetScene.putObject(
+            SimObject(
+                localId = 2001L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(100f, 150f, 30f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(2f, 2f, 2f),
+                params = PrimParams(),
+            ),
+        )
+        linksetScene.putObject(
+            SimObject(
+                localId = 2002L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                parentId = 2001L,
+                position = Vec3(4f, 0f, -2f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(2f, 2f, 4f),
+                params = PrimParams(),
+            ),
+        )
+        val linksetAnchor = resolveBuildStudioStageAnchor(
+            scene = linksetScene,
+            cameraTarget = Vec3.ZERO,
+        )
+        assertTrue(linksetAnchor.hasActivePrims)
+        // Root X:[99, 101], Y:[149, 151], Z:[29, 31]; Child world (104, 150, 28) -> X:[103, 105], Y:[149, 151], Z:[26, 30].
+        // Combined bounds: X:[99, 105] center 102, Y:[149, 151] center 150, Z:[26, 31] center 28.5, minZ = 26.
+        assertEquals(Vec3(100f, 150f, 26f), linksetAnchor.floorOrigin)
+        assertEquals(Vec3(102f, 150f, 28.5f), linksetAnchor.lightCenter)
+        assertEquals(26f + BUILD_STUDIO_SHADOW_FLOOR_Z, linksetAnchor.shadowFloorZ, 1e-5f)
+
+        // 4. High-altitude skybox build at (40, 210, 2500).
+        val skyboxScene = SceneStore()
+        skyboxScene.putObject(
+            SimObject(
+                localId = 3001L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(40f, 210f, 2500f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(4f, 4f, 2f),
+                params = PrimParams(),
+            ),
+        )
+        val skyboxAnchor = resolveBuildStudioStageAnchor(
+            scene = skyboxScene,
+            cameraTarget = Vec3(40f, 210f, 2500f),
+        )
+        assertTrue(skyboxAnchor.hasActivePrims)
+        assertEquals(Vec3(40f, 210f, 2499f), skyboxAnchor.floorOrigin)
+        assertEquals(Vec3(40f, 210f, 2500f), skyboxAnchor.lightCenter)
+        assertEquals(2499f + BUILD_STUDIO_SHADOW_FLOOR_Z, skyboxAnchor.shadowFloorZ, 1e-4f)
+
+        // 5. Non-finite inputs are skipped / sanitized to finite coordinates.
+        val badScene = SceneStore()
+        badScene.putObject(
+            SimObject(
+                localId = 4001L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(Float.NaN, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                params = PrimParams(),
+            ),
+        )
+        val badAnchor = resolveBuildStudioStageAnchor(
+            scene = badScene,
+            cameraTarget = Vec3(Float.POSITIVE_INFINITY, Float.NaN, Float.NEGATIVE_INFINITY),
+        )
+        assertFalse(badAnchor.hasActivePrims)
+        assertEquals(Vec3(0f, 0f, 0f), badAnchor.floorOrigin)
+        assertEquals(Vec3(0f, 0f, 0f), badAnchor.lightCenter)
+    }
+
+    @Test
+    fun buildStudioStageAnchorCameraGatingAndInPlaceUpdateDispatch() {
+        val emptyAnchor = BuildStudioStageAnchor(
+            floorOrigin = Vec3(0f, 0f, 0.5f),
+            lightCenter = Vec3(0f, 0f, 0.5f),
+            hasActivePrims = false,
+        )
+        assertTrue(shouldMarkBuildStudioStageAnchorDirtyForCamera(emptyAnchor, Vec3(1f, 0f, 0.5f)))
+        assertFalse(shouldMarkBuildStudioStageAnchorDirtyForCamera(emptyAnchor, Vec3(Float.NaN, 0f, 0f)))
+
+        val populatedAnchor = BuildStudioStageAnchor(
+            floorOrigin = Vec3(130f, 130f, 24.75f),
+            lightCenter = Vec3(128f, 128f, 25f),
+            hasActivePrims = true,
+        )
+        assertFalse(shouldMarkBuildStudioStageAnchorDirtyForCamera(populatedAnchor, Vec3(131f, 131f, 25f)))
+        assertTrue(shouldMarkBuildStudioStageAnchorDirtyForCamera(populatedAnchor, Vec3(140f, 130f, 25f)))
+
+        var gridUpdates = 0
+        var shadowUpdates = 0
+        var lightUpdates = 0
+        var lastGridMatrix: FloatArray? = null
+        var lastShadowCenter: Triple<Float, Float, Float>? = null
+        var lastLightCenter: Vec3? = null
+
+        // Unchanged anchor is a no-op.
+        val unchanged = applyBuildStudioStageAnchorUpdate(
+            currentAnchor = populatedAnchor,
+            nextAnchor = populatedAnchor,
+            updateGridTransform = { gridUpdates++ },
+            updateShadowFloor = { _, _, _ -> shadowUpdates++ },
+            updatePointLightCenter = { lightUpdates++ },
+        )
+        assertFalse(unchanged)
+        assertEquals(0, gridUpdates)
+        assertEquals(0, shadowUpdates)
+        assertEquals(0, lightUpdates)
+
+        // Changed anchor dispatches in-place updates for grid, shadow floor, and point lights.
+        val updated = applyBuildStudioStageAnchorUpdate(
+            currentAnchor = emptyAnchor,
+            nextAnchor = populatedAnchor,
+            updateGridTransform = { matrix ->
+                gridUpdates++
+                lastGridMatrix = matrix
+            },
+            updateShadowFloor = { cx, cy, fz ->
+                shadowUpdates++
+                lastShadowCenter = Triple(cx, cy, fz)
+            },
+            updatePointLightCenter = { center ->
+                lightUpdates++
+                lastLightCenter = center
+            },
+        )
+        assertTrue(updated)
+        assertEquals(1, gridUpdates)
+        assertEquals(1, shadowUpdates)
+        assertEquals(1, lightUpdates)
+        val matrix = lastGridMatrix!!
+        assertEquals(130f, matrix[12], 1e-5f)
+        assertEquals(130f, matrix[13], 1e-5f)
+        assertEquals(24.75f, matrix[14], 1e-5f)
+        assertEquals(Triple(130f, 130f, 24.75f + BUILD_STUDIO_SHADOW_FLOOR_Z), lastShadowCenter)
+        assertEquals(Vec3(128f, 128f, 25f), lastLightCenter)
+    }
+
+    @Test
+    fun resolveStudioPointLightRigCentersFillAndRimAroundArbitraryBuildOrigin() {
+        val center = Vec3(128f, 128f, 25f)
+        for (preset in DressingRoomLightingPreset.entries) {
+            val rig = resolveStudioPointLightRig(
+                preset = preset,
+                centerZ = center.z,
+                centerX = center.x,
+                centerY = center.y,
+            )
+
+            fun assertCenteredAtRadius(label: String, spec: StudioPointLightSpec) {
+                val dx = spec.position.x - center.x
+                val dy = spec.position.y - center.y
+                val dz = spec.position.z - center.z
+                val dist = sqrt(dx * dx + dy * dy + dz * dz)
+                assertEquals("$label distance from stage center", STUDIO_POINT_LIGHT_RADIUS_METERS, dist, 1e-3f)
+                assertTrue(
+                    "$label distance ($dist) must be well inside falloff (${spec.falloffMeters})",
+                    dist < spec.falloffMeters,
+                )
+            }
+
+            assertCenteredAtRadius("${preset.name}.fill", rig.fillLight)
+            assertCenteredAtRadius("${preset.name}.rim", rig.rimLight)
+        }
+
+        // Non-finite center coordinates fall back safely to origin/default Z.
+        val sanitizedRig = resolveStudioPointLightRig(
+            preset = DressingRoomLightingPreset.SOFT_STUDIO,
+            centerZ = Float.NaN,
+            centerX = Float.POSITIVE_INFINITY,
+            centerY = Float.NEGATIVE_INFINITY,
+        )
+        val defaultRig = resolveStudioPointLightRig(DressingRoomLightingPreset.SOFT_STUDIO)
+        assertEquals(defaultRig.fillLight.position, sanitizedRig.fillLight.position)
+        assertEquals(defaultRig.rimLight.position, sanitizedRig.rimLight.position)
     }
 }
