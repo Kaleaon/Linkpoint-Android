@@ -114,7 +114,7 @@ EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
 ALLOWED_RAW_DIALOG_FILES = frozenset(
     {
         "components/ThemedDialog.kt",
-        "components/AccessibleControls.kt",
+        "components/AccessibleModalOverlayHost.kt",
     }
 )
 ALLOWED_RAW_CONTROLS_FILES = frozenset(
