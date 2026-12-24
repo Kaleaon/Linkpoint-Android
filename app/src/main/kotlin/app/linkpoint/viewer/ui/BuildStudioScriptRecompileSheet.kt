@@ -182,6 +182,7 @@ internal fun BuildStudioBulkScriptRecompileSheet(
         ),
         closeTestTag = "contents_scripts_recompile_close",
         closeContentDescription = stringResource(R.string.world_build_studio_scripts_recompile_close_cd),
+        scrollableBody = false,
         modifier = Modifier.testTag("contents_scripts_recompile_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
