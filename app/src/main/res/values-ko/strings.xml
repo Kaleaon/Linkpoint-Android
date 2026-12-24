@@ -1264,6 +1264,15 @@
     <string name="inventory_quick_recents_collapse_cd">최근 항목 접기</string>
     <string name="inventory_quick_recents_expand_cd">최근 항목 펼치기</string>
     <string name="inventory_redo_applied">%1$s 다시 실행됨</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="other">%1$s %2$d개 항목 다시 실행됨(%3$d개 실패).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="other">%1$s %2$d개 항목 다시 실행됨(%3$d개 실패, %4$d개 없음).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="other">%1$s %2$d개 항목 다시 실행됨(%3$d개 없음).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">다시 실행할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
     <string name="inventory_search_placeholder">모든 재고를 검색 …</string>
     <string name="inventory_secondary_pane_label">다른 창</string>
@@ -1351,6 +1360,15 @@
     <string name="inventory_undo_action_rename">이름 변경</string>
     <string name="inventory_undo_action_trash">휴지통으로 이동</string>
     <string name="inventory_undo_applied">%1$s 실행 취소됨</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="other">%1$s %2$d개 항목 실행 취소됨(%3$d개 실패).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="other">%1$s %2$d개 항목 실행 취소됨(%3$d개 실패, %4$d개 없음).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="other">%1$s %2$d개 항목 실행 취소됨(%3$d개 없음).</item>
+    </plurals>
     <string name="inventory_undo_moved">%1$s 이동됨</string>
     <string name="inventory_undo_renamed">%1$s(으)로 이름 변경됨</string>
     <string name="inventory_undo_target_missing">실행 취소할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
