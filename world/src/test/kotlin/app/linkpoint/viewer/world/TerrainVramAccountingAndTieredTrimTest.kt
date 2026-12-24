@@ -26,6 +26,7 @@ import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesWaterPrimRenderer
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
+import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import com.google.android.filament.Engine
@@ -699,6 +700,7 @@ class TerrainVramAccountingAndTieredTrimTest {
         setField(filamentRenderer, "meshCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
         setField(filamentRenderer, "riggedMeshCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
         setField(filamentRenderer, "sculptCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
+        setField(filamentRenderer, "ownedDrawnGeometryTracker", OwnedDrawnGeometryTracker())
         setField(filamentRenderer, "pendingTrim", PendingTrimSignal())
         setField(filamentRenderer, "drawn", HashMap<Int, Any>())
 
