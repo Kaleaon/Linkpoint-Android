@@ -523,6 +523,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     measuredDesktopCameraHudHeight = with(density) { desktopCameraHudHeightPx.toDp() },
                     extraBottomInsetDp = extraHudPadBottom,
                     bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
+                    measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
+                    oneHandedUtilityRailVisible = shouldShowOneHandedUtilityRail(
+                        isOneHandedActive = effectiveOneHandedMode.isActive,
+                        imeVisible = imeVisible,
+                    ),
                 )
                 val perfLagStartPad = 8.dp + extraHudPadH
                 val perfLagBelowTopEnd = !effectiveOneHandedMode.isActive && shouldOffsetPerfLagBelowTopEnd(

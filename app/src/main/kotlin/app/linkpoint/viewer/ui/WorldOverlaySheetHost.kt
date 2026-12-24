@@ -1457,6 +1457,11 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     lslBridgeActive = host.lslBridgeStatus.collectAsStateWithLifecycle().value.let {
                                         it.flightAssistBoostActive || it.moveLockActive
                                     },
+                                    complexityXRayEnabled = complexityXRayEnabled,
+                                    onToggleComplexityXRay = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.setComplexityXRayEnabled(!complexityXRayEnabled)
+                                    },
                                     mcpActiveOrKilled = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
                                     griefPanicShieldActive = griefPanicShield.active,
                                     griefGuardIncidentCount = griefGuardState.activeIncidentCount,
@@ -1470,6 +1475,9 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     isOffline = connectionState != ConnectionState.CONNECTED,
                                     onSelectTool = { tool ->
                                         selectedPick = null
+                                        if (tool == ActiveWorldTool.COMMAND_PALETTE) {
+                                            commandPaletteStartVoice = false
+                                        }
                                         activeTool = tool
                                     },
                                     onCaptureSnapshot = {
