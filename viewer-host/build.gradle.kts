@@ -1,6 +1,10 @@
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
@@ -93,23 +97,29 @@ android {
                 ?.takeIf { it.isNotEmpty() }
             ?: "1536m"
 
+    val configuredViewerHostTestForkEvery =
+        resolveConfiguredTestForkEvery(
+            providers = providers,
+            moduleProp = "linkpoint.viewerHostTestForkEvery",
+            defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
+        )
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.enabled = hasViewerHostTestSources
             test.maxHeapSize = viewerHostTestMaxHeapSize
-            test.forkEvery = 300
             test.timeout.set(Duration.ofMinutes(viewerHostUnitTestTimeoutMinutes))
             configureAdaptiveMaxParallelForks(
                 test,
                 configuredViewerHostTestMaxParallelForks,
                 viewerHostTestDefaultMaxForksCap,
             )
-            test.jvmArgs(
-                "-XX:MaxMetaspaceSize=1024m",
-                "-XX:+UseG1GC",
-                "-XX:SoftRefLRUPolicyMSPerMB=50",
+            configureTestWorkerIsolation(
+                test = test,
+                forkEvery = configuredViewerHostTestForkEvery,
+                maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
             )
             prepareViewerHostRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)

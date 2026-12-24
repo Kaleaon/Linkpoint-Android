@@ -136,15 +136,7 @@ object InventoryClipboardPolicy {
      * A folder may receive a paste only when it exists and is outside
      * Trash (root included), Current Outfit, and the Library.
      */
-    fun canReceivePaste(state: InventoryState, folderId: UUID): Boolean {
-        val folder = state.folders[folderId] ?: return false
-        val trashId = state.trashFolderId()
-        val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folderId == trashId)
-        return !isTrashRoot &&
-            !state.isFolderInTrash(folderId) &&
-            !state.isCurrentOutfitFolder(folderId) &&
-            !state.isLibraryFolder(folderId)
-    }
+    fun canReceivePaste(state: InventoryState, folderId: UUID): Boolean = canInventoryFolderReceivePaste(state, folderId)
 
     /**
      * True when [entry] was captured in the same grid cache and account scope as

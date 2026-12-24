@@ -84,6 +84,14 @@ sealed interface LocalGridStatus {
         }
 }
 
+/**
+ * Thrown when an operation requires a running [LocalGridServer] (such as importing a parsed
+ * `.iar` archive into the live local grid inventory and asset store) while no server is active.
+ */
+class LocalGridServerNotRunningException(
+    message: String = "Local grid server is not running.",
+) : IllegalStateException(message)
+
 object LocalGridRuntime {
     private val mutableStatus = MutableStateFlow<LocalGridStatus>(LocalGridStatus.Stopped)
     val status: StateFlow<LocalGridStatus> = mutableStatus
@@ -168,45 +176,8 @@ object LocalGridRuntime {
         parsed: IarInspectResult,
         selectedFolderIds: Set<java.util.UUID>? = null,
     ): IarImportSummary {
-        val running = activeServer
-        if (running != null) {
-            return running.importParsedIar(parsed, selectedFolderIds = selectedFolderIds)
-        }
-        val selectedFolders = if (selectedFolderIds == null) {
-            parsed.folders
-        } else {
-            val childrenByParent = parsed.folders.groupBy { it.parentId }
-            val included = LinkedHashSet<java.util.UUID>()
-            val queue = ArrayDeque<java.util.UUID>()
-            for (id in selectedFolderIds) {
-                if (parsed.folders.any { it.id == id }) queue.add(id)
-            }
-            while (queue.isNotEmpty()) {
-                val cur = queue.removeFirst()
-                if (included.add(cur)) {
-                    childrenByParent[cur].orEmpty().forEach { queue.add(it.id) }
-                }
-            }
-            parsed.folders.filter { it.id in included }
-        }
-        val includedIds = selectedFolders.mapTo(LinkedHashSet()) { it.id }
-        val selectedItems = if (selectedFolderIds == null) {
-            parsed.items
-        } else {
-            parsed.items.filter { it.parentFolderId in includedIds }
-        }
-        val assetCount = if (selectedFolderIds == null) {
-            parsed.assets.size
-        } else {
-            val refs = selectedItems.mapNotNull { it.assetId }.toSet()
-            parsed.assets.keys.count { it in refs }
-        }
-        return IarImportSummary(
-            importedFolderCount = selectedFolders.size,
-            importedItemCount = selectedItems.size,
-            importedAssetCount = assetCount,
-            targetRootFolderId = parsed.rootFolderId,
-        )
+        val running = activeServer ?: throw LocalGridServerNotRunningException()
+        return running.importParsedIar(parsed, selectedFolderIds = selectedFolderIds)
     }
 
     fun trimMemory(tier: MemoryTrimTier) {

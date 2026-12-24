@@ -59,6 +59,7 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.atan
 import kotlin.math.tan
 
 /** Aspect-ratio family for Phototools viewport video presets. */
@@ -1250,6 +1251,37 @@ internal fun rotateProjectionMatrix90Ccw(projection: DoubleArray): DoubleArray {
 }
 
 /**
+ * Compute the vertical FOV (in degrees) for the video swap-chain camera so recorded frames match
+ * the center-crop framing shown by `computeCompositionOverlayCropRect` / `SnapshotCapture.computeCenterCropRect`.
+ *
+ * - When `videoAspect > displayAspect` (e.g. 16:9 or 1:1 video on a portrait viewport), the overlay
+ *   crops top and bottom while keeping the full display width; reducing the vertical FOV to
+ *   `2 * atan(tan(fov / 2) * (displayAspect / videoAspect))` preserves the display horizontal FOV
+ *   and prevents regions hidden under the top/bottom mask scrim from entering the recording.
+ * - When `videoAspect <= displayAspect`, the overlay crops left and right while keeping the full
+ *   display height, which already matches `Camera.Fov.VERTICAL` with [displayFovDegrees].
+ */
+internal fun computeCenterCropVideoVerticalFovDegrees(
+    displayFovDegrees: Double,
+    displayAspect: Double,
+    videoAspect: Double,
+): Double {
+    if (!displayFovDegrees.isFinite() ||
+        !displayAspect.isFinite() ||
+        !videoAspect.isFinite() ||
+        displayAspect <= 0.0 ||
+        videoAspect <= 0.0 ||
+        videoAspect <= displayAspect
+    ) {
+        return displayFovDegrees
+    }
+    val safeFov = displayFovDegrees.coerceIn(1.0, 179.0)
+    val halfFovRad = Math.toRadians(safeFov) * 0.5
+    val adjustedFovRad = 2.0 * atan(tan(halfFovRad) * (displayAspect / videoAspect))
+    return Math.toDegrees(adjustedFovRad)
+}
+
+/**
  * Pure-JVM frame-rendering helper used by [VideoSwapChainHandle.renderFrame] so rotated projection
  * setup and `finally`-block display viewport/camera restoration are directly unit-testable.
  */
@@ -1278,6 +1310,11 @@ internal inline fun renderVideoSwapChainFrame(
     val displayVideoWidth = if (isRotated90) encodedHeight else encodedWidth
     val displayVideoHeight = if (isRotated90) encodedWidth else encodedHeight
     val videoAspect = displayVideoWidth.toDouble() / displayVideoHeight.coerceAtLeast(1).toDouble()
+    val videoFovDegrees = computeCenterCropVideoVerticalFovDegrees(
+        displayFovDegrees = fovDegrees.toDouble(),
+        displayAspect = displayAspect,
+        videoAspect = videoAspect,
+    )
     var rendered = false
     var preparedVideoAspect = false
     try {
@@ -1296,7 +1333,7 @@ internal inline fun renderVideoSwapChainFrame(
             }
         } else if (isRotated90) {
             val uprightProj = buildPerspectiveProjectionMatrix(
-                fovDegrees = fovDegrees.toDouble(),
+                fovDegrees = videoFovDegrees,
                 aspect = videoAspect,
                 near = near.toDouble(),
                 far = far.toDouble(),
@@ -1304,7 +1341,7 @@ internal inline fun renderVideoSwapChainFrame(
             setCustomProjection(rotateProjectionMatrix90Ccw(uprightProj), near.toDouble(), far.toDouble())
         } else {
             setVerticalProjection(
-                fovDegrees.toDouble(),
+                videoFovDegrees,
                 videoAspect,
                 near.toDouble(),
                 far.toDouble(),
@@ -2242,18 +2279,147 @@ class ViewportVideoRecorder constructor(
         audioMode: VideoAudioMode = VideoAudioMode.MUTE,
         allowRotationFallback: Boolean = true,
     ): Boolean {
-        if (!stateMachine.beginStart()) return false
-        val priorSwapChainDestroyed = destroyActiveSwapChainOnFilamentThread(flushAfter = true)
-        drainPendingFaultResources(runSynchronously = true, releaseSurface = priorSwapChainDestroyed)
-        val effectiveResolution = VideoResolution.clampForTier(resolution, deviceTier)
-        val effectiveBitrateBps = bitrateBps.coerceIn(MIN_BITRATE_BPS, effectiveResolution.bitrateBps)
-        val effectiveFps = minOf(framePacer.targetFps, effectiveResolution.maxFps)
         val effectiveMaxDurationMs = when {
             this.maxDurationMs > 0L && maxDurationMs > 0L -> minOf(this.maxDurationMs, maxDurationMs)
             maxDurationMs > 0L -> maxDurationMs
             else -> this.maxDurationMs
         }
         val effectiveMinFreeBytes = maxOf(minFreeDiskBytes, minFreeStorageBytes)
+        var cacheDir: File? = null
+        return launchEncoderSession(
+            resolution = resolution,
+            bitrateBps = bitrateBps,
+            metadata = metadata,
+            maxDurationMs = effectiveMaxDurationMs,
+            lowStorageStopFloorBytes = lowStorageStopFloorBytes,
+            audioMode = audioMode,
+            allowRotationFallback = allowRotationFallback,
+            beginTransition = stateMachine::beginStart,
+            completeTransition = stateMachine::markStarted,
+            activeState = VideoRecordingState.RECORDING,
+            useDiskMuxer = true,
+            candidateLogPrefix = "Video start candidate",
+            noCandidateMessage = { resolved -> "No supported AVC encoder candidate for ${resolved.key}" },
+            aacUnavailableLogMessage = "World audio requested but AAC encoder unavailable; recording video-only clip",
+            fallbackErrorKey = WorldStringKey.WORLD_VIDEO_ERROR_ENCODER_INIT_FAILED,
+            preflightCheck = {
+                val resolvedCacheDir = appContext.cacheDir
+                cacheDir = resolvedCacheDir
+                val availableBytes = runCatching { freeDiskBytesProvider(resolvedCacheDir) }.getOrDefault(0L)
+                if (effectiveMinFreeBytes > 0L && availableBytes < effectiveMinFreeBytes) {
+                    val requiredMb = ((effectiveMinFreeBytes + BYTES_PER_MIB - 1L) / BYTES_PER_MIB).coerceAtLeast(1L)
+                    val message = WorldHostBridge.getString(appContext, WorldStringKey.WORLD_VIDEO_ERROR_STORAGE_RECORD, requiredMb)
+                    stateMachine.markFailed(message, VideoStopReason.LOW_STORAGE)
+                    _state.update { cur ->
+                        cur.copy(
+                            state = VideoRecordingState.ERROR,
+                            lastStopReason = VideoStopReason.LOW_STORAGE,
+                            errorMessage = message,
+                        )
+                    }
+                    false
+                } else {
+                    true
+                }
+            },
+            createSession = { candidate, includeAudio ->
+                backend.createSession(
+                    candidate = candidate,
+                    cacheDir = cacheDir ?: appContext.cacheDir,
+                    includeAudio = includeAudio,
+                )
+            },
+        )
+    }
+
+    /**
+     * Arm the in-memory GOP Instant Replay buffer without creating any temp file or writing to disk.
+     * Must be called on the Filament engine thread.
+     */
+    fun armReplayBuffer(
+        resolution: VideoResolution,
+        bitrateBps: Int = resolution.bitrateBps,
+        windowSeconds: Int = VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS,
+        maxBufferBytes: Long = VideoRecordingPolicy.FULL_REPLAY_BUFFER_BYTES,
+        lowStorageStopFloorBytes: Long = VideoRecordingPolicy.MIN_ACTIVE_FREE_STORAGE_BYTES,
+        audioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
+        allowRotationFallback: Boolean = true,
+    ): Boolean {
+        val effectiveWindowSeconds = windowSeconds.coerceIn(
+            VideoRecordingPolicy.MIN_REPLAY_WINDOW_SECONDS,
+            VideoRecordingPolicy.MAX_REPLAY_WINDOW_SECONDS,
+        )
+        val effectiveMaxBufferBytes = maxBufferBytes.coerceIn(1L, VideoRecordingPolicy.FULL_REPLAY_BUFFER_BYTES)
+        return launchEncoderSession(
+            resolution = resolution,
+            bitrateBps = bitrateBps,
+            metadata = null,
+            maxDurationMs = 0L,
+            lowStorageStopFloorBytes = lowStorageStopFloorBytes,
+            audioMode = audioMode,
+            allowRotationFallback = allowRotationFallback,
+            beginTransition = stateMachine::beginArmReplay,
+            completeTransition = stateMachine::markReplayArmed,
+            activeState = VideoRecordingState.ARMED_REPLAY,
+            useDiskMuxer = false,
+            candidateLogPrefix = "Replay encoder candidate",
+            noCandidateMessage = { resolved -> "No supported AVC replay encoder candidate for ${resolved.key}" },
+            aacUnavailableLogMessage = "World audio requested for replay but AAC encoder unavailable; buffering video-only",
+            fallbackErrorKey = WorldStringKey.WORLD_VIDEO_ERROR_REPLAY_ENCODER_INIT_FAILED,
+            onResetModeFields = {
+                activeReplayBufferMaxBytes = effectiveMaxBufferBytes
+                activeReplayWindowSeconds = effectiveWindowSeconds
+            },
+            transformSnapshot = { snapshot ->
+                snapshot.copy(
+                    replayWindowSeconds = effectiveWindowSeconds,
+                    replayBufferedMs = 0L,
+                    replayBufferedBytes = 0L,
+                )
+            },
+            createSession = { candidate, includeAudio ->
+                backend.createReplaySession(
+                    candidate = candidate,
+                    includeAudio = includeAudio,
+                )
+            },
+            createReplayBuffer = {
+                GopReplayRingBuffer(
+                    windowSeconds = effectiveWindowSeconds,
+                    maxBytes = effectiveMaxBufferBytes,
+                )
+            },
+        )
+    }
+
+    private fun launchEncoderSession(
+        resolution: VideoResolution,
+        bitrateBps: Int,
+        metadata: SnapshotMetadata?,
+        maxDurationMs: Long,
+        lowStorageStopFloorBytes: Long,
+        audioMode: VideoAudioMode,
+        allowRotationFallback: Boolean,
+        beginTransition: () -> Boolean,
+        completeTransition: () -> Boolean,
+        activeState: VideoRecordingState,
+        useDiskMuxer: Boolean,
+        candidateLogPrefix: String,
+        noCandidateMessage: (VideoResolution) -> String,
+        aacUnavailableLogMessage: String,
+        fallbackErrorKey: WorldStringKey,
+        onResetModeFields: () -> Unit = {},
+        transformSnapshot: (VideoRecordingSnapshot) -> VideoRecordingSnapshot = { it },
+        preflightCheck: () -> Boolean = { true },
+        createSession: (VideoEncoderCandidate, Boolean) -> VideoEncoderSession,
+        createReplayBuffer: () -> GopReplayRingBuffer? = { null },
+    ): Boolean {
+        if (!beginTransition()) return false
+        val priorSwapChainDestroyed = destroyActiveSwapChainOnFilamentThread(flushAfter = true)
+        drainPendingFaultResources(runSynchronously = true, releaseSurface = priorSwapChainDestroyed)
+        val effectiveResolution = VideoResolution.clampForTier(resolution, deviceTier)
+        val effectiveBitrateBps = bitrateBps.coerceIn(MIN_BITRATE_BPS, effectiveResolution.bitrateBps)
+        val effectiveFps = minOf(framePacer.targetFps, effectiveResolution.maxFps)
         val requestAudio = audioMode == VideoAudioMode.WORLD_AUDIO
         framePacer.reset()
         activeResolution = effectiveResolution
@@ -2262,8 +2428,9 @@ class ViewportVideoRecorder constructor(
         activeEncodedHeight = effectiveResolution.height
         activeOrientationHintDegrees = 0
         activeMetadata = metadata
-        activeMaxDurationMs = effectiveMaxDurationMs.coerceAtLeast(0L)
+        activeMaxDurationMs = maxDurationMs.coerceAtLeast(0L)
         activeLowStorageStopFloorBytes = lowStorageStopFloorBytes.coerceAtLeast(0L)
+        onResetModeFields()
         lastUiElapsedUpdateNanos = 0L
         lastStorageCheckNanos = 0L
         muxerStarted = false
@@ -2274,35 +2441,23 @@ class ViewportVideoRecorder constructor(
         workerFaulted.set(false)
         pendingAutoStopReason.set(null)
         _state.update { cur ->
-            cur.copy(
-                state = VideoRecordingState.STARTING,
-                resolution = effectiveResolution,
-                elapsedMs = 0L,
-                encodedFrames = 0,
-                lastStopReason = null,
-                lastBlockReason = null,
-                errorMessage = null,
-                orientationHintDegrees = 0,
-                encodedWidth = effectiveResolution.width,
-                encodedHeight = effectiveResolution.height,
+            transformSnapshot(
+                cur.copy(
+                    state = VideoRecordingState.STARTING,
+                    resolution = effectiveResolution,
+                    elapsedMs = 0L,
+                    encodedFrames = 0,
+                    lastStopReason = null,
+                    lastBlockReason = null,
+                    errorMessage = null,
+                    orientationHintDegrees = 0,
+                    encodedWidth = effectiveResolution.width,
+                    encodedHeight = effectiveResolution.height,
+                ),
             )
         }
 
-        val cacheDir = appContext.cacheDir
-        val availableBytes = runCatching { freeDiskBytesProvider(cacheDir) }.getOrDefault(0L)
-        if (effectiveMinFreeBytes > 0L && availableBytes < effectiveMinFreeBytes) {
-            val requiredMb = ((effectiveMinFreeBytes + BYTES_PER_MIB - 1L) / BYTES_PER_MIB).coerceAtLeast(1L)
-            val message = WorldHostBridge.getString(appContext, WorldStringKey.WORLD_VIDEO_ERROR_STORAGE_RECORD, requiredMb)
-            stateMachine.markFailed(message, VideoStopReason.LOW_STORAGE)
-            _state.update { cur ->
-                cur.copy(
-                    state = VideoRecordingState.ERROR,
-                    lastStopReason = VideoStopReason.LOW_STORAGE,
-                    errorMessage = message,
-                )
-            }
-            return false
-        }
+        if (!preflightCheck()) return false
 
         var session: VideoEncoderSession? = null
         var resources: RecordingResources? = null
@@ -2329,29 +2484,25 @@ class ViewportVideoRecorder constructor(
             var lastConfigureError: Exception? = null
             for ((index, candidate) in candidates.withIndex()) {
                 try {
-                    session = backend.createSession(
-                        candidate = candidate,
-                        cacheDir = cacheDir,
-                        includeAudio = requestAudio,
-                    )
+                    session = createSession(candidate, requestAudio)
                     chosenCandidate = candidate
                     break
                 } catch (e: MediaCodec.CodecException) {
                     lastConfigureError = e
                     val _ = Log.w(
                         TAG,
-                        "Video start candidate ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees}) failed with CodecException; trying fallback: ${e.message}",
+                        "$candidateLogPrefix ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees}) failed with CodecException; trying fallback: ${e.message}",
                     )
                 } catch (e: IllegalArgumentException) {
                     lastConfigureError = e
                     val _ = Log.w(
                         TAG,
-                        "Video start candidate ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees}) failed with IllegalArgumentException; trying fallback: ${e.message}",
+                        "$candidateLogPrefix ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees}) failed with IllegalArgumentException; trying fallback: ${e.message}",
                     )
                 }
             }
             val createdSession = session
-                ?: throw (lastConfigureError ?: IllegalStateException("No supported AVC encoder candidate for ${effectiveResolution.key}"))
+                ?: throw (lastConfigureError ?: IllegalStateException(noCandidateMessage(effectiveResolution)))
 
             val negotiatedResolution = createdSession.negotiatedResolution ?: chosenCandidate.resolution
             val negotiatedEncodedWidth = createdSession.encodedWidth.takeIf { it > 0 } ?: chosenCandidate.encodedWidth
@@ -2373,10 +2524,12 @@ class ViewportVideoRecorder constructor(
             activeEncodedHeight = negotiatedEncodedHeight
             activeOrientationHintDegrees = negotiatedOrientationHint
 
-            createdSession.tempFile?.let { registerActiveTempFile(it) }
+            if (useDiskMuxer) {
+                createdSession.tempFile?.let { registerActiveTempFile(it) }
+            }
             val activeAudioCodec = createdSession.audioCodec
             if (requestAudio && activeAudioCodec == null) {
-                val _ = Log.w(TAG, "World audio requested but AAC encoder unavailable; recording video-only clip")
+                val _ = Log.w(TAG, aacUnavailableLogMessage)
             }
             if (activeAudioCodec != null) {
                 openedAudioTap = runCatching { audioTapProvider?.openTap() }
@@ -2386,14 +2539,16 @@ class ViewportVideoRecorder constructor(
                     .getOrNull()
             }
             val clockOriginNanos = clockNanos()
+            val ringBuffer = createReplayBuffer()
             resources = RecordingResources(
                 codec = createdSession.codec,
                 surface = createdSession.surface,
-                muxer = createdSession.muxer,
-                tempFile = createdSession.tempFile,
+                muxer = if (useDiskMuxer) createdSession.muxer else null,
+                tempFile = if (useDiskMuxer) createdSession.tempFile else null,
                 audioCodec = activeAudioCodec,
                 audioTap = openedAudioTap,
                 clockOriginNanos = clockOriginNanos,
+                replayBuffer = ringBuffer,
                 encodedWidth = negotiatedEncodedWidth,
                 encodedHeight = negotiatedEncodedHeight,
                 orientationHintDegrees = negotiatedOrientationHint,
@@ -2404,21 +2559,22 @@ class ViewportVideoRecorder constructor(
                 activeResources = resources
             }
 
-            val startedOk = stateMachine.markStarted()
-            if (!startedOk) {
-                throw IllegalStateException("Recorder state machine rejected transition to RECORDING")
+            if (!completeTransition()) {
+                throw IllegalStateException("Recorder state machine rejected transition to $activeState")
             }
 
             _state.update { cur ->
-                cur.copy(
-                    state = VideoRecordingState.RECORDING,
-                    resolution = negotiatedResolution,
-                    elapsedMs = 0L,
-                    encodedFrames = 0,
-                    errorMessage = null,
-                    orientationHintDegrees = negotiatedOrientationHint,
-                    encodedWidth = negotiatedEncodedWidth,
-                    encodedHeight = negotiatedEncodedHeight,
+                transformSnapshot(
+                    cur.copy(
+                        state = activeState,
+                        resolution = negotiatedResolution,
+                        elapsedMs = 0L,
+                        encodedFrames = 0,
+                        errorMessage = null,
+                        orientationHintDegrees = negotiatedOrientationHint,
+                        encodedWidth = negotiatedEncodedWidth,
+                        encodedHeight = negotiatedEncodedHeight,
+                    ),
                 )
             }
 
@@ -2431,7 +2587,7 @@ class ViewportVideoRecorder constructor(
             val swapChainDestroyed = destroyActiveSwapChainOnFilamentThread(flushAfter = true)
             if (resources != null) {
                 resources.releaseMediaOnce(
-                    isMuxerStarted = { muxerStarted },
+                    isMuxerStarted = { useDiskMuxer && muxerStarted },
                     onMuxerStateReset = ::resetMuxerTrackState,
                     releaseSurface = swapChainDestroyed,
                 )
@@ -2459,237 +2615,7 @@ class ViewportVideoRecorder constructor(
                 }
             }
             clearActiveWorkerHandles()
-            val message = e.message?.takeIf { it.isNotBlank() } ?: WorldHostBridge.getString(appContext, WorldStringKey.WORLD_VIDEO_ERROR_ENCODER_INIT_FAILED)
-            stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
-            _state.update { cur ->
-                cur.copy(
-                    state = VideoRecordingState.ERROR,
-                    lastStopReason = VideoStopReason.ENCODER_ERROR,
-                    errorMessage = message,
-                )
-            }
-            return false
-        }
-    }
-
-    /**
-     * Arm the in-memory GOP Instant Replay buffer without creating any temp file or writing to disk.
-     * Must be called on the Filament engine thread.
-     */
-    fun armReplayBuffer(
-        resolution: VideoResolution,
-        bitrateBps: Int = resolution.bitrateBps,
-        windowSeconds: Int = VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS,
-        maxBufferBytes: Long = VideoRecordingPolicy.FULL_REPLAY_BUFFER_BYTES,
-        lowStorageStopFloorBytes: Long = VideoRecordingPolicy.MIN_ACTIVE_FREE_STORAGE_BYTES,
-        audioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
-        allowRotationFallback: Boolean = true,
-    ): Boolean {
-        if (!stateMachine.beginArmReplay()) return false
-        val priorSwapChainDestroyed = destroyActiveSwapChainOnFilamentThread(flushAfter = true)
-        drainPendingFaultResources(runSynchronously = true, releaseSurface = priorSwapChainDestroyed)
-        val effectiveResolution = VideoResolution.clampForTier(resolution, deviceTier)
-        val effectiveBitrateBps = bitrateBps.coerceIn(MIN_BITRATE_BPS, effectiveResolution.bitrateBps)
-        val effectiveFps = minOf(framePacer.targetFps, effectiveResolution.maxFps)
-        val effectiveWindowSeconds = windowSeconds.coerceIn(
-            VideoRecordingPolicy.MIN_REPLAY_WINDOW_SECONDS,
-            VideoRecordingPolicy.MAX_REPLAY_WINDOW_SECONDS,
-        )
-        val effectiveMaxBufferBytes = maxBufferBytes.coerceIn(1L, VideoRecordingPolicy.FULL_REPLAY_BUFFER_BYTES)
-        val requestAudio = audioMode == VideoAudioMode.WORLD_AUDIO
-        framePacer.reset()
-        activeResolution = effectiveResolution
-        activeBitrateBps = effectiveBitrateBps
-        activeEncodedWidth = effectiveResolution.width
-        activeEncodedHeight = effectiveResolution.height
-        activeOrientationHintDegrees = 0
-        activeMetadata = null
-        activeMaxDurationMs = 0L
-        activeLowStorageStopFloorBytes = lowStorageStopFloorBytes.coerceAtLeast(0L)
-        activeReplayBufferMaxBytes = effectiveMaxBufferBytes
-        activeReplayWindowSeconds = effectiveWindowSeconds
-        lastUiElapsedUpdateNanos = 0L
-        lastStorageCheckNanos = 0L
-        muxerStarted = false
-        videoTrackIndex = -1
-        audioTrackIndex = -1
-        drainShouldStop.set(false)
-        eosSeen.set(false)
-        workerFaulted.set(false)
-        pendingAutoStopReason.set(null)
-        _state.update { cur ->
-            cur.copy(
-                state = VideoRecordingState.STARTING,
-                resolution = effectiveResolution,
-                elapsedMs = 0L,
-                encodedFrames = 0,
-                lastStopReason = null,
-                lastBlockReason = null,
-                errorMessage = null,
-                replayWindowSeconds = effectiveWindowSeconds,
-                replayBufferedMs = 0L,
-                replayBufferedBytes = 0L,
-                orientationHintDegrees = 0,
-                encodedWidth = effectiveResolution.width,
-                encodedHeight = effectiveResolution.height,
-            )
-        }
-
-        var session: VideoEncoderSession? = null
-        var resources: RecordingResources? = null
-        var openedAudioTap: VideoAudioPcmTap? = null
-        try {
-            val candidates = backend.buildEncoderCandidates(
-                resolution = effectiveResolution,
-                targetFps = effectiveFps,
-                bitrateBps = effectiveBitrateBps,
-                allowRotationFallback = allowRotationFallback,
-            ).ifEmpty {
-                listOf(
-                    VideoEncoderCandidate(
-                        resolution = effectiveResolution,
-                        encodedWidth = effectiveResolution.width,
-                        encodedHeight = effectiveResolution.height,
-                        orientationHintDegrees = 0,
-                        targetFps = effectiveFps,
-                        bitrateBps = effectiveBitrateBps,
-                    ),
-                )
-            }
-            var chosenCandidate = candidates.first()
-            var lastConfigureError: Exception? = null
-            for ((index, candidate) in candidates.withIndex()) {
-                try {
-                    session = backend.createReplaySession(
-                        candidate = candidate,
-                        includeAudio = requestAudio,
-                    )
-                    chosenCandidate = candidate
-                    break
-                } catch (e: MediaCodec.CodecException) {
-                    lastConfigureError = e
-                    val _ = Log.w(
-                        TAG,
-                        "Replay encoder candidate ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees}) failed with CodecException; trying fallback: ${e.message}",
-                    )
-                } catch (e: IllegalArgumentException) {
-                    lastConfigureError = e
-                    val _ = Log.w(
-                        TAG,
-                        "Replay encoder candidate ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees}) failed with IllegalArgumentException; trying fallback: ${e.message}",
-                    )
-                }
-            }
-            val createdSession = session
-                ?: throw (lastConfigureError ?: IllegalStateException("No supported AVC replay encoder candidate for ${effectiveResolution.key}"))
-
-            val negotiatedResolution = createdSession.negotiatedResolution ?: chosenCandidate.resolution
-            val negotiatedEncodedWidth = createdSession.encodedWidth.takeIf { it > 0 } ?: chosenCandidate.encodedWidth
-            val negotiatedEncodedHeight = createdSession.encodedHeight.takeIf { it > 0 } ?: chosenCandidate.encodedHeight
-            val negotiatedOrientationHint = normalizeOrientationHintDegrees(
-                if (createdSession.negotiatedResolution != null ||
-                    createdSession.encodedWidth > 0 ||
-                    createdSession.orientationHintDegrees != 0
-                ) {
-                    createdSession.orientationHintDegrees
-                } else {
-                    chosenCandidate.orientationHintDegrees
-                },
-            )
-            val negotiatedBitrateBps = createdSession.bitrateBps.takeIf { it > 0 } ?: chosenCandidate.bitrateBps
-            activeResolution = negotiatedResolution
-            activeBitrateBps = negotiatedBitrateBps
-            activeEncodedWidth = negotiatedEncodedWidth
-            activeEncodedHeight = negotiatedEncodedHeight
-            activeOrientationHintDegrees = negotiatedOrientationHint
-
-            val activeAudioCodec = createdSession.audioCodec
-            if (requestAudio && activeAudioCodec == null) {
-                val _ = Log.w(TAG, "World audio requested for replay but AAC encoder unavailable; buffering video-only")
-            }
-            if (activeAudioCodec != null) {
-                openedAudioTap = runCatching { audioTapProvider?.openTap() }
-                    .onFailure { err ->
-                        val _ = Log.w(TAG, "Failed to open world audio PCM tap for replay: ${err.message}")
-                    }
-                    .getOrNull()
-            }
-            val clockOriginNanos = clockNanos()
-            val ringBuffer = GopReplayRingBuffer(
-                windowSeconds = effectiveWindowSeconds,
-                maxBytes = effectiveMaxBufferBytes,
-            )
-            resources = RecordingResources(
-                codec = createdSession.codec,
-                surface = createdSession.surface,
-                muxer = null,
-                tempFile = null,
-                audioCodec = activeAudioCodec,
-                audioTap = openedAudioTap,
-                clockOriginNanos = clockOriginNanos,
-                replayBuffer = ringBuffer,
-                encodedWidth = negotiatedEncodedWidth,
-                encodedHeight = negotiatedEncodedHeight,
-                orientationHintDegrees = negotiatedOrientationHint,
-            )
-
-            synchronized(resourceLock) {
-                activeSwapChain = createdSession.swapChain
-                activeResources = resources
-            }
-
-            if (!stateMachine.markReplayArmed()) {
-                throw IllegalStateException("Recorder state machine rejected transition to ARMED_REPLAY")
-            }
-
-            _state.update { cur ->
-                cur.copy(
-                    state = VideoRecordingState.ARMED_REPLAY,
-                    resolution = negotiatedResolution,
-                    elapsedMs = 0L,
-                    encodedFrames = 0,
-                    errorMessage = null,
-                    replayWindowSeconds = effectiveWindowSeconds,
-                    replayBufferedMs = 0L,
-                    replayBufferedBytes = 0L,
-                    orientationHintDegrees = negotiatedOrientationHint,
-                    encodedWidth = negotiatedEncodedWidth,
-                    encodedHeight = negotiatedEncodedHeight,
-                )
-            }
-
-            val capturedResources = resources
-            drainFuture = worker.submit {
-                drainEncoderLoop(capturedResources)
-            }
-            return true
-        } catch (e: Exception) {
-            val swapChainDestroyed = destroyActiveSwapChainOnFilamentThread(flushAfter = true)
-            if (resources != null) {
-                resources.releaseMediaOnce(
-                    isMuxerStarted = { false },
-                    onMuxerStateReset = ::resetMuxerTrackState,
-                    releaseSurface = swapChainDestroyed,
-                )
-            } else {
-                openedAudioTap?.let { tap -> val _ = runCatching { tap.close() } }
-                if (session != null) {
-                    val sessionSwapChainDestroyed = runCatching {
-                        session.swapChain.destroy(flushAfter = true)
-                    }.getOrDefault(false)
-                    val _ = runCatching { session.codec.stop() }
-                    val _ = runCatching { session.codec.release() }
-                    session.audioCodec?.let { ac ->
-                        val _ = runCatching { ac.stop() }
-                        val _ = runCatching { ac.release() }
-                    }
-                    if (sessionSwapChainDestroyed) {
-                        val _ = runCatching { session.surface.release() }
-                    }
-                }
-            }
-            clearActiveWorkerHandles()
-            val message = e.message?.takeIf { it.isNotBlank() } ?: WorldHostBridge.getString(appContext, WorldStringKey.WORLD_VIDEO_ERROR_REPLAY_ENCODER_INIT_FAILED)
+            val message = e.message?.takeIf { it.isNotBlank() } ?: WorldHostBridge.getString(appContext, fallbackErrorKey)
             stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
             _state.update { cur ->
                 cur.copy(
