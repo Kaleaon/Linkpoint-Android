@@ -13,6 +13,7 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
@@ -210,6 +211,112 @@ class SharedTextureCacheCoordinatorTest {
         dirtyHeight = height,
         rgba = ByteArray(width * height * 4) { 0x40 },
     )
+
+    @Test
+    fun `bom sentinel fails closed across coordinator asset paths but media still works`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = null,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                )
+            for (bomId in listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER)) {
+                // Even a stale residency mark must not make a sentinel look live.
+                coordinator.markResidentFullForTest(bomId, resident = true)
+                assertFalse(coordinator.isResidentFull(bomId))
+                assertFalse(coordinator.isResidentFull(bomId, TextureColorSpace.SRGB))
+                assertNull(coordinator.get(bomId))
+                assertNull(coordinator.peekResident(bomId))
+                assertNull(coordinator.peekAnyResident(bomId))
+                assertFalse(coordinator.warmPreviewMip(bomId))
+                assertFalse(coordinator.failed(bomId))
+                coordinator.recordHint(bomId)
+                coordinator.enqueuePriorityLocal(
+                    id = bomId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 1f,
+                    targetMaxDimension = 128,
+                    highPriority = false,
+                )
+                assertFalse(coordinator.hasQueuedHints(bomId))
+                // Unbind touch must not resurrect/protect a sentinel asset entry.
+                coordinator.touch(bomId)
+                assertNull(coordinator.peekResident(bomId))
+                assertFalse(coordinator.isResidentFull(bomId))
+                coordinator.markResidentFullForTest(bomId, resident = false)
+            }
+            assertEquals(0, coordinator.queuedHintCount)
+            // Ordinary ids are unaffected.
+            val ordinaryId = UUID.randomUUID()
+            coordinator.markResidentFullForTest(ordinaryId, resident = true)
+            assertTrue(coordinator.isResidentFull(ordinaryId))
+            // Media keyed by a sentinel id keeps working (null-only media rule).
+            val mediaId = AvatarTextureSlots.BOM_HEAD
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
+            assertNotNull(coordinator.peekResident(mediaId))
+            assertNotNull(coordinator.getResidentMedia(mediaId))
+            assertTrue(coordinator.isResidentFull(mediaId))
+            // Touching a sentinel-keyed media surface keeps the media resident.
+            coordinator.touch(mediaId)
+            assertNotNull(coordinator.peekResident(mediaId))
+            assertTrue(coordinator.isResidentFull(mediaId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `active ids do not protect stale bom asset entries but protect bom media and ordinary assets`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val bomId = AvatarTextureSlots.BOM_HEAD
+            val ordinaryId = UUID.randomUUID()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = null,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    collectActiveTextureIds = { setOf(bomId, ordinaryId) },
+                )
+            // Stale sentinel asset entry (pre-guard/race residue) plus a live
+            // sentinel-keyed media texture and an ordinary active asset.
+            coordinator.insertResidentAssetForTest(ordinaryId, FakeHandle(100, false, 16, 16), 4096L)
+            assertTrue(coordinator.updateMediaFrame(bomId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
+
+            fun evictedBomAssets(): Int = backend.destroyEvents.count { it.kind == "evicted" && it.id == bomId }
+            fun assertProtectedSurvive() {
+                assertNotNull(coordinator.peekResident(ordinaryId))
+                assertNotNull(coordinator.getResidentMedia(bomId))
+                assertEquals(0, backend.destroyEvents.count { it.kind == "evicted" && it.id == ordinaryId })
+                assertEquals(0, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == bomId })
+            }
+
+            coordinator.insertResidentAssetForTest(bomId, FakeHandle(101, false, 16, 16), 4096L)
+            coordinator.evictInactiveOnRegionChange()
+            assertEquals(1, evictedBomAssets())
+            assertProtectedSurvive()
+
+            coordinator.insertResidentAssetForTest(bomId, FakeHandle(102, false, 16, 16), 4096L)
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = true)
+            assertEquals(2, evictedBomAssets())
+            assertProtectedSurvive()
+
+            coordinator.insertResidentAssetForTest(bomId, FakeHandle(103, false, 16, 16), 4096L)
+            coordinator.applyBudgetBytes(1L)
+            assertEquals(3, evictedBomAssets())
+            assertProtectedSurvive()
+        } finally {
+            scope.cancel()
+        }
+    }
 
     @Test
     fun `upload budgeting defers excess textures and resets on beginFrameBudget`() {
