@@ -49,3 +49,5 @@ offline_build_studio|flip_phone_sc3218_320dp_shell_chrome_keypad|collapsed_node|
 offline_build_studio|flip_phone_sc3218_320dp_shell_chrome_keypad|collapsed_node|text='Torus'
 offline_build_studio|flip_phone_sc3218_320dp_shell_chrome_keypad|collapsed_node|text='Weights'
 offline_build_studio|font_scale_2.0x_360dp|text_visual_overflow|text='0 prims · 0 selected'
+offline_build_studio|landscape_phone_640dp|sibling_overlap|tag='offline_build_viewport_reset_camera' <-> text='Inspect in AR'
+offline_build_studio|landscape_phone_640x360dp|sibling_overlap|tag='offline_build_viewport_reset_camera' <-> text='Inspect in AR'

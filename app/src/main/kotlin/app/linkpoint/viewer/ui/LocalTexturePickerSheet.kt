@@ -595,7 +595,7 @@ private fun LocalTextureEntryRow(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerHigh,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().testTag("local_texture_entry_${entry.id}"),
