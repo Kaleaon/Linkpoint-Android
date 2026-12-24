@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -4469,7 +4471,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Metro rail (160dp): post-rail 608dp, vertically stacked, no posture_hinge_spacer
+        val hideLabel = app.getString(R.string.shell_side_pane_hide)
+        val showLabel = app.getString(R.string.shell_side_pane_show)
+        // Metro rail (160dp): post-rail 608dp, vertically stacked, compact chrome, header collapse (no bottom bar)
         assertTrue(selectionState.isSplitDetailPaneActive)
         composeRule.onNodeWithTag("posture_hinge_spacer").assertDoesNotExist()
         val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
@@ -4490,9 +4494,21 @@ class ResponsiveLayoutsComposeRobolectricTest {
             replyInputBounds.width >= 400.dp,
         )
         assertTrue("Send button must be >= 48dp", replySendBounds.width >= 48.dp && replySendBounds.height >= 48.dp)
-        assertEquals(48f, toggleBounds.height.value, 1.5f)
-        assertTrue("Toggle bar must span full post-rail width", toggleBounds.width >= 606.dp)
-        assertTrue("Toggle bar must sit below secondary pane", toggleBounds.top >= secondaryBounds.bottom - 2.dp)
+        val _ = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle")
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .assertContentDescriptionEquals(hideLabel)
+        assertTrue(
+            "Header collapse button must sit inside secondary pane header when expanded, not as a bottom bar",
+            toggleBounds.top >= secondaryBounds.top - 1.5.dp &&
+                toggleBounds.bottom <= secondaryBounds.bottom + 1.5.dp &&
+                toggleBounds.width < secondaryBounds.width - 100.dp,
+        )
+        assertTrue(
+            "Secondary pane must reach the bottom of the container with no 49dp bottom bar when expanded",
+            secondaryBounds.bottom >= 1022.dp,
+        )
 
         // Simulating soft keyboard open keeps PORTRAIT_STACKED active and reply Row visible inside container
         composeRule.runOnUiThread { simulatedKeyboardHeightDp = 360.dp }
@@ -4505,14 +4521,20 @@ class ResponsiveLayoutsComposeRobolectricTest {
             kbReplyBounds.bottom <= (1024f - 360f).dp + 2.dp,
         )
 
-        // Collapsing via bottom toggle bar hides secondary pane while keeping toggle bar visible
+        // Collapsing via header collapse button hides secondary pane and shows bottom toggle bar
         composeRule.runOnUiThread { simulatedKeyboardHeightDp = 0.dp }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
         composeRule.waitForIdle()
         assertFalse(selectionState.isSplitDetailPaneActive)
         composeRule.onNodeWithTag("non_world_split_secondary_pane").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(showLabel)
+        val collapsedToggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        assertEquals(48f, collapsedToggleBounds.height.value, 1.5f)
+        assertTrue("Collapsed toggle bar must span full post-rail width", collapsedToggleBounds.width >= 606.dp)
 
         // Re-expanding restores secondary pane and standard rail (108dp) also yields >= 550dp inner width
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
@@ -4524,6 +4546,127 @@ class ResponsiveLayoutsComposeRobolectricTest {
             "Standard rail detail inspector inner width must be >= 550dp, got ${standardInspectorBounds.width}",
             standardInspectorBounds.width >= 550.dp,
         )
+    }
+
+    @Test
+    fun portraitTablet768x900_imeAdaptiveRebalancingKeepsChatReplyVisibleAndPreservesDraft() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("w768dp-h900dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_region",
+            RegionInfo(
+                name = "Ahern",
+                access = 13,
+                handle = (1000L * 256L shl 32) or (1000L * 256L),
+            ),
+        )
+        val selectionState = NonWorldSplitSelectionState()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.byKey("metro"),
+                ) {
+                    val windowClass = currentLinkpointWindowClass()
+                    val postRailWidth = 768.dp - 160.dp
+                    val splitMode = resolveNonWorldSplitMode(
+                        windowClass = windowClass,
+                        containerWidthDp = postRailWidth.value,
+                    )
+                    assertEquals(SplitCockpitMode.PORTRAIT_STACKED, splitMode)
+                    // Mirror top-level shell: 136dp top chrome + imePadding()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 136.dp)
+                            .imePadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = postRailWidth, height = 900.dp),
+                        ) {
+                            NonWorldSplitHost(
+                                host = host,
+                                destination = NavDestination.CHAT,
+                                splitMode = splitMode,
+                                posture = WindowPostureState.FLAT,
+                                containerOriginInWindow = Offset(160f, 136f),
+                                containerWidthPx = postRailWidth.value,
+                                containerHeightPx = 900f - 136f,
+                                paneMode = PersistentSidePaneMode.BOTH,
+                                onCyclePaneMode = {},
+                                onSelectPaneMode = {},
+                                sidePaneVisible = true,
+                                onToggleSidePaneVisible = {},
+                                selectionState = selectionState,
+                            ) {
+                                Text("Chat Primary List", modifier = Modifier.testTag("portrait_ime_primary"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Summary chrome is shown before IME opens, and draft text can be entered.
+        val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_input").performClick()
+        composeRule.onNodeWithTag("detail_chat_reply_input").performTextReplacement("Hello portrait tablet")
+        composeRule.waitForIdle()
+
+        // Dispatch a simulated 360dp IME inset.
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (360f * density).toInt()))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+        }
+        composeRule.waitForIdle()
+
+        // Summary chrome hides during IME, secondary pane rebalances >= 62%, and reply input + send stay visible & clickable.
+        composeRule.onNodeWithTag("non_world_detail_summary").assertDoesNotExist()
+        val imePrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val imeSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+        val totalSplitHeight = imePrimary.height.value + imeSecondary.height.value
+        assertTrue(
+            "Expected secondary pane to rebalance >= 62% under IME, got ${imeSecondary.height.value / totalSplitHeight}",
+            imeSecondary.height.value / totalSplitHeight >= 0.62f,
+        )
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_input")
+            .assertIsDisplayed()
+            .assertTextContains("Hello portrait tablet")
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_send")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        val replyInputBounds = composeRule.onNodeWithTag("detail_chat_reply_input").getUnclippedBoundsInRoot()
+        val replySendBounds = composeRule.onNodeWithTag("detail_chat_reply_send").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Reply input ($replyInputBounds) must sit above 360dp IME bottom edge (540dp)",
+            replyInputBounds.bottom <= 542.dp && replyInputBounds.height >= 40.dp,
+        )
+        assertTrue(
+            "Reply send button ($replySendBounds) must stay >= 48dp and above 360dp IME bottom edge (540dp)",
+            replySendBounds.bottom <= 542.dp && replySendBounds.width >= 48.dp && replySendBounds.height >= 48.dp,
+        )
+
+        // Closing IME restores summary chrome while preserving replyDraft via movableContentOf slot identity.
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_input").assertTextContains("Hello portrait tablet")
     }
 
     @Test

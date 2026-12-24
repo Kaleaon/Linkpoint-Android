@@ -435,8 +435,8 @@ class ResponsiveModifierOrderContractTest {
         )
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(412f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(599.9f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(600f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(600f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(844f, WindowPostureState.FLAT, 384f))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(915f, WindowPostureState.FLAT, 412f))
@@ -513,14 +513,34 @@ class ResponsiveModifierOrderContractTest {
         // All 11 non-world destinations expose the switchable secondary pane for Ctrl+K when visible
         val nonWorldDestinations = NavDestination.entries.filter { it != NavDestination.WORLD }
         assertEquals(11, nonWorldDestinations.size)
+        val wide1024Class = app.linkpoint.viewer.ui.classifyLinkpointWindowClass(
+            widthDp = 1024f,
+            heightDp = 768f,
+            posture = WindowPostureState.FLAT,
+        )
+        val landscape920Class = app.linkpoint.viewer.ui.classifyLinkpointWindowClass(
+            widthDp = 920f,
+            heightDp = 600f,
+            posture = WindowPostureState.FLAT,
+        )
+        val tabletop600Class = app.linkpoint.viewer.ui.classifyLinkpointWindowClass(
+            widthDp = 600f,
+            heightDp = 800f,
+            posture = tabletopPosture,
+        )
+        val phone412Class = app.linkpoint.viewer.ui.classifyLinkpointWindowClass(
+            widthDp = 412f,
+            heightDp = 891f,
+            posture = WindowPostureState.FLAT,
+        )
         for (dest in nonWorldDestinations) {
             val visibleInWide = isSwitchableSecondaryPaneVisible(
                 destination = dest,
-                availWidthDp = 1024f,
-                posture = WindowPostureState.FLAT,
+                windowClass = wide1024Class,
+                containerWidthDp = 864f,
                 sidePaneVisible = true,
             )
-            assertTrue("Expected $dest to enable Ctrl+K in wide split", visibleInWide)
+            assertTrue("Expected $dest to enable Ctrl+K in 1024x768 tablet with 864dp post-rail width", visibleInWide)
             assertTrue(
                 shouldCyclePersistentPaneOnKeyEvent(
                     key = Key.K,
@@ -531,12 +551,21 @@ class ResponsiveModifierOrderContractTest {
                     isPersistentRadarMapVisible = visibleInWide,
                 ),
             )
+            assertFalse(
+                "Expected $dest to disable Ctrl+K on 920x600 landscape tablet with 760dp post-rail width",
+                isSwitchableSecondaryPaneVisible(
+                    destination = dest,
+                    windowClass = landscape920Class,
+                    containerWidthDp = 760f,
+                    sidePaneVisible = true,
+                ),
+            )
             assertTrue(
                 "Expected $dest to enable Ctrl+K in tabletop split",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
-                    availWidthDp = 600f,
-                    posture = tabletopPosture,
+                    windowClass = tabletop600Class,
+                    containerWidthDp = 600f,
                     sidePaneVisible = true,
                 ),
             )
@@ -544,8 +573,8 @@ class ResponsiveModifierOrderContractTest {
                 "Expected $dest to disable Ctrl+K when side pane is collapsed",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
-                    availWidthDp = 1024f,
-                    posture = WindowPostureState.FLAT,
+                    windowClass = wide1024Class,
+                    containerWidthDp = 864f,
                     sidePaneVisible = false,
                 ),
             )
@@ -553,16 +582,16 @@ class ResponsiveModifierOrderContractTest {
         assertFalse(
             isSwitchableSecondaryPaneVisible(
                 destination = NavDestination.WORLD,
-                availWidthDp = 1024f,
-                posture = WindowPostureState.FLAT,
+                windowClass = wide1024Class,
+                containerWidthDp = 864f,
                 sidePaneVisible = true,
             ),
         )
         assertFalse(
             isSwitchableSecondaryPaneVisible(
                 destination = NavDestination.CHAT,
-                availWidthDp = 412f,
-                posture = WindowPostureState.FLAT,
+                windowClass = phone412Class,
+                containerWidthDp = 412f,
                 sidePaneVisible = true,
             ),
         )
