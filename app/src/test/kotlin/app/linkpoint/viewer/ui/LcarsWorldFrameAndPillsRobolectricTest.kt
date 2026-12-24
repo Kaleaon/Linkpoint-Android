@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -10,11 +11,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,7 +27,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
@@ -35,9 +43,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -665,6 +676,310 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             assertTrue("840x800 rail tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48.dp", tabBounds.width >= 48.dp)
             assertTrue("840x800 rail tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48.dp", tabBounds.height >= 48.dp)
         }
+    }
+
+    private fun dispatchWindowInsets(
+        view: View,
+        navBottomPx: Int = 0,
+        imeBottomPx: Int = 0,
+    ) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
+    @Test
+    fun resolveLcarsCompactHeightPolicy_suppressesRailOnlyForSeparatingTabletopPosture() {
+        val wideNormal = ShellCompactHeightPolicy(
+            isCompactHeight = false,
+            useStartRail = true,
+            hideBottomBar = true,
+            collapseHeaderToSingleLine = false,
+            mergeHeaderIntoRail = false,
+        )
+        val wideCompact = ShellCompactHeightPolicy(
+            isCompactHeight = true,
+            useStartRail = true,
+            hideBottomBar = true,
+            collapseHeaderToSingleLine = false,
+            mergeHeaderIntoRail = true,
+        )
+
+        assertEquals(wideNormal, resolveLcarsCompactHeightPolicy(wideNormal, WindowPostureState.FLAT))
+
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 400, top = 0, right = 420, bottom = 800),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        assertEquals(wideNormal, resolveLcarsCompactHeightPolicy(wideNormal, bookPosture))
+
+        val nonSeparatingTabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 840, bottom = 410),
+            isSeparating = false,
+            occlusionType = FoldingFeature.OcclusionType.NONE,
+            foldState = FoldingFeature.State.FLAT,
+        )
+        assertEquals(wideNormal, resolveLcarsCompactHeightPolicy(wideNormal, nonSeparatingTabletop))
+
+        for (occlusion in listOf(FoldingFeature.OcclusionType.FULL, FoldingFeature.OcclusionType.NONE)) {
+            val tabletop = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 840, bottom = 410),
+                isSeparating = true,
+                occlusionType = occlusion,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            val normalResolved = resolveLcarsCompactHeightPolicy(wideNormal, tabletop)
+            assertFalse("Tabletop ($occlusion) must disable start rail", normalResolved.useStartRail)
+            assertFalse("Tabletop ($occlusion) must show bottom bar", normalResolved.hideBottomBar)
+            assertFalse("Tabletop ($occlusion) normal height keeps full compact header", normalResolved.collapseHeaderToSingleLine)
+            assertFalse("Tabletop ($occlusion) must not merge header into rail", normalResolved.mergeHeaderIntoRail)
+
+            val compactResolved = resolveLcarsCompactHeightPolicy(wideCompact, tabletop)
+            assertFalse("Compact tabletop ($occlusion) must disable start rail", compactResolved.useStartRail)
+            assertFalse("Compact tabletop ($occlusion) must show bottom bar", compactResolved.hideBottomBar)
+            assertTrue("Compact tabletop ($occlusion) must collapse header to single line", compactResolved.collapseHeaderToSingleLine)
+            assertFalse("Compact tabletop ($occlusion) must not merge header into rail", compactResolved.mergeHeaderIntoRail)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun wideTabletopPosture_suppressesRailClearOfHingePropagatesPolicyAndRestoresOnFlat() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var selected by mutableStateOf(NavDestination.CHAT)
+        var observedPolicy: ShellCompactHeightPolicy? = null
+        var observedRailHostedKey: String? = "UNSET"
+        lateinit var hostView: View
+        var densityScale = 1f
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            densityScale = LocalDensity.current.density
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                    Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = true,
+                                viewportWidthDp = 840.dp,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            observedPolicy = LocalShellCompactHeightPolicy.current
+                            observedRailHostedKey = LocalLcarsRailHostedSubViewKey.current
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hingeTopDp = 390.dp
+        val hingeBottomDp = 410.dp
+        val hingeBoundsPx = HingeBoundsPx(
+            left = 0,
+            top = (hingeTopDp.value * densityScale).toInt(),
+            right = (840f * densityScale).toInt(),
+            bottom = (hingeBottomDp.value * densityScale).toInt(),
+        )
+
+        for (occlusion in listOf(FoldingFeature.OcclusionType.FULL, FoldingFeature.OcclusionType.NONE)) {
+            composeRule.runOnUiThread {
+                posture = WindowPostureState(
+                    kind = DevicePostureKind.TABLETOP,
+                    hingeBoundsPx = hingeBoundsPx,
+                    isSeparating = true,
+                    occlusionType = occlusion,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                )
+            }
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "Tabletop ($occlusion) must omit shell_lcars_rail",
+                composeRule.onAllNodesWithTag("shell_lcars_rail").fetchSemanticsNodes().isEmpty(),
+            )
+            val barBounds = composeRule.onNodeWithTag("shell_lcars_bar").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tabletop ($occlusion) shell_lcars_bar top (${barBounds.top}) must stay clear below horizontal hinge ($hingeBottomDp)",
+                barBounds.top >= hingeBottomDp,
+            )
+            for (dest in NavDestination.COMPACT_ITEMS) {
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Tabletop ($occlusion) tab ${dest.testTagKey} top (${tabBounds.top}) must not intersect hinge ($hingeBottomDp)",
+                    tabBounds.top >= hingeBottomDp,
+                )
+            }
+            val viewportBounds = composeRule.onNodeWithTag("lcars_test_viewport").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tabletop ($occlusion) viewport must span full width without start rail (left=${viewportBounds.left})",
+                viewportBounds.left <= 16.dp,
+            )
+            val policy = observedPolicy
+            assertNotNull("LocalShellCompactHeightPolicy must be provided in tabletop ($occlusion)", policy)
+            assertFalse("LocalShellCompactHeightPolicy.useStartRail must be false in tabletop ($occlusion)", policy!!.useStartRail)
+            assertFalse("LocalShellCompactHeightPolicy.hideBottomBar must be false in tabletop ($occlusion)", policy.hideBottomBar)
+            assertNull("LocalLcarsRailHostedSubViewKey must be null when rail is suppressed ($occlusion)", observedRailHostedKey)
+        }
+
+        // Opening IME in tabletop keeps shell_lcars_bar hidden and applies IME padding once.
+        val imeHeightDp = 280.dp
+        val imeBottomPx = (imeHeightDp.value * densityScale).toInt()
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(hostView, imeBottomPx = imeBottomPx)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "shell_lcars_bar must remain hidden when IME is visible in tabletop mode",
+            composeRule.onAllNodesWithTag("shell_lcars_bar").fetchSemanticsNodes().isEmpty(),
+        )
+        val imeViewportBounds = composeRule.onNodeWithTag("lcars_test_viewport").getUnclippedBoundsInRoot()
+        val expectedImeBottom = 800.dp - imeHeightDp
+        assertTrue(
+            "Tabletop content bottom (${imeViewportBounds.bottom}) must clear IME once without double padding (expected ~$expectedImeBottom)",
+            abs((imeViewportBounds.bottom - expectedImeBottom).value) <= 12f,
+        )
+
+        // Closing IME and returning to FLAT restores the wide elbow header and start rail.
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(hostView, imeBottomPx = 0)
+            posture = WindowPostureState.FLAT
+        }
+        composeRule.waitForIdle()
+
+        val restoredRailBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Returning to FLAT must restore wide LCARS start rail (width=${restoredRailBounds.width})",
+            restoredRailBounds.width >= 74.dp,
+        )
+        assertTrue(
+            "Returning to FLAT must hide shell_lcars_bar",
+            composeRule.onAllNodesWithTag("shell_lcars_bar").fetchSemanticsNodes().isEmpty(),
+        )
+        val _ = composeRule.onNodeWithTag("shell_lcars_elbow_header").assertExists()
+        val restoredViewportBounds = composeRule.onNodeWithTag("lcars_test_viewport").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Returning to FLAT must shift viewport beside start rail (left=${restoredViewportBounds.left})",
+            restoredViewportBounds.left >= restoredRailBounds.right,
+        )
+        assertTrue(
+            "Returning to FLAT must restore LocalShellCompactHeightPolicy.useStartRail == true",
+            observedPolicy?.useStartRail == true,
+        )
+        assertNotNull(
+            "Returning to FLAT on CHAT must restore LocalLcarsRailHostedSubViewKey",
+            observedRailHostedKey,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideFlatViewportWithIme_shrinksLcarsRailActivatesOverflowAndAvoidsDoubleContentPadding() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var selected by mutableStateOf(NavDestination.WORLD)
+        lateinit var hostView: View
+        var densityScale = 1f
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            densityScale = LocalDensity.current.density
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val navBottomDp = 24.dp
+        val navBottomPx = (navBottomDp.value * densityScale).toInt()
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(hostView, navBottomPx = navBottomPx, imeBottomPx = 0)
+        }
+        composeRule.waitForIdle()
+
+        val railBeforeIme = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+        val viewportBeforeIme = composeRule.onNodeWithTag("lcars_test_viewport").getUnclippedBoundsInRoot()
+
+        val imeHeightDp = 340.dp
+        val imeBottomPx = (imeHeightDp.value * densityScale).toInt()
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(hostView, navBottomPx = navBottomPx, imeBottomPx = imeBottomPx)
+        }
+        composeRule.waitForIdle()
+
+        val railWithIme = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+        val viewportWithIme = composeRule.onNodeWithTag("lcars_test_viewport").getUnclippedBoundsInRoot()
+        val expectedEffectiveImeDelta = imeHeightDp - navBottomDp
+        val actualRailDelta = railBeforeIme.height - railWithIme.height
+
+        assertTrue(
+            "LCARS rail height must shrink by effective IME delta (~$expectedEffectiveImeDelta), got delta=$actualRailDelta (before=${railBeforeIme.height}, after=${railWithIme.height})",
+            abs((actualRailDelta - expectedEffectiveImeDelta).value) <= 6f,
+        )
+        assertTrue(
+            "LCARS rail bottom (${railWithIme.bottom}) must stay above IME top (${768.dp - imeHeightDp})",
+            railWithIme.bottom <= 768.dp - imeHeightDp + 2.dp,
+        )
+        assertTrue(
+            "Content viewport bottom (${viewportWithIme.bottom}) must align with rail bottom (${railWithIme.bottom}) without double IME padding",
+            abs((viewportWithIme.bottom - railWithIme.bottom).value) <= 6f,
+        )
+        val actualViewportDelta = viewportBeforeIme.height - viewportWithIme.height
+        assertTrue(
+            "Content viewport height must shrink once by ~$expectedEffectiveImeDelta (no double IME padding), got delta=$actualViewportDelta",
+            abs((actualViewportDelta - expectedEffectiveImeDelta).value) <= 6f,
+        )
+
+        // ScrollableShellRail must activate bottom overflow control when IME shrinks the rail.
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
+
+        // Scrolling via the bottom overflow control brings 12-SYS (last rail item) within rail bounds and clickable.
+        var clicks = 0
+        while (
+            clicks < 12 &&
+            composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()
+        ) {
+            val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+            composeRule.waitForIdle()
+            clicks++
+        }
+        assertTrue("Expected at least one bottom overflow scroll step", clicks > 0)
+
+        val lastDest = NavDestination.ALL_ITEMS.last()
+        val lastTabBounds = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Last LCARS rail tab (${lastDest.testTagKey}, bottom=${lastTabBounds.bottom}) must be scrolled into visible rail bounds (${railWithIme.bottom})",
+            lastTabBounds.top >= railWithIme.top - 1.dp && lastTabBounds.bottom <= railWithIme.bottom + 2.dp,
+        )
+        val _ = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Tapping scrolled 12-SYS tab must select ${lastDest.name}", lastDest, selected)
     }
 
     @Test

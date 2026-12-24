@@ -167,8 +167,7 @@ class SharedTextureStreamer internal constructor(
     // streamer path (reads, queueing, dispatch) fails closed for them,
     // not just request/prefetch. Removal paths stay unguarded so a
     // legacy poisoned track/queue entry can still be cleaned up.
-    private fun isNonFetchableId(id: UUID): Boolean =
-        id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
+    private fun isNonFetchableId(id: UUID): Boolean = id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
 
     /** Current bytes of unread decoded textures waiting in [readyForGpuQueue]. */
     val readyForGpuBytes: Long
@@ -177,8 +176,7 @@ class SharedTextureStreamer internal constructor(
     @Volatile
     var onTexturePooled: ((UUID, SharedTextureEntry) -> Unit)? = null
 
-    fun streamState(id: UUID): TextureStreamState? =
-        if (isNonFetchableId(id)) null else tracks[id]?.status
+    fun streamState(id: UUID): TextureStreamState? = if (isNonFetchableId(id)) null else tracks[id]?.status
 
     /**
      * Request a texture stream for a visible (or soon-to-be-drawn) object.
@@ -581,8 +579,7 @@ class SharedTextureStreamer internal constructor(
         val _ = activeIds.remove(id)
     }
 
-    fun isVisibleTrack(id: UUID): Boolean =
-        !isNonFetchableId(id) && (tracks[id]?.let { !it.isPrefetchOnly } ?: false)
+    fun isVisibleTrack(id: UUID): Boolean = !isNonFetchableId(id) && (tracks[id]?.let { !it.isPrefetchOnly } ?: false)
 
     fun peekReadyEntry(id: UUID): SharedTextureEntry? = pool.peekTexture(id)
 

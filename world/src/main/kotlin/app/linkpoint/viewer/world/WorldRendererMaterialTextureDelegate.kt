@@ -11,15 +11,19 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.HIGHLIGHT_TRANSPARENT_
 import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
 import app.linkpoint.viewer.world.WorldRenderer.Drawn
 import app.linkpoint.viewer.world.WorldRenderer.FilamentSpecularBinding
+import app.linkpoint.viewer.world.WorldRenderer.FilamentTransmissionThicknessBinding
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.AvatarRevealSnapshot
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
+import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import com.google.android.filament.*
 import java.util.UUID
 
@@ -74,6 +78,12 @@ internal class WorldRendererMaterialTextureDelegate(
                         d.appliedSheen[i] = null
                         touchIfUnbound(d.appliedAnisotropy[i], null)
                         d.appliedAnisotropy[i] = null
+                        touchIfUnbound(d.appliedTransmission[i], null)
+                        d.appliedTransmission[i] = null
+                        touchIfUnbound(d.appliedThickness[i], null)
+                        d.appliedThickness[i] = null
+                        d.appliedTransmissionThicknessChannelMask[i] = TransmissionThicknessChannelMask.NONE
+                        d.appliedTransmissionThicknessPacked[i] = false
                         d.appliedExtPbrReady[i] = false
                         d.appliedAllowSecondaryMaps[i] = false
                         d.pbrFp[i] = Int.MIN_VALUE
@@ -118,6 +128,8 @@ internal class WorldRendererMaterialTextureDelegate(
                 val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
                 val rawSpecularId = pbr?.specularTextureId
                 val rawSpecularColorId = pbr?.specularColorTextureId
+                val rawTransmissionId = if (pbr != null && pbr.transmissionFactor > 0f) pbr.transmissionTextureId else null
+                val rawThicknessId = if (pbr != null && pbr.transmissionFactor > 0f) pbr.thicknessTextureId else null
 
                 val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(
                     id = rawEffectiveId,
@@ -155,7 +167,9 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedClearcoat[i] != null ||
                     d.appliedClearcoatNormal[i] != null ||
                     d.appliedSheen[i] != null ||
-                    d.appliedAnisotropy[i] != null
+                    d.appliedAnisotropy[i] != null ||
+                    d.appliedTransmission[i] != null ||
+                    d.appliedThickness[i] != null
                 val allowSecondaryMaps = tierPolicy.allowSecondaryMaterialMaps &&
                     budgetSnapshot.allowSecondaryMaterialMaps &&
                     tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound)
@@ -237,6 +251,35 @@ internal class WorldRendererMaterialTextureDelegate(
                     SpecularChannelMode.NONE
                 }
                 val specularNeedsPacked = specularMode == SpecularChannelMode.SPLIT
+                val transmissionId = if (!allowSecondaryMaps) {
+                    null
+                } else {
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        id = rawTransmissionId,
+                        hasOwnerAvatar = ownerAvatar != null,
+                        state = ownerAppearance,
+                        avatarObjectTextures = ownerAvatar?.textures,
+                        localBomOverride = ownerBomOverride,
+                    )
+                }
+                val thicknessId = if (!allowSecondaryMaps) {
+                    null
+                } else {
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        id = rawThicknessId,
+                        hasOwnerAvatar = ownerAvatar != null,
+                        state = ownerAppearance,
+                        avatarObjectTextures = ownerAvatar?.textures,
+                        localBomOverride = ownerBomOverride,
+                    )
+                }
+                val refractNeedsPacked = transmissionId != null && thicknessId != null && transmissionId != thicknessId
+                val expectedRefractMask = when {
+                    transmissionId != null && thicknessId != null -> TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS
+                    transmissionId != null -> TransmissionThicknessChannelMask.TRANSMISSION
+                    thicknessId != null -> TransmissionThicknessChannelMask.THICKNESS
+                    else -> TransmissionThicknessChannelMask.NONE
+                }
                 val extPlan = sceneSyncDelegate.resolveExtendedPbrPlan(
                     pbr = pbr,
                     mediaId = mediaId,
@@ -337,6 +380,10 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedClearcoatNormal[i] == extPlan.clearcoatNormalId &&
                     d.appliedSheen[i] == extPlan.sheenId &&
                     d.appliedAnisotropy[i] == extPlan.anisotropyId &&
+                    d.appliedTransmission[i] == transmissionId &&
+                    d.appliedThickness[i] == thicknessId &&
+                    d.appliedTransmissionThicknessChannelMask[i] == expectedRefractMask &&
+                    d.appliedTransmissionThicknessPacked[i] == refractNeedsPacked &&
                     d.appliedExtPbrReady[i] == extPbrReadyForFace &&
                     d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
                     d.pbrFp[i] == fp &&
@@ -408,6 +455,12 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedSheen[i] = extPlan.sheenId
                     touchIfUnbound(d.appliedAnisotropy[i], extPlan.anisotropyId)
                     d.appliedAnisotropy[i] = extPlan.anisotropyId
+                    touchIfUnbound(d.appliedTransmission[i], transmissionId)
+                    d.appliedTransmission[i] = transmissionId
+                    touchIfUnbound(d.appliedThickness[i], thicknessId)
+                    d.appliedThickness[i] = thicknessId
+                    d.appliedTransmissionThicknessChannelMask[i] = TransmissionThicknessChannelMask.NONE
+                    d.appliedTransmissionThicknessPacked[i] = false
                     d.appliedExtPbrReady[i] = extPbrReadyForFace
                     d.desiredNormal[i] = null
                     d.desiredMr[i] = null
@@ -668,13 +721,69 @@ internal class WorldRendererMaterialTextureDelegate(
                     distMeters = distMeters,
                     targetDim = secondaryTargetDim,
                 )
+                val transmissionTex = fetchLinearSecondaryTexture(
+                    id = transmissionId,
+                    prioritize = prioritize,
+                    prioTier = prioTier,
+                    distMeters = distMeters,
+                    targetDim = secondaryTargetDim,
+                )
+                val thicknessTex = when {
+                    thicknessId == null -> null
+
+                    thicknessId == transmissionId -> transmissionTex
+
+                    else -> fetchLinearSecondaryTexture(
+                        id = thicknessId,
+                        prioritize = prioritize,
+                        prioTier = prioTier,
+                        distMeters = distMeters,
+                        targetDim = secondaryTargetDim,
+                    )
+                }
+                val splitRefractKey = if (refractNeedsPacked && pbr != null) {
+                    SplitTransmissionThicknessKey(
+                        transmissionTextureId = transmissionId,
+                        transmissionTransform = pbr.transmissionTextureTransform,
+                        thicknessTextureId = thicknessId,
+                        thicknessTransform = pbr.thicknessTextureTransform,
+                        targetMaxDimension = secondaryTargetDim,
+                    )
+                } else {
+                    null
+                }
+                val splitRefractCpu = if (splitRefractKey != null) {
+                    splitTransmissionThicknessPackCache.getOrEnqueue(
+                        key = splitRefractKey,
+                        fetchUncompressed = { id, dim -> textureFetcherRef.awaitTexture(id, dim) },
+                        onReady = { forceSync = true },
+                    )
+                } else {
+                    null
+                }
+                val splitRefractGpu = if (splitRefractKey != null && splitRefractCpu != null) {
+                    splitTransmissionThicknessGpuCache.getOrUpload(splitRefractKey, splitRefractCpu)
+                } else {
+                    null
+                }
+                val fetchedRefractSel = resolveProgressiveTransmissionThickness(
+                    transmissionTextureId = transmissionId,
+                    transmissionTransform = pbr?.transmissionTextureTransform ?: TextureTransform(),
+                    thicknessTextureId = thicknessId,
+                    thicknessTransform = pbr?.thicknessTextureTransform ?: TextureTransform(),
+                    transmissionTexture = transmissionTex?.let { FilamentTransmissionThicknessBinding(it.texture, it.isPreviewMip) },
+                    thicknessTexture = thicknessTex?.let { FilamentTransmissionThicknessBinding(it.texture, it.isPreviewMip) },
+                    packedTexture = splitRefractGpu?.let { FilamentTransmissionThicknessBinding(it.texture, false) },
+                    packedTransform = splitRefractGpu?.outputTransform,
+                )
                 val baseIsPreview = tex?.isPreviewMip == true
                 val pbrIsPreview = (normalTex?.isPreviewMip == true) ||
                     (mrTex?.isPreviewMip == true) ||
                     (occlusionTex?.isPreviewMip == true) ||
                     (emissiveTex?.isPreviewMip == true) ||
                     (fetchedSpecSel.texture?.isPreviewMip == true) ||
-                    fetchedExtPbr.hasPreviewMip
+                    fetchedExtPbr.hasPreviewMip ||
+                    (fetchedRefractSel.texture?.isPreviewMip == true)
                 val blendTierChanged = WorldRenderOptimization.shouldRebindForBlendTierChange(
                     appliedLitBlendAllowed = d.appliedLitBlendAllowed[i],
                     allowLitBlend = allowLitBlend,
@@ -720,6 +829,10 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedClearcoatNormal[i] == extPlan.clearcoatNormalId &&
                     d.appliedSheen[i] == extPlan.sheenId &&
                     d.appliedAnisotropy[i] == extPlan.anisotropyId &&
+                    d.appliedTransmission[i] == transmissionId &&
+                    d.appliedThickness[i] == thicknessId &&
+                    d.appliedTransmissionThicknessChannelMask[i] == fetchedRefractSel.channelMask &&
+                    d.appliedTransmissionThicknessPacked[i] == fetchedRefractSel.usingPackedRg &&
                     d.appliedExtPbrReady[i] == extPbrReadyForFace &&
                     d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
                     d.pbrFp[i] == fp &&
@@ -799,6 +912,12 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedSheen[i] = extPlan.sheenId
                     touchIfUnbound(d.appliedAnisotropy[i], extPlan.anisotropyId)
                     d.appliedAnisotropy[i] = extPlan.anisotropyId
+                    touchIfUnbound(d.appliedTransmission[i], transmissionId)
+                    d.appliedTransmission[i] = transmissionId
+                    touchIfUnbound(d.appliedThickness[i], thicknessId)
+                    d.appliedThickness[i] = thicknessId
+                    d.appliedTransmissionThicknessChannelMask[i] = TransmissionThicknessChannelMask.NONE
+                    d.appliedTransmissionThicknessPacked[i] = false
                     d.appliedExtPbrReady[i] = extPbrReadyForFace
                     d.desiredNormal[i] = null
                     d.desiredMr[i] = null
@@ -857,6 +976,27 @@ internal class WorldRendererMaterialTextureDelegate(
                     packedTransform = liveSplitSpecGpu?.outputTransform,
                 )
                 val liveExtPbr = sceneSyncDelegate.peekResidentExtendedPbrTextures(extPlan)
+                val liveTransmissionTex = if (transmissionId != null) {
+                    gpuTextures.peekResident(transmissionId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+                } else {
+                    null
+                }
+                val liveThicknessTex = when {
+                    thicknessId == null -> null
+                    thicknessId == transmissionId -> liveTransmissionTex
+                    else -> gpuTextures.peekResident(thicknessId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+                }
+                val liveSplitRefractGpu = if (splitRefractKey != null) splitTransmissionThicknessGpuCache.peek(splitRefractKey) else null
+                val liveRefractSel = resolveProgressiveTransmissionThickness(
+                    transmissionTextureId = transmissionId,
+                    transmissionTransform = pbr?.transmissionTextureTransform ?: TextureTransform(),
+                    thicknessTextureId = thicknessId,
+                    thicknessTransform = pbr?.thicknessTextureTransform ?: TextureTransform(),
+                    transmissionTexture = liveTransmissionTex?.let { FilamentTransmissionThicknessBinding(it.texture, it.isPreviewMip) },
+                    thicknessTexture = liveThicknessTex?.let { FilamentTransmissionThicknessBinding(it.texture, it.isPreviewMip) },
+                    packedTexture = liveSplitRefractGpu?.let { FilamentTransmissionThicknessBinding(it.texture, false) },
+                    packedTransform = liveSplitRefractGpu?.outputTransform,
+                )
                 if (effectiveId != null && liveTex == null) {
                     d.desiredBase[i] = pendingDesiredTextureId(effectiveId, isBaseMedia, isPending = true)
                     d.desiredNormal[i] = if (normalId != null && liveNormalTex == null) {
@@ -922,6 +1062,10 @@ internal class WorldRendererMaterialTextureDelegate(
                         specularKhrOverride = if (liveSpecSel.texture != null) liveSpecSel.transform else null,
                         specularChannelMask = liveSpecSel.channelMask,
                         extendedPbrTextures = liveExtPbr,
+                        transmissionThicknessTextureOverride = liveRefractSel.texture?.texture,
+                        transmissionKhrOverride = if (liveRefractSel.texture != null) liveRefractSel.transmissionTransform else null,
+                        thicknessKhrOverride = if (liveRefractSel.texture != null) liveRefractSel.thicknessTransform else null,
+                        transmissionThicknessChannelMask = liveRefractSel.channelMask,
                         fallbackLuminanceBumpTex = liveLuminanceBumpTex,
                         priorityTier = prioTier,
                         distanceSq = distMeters * distMeters,
@@ -1006,6 +1150,16 @@ internal class WorldRendererMaterialTextureDelegate(
                     touchIfUnbound(d.appliedAnisotropy[i], extPlan.anisotropyId)
                     d.appliedAnisotropy[i] = extPlan.anisotropyId
                 }
+                if (transmissionId == null || liveTransmissionTex != null || liveRefractSel.usingPackedRg) {
+                    touchIfUnbound(d.appliedTransmission[i], transmissionId)
+                    d.appliedTransmission[i] = transmissionId
+                }
+                if (thicknessId == null || liveThicknessTex != null || liveRefractSel.usingPackedRg) {
+                    touchIfUnbound(d.appliedThickness[i], thicknessId)
+                    d.appliedThickness[i] = thicknessId
+                }
+                d.appliedTransmissionThicknessChannelMask[i] = liveRefractSel.channelMask
+                d.appliedTransmissionThicknessPacked[i] = liveRefractSel.usingPackedRg
                 d.appliedExtPbrReady[i] = extPbrReadyForFace
                 d.appliedPreview[i] = liveTex?.isPreviewMip == true
                 d.appliedPbrPreview[i] = (liveNormalTex?.isPreviewMip == true) ||
@@ -1013,7 +1167,8 @@ internal class WorldRendererMaterialTextureDelegate(
                     (liveOcclusionTex?.isPreviewMip == true) ||
                     (liveEmissiveTex?.isPreviewMip == true) ||
                     (liveSpecSel.texture?.isPreviewMip == true) ||
-                    liveExtPbr.hasPreviewMip
+                    liveExtPbr.hasPreviewMip ||
+                    (liveRefractSel.texture?.isPreviewMip == true)
                 d.pbrFp[i] = fp
                 d.appliedShaderPath[i] = shaderLabel
                 if (!hud && shaderLabel == "prim_mirror") {
@@ -1732,6 +1887,8 @@ internal class WorldRendererMaterialTextureDelegate(
             for (id in d.appliedClearcoatNormal) if (id != null) gpuTextures.touch(id)
             for (id in d.appliedSheen) if (id != null) gpuTextures.touch(id)
             for (id in d.appliedAnisotropy) if (id != null) gpuTextures.touch(id)
+            for (id in d.appliedTransmission) if (id != null) gpuTextures.touch(id)
+            for (id in d.appliedThickness) if (id != null) gpuTextures.touch(id)
         }
     }
 

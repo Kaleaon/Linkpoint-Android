@@ -4,9 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,6 +127,7 @@ import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
@@ -2627,15 +2626,18 @@ private fun WorldChatTrailingActions(
                 )
             }
             if (onDictateLongClick != null) {
-                @OptIn(ExperimentalFoundationApi::class)
+                val dictateLongClickLabel = stringResource(R.string.world_command_palette_chip_cd)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
                         .clip(look.buttonShape)
-                        .combinedClickable(
+                        .audioCombinedClickable(
                             role = Role.Button,
+                            onClickLabel = dictateActionLabel,
+                            onLongClickLabel = dictateLongClickLabel,
+                            sound = null,
                             onClick = onDictateClick,
                             onLongClick = onDictateLongClick,
                         )
@@ -2776,6 +2778,7 @@ private fun NearbyChatOverlayStrip(
                 borderAlpha = borderAlpha,
                 surfaceBackground = pillContainerColor,
             )
+            val isMacAquaGel = look.worldChatChrome.toastChromeStyle == NearbyChatToastChromeStyle.MAC_AQUA_GEL
             val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
             val pillChromeModifier = when (look.worldChatChrome.toastChromeStyle) {
                 NearbyChatToastChromeStyle.BEVEL_3D ->
@@ -2809,11 +2812,19 @@ private fun NearbyChatOverlayStrip(
                     Modifier
                 }
 
-                NearbyChatToastChromeStyle.MAC_AQUA_GEL ->
-                    Modifier.macAquaGel(
-                        tint = pillContainerColor,
-                        cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
+                NearbyChatToastChromeStyle.MAC_AQUA_GEL -> {
+                    val aquaGel = resolveNearbyChatToastAquaGelStyle(
+                        containerColor = pillContainerColor,
+                        colorScheme = cs,
+                        extra = lp,
+                        cornerRadius = pack.cornerMedium,
                     )
+                    Modifier.macAquaGel(
+                        base = aquaGel.base,
+                        highlight = aquaGel.highlight,
+                        cornerRadius = aquaGel.cornerRadius,
+                    )
+                }
 
                 NearbyChatToastChromeStyle.PIP_BOY_BRACKETS ->
                     Modifier.pipBoyCornerBrackets(
@@ -2869,19 +2880,26 @@ private fun NearbyChatOverlayStrip(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = pillContainerColor,
+                containerColor = if (isMacAquaGel) Color.Transparent else pillContainerColor,
                 contentColor = toastColors.body,
                 border = pillBorder,
                 useDefaultBorder = false,
                 tonalElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
                 shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
-                applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
+                applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH && !isMacAquaGel,
                 modifier = Modifier
                     .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)
                     .defaultMinSize(minHeight = 48.dp)
                     .minimumInteractiveComponentSize()
-                    .then(pillChromeModifier)
-                    .clip(shape)
+                    .then(
+                        if (isMacAquaGel) {
+                            Modifier
+                                .clip(shape)
+                                .then(pillChromeModifier)
+                        } else {
+                            pillChromeModifier.clip(shape)
+                        },
+                    )
                     .audioClickable(
                         role = Role.Button,
                         onClickLabel = openHistoryActionLabel,

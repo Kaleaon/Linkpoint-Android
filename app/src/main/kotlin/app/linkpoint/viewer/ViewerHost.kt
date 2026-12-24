@@ -2,7 +2,6 @@ package app.linkpoint.viewer
 
 import android.app.AlarmManager
 import android.app.Application
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -17,6 +16,7 @@ import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceHardwareProfile
@@ -2115,6 +2115,7 @@ class ViewerHost(
         bypassSystemDnd: Boolean = false,
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
+        allowWhenBubbleOnly: Boolean = false,
     ) {
         dispatchUiSound(
             effect = effect,
@@ -2123,6 +2124,7 @@ class ViewerHost(
             bypassSystemDnd = bypassSystemDnd,
             channel = channel,
             cooldownBucket = cooldownBucket,
+            allowWhenBubbleOnly = allowWhenBubbleOnly,
             play = { resolvedEffect, resolvedChannel, resolvedBucket, bypassDnd ->
                 uiSounds.play(
                     effect = resolvedEffect,
@@ -2141,8 +2143,12 @@ class ViewerHost(
         bypassSystemDnd: Boolean = false,
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
+        allowWhenBubbleOnly: Boolean = false,
         play: (UiSoundEffect, BackgroundNotificationChannel?, UiSoundCooldownBucket, Boolean) -> Boolean,
     ) {
+        if (!allowWhenBubbleOnly && !appInForeground.value) {
+            return
+        }
         val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
             return
@@ -2254,6 +2260,7 @@ class ViewerHost(
                 bypassSystemDnd = bypassSystemDnd,
                 channel = channel?.toNotificationChannel(),
                 cooldownBucket = cooldownBucket,
+                allowWhenBubbleOnly = true,
             )
         },
         radarPresenceEvents = session.radarPresenceEvents,
@@ -3849,6 +3856,7 @@ class ViewerHost(
             prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
             notificationChannelRevisions.update { it + (channel to nextRevision) }
         },
+        onDndOverrideLost = ::recordDndOverrideLostChannelIds,
         isGroupMuted = { isGroupMuted(it) },
         ioDispatcher = notificationIoDispatcher,
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
@@ -5229,7 +5237,7 @@ class ViewerHost(
 
     private fun readSafLslInclude(includeName: String): String? {
         val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
-        val treeUri = runCatching { android.net.Uri.parse(treeUriStr) }.getOrNull() ?: return null
+        val treeUri = runCatching { treeUriStr.toUri() }.getOrNull() ?: return null
         val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
         if (segments.isEmpty()) return null
         val cr = app.contentResolver
@@ -19116,68 +19124,6 @@ internal data class AoSlotCycleScheduleState(
 }
 
 /**
- * Event-driven scheduler for client-side AO per-slot cycling.
- * Suspends with zero wakeups whenever disconnected, backgrounded, AO-disabled, yielded to a worn
- * HUD AO, suppressed in Mouselook, yielded on Sit, or in a slot with cycling disabled or fewer
- * than two animations. When all conditions hold, sleeps for the exact remaining slot cycle
- * duration before invoking [onCycle].
- */
-internal suspend fun runAoSlotCycleScheduler(
-    connectionState: StateFlow<ConnectionState>,
-    powerProfile: StateFlow<BackgroundPowerProfile>,
-    aoProfile: StateFlow<AoProfile>,
-    locomotion: StateFlow<AoLocomotionState>,
-    aoRuntime: StateFlow<AoRuntimeState> = MutableStateFlow(AoRuntimeState()),
-    mouselookActive: StateFlow<Boolean> = MutableStateFlow(false),
-    remainingDelayMs: (slot: AoSlot, cycleIntervalMs: Long) -> Long = { _, intervalMs -> intervalMs },
-    onCycle: () -> Unit,
-) {
-    val effectiveLocomotion = combine(locomotion, mouselookActive) { loco, mouselook ->
-        if (mouselook && !loco.isMouselook) loco.copy(isMouselook = true) else loco
-    }
-    combine(
-        connectionState,
-        powerProfile,
-        aoProfile,
-        effectiveLocomotion,
-        aoRuntime,
-    ) { conn, power, profile, loco, runtime ->
-        val activeSet = profile.activeSet()
-        val detectedSlot = loco.detectSlot()
-        val (resolvedSlot, candidates) = ClientAoController.resolveFallbackSlotAndCandidates(activeSet, detectedSlot)
-        val slotConfig = activeSet.slotConfigFor(resolvedSlot)
-        val mouselookSuppressed = detectedSlot == AoSlot.STAND && loco.isMouselook && activeSet.mouselookStandDisable
-        val sitMode = activeSet.resolvedSitOverrideMode()
-        val sitSuppressed = detectedSlot == AoSlot.SIT && (
-            sitMode == AoSitOverrideMode.OFF ||
-                (sitMode == AoSitOverrideMode.SMART && runtime.yieldedToFurnitureSit)
-            )
-        AoSlotCycleScheduleState(
-            connected = conn == ConnectionState.CONNECTED,
-            foregroundCycleEnabled = power.aoStandCycleEnabled,
-            aoEnabled = profile.enabled,
-            activeSlot = resolvedSlot,
-            yieldedToHudAo = runtime.yieldedToHudAo,
-            mouselookSuppressed = mouselookSuppressed,
-            sitSuppressed = sitSuppressed,
-            cycleEnabled = slotConfig.cycleEnabled,
-            slotAnimationCount = candidates.size,
-            cycleSeconds = slotConfig.cycleSeconds,
-        )
-    }
-        .distinctUntilChanged()
-        .collectLatest { schedule ->
-            if (!schedule.shouldCycle) return@collectLatest
-            val intervalMs = schedule.cycleIntervalMs
-            while (currentCoroutineContext().isActive) {
-                val waitMs = remainingDelayMs(schedule.activeSlot, intervalMs).coerceIn(1L, intervalMs)
-                delay(waitMs)
-                onCycle()
-            }
-        }
-}
-
-/**
  * Backward-compatible delegate to [runAoSlotCycleScheduler].
  */
 internal suspend fun runAoStandCycleScheduler(
@@ -19241,60 +19187,12 @@ internal const val METERED_TRAFFIC_FOREGROUND_POLL_INTERVAL_MS =
 internal const val METERED_TRAFFIC_BACKGROUND_POLL_INTERVAL_MS =
     CellularDataSaverPolicy.DEFAULT_BACKGROUND_POLL_INTERVAL_MS
 
-private data class MeteredTrafficPollState(
+internal data class MeteredTrafficPollState(
     val isMetered: Boolean,
     val isSessionActive: Boolean,
     val isForeground: Boolean,
     val pollIntervalMs: Long?,
 )
-
-/**
- * Event-driven scheduler for periodic metered [MeteredSessionTrafficTracker] sampling.
- * Suspends with zero wakeups when unmetered, disconnected, or backgrounded without a cellular
- * data budget. Samples once on every metered state transition so cumulative byte deltas stay
- * accurate when entering background, returning to foreground, or disconnecting.
- */
-internal suspend fun runMeteredTrafficPollingScheduler(
-    isMetered: StateFlow<Boolean>,
-    connectionState: StateFlow<ConnectionState>,
-    appInForeground: StateFlow<Boolean>,
-    budgetMb: StateFlow<Int>,
-    foregroundIntervalMs: Long = METERED_TRAFFIC_FOREGROUND_POLL_INTERVAL_MS,
-    backgroundIntervalMs: Long = METERED_TRAFFIC_BACKGROUND_POLL_INTERVAL_MS,
-    onSample: () -> Unit,
-) {
-    combine(
-        isMetered,
-        connectionState,
-        appInForeground,
-        budgetMb,
-    ) { metered, connState, foreground, budget ->
-        val sessionActive = isEffectiveSessionActive(connState)
-        MeteredTrafficPollState(
-            isMetered = metered,
-            isSessionActive = sessionActive,
-            isForeground = foreground,
-            pollIntervalMs = CellularDataSaverPolicy.resolveTrafficPollIntervalMs(
-                isMetered = metered,
-                isSessionActive = sessionActive,
-                isForeground = foreground,
-                budgetMb = budget,
-                foregroundIntervalMs = foregroundIntervalMs,
-                backgroundIntervalMs = backgroundIntervalMs,
-            ),
-        )
-    }
-        .distinctUntilChanged()
-        .collectLatest { state ->
-            if (!state.isMetered) return@collectLatest
-            onSample()
-            val intervalMs = state.pollIntervalMs ?: return@collectLatest
-            while (currentCoroutineContext().isActive) {
-                delay(intervalMs)
-                onSample()
-            }
-        }
-}
 
 /** Result of executing a saved [HudTapMacro] against the active worn HUDs and RLVa guards. */
 data class HudTapMacroExecutionResult(
