@@ -1704,14 +1704,16 @@ class WorldChatBarTest {
                 assertEquals(colorScheme.error, contentColors.listeningIcon)
                 assertEquals(colorScheme.onSurfaceVariant.copy(alpha = 0.45f), contentColors.disabledSendIcon)
 
-                val toastColors = resolveNearbyChatToastColors(
-                    colorScheme = colorScheme,
-                    look = look,
-                    extra = extra,
-                    glassEnabled = true,
-                )
-                assertEquals(colorScheme.onSurface, toastColors.body)
-                assertEquals(colorScheme.secondary, toastColors.sender)
+                if (look.surfaceTreatment != SurfaceTreatment.AQUA_PORCELAIN) {
+                    val toastColors = resolveNearbyChatToastColors(
+                        colorScheme = colorScheme,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = true,
+                    )
+                    assertEquals(colorScheme.onSurface, toastColors.body)
+                    assertEquals(colorScheme.secondary, toastColors.sender)
+                }
             }
         }
     }
@@ -1796,6 +1798,49 @@ class WorldChatBarTest {
                         assertTrue(
                             "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast sender contrast < 4.5:1",
                             ColorContrast.contrastRatio(toastColors.sender, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun macAquaToastColorsMeetWcagAaAcrossAll64PalettesRegardlessOfGlassEnabled() {
+        val aquaPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.AQUA_PORCELAIN
+        }
+        assertTrue("Expected at least one AQUA_PORCELAIN layout pack", aquaPacks.isNotEmpty())
+
+        for (pack in aquaPacks) {
+            for (palette in Palettes.ALL) {
+                val colorScheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, colorScheme, extra)
+                val aquaEnvelope = resolveNearbyChatToastAquaGelEnvelope(
+                    colorScheme = colorScheme,
+                    look = look,
+                    extra = extra,
+                )
+                assertTrue("Expected non-empty Aqua gel toast envelope for ${palette.key}/${pack.key}", aquaEnvelope.isNotEmpty())
+
+                for (glassEnabled in listOf(true, false)) {
+                    val toastColors = resolveNearbyChatToastColors(
+                        colorScheme = colorScheme,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = glassEnabled,
+                    )
+                    for (bg in aquaEnvelope) {
+                        val bodyRatio = ColorContrast.contrastRatio(toastColors.body, bg)
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled Aqua toast body contrast ($bodyRatio) < 4.5:1 against $bg",
+                            bodyRatio >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                        val senderRatio = ColorContrast.contrastRatio(toastColors.sender, bg)
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled Aqua toast sender contrast ($senderRatio) < 4.5:1 against $bg",
+                            senderRatio >= ColorContrast.WCAG_AA_TEXT,
                         )
                     }
                 }

@@ -1184,6 +1184,63 @@ class ChatDirectReplyReceiverBlockedRobolectricTest {
             shadowNm.getNotification(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID),
         )
     }
+
+    @Test
+    fun postConversationSetsSilentOnOpenBubbleWhilePreservingBubbleMetadataAndShortcutId() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = Shadows.shadowOf(nm)
+        val poster = AndroidBackgroundNotificationPoster(
+            context = app,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+        )
+
+        val peerId = UUID.randomUUID()
+        val normalSnapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.privateImKey(peerId),
+            notificationId = 2301,
+            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            deliveryChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            title = "Alice",
+            deepLink = NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerId, "Alice"),
+            totalUnreadCount = 1,
+            inboxLines = listOf("Hello there"),
+            latestLine = "Hello there",
+            latestTimestampMs = 1_000L,
+            replyPeerId = peerId,
+            replySessionId = peerId,
+            suppressBubbleNotification = false,
+        )
+        poster.postConversation(normalSnapshot, onlyAlertOnce = false, silent = false)
+        val normalNotif = shadowNm.getNotification(2301)
+        assertNotNull("Expected normal conversation notification", normalNotif)
+        assertEquals(Notification.GROUP_ALERT_CHILDREN, normalNotif.groupAlertBehavior)
+        assertEquals(0, normalNotif.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        assertEquals("conv_im_$peerId", normalNotif.shortcutId)
+        assertNotNull("Normal IM must retain BubbleMetadata", normalNotif.bubbleMetadata)
+
+        val openBubbleSnapshot = normalSnapshot.copy(
+            notificationId = 2302,
+            totalUnreadCount = 0,
+            suppressBubbleNotification = true,
+        )
+        poster.postConversation(openBubbleSnapshot, onlyAlertOnce = true, silent = true)
+        val openBubbleNotif = shadowNm.getNotification(2302)
+        assertNotNull("Expected open-bubble conversation notification", openBubbleNotif)
+        assertEquals(
+            "setSilent(true) must override child groupAlertBehavior to GROUP_ALERT_SUMMARY on API 26+",
+            Notification.GROUP_ALERT_SUMMARY,
+            openBubbleNotif.groupAlertBehavior,
+        )
+        assertTrue(openBubbleNotif.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertEquals("conv_im_$peerId", openBubbleNotif.shortcutId)
+        assertNotNull("Silent open-bubble post must retain BubbleMetadata", openBubbleNotif.bubbleMetadata)
+        assertTrue(
+            "Open-bubble metadata must suppress shade chrome",
+            openBubbleNotif.bubbleMetadata!!.isNotificationSuppressed,
+        )
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
