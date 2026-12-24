@@ -277,6 +277,7 @@ enum class HudChipInactiveColorRole {
     ACCENT_ON_CONTAINER_LOW,
     ON_SURFACE_ON_CONTAINER_HIGH,
     FROSTED_ON_SURFACE_ON_CONTAINER_HIGH,
+    GLOSS_ON_SURFACE_ON_CONTAINER_HIGH,
 }
 
 /**
@@ -288,6 +289,7 @@ enum class HudChipBorderColorRole {
     OUTLINE_VARIANT_ALWAYS,
     ACCENT_WHEN_ACTIVE,
     FROSTED_ACCENT_WHEN_ACTIVE,
+    GLOSS_ACCENT_WHEN_ACTIVE,
 }
 
 /**
@@ -2304,11 +2306,16 @@ object LookResolver {
             borderColorRole = HudChipBorderColorRole.FROSTED_ACCENT_WHEN_ACTIVE,
         )
 
+        NavChrome.FRUTIGER_AERO -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE,
+        )
+
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
-        NavChrome.FRUTIGER_AERO,
         NavChrome.MAC_AQUA,
         NavChrome.SWISS_GRID,
         NavChrome.SKEUOMORPH,
