@@ -1654,7 +1654,8 @@ class ViewerSession(
             type == FT_INBOX ||
             type == FT_MARKETPLACE_LISTINGS ||
             type == FT_FAVORITES ||
-            type == FT_LANDMARK
+            type == FT_LANDMARK ||
+            type == FT_SUITCASE
     }
 
     private val directDeliveryDelegate by lazy {
@@ -18454,6 +18455,9 @@ class ViewerSession(
     /** Standard SL Current Outfit Folder (`FT_CURRENT_OUTFIT = 46`). */
     fun currentOutfitFolderId(): UUID? = _inventory.value.personalSystemFolderId(FT_CURRENT_OUTFIT)
 
+    /** OpenSim Hypergrid My Suitcase folder (`FT_SUITCASE = 100`). */
+    fun suitcaseFolderId(): UUID? = _inventory.value.personalSystemFolderId(FT_SUITCASE)
+
     /** Standard SL My Outfits folder (`typeDefault == 48`). */
     fun myOutfitsFolderId(): UUID? = _inventory.value.personalSystemFolderId(48)
 
@@ -24501,32 +24505,16 @@ class ViewerSession(
         }
     }
 
-    /** Push current visual shape parameters to the simulator (uploads Shape wearable + SSA bake on SSA grids). */
+    /**
+     * Persist current visual shape parameters to the worn Shape wearable and sync to the simulator
+     * on both SSA and non-SSA grids.
+     */
     fun syncAvatarAppearance(visualParams: ByteArray) {
         if (_state.value != ConnectionState.CONNECTED || circuit == null) {
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 failureReason = AppearanceSyncFailureReason.NotConnected,
                 retryable = true,
             )
-            return
-        }
-        if (!appearanceBakeCoordinator.isSsaEnabled) {
-            val myId = selfId
-            if (myId != null) {
-                val prev = scene.avatarAppearance(myId)
-                scene.applyAvatarAppearance(
-                    avatarId = myId,
-                    textureEntryBytes = ByteArray(0),
-                    visualParams = visualParams.copyOf(),
-                    appearanceVersion = prev?.appearanceVersion ?: 1,
-                    cofVersion = prev?.cofVersion ?: 0,
-                    hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
-                    authoritative = false,
-                )
-            }
-            sendAgentSetAppearance(visualParams)
-            _appearanceSyncState.value = AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SyncedBodyShape)
-            system("Synced body shape appearance to grid")
             return
         }
         val _ = launchAppearanceSave(Dispatchers.Default) {
@@ -40976,6 +40964,7 @@ class ViewerSession(
         const val FT_MARKETPLACE_LISTINGS = 53
         const val FT_MARKETPLACE_STOCK = 54
         const val FT_MARKETPLACE_VERSION = 55
+        const val FT_SUITCASE = 100
         const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25

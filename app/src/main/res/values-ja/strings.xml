@@ -43,8 +43,9 @@
     <string name="auto_media_commute_briefing_reading_im">未読IM要約を読み上げ中</string>
     <string name="auto_media_commute_briefing_reading_local">未読ローカルチャット要約を読み上げ中</string>
     <string name="auto_media_commute_briefing_reading_redacted">プライバシー保護中 · 伏せ字ブリーフィング</string>
-    <string name="auto_media_commute_briefing_ready_many">未読の要約 %1$d 件</string>
-    <string name="auto_media_commute_briefing_ready_one">未読の要約 1 件</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="other">未読の要約 %1$d 件</item>
+    </plurals>
     <string name="auto_media_current_parcel">現在の区画</string>
     <string name="auto_media_custom_stream">カスタムストリーム</string>
     <string name="auto_media_custom_stream_empty">カスタムストリーム未設定</string>
@@ -1510,6 +1511,9 @@
     <string name="dest_offline_grid_cache_location">キャッシュストレージ: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">ストレージの場所とキャッシュ設定</string>
     <string name="dest_offline_grid_cache_title">ローカルグリッドキャッシュ</string>
+    <string name="dest_offline_grid_iar_body">.iar のフォルダ構成をオフラインで閲覧し、選択したフォルダをローカルサーバーへインポートします。リモートグリッドへは送信しません。</string>
+    <string name="dest_offline_grid_iar_subtitle">OpenSim キットを確認してローカルサンドボックスへインポート</string>
+    <string name="dest_offline_grid_iar_title">インベントリアーカイブ (.iar)</string>
     <string name="dest_offline_grid_oar_body">ローカルサンドボックスリージョンの OpenSim アーカイブ (.oar) スナップショットをインポートまたはエクスポートします。</string>
     <string name="dest_offline_grid_oar_runtime_status">シミュレーターの状態:%1$s</string>
     <string name="dest_offline_grid_oar_subtitle">バンドルされたシングルレギオンサンドボックスレイアウト</string>
@@ -2723,6 +2727,15 @@
     <string name="hud_visibility_show_all_button">すべての HUD を表示</string>
     <string name="hud_visibility_top_bar_summary">音声、ボイス、クイック設定、ツールボタン</string>
     <string name="hud_visibility_top_bar_title">上部エッセンシャルバー</string>
+    <string name="hypergrid_hop_copied_notice">対象アイテムを My Suitcase にコピーしました: %1$s</string>
+    <string name="hypergrid_hop_copy_eligible">対象を My Suitcase にコピー (%1$s)</string>
+    <string name="hypergrid_hop_issue_both">My Suitcase 外 · エクスポート権限なし</string>
+    <string name="hypergrid_hop_issue_no_export">エクスポート権限なし</string>
+    <string name="hypergrid_hop_issue_outside_suitcase">My Suitcase 外</string>
+    <string name="hypergrid_hop_more_items">その他の対象アイテム: %1$s</string>
+    <string name="hypergrid_hop_teleport_anyway">このままテレポート</string>
+    <string name="hypergrid_hop_warning_body">装着中の一部アイテムは My Suitcase 外にあるかエクスポート権限がないため、%1$s へ持ち込めない場合があります。</string>
+    <string name="hypergrid_hop_warning_title">Hypergrid 衣装チェック</string>
     <string name="inbound_share_banner_from_app">%1$s から共有 · JPEG2000 (.j2c) 準備完了</string>
     <string name="inbound_share_banner_generic">共有画像 · JPEG2000 (.j2c) 準備完了</string>
     <plurals name="inbound_share_batch_skipped_oversized">
@@ -2912,6 +2925,8 @@
         <item quantity="other">%1$d件のアイテムを%2$sに貼り付けました。</item>
     </plurals>
     <string name="inventory_clipboard_readonly_folder">このフォルダには貼り付けできません</string>
+    <string name="inventory_copied_to_suitcase_notice">%1$s を My Suitcase にコピーしました</string>
+    <string name="inventory_copy_to_suitcase">My Suitcase にコピー</string>
     <string name="inventory_create_bulk_upload_assets">アセットを一括アップロード</string>
     <string name="inventory_create_menu">作成</string>
     <string name="inventory_create_menu_title">%1$sに作成</string>
@@ -3036,6 +3051,8 @@
     <string name="inventory_marketplace_unlist_confirm_body">Second Life Marketplace から \"%1$s\" (ID #%2$d) を非公開にしますか？再度公開するまで購入できなくなります。</string>
     <string name="inventory_marketplace_unlist_confirm_title">Marketplace から非公開にしますか？</string>
     <string name="inventory_marketplace_unlisted_notice">Marketplace から \"%1$s\" を非公開にしました。</string>
+    <string name="inventory_move_to_suitcase">My Suitcase に移動</string>
+    <string name="inventory_moved_to_suitcase_notice">%1$s を My Suitcase に移動しました</string>
     <string name="inventory_multi_select_clear">クリア</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="other">%1$d を選択</item>
@@ -3226,6 +3243,8 @@
     <string name="inventory_share_verifying_subfolders">サブフォルダの内容を確認しています…</string>
     <string name="inventory_sheet_edit_script">スクリプトを編集</string>
     <string name="inventory_sheet_view_script">スクリプトを表示</string>
+    <string name="inventory_suitcase_badge">スーツケース</string>
+    <string name="inventory_suitcase_badge_cd">Hypergrid スーツケースフォルダ</string>
     <string name="inventory_tab_all">すべて</string>
     <string name="inventory_tab_inbox">インボックス</string>
     <string name="inventory_tab_library">ライブラリ</string>
@@ -3876,6 +3895,22 @@
     <string name="offline_grid_first_name">名</string>
     <string name="offline_grid_hero_subtitle">単一リージョン OpenSim ローカルサンドボックスランタイム</string>
     <string name="offline_grid_hero_title">OpenSim ローカルサーバー</string>
+    <string name="offline_grid_iar_creator">作成者: %1$s</string>
+    <string name="offline_grid_iar_empty">この .iar アーカイブにフォルダやアイテムが見つかりません。</string>
+    <string name="offline_grid_iar_import_btn">選択をインポート</string>
+    <string name="offline_grid_iar_import_failed">IAR インポート失敗: %1$s</string>
+    <string name="offline_grid_iar_imported">ローカルグリッドにインポートしました · フォルダ: %1$s · アイテム: %2$s · アセット: %3$s</string>
+    <string name="offline_grid_iar_inspect_btn">.iar を確認</string>
+    <string name="offline_grid_iar_limit_entries">アーカイブのエントリ数上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_entry_size">エントリサイズが上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_folders">フォルダ数の上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_items">アイテム数の上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">展開後の合計サイズが上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_malformed_path">アーカイブに安全でない、または不正なパスが含まれています。</string>
+    <string name="offline_grid_iar_open_failed">選択した .iar アーカイブを開けませんでした。</string>
+    <string name="offline_grid_iar_select_folders">インポートするフォルダを選択</string>
+    <string name="offline_grid_iar_summary">バージョン %1$s · フォルダ: %2$s · アイテム: %3$s · アセット: %4$s</string>
+    <string name="offline_grid_iar_working">.iar アーカイブを読み込み中…</string>
     <string name="offline_grid_last_name">姓</string>
     <string name="offline_grid_new_password">新しいパスワード</string>
     <string name="offline_grid_oar_export_btn">OARアーカイブをエクスポート</string>
@@ -5160,6 +5195,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
     <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
+    <string name="settings_cache_shared_studio_build_sync_label">ビルドスタジオ同期マニフェスト</string>
     <string name="settings_cache_shared_studio_local_textures_label">ビルドスタジオローカルテクスチャ</string>
     <string name="settings_cache_shared_track_journal_label">トラックジャーナル</string>
     <string name="settings_cache_shared_translation_models_label">オフライン翻訳言語パック (ML Kit)</string>

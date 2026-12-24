@@ -43,8 +43,9 @@
     <string name="auto_media_commute_briefing_reading_im">읽지 않은 IM 요약 읽는 중</string>
     <string name="auto_media_commute_briefing_reading_local">읽지 않은 로컬 채팅 요약 읽는 중</string>
     <string name="auto_media_commute_briefing_reading_redacted">개인정보 보호 실드 활성 · 요약 가림</string>
-    <string name="auto_media_commute_briefing_ready_many">읽지 않은 요약 %1$d개 준비됨</string>
-    <string name="auto_media_commute_briefing_ready_one">읽지 않은 요약 1개 준비됨</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="other">읽지 않은 요약 %1$d개 준비됨</item>
+    </plurals>
     <string name="auto_media_current_parcel">현재 구획</string>
     <string name="auto_media_custom_stream">사용자 지정 스트림</string>
     <string name="auto_media_custom_stream_empty">사용자 지정 스트림이 설정되지 않음</string>
@@ -1510,6 +1511,9 @@
     <string name="dest_offline_grid_cache_location">캐시 저장: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">저장 위치 및 캐시 설정</string>
     <string name="dest_offline_grid_cache_title">로컬 그리드 캐시</string>
+    <string name="dest_offline_grid_iar_body">.iar 폴더 구조를 오프라인으로 탐색하고 선택한 폴더를 로컬 서버로 가져옵니다. 원격 그리드 업로드는 수행하지 않습니다.</string>
+    <string name="dest_offline_grid_iar_subtitle">OpenSim 제작자 키트를 검사하고 로컬 샌드박스로 가져오기</string>
+    <string name="dest_offline_grid_iar_title">인벤토리 아카이브 (.iar)</string>
     <string name="dest_offline_grid_oar_body">로컬 샌드박스 리전의 OpenSim 아카이브(.oar) 스냅샷을 가져오거나 내보냅니다.</string>
     <string name="dest_offline_grid_oar_runtime_status">시뮬레이터 상태: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">단일 방향 샌드 박스 레이아웃을 묶음</string>
@@ -2723,6 +2727,15 @@
     <string name="hud_visibility_show_all_button">모든 HUD 표시</string>
     <string name="hud_visibility_top_bar_summary">오디오, 음성, 빠른 설정 및 도구 버튼</string>
     <string name="hud_visibility_top_bar_title">상단 필수 표시줄</string>
+    <string name="hypergrid_hop_copied_notice">가능한 항목을 내 여행가방으로 복사했습니다: %1$s</string>
+    <string name="hypergrid_hop_copy_eligible">가능한 항목 복사 (%1$s)</string>
+    <string name="hypergrid_hop_issue_both">내 여행가방 밖 · 내보내기 권한 없음</string>
+    <string name="hypergrid_hop_issue_no_export">내보내기 권한 없음</string>
+    <string name="hypergrid_hop_issue_outside_suitcase">내 여행가방 밖</string>
+    <string name="hypergrid_hop_more_items">추가 표시 항목: %1$s</string>
+    <string name="hypergrid_hop_teleport_anyway">그대로 텔레포트</string>
+    <string name="hypergrid_hop_warning_body">착용 중인 일부 항목이 내 여행가방 밖에 있거나 내보내기 권한이 없어 %1$s 그리드로 이동하지 못할 수 있습니다.</string>
+    <string name="hypergrid_hop_warning_title">Hypergrid 의상 확인</string>
     <string name="inbound_share_banner_from_app">%1$s에서 공유됨 · JPEG2000 (.j2c) 준비 완료</string>
     <string name="inbound_share_banner_generic">공유된 이미지 · JPEG2000 (.j2c) 준비 완료</string>
     <plurals name="inbound_share_batch_skipped_oversized">
@@ -2912,6 +2925,8 @@
         <item quantity="other">%1$d개 항목을 %2$s에 붙여넣었습니다.</item>
     </plurals>
     <string name="inventory_clipboard_readonly_folder">이 폴더에는 붙여넣을 수 없습니다</string>
+    <string name="inventory_copied_to_suitcase_notice">%1$s 항목을 내 여행가방으로 복사했습니다</string>
+    <string name="inventory_copy_to_suitcase">내 여행가방으로 복사</string>
     <string name="inventory_create_bulk_upload_assets">에셋 일괄 업로드</string>
     <string name="inventory_create_menu">만들기</string>
     <string name="inventory_create_menu_title">%1$s에 만들기</string>
@@ -3036,6 +3051,8 @@
     <string name="inventory_marketplace_unlist_confirm_body">Second Life Marketplace에서 \"%1$s\"(ID #%2$d)의 등록을 해제할까요? 다시 활성화할 때까지 판매 목록에 표시되지 않습니다.</string>
     <string name="inventory_marketplace_unlist_confirm_title">Marketplace에서 등록 해제할까요?</string>
     <string name="inventory_marketplace_unlisted_notice">Marketplace에서 \"%1$s\"의 등록을 해제했습니다.</string>
+    <string name="inventory_move_to_suitcase">내 여행가방으로 이동</string>
+    <string name="inventory_moved_to_suitcase_notice">%1$s 항목을 내 여행가방으로 이동했습니다</string>
     <string name="inventory_multi_select_clear">해제</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="other">선택 %1$d</item>
@@ -3226,6 +3243,8 @@
     <string name="inventory_share_verifying_subfolders">하위 폴더 내용 확인 중…</string>
     <string name="inventory_sheet_edit_script">스크립트 편집</string>
     <string name="inventory_sheet_view_script">스크립트 보기</string>
+    <string name="inventory_suitcase_badge">여행가방</string>
+    <string name="inventory_suitcase_badge_cd">Hypergrid 여행가방 폴더</string>
     <string name="inventory_tab_all">전체</string>
     <string name="inventory_tab_inbox">받은 편지함</string>
     <string name="inventory_tab_library">라이브러리</string>
@@ -3876,6 +3895,22 @@
     <string name="offline_grid_first_name">이름</string>
     <string name="offline_grid_hero_subtitle">단일 리전 OpenSim 로컬 샌드박스 런타임</string>
     <string name="offline_grid_hero_title">OpenSim 로컬 서버</string>
+    <string name="offline_grid_iar_creator">제작자: %1$s</string>
+    <string name="offline_grid_iar_empty">이 .iar 아카이브에서 폴더나 항목을 찾지 못했습니다.</string>
+    <string name="offline_grid_iar_import_btn">선택 항목 가져오기</string>
+    <string name="offline_grid_iar_import_failed">IAR 가져오기 실패: %1$s</string>
+    <string name="offline_grid_iar_imported">로컬 그리드로 가져옴 · 폴더: %1$s · 항목: %2$s · 에셋: %3$s</string>
+    <string name="offline_grid_iar_inspect_btn">.iar 검사</string>
+    <string name="offline_grid_iar_limit_entries">아카이브 항목 수 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_entry_size">아카이브 개별 크기 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_folders">아카이브 폴더 수 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_items">아카이브 아이템 수 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">압축 해제 전체 크기 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_malformed_path">아카이브에 안전하지 않거나 잘못된 경로가 포함되어 있습니다.</string>
+    <string name="offline_grid_iar_open_failed">선택한 .iar 아카이브를 열 수 없습니다.</string>
+    <string name="offline_grid_iar_select_folders">가져올 폴더 선택</string>
+    <string name="offline_grid_iar_summary">버전 %1$s · 폴더: %2$s · 항목: %3$s · 에셋: %4$s</string>
+    <string name="offline_grid_iar_working">.iar 아카이브 읽는 중…</string>
     <string name="offline_grid_last_name">성</string>
     <string name="offline_grid_new_password">새 비밀번호</string>
     <string name="offline_grid_oar_export_btn">OAR 아카이브 내보내기</string>
@@ -5160,6 +5195,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
     <string name="settings_cache_shared_storage_subtitle">모든 그리드에서 %1$s 공유</string>
     <string name="settings_cache_shared_storage_title">공유 앱 저장 공간</string>
+    <string name="settings_cache_shared_studio_build_sync_label">빌드 스튜디오 동기화 매니페스트</string>
     <string name="settings_cache_shared_studio_local_textures_label">빌드 스튜디오 로컬 텍스처</string>
     <string name="settings_cache_shared_track_journal_label">트랙 저널</string>
     <string name="settings_cache_shared_translation_models_label">오프라인 번역 언어 팩 (ML Kit)</string>

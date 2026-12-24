@@ -44,8 +44,10 @@
     <string name="auto_media_commute_briefing_reading_im">Ungelesene IM-Zusammenfassung wird vorgelesen</string>
     <string name="auto_media_commute_briefing_reading_local">Ungelesene Lokalchat-Zusammenfassung wird vorgelesen</string>
     <string name="auto_media_commute_briefing_reading_redacted">Datenschutzschild aktiv · Zensiertes Briefing</string>
-    <string name="auto_media_commute_briefing_ready_many">%1$d ungelesene Zusammenfassungen bereit</string>
-    <string name="auto_media_commute_briefing_ready_one">1 ungelesene Zusammenfassung bereit</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="one">%1$d ungelesene Zusammenfassung bereit</item>
+        <item quantity="other">%1$d ungelesene Zusammenfassungen bereit</item>
+    </plurals>
     <string name="auto_media_current_parcel">Aktuelle Parzelle</string>
     <string name="auto_media_custom_stream">Benutzerdefinierter Stream</string>
     <string name="auto_media_custom_stream_empty">Kein benutzerdefinierter Stream festgelegt</string>
@@ -1564,6 +1566,9 @@
     <string name="dest_offline_grid_cache_location">Cache-Speicherung: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">Speicherort und Cache-Einstellungen</string>
     <string name="dest_offline_grid_cache_title">Lokaler Grid Cache</string>
+    <string name="dest_offline_grid_iar_body">.iar-Ordner offline durchsuchen und ausgewählte Ordner in den lokalen Server importieren. Es erfolgt kein Upload auf fremde Grids.</string>
+    <string name="dest_offline_grid_iar_subtitle">OpenSim-Kits prüfen und Ordner in die lokale Sandbox importieren</string>
+    <string name="dest_offline_grid_iar_title">Inventararchiv (.iar)</string>
     <string name="dest_offline_grid_oar_body">OpenSim-Archiv-Snapshots (.oar) für die lokale Sandbox-Region importieren oder exportieren.</string>
     <string name="dest_offline_grid_oar_runtime_status">Simulatorstatus: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Integriertes Einzelregion-Sandbox-Layout</string>
@@ -2786,6 +2791,15 @@
     <string name="hud_visibility_show_all_button">Alle HUDs einblenden</string>
     <string name="hud_visibility_top_bar_summary">Audio-, Sprach-, Schnelleinstellungen- und Werkzeuge-Schaltflächen</string>
     <string name="hud_visibility_top_bar_title">Obere Basisleiste</string>
+    <string name="hypergrid_hop_copied_notice">Zulässige Objekte in Mein Koffer kopiert: %1$s</string>
+    <string name="hypergrid_hop_copy_eligible">Zulässige in Mein Koffer kopieren (%1$s)</string>
+    <string name="hypergrid_hop_issue_both">Außerhalb von Mein Koffer · Fehlende Exportberechtigung</string>
+    <string name="hypergrid_hop_issue_no_export">Fehlende Exportberechtigung</string>
+    <string name="hypergrid_hop_issue_outside_suitcase">Außerhalb von Mein Koffer</string>
+    <string name="hypergrid_hop_more_items">Weitere markierte Objekte: %1$s</string>
+    <string name="hypergrid_hop_teleport_anyway">Trotzdem teleportieren</string>
+    <string name="hypergrid_hop_warning_body">Einige getragene Objekte reisen möglicherweise nicht nach %1$s, da sie außerhalb von Mein Koffer liegen oder keine Exportberechtigung haben.</string>
+    <string name="hypergrid_hop_warning_title">Hypergrid-Outfit-Prüfung</string>
     <string name="inbound_share_banner_from_app">Geteilt von %1$s · Bereit für JPEG2000 (.j2c)</string>
     <string name="inbound_share_banner_generic">Geteiltes Bild · Bereit für JPEG2000 (.j2c)</string>
     <plurals name="inbound_share_batch_skipped_oversized">
@@ -2994,6 +3008,8 @@
         <item quantity="other">%1$d Objekte in %2$s eingefügt.</item>
     </plurals>
     <string name="inventory_clipboard_readonly_folder">In diesen Ordner kann nicht eingefügt werden</string>
+    <string name="inventory_copied_to_suitcase_notice">%1$s in Mein Koffer kopiert</string>
+    <string name="inventory_copy_to_suitcase">In Mein Koffer kopieren</string>
     <string name="inventory_create_bulk_upload_assets">Assets im Stapel hochladen</string>
     <string name="inventory_create_menu">Erstellen</string>
     <string name="inventory_create_menu_title">In %1$s erstellen</string>
@@ -3124,6 +3140,8 @@
     <string name="inventory_marketplace_unlist_confirm_body">\"%1$s\" (ID #%2$d) aus dem Second Life Marketplace entfernen? Der Artikel wird erst nach erneuter Aktivierung wieder zum Verkauf angeboten.</string>
     <string name="inventory_marketplace_unlist_confirm_title">Aus Marketplace entfernen?</string>
     <string name="inventory_marketplace_unlisted_notice">\"%1$s\" aus dem Marketplace entfernt.</string>
+    <string name="inventory_move_to_suitcase">In Mein Koffer verschieben</string>
+    <string name="inventory_moved_to_suitcase_notice">%1$s in Mein Koffer verschoben</string>
     <string name="inventory_multi_select_clear">klar</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="one">%1$d ausgewählt</item>
@@ -3316,6 +3334,8 @@
     <string name="inventory_share_verifying_subfolders">Unterordnerinhalte werden geprüft…</string>
     <string name="inventory_sheet_edit_script">Skript bearbeiten</string>
     <string name="inventory_sheet_view_script">Skript anzeigen</string>
+    <string name="inventory_suitcase_badge">Koffer</string>
+    <string name="inventory_suitcase_badge_cd">Hypergrid-Kofferordner</string>
     <string name="inventory_tab_all">alle</string>
     <string name="inventory_tab_inbox">Posteingang</string>
     <string name="inventory_tab_library">Bibliothek</string>
@@ -3998,6 +4018,22 @@
     <string name="offline_grid_first_name">Vorname</string>
     <string name="offline_grid_hero_subtitle">Lokale OpenSim-Sandbox-Laufzeit mit einer Region</string>
     <string name="offline_grid_hero_title">Lokaler OpenSim-Server</string>
+    <string name="offline_grid_iar_creator">Ersteller: %1$s</string>
+    <string name="offline_grid_iar_empty">Keine Ordner oder Objekte in diesem .iar-Archiv gefunden.</string>
+    <string name="offline_grid_iar_import_btn">Auswahl importieren</string>
+    <string name="offline_grid_iar_import_failed">IAR-Import fehlgeschlagen: %1$s</string>
+    <string name="offline_grid_iar_imported">In lokales Grid importiert · Ordner: %1$s · Objekte: %2$s · Assets: %3$s</string>
+    <string name="offline_grid_iar_inspect_btn">.iar prüfen</string>
+    <string name="offline_grid_iar_limit_entries">Archiv überschreitet Eintragslimit (%1$s)</string>
+    <string name="offline_grid_iar_limit_entry_size">Archiveintrag überschreitet Größenlimit (%1$s)</string>
+    <string name="offline_grid_iar_limit_folders">Archiv überschreitet Ordnerlimit (%1$s)</string>
+    <string name="offline_grid_iar_limit_items">Archiv überschreitet Objektlimit (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">Archiv überschreitet entpacktes Gesamtlimit (%1$s)</string>
+    <string name="offline_grid_iar_malformed_path">Archiv enthält einen unsicheren oder ungültigen Pfad.</string>
+    <string name="offline_grid_iar_open_failed">Das ausgewählte .iar-Archiv konnte nicht geöffnet werden.</string>
+    <string name="offline_grid_iar_select_folders">Ordner für den Import auswählen</string>
+    <string name="offline_grid_iar_summary">Version %1$s · Ordner: %2$s · Objekte: %3$s · Assets: %4$s</string>
+    <string name="offline_grid_iar_working">.iar-Archiv wird gelesen…</string>
     <string name="offline_grid_last_name">Nachname</string>
     <string name="offline_grid_new_password">Neues Passwort</string>
     <string name="offline_grid_oar_export_btn">OAR-Archiv exportieren</string>
@@ -5321,6 +5357,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Reisetagebuch-Vorschaubilder</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s gemeinsam über alle Grids</string>
     <string name="settings_cache_shared_storage_title">Gemeinsamer App-Speicher</string>
+    <string name="settings_cache_shared_studio_build_sync_label">Build-Studio-Synchronisierungsmanifeste</string>
     <string name="settings_cache_shared_studio_local_textures_label">Lokale Build-Studio-Texturen</string>
     <string name="settings_cache_shared_track_journal_label">Titelprotokoll</string>
     <string name="settings_cache_shared_translation_models_label">Offline-Übersetzungssprachpakete (ML Kit)</string>
