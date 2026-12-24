@@ -62,6 +62,8 @@ internal data class InventoryUndoState(
     val redoStack: List<InventoryUndoCommand> = emptyList(),
     val maxCapacity: Int = InventoryUndoCoordinator.DEFAULT_MAX_CAPACITY,
     val scopeGeneration: Long = 0L,
+    // A completed recording is distinct even if every command in the bounded stack compares equal.
+    val recordRevision: Long = 0L,
 ) {
     val canUndo: Boolean
         get() = undoStack.isNotEmpty()
@@ -227,6 +229,7 @@ internal class InventoryUndoCoordinator(
             current.copy(
                 undoStack = (current.undoStack + command).takeLast(maxCapacity),
                 redoStack = emptyList(),
+                recordRevision = current.recordRevision + 1L,
             )
         }
     }
@@ -240,6 +243,7 @@ internal class InventoryUndoCoordinator(
             val next = current.copy(
                 undoStack = (current.undoStack + command).takeLast(maxCapacity),
                 redoStack = emptyList(),
+                recordRevision = current.recordRevision + 1L,
             )
             if (_state.compareAndSet(current, next)) return true
         }
