@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -256,7 +257,7 @@ internal fun OfflineBuildStudioViewport(
     LaunchedEffect(activeRenderer, gizmoCallbacks) {
         activeRenderer?.setGizmoCallbacks(gizmoCallbacks)
     }
-    var lastClearedProjectAssetsVersion by remember(assetResolver, session) { mutableStateOf(0) }
+    var lastClearedProjectAssetsVersion by remember(assetResolver, session) { mutableIntStateOf(0) }
     LaunchedEffect(activeRenderer, sceneGeometryVersion, projectAssetsVersion) {
         if (projectAssetsVersion > 0 && lastClearedProjectAssetsVersion != projectAssetsVersion) {
             lastClearedProjectAssetsVersion = projectAssetsVersion
