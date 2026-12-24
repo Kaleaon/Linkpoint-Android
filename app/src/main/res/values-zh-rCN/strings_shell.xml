@@ -266,7 +266,7 @@
     <string name="experiences_refresh_cd">刷新体验列表</string>
     <string name="experiences_retry">重试</string>
     <string name="experiences_search_label">按名称、所有者或 UUID 搜索</string>
-    <string name="experiences_unsupported_body">此网格未提供 AgentExperiences 或 UpdateAgentExperiences。Second Life 体验在 OpenSim 和本地网格上不可用。</string>
+    <string name="experiences_unsupported_body">此网格未提供 GetExperiences 或 ExperiencePreferences。Second Life 体验在 OpenSim 和本地网格上不可用。</string>
     <string name="experiences_unsupported_title">此网格不支持体验功能</string>
     <string name="experiences_view_allowed">显示已允许</string>
     <string name="experiences_view_blocked">显示已屏蔽</string>
@@ -275,7 +275,10 @@
     <string name="hypergrid_hop_issue_both">位于我的行李箱之外 · 缺少导出权限</string>
     <string name="hypergrid_hop_issue_no_export">缺少导出权限</string>
     <string name="hypergrid_hop_issue_outside_suitcase">位于我的行李箱之外</string>
+    <string name="hypergrid_hop_issue_unresolved_link">未解析的装扮链接（目标尚未加载）</string>
     <string name="hypergrid_hop_more_items">其余标记物品：%1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">无法移至我的行李箱的物品：%1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">已将 %1$s 项移至我的行李箱；%2$s 项失败或被锁定</string>
     <string name="hypergrid_hop_teleport_anyway">仍然传送</string>
     <string name="hypergrid_hop_warning_body">部分已穿戴物品位于我的行李箱之外或缺少导出权限，可能无法带往 %1$s。</string>
     <string name="hypergrid_hop_warning_title">Hypergrid 装扮检查</string>
@@ -536,6 +539,7 @@
     <string name="offline_grid_iar_malformed_path">归档包含不安全或格式错误的路径。</string>
     <string name="offline_grid_iar_open_failed">无法打开所选 .iar 归档。</string>
     <string name="offline_grid_iar_select_folders">选择要导入的文件夹</string>
+    <string name="offline_grid_iar_server_required">导入 .iar 归档前请先启动本地网格服务器。</string>
     <string name="offline_grid_iar_summary">版本 %1$s · 文件夹：%2$s · 物品：%3$s · 资源：%4$s</string>
     <string name="offline_grid_iar_working">正在读取 .iar 归档…</string>
     <string name="offline_grid_pfs_open_btn">打开 .pfs</string>

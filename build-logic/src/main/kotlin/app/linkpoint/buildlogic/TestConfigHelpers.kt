@@ -21,6 +21,10 @@ import java.lang.management.ManagementFactory
 
 private const val MEMORY_CONSTRAINED_HOST_BYTES = 10L * 1024L * 1024L * 1024L
 const val SHARED_ROBOLECTRIC_DEPS_TASK_NAME = "prepareSharedRobolectricDependencies"
+const val DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY = 300L
+const val DEFAULT_JVM_UNIT_TEST_FORK_EVERY = 150L
+const val DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE = "1024m"
+const val DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE = "512m"
 
 fun resolveConfiguredMaxConcurrentTestModules(
     providers: ProviderFactory,
@@ -94,6 +98,43 @@ fun resolveConfiguredUnitTestTimeoutMinutes(
         )
     }
     return parsed
+}
+
+fun resolveConfiguredTestForkEvery(
+    providers: ProviderFactory,
+    moduleProp: String,
+    defaultForkEvery: Long,
+    globalProp: String = "linkpoint.testForkEvery",
+): Long {
+    val raw =
+        providers.gradleProperty(moduleProp).orNull
+            ?: providers.gradleProperty(globalProp).orNull
+            ?: return defaultForkEvery
+    val trimmed = raw.trim()
+    val parsed =
+        trimmed.toLongOrNull()
+            ?: throw GradleException(
+                "Invalid integer value '$raw' for $moduleProp / $globalProp.",
+            )
+    if (parsed < 1L) {
+        throw GradleException(
+            "$moduleProp / $globalProp must be >= 1, got $parsed.",
+        )
+    }
+    return parsed
+}
+
+fun configureTestWorkerIsolation(
+    test: Test,
+    forkEvery: Long,
+    maxMetaspaceSize: String = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
+) {
+    test.forkEvery = forkEvery
+    test.jvmArgs(
+        "-XX:MaxMetaspaceSize=$maxMetaspaceSize",
+        "-XX:+UseG1GC",
+        "-XX:SoftRefLRUPolicyMSPerMB=50",
+    )
 }
 
 fun configureAdaptiveMaxParallelForks(

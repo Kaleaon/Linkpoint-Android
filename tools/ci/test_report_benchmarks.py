@@ -4614,6 +4614,224 @@ jobs:
         self.assertIn("build/reports/benchmarks-spread-rerun/**/*.json", wf_text)
         self.assertIn("--require-commit", wf_text)
         self.assertIn("--require-run-provenance", wf_text)
+        self.assertIn("--warn-on-spread", wf_text)
+
+    def test_no_fail_on_regression_exempts_p05_regression_and_downgrades_annotations(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 20.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 30.0,
+                "p95HardThresholdPct": 60.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+            },
+            "benchmarks": {
+                "SuiteThroughput::ops_sec": {
+                    "suite": "SuiteThroughput",
+                    "metric": "ops_sec",
+                    "unit": "ops/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 1000.0,
+                    "p95": 1100.0,
+                    "p05": 900.0,
+                },
+                "SuiteLatency::frame_ms": {
+                    "suite": "SuiteLatency",
+                    "metric": "frame_ms",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 10.0,
+                    "p95": 12.0,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            results_dir = os.path.join(tmp, "results")
+            os.makedirs(results_dir)
+            summary_refresh = os.path.join(tmp, "summary_refresh.md")
+            summary_pr = os.path.join(tmp, "summary_pr.md")
+            _write_json(baseline_path, baseline)
+
+            # Trigger p05_regression (higher_is_better p05 drops from 900 -> 200, +77.8% regression)
+            # as well as median + p95 regression on SuiteLatency::frame_ms.
+            _write_json(
+                os.path.join(results_dir, "SuiteThroughput.json"),
+                _suite_envelope("SuiteThroughput", [{
+                    "metric": "ops_sec",
+                    "unit": "ops/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 980.0,
+                    "p95": 1080.0,
+                    "p05": 200.0,
+                }]),
+            )
+            _write_json(
+                os.path.join(results_dir, "SuiteLatency.json"),
+                _suite_envelope("SuiteLatency", [{
+                    "metric": "frame_ms",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 20.0,
+                    "p95": 30.0,
+                }]),
+            )
+
+            # Refresh mode (--no-fail-on-regression): exits 0 and downgrades regression annotations to ::warning.
+            refresh_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", refresh_stdout):
+                rc_refresh = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_refresh,
+                ])
+            self.assertEqual(rc_refresh, 0)
+            refresh_out = refresh_stdout.getvalue()
+            self.assertNotIn("::error", refresh_out)
+            self.assertIn("::warning title=SuiteThroughput%3A%3Aops_sec::Hard p05 regression", refresh_out)
+            self.assertIn("::warning title=SuiteLatency%3A%3Aframe_ms::Hard regression", refresh_out)
+            self.assertIn("::warning title=SuiteLatency%3A%3Aframe_ms::Hard p95 regression", refresh_out)
+
+            # Strict PR mode (without --no-fail-on-regression): exits 1 and emits ::error annotations.
+            pr_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", pr_stdout):
+                rc_pr = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_pr,
+                ])
+            self.assertEqual(rc_pr, 1)
+            pr_out = pr_stdout.getvalue()
+            self.assertIn("::error title=SuiteThroughput%3A%3Aops_sec::Hard p05 regression", pr_out)
+            self.assertIn("::error title=SuiteLatency%3A%3Aframe_ms::Hard regression", pr_out)
+            self.assertIn("::error title=SuiteLatency%3A%3Aframe_ms::Hard p95 regression", pr_out)
+
+            # Non-regression failures (missing metric + parse error) still emit ::error and exit 1 even with --no-fail-on-regression.
+            os.remove(os.path.join(results_dir, "SuiteLatency.json"))
+            with open(os.path.join(results_dir, "Broken.json"), "w", encoding="utf-8") as fh:
+                fh.write("{malformed json")
+            non_reg_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", non_reg_stdout):
+                rc_non_reg = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--no-fail-on-regression",
+                    "--summary-file", os.path.join(tmp, "summary_non_reg.md"),
+                ])
+            self.assertEqual(rc_non_reg, 1)
+            non_reg_out = non_reg_stdout.getvalue()
+            self.assertIn("::warning title=SuiteThroughput%3A%3Aops_sec::Hard p05 regression", non_reg_out)
+            self.assertIn("::error title=SuiteLatency%3A%3Aframe_ms::Expected benchmark case", non_reg_out)
+            self.assertIn("::error title=Broken.json::", non_reg_out)
+
+    def test_validate_baseline_warn_on_spread_downgrades_spread_only_and_keeps_strict_default(self) -> None:
+        commit_sha = "abcdef0123456789abcdef0123456789abcdef01"
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "SuiteSpread::noisy_metric": {
+                    "suite": "SuiteSpread",
+                    "metric": "noisy_metric",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 40,
+                    "median": 1.0,
+                    "p95": 1.5,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            results_dir = os.path.join(tmp, "results")
+            os.makedirs(results_dir)
+            candidate_path = os.path.join(tmp, "candidate.json")
+            _write_json(baseline_path, baseline)
+            _write_json(
+                os.path.join(results_dir, "SuiteSpread.json"),
+                _suite_envelope("SuiteSpread", [{
+                    "metric": "noisy_metric",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 40,
+                    "median": 1.0,
+                    "p95": 5.24,  # 5.24x > 4.00x
+                }]),
+            )
+
+            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False), mock.patch.object(
+                sys, "stdout", io.StringIO()
+            ):
+                rc_write = report_benchmarks.main([
+                    "--results-dir", results_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", candidate_path,
+                    "--provenance-workflow", "Benchmark Baseline Refresh",
+                    "--provenance-run-id", "51272407688",
+                    "--no-fail-on-regression",
+                    "--summary-file", os.path.join(tmp, "summary.md"),
+                ])
+            self.assertEqual(rc_write, 0)
+
+            # With --warn-on-spread (nightly candidate refresh): emits ::warning and exits 0.
+            warn_stdout = io.StringIO()
+            warn_stderr = io.StringIO()
+            with mock.patch.object(sys, "stdout", warn_stdout), mock.patch.object(sys, "stderr", warn_stderr):
+                rc_warn = report_benchmarks.main([
+                    "--validate-baseline", candidate_path,
+                    "--require-commit",
+                    "--require-run-provenance",
+                    "--warn-on-spread",
+                ])
+            self.assertEqual(rc_warn, 0)
+            self.assertEqual(warn_stderr.getvalue(), "")
+            self.assertIn("::warning title=SuiteSpread%3A%3Anoisy_metric::", warn_stdout.getvalue())
+            self.assertIn("5.24x", warn_stdout.getvalue())
+            self.assertIn("1 spread warning(s)", warn_stdout.getvalue())
+
+            # Without --warn-on-spread (strict PR / committed baseline validation): exits 1.
+            strict_stderr = io.StringIO()
+            with mock.patch.object(sys, "stderr", strict_stderr):
+                rc_strict = report_benchmarks.main([
+                    "--validate-baseline", candidate_path,
+                    "--require-commit",
+                    "--require-run-provenance",
+                ])
+            self.assertEqual(rc_strict, 1)
+            self.assertIn("SuiteSpread::noisy_metric", strict_stderr.getvalue())
+            self.assertIn("5.24x", strict_stderr.getvalue())
+
+            # Invalid provenance still fails with exit 1 even when --warn-on-spread is set.
+            with open(candidate_path, encoding="utf-8") as fh:
+                tampered = json.load(fh)
+            tampered["commit"]["runId"] = "not-numeric"
+            tampered_path = os.path.join(tmp, "tampered.json")
+            _write_json(tampered_path, tampered)
+            tampered_stderr = io.StringIO()
+            with mock.patch.object(sys, "stderr", tampered_stderr):
+                rc_tampered = report_benchmarks.main([
+                    "--validate-baseline", tampered_path,
+                    "--require-commit",
+                    "--require-run-provenance",
+                    "--warn-on-spread",
+                ])
+            self.assertEqual(rc_tampered, 1)
+            self.assertIn("commit.runId", tampered_stderr.getvalue())
 
     @staticmethod
     def _build_synthetic_macrobenchmark_payload(
@@ -4989,6 +5207,246 @@ jobs:
                             expected_tier,
                             f"{key} should inherit tier={expected_tier!r} from sibling frameDurationCpuMs",
                         )
+
+    def test_allow_missing_metrics_exempts_missing_only_when_flag_is_set(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 20.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 30.0,
+                "p95HardThresholdPct": 60.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+            },
+            "benchmarks": {
+                "SuiteThroughput::kept_ops": {
+                    "suite": "SuiteThroughput",
+                    "metric": "kept_ops",
+                    "unit": "ops/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 1000.0,
+                    "p95": 1100.0,
+                    "p05": 900.0,
+                },
+                "SuiteThroughput::removed_ops": {
+                    "suite": "SuiteThroughput",
+                    "metric": "removed_ops",
+                    "unit": "ops/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 500.0,
+                    "p95": 550.0,
+                    "p05": 450.0,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            healthy_dir = os.path.join(tmp, "healthy")
+            regressed_dir = os.path.join(tmp, "regressed")
+            os.makedirs(healthy_dir)
+            os.makedirs(regressed_dir)
+            _write_json(baseline_path, baseline)
+
+            # Report omits removed_ops; kept_ops is healthy.
+            _write_json(
+                os.path.join(healthy_dir, "SuiteThroughput.json"),
+                _suite_envelope("SuiteThroughput", [{
+                    "metric": "kept_ops",
+                    "unit": "ops/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 1000.0,
+                    "p95": 1100.0,
+                    "p05": 900.0,
+                }]),
+            )
+            # Report omits removed_ops AND triggers p05_regression on kept_ops.
+            _write_json(
+                os.path.join(regressed_dir, "SuiteThroughput.json"),
+                _suite_envelope("SuiteThroughput", [{
+                    "metric": "kept_ops",
+                    "unit": "ops/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 980.0,
+                    "p95": 1080.0,
+                    "p05": 200.0,
+                }]),
+            )
+
+            # 1) Normal verification without --allow-missing-metrics (even with --no-fail-on-regression) must fail.
+            out_default = io.StringIO()
+            with mock.patch.object(sys, "stdout", out_default):
+                rc_default = report_benchmarks.main([
+                    "--results-dir", healthy_dir,
+                    "--baseline", baseline_path,
+                    "--no-fail-on-regression",
+                    "--summary-file", os.path.join(tmp, "summary_default.md"),
+                ])
+            self.assertEqual(rc_default, 1)
+            self.assertIn("::error title=SuiteThroughput%3A%3Aremoved_ops::", out_default.getvalue())
+
+            # 2) --allow-missing-metrics alone allows missing metrics and downgrades their annotation to ::warning.
+            out_allow_missing = io.StringIO()
+            candidate_path = os.path.join(tmp, "candidate.json")
+            with mock.patch.object(sys, "stdout", out_allow_missing):
+                rc_allow_missing = report_benchmarks.main([
+                    "--results-dir", healthy_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", candidate_path,
+                    "--allow-missing-metrics",
+                    "--summary-file", os.path.join(tmp, "summary_allow_missing.md"),
+                ])
+            self.assertEqual(rc_allow_missing, 0)
+            self.assertNotIn("::error", out_allow_missing.getvalue())
+            self.assertIn("::warning title=SuiteThroughput%3A%3Aremoved_ops::", out_allow_missing.getvalue())
+            self.assertTrue(os.path.isfile(candidate_path))
+
+            # 3) --allow-missing-metrics alone still fails when a p05_regression occurs.
+            out_missing_plus_reg = io.StringIO()
+            with mock.patch.object(sys, "stdout", out_missing_plus_reg):
+                rc_missing_plus_reg = report_benchmarks.main([
+                    "--results-dir", regressed_dir,
+                    "--baseline", baseline_path,
+                    "--allow-missing-metrics",
+                    "--summary-file", os.path.join(tmp, "summary_missing_plus_reg.md"),
+                ])
+            self.assertEqual(rc_missing_plus_reg, 1)
+            self.assertIn("::warning title=SuiteThroughput%3A%3Aremoved_ops::", out_missing_plus_reg.getvalue())
+            self.assertIn("::error title=SuiteThroughput%3A%3Akept_ops::Hard p05 regression", out_missing_plus_reg.getvalue())
+
+            # 4) Refresh mode (--no-fail-on-regression + --allow-missing-metrics) succeeds on missing + p05_regression.
+            out_refresh = io.StringIO()
+            with mock.patch.object(sys, "stdout", out_refresh):
+                rc_refresh = report_benchmarks.main([
+                    "--results-dir", regressed_dir,
+                    "--baseline", baseline_path,
+                    "--no-fail-on-regression",
+                    "--allow-missing-metrics",
+                    "--summary-file", os.path.join(tmp, "summary_refresh.md"),
+                ])
+            self.assertEqual(rc_refresh, 0)
+            self.assertNotIn("::error", out_refresh.getvalue())
+            self.assertIn("::warning title=SuiteThroughput%3A%3Aremoved_ops::", out_refresh.getvalue())
+            self.assertIn("::warning title=SuiteThroughput%3A%3Akept_ops::Hard p05 regression", out_refresh.getvalue())
+
+    def test_validate_benchmark_suite_completeness_detects_missing_literal_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_path = os.path.join(
+                tmp, "core", "src", "benchmarkTest", "kotlin", "DriftBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_path), exist_ok=True)
+            with open(suite_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'package app.linkpoint.core\n'
+                    'import app.linkpoint.benchmark.BenchmarkReporter\n'
+                    'private const val SUITE = "DriftBenchmarkTest"\n'
+                    'class DriftBenchmarkTest {\n'
+                    '    fun runBench(size: Int, metricVar: String) {\n'
+                    '        BenchmarkReporter.recordNanos(\n'
+                    '            suite = SUITE,\n'
+                    '            metric = "existing_op",\n'
+                    '            samplesNanos = longArrayOf(1L),\n'
+                    '        )\n'
+                    '        BenchmarkReporter.recordSamples(\n'
+                    '            suite = "DriftBenchmarkTest",\n'
+                    '            metric = "missing_literal_op",\n'
+                    '            unit = "ms",\n'
+                    '            samples = doubleArrayOf(1.0),\n'
+                    '        )\n'
+                    '        BenchmarkReporter.recordValue("DriftBenchmarkTest", "missing_positional_op", "ms", 1.0)\n'
+                    '        BenchmarkReporter.recordNanos(suite = SUITE, metric = "dynamic_${size}", samplesNanos = longArrayOf(1L))\n'
+                    '        BenchmarkReporter.recordNanos(suite = SUITE, metric = metricVar, samplesNanos = longArrayOf(1L))\n'
+                    '        // BenchmarkReporter.recordNanos(suite = SUITE, metric = "commented_out_op", samplesNanos = longArrayOf(1L))\n'
+                    '        /* BenchmarkReporter.recordNanos(suite = SUITE, metric = "block_commented_op", samplesNanos = longArrayOf(1L)) */\n'
+                    '    }\n'
+                    '}\n'
+                )
+
+            baseline_doc = {
+                "schemaVersion": 1,
+                "commit": {"sha": "0123456789abcdef0123456789abcdef01234567"},
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "minDeltaAbs": 0.05,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "benchmarks": {
+                    "DriftBenchmarkTest::existing_op": {
+                        "suite": "DriftBenchmarkTest",
+                        "metric": "existing_op",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 30,
+                        "median": 1.0,
+                        "p95": 1.2,
+                    },
+                },
+            }
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, baseline_doc)
+
+            # Existing suite-level validation remains unchanged until a real refresh is promoted.
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                self.assertEqual(report_benchmarks.main([
+                    "--validate-baseline", baseline_path,
+                    "--check-suites-root", tmp,
+                ]), 0)
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_fail = report_benchmarks.main([
+                    "--validate-baseline", baseline_path,
+                    "--check-suites-root", tmp,
+                    "--require-static-benchmark-metrics",
+                ])
+            self.assertEqual(rc_fail, 1)
+            err_text = stderr_buf.getvalue()
+            self.assertIn("DriftBenchmarkTest::missing_literal_op", err_text)
+            self.assertIn("DriftBenchmarkTest::missing_positional_op", err_text)
+            self.assertNotIn("dynamic_", err_text)
+            self.assertNotIn("commented_out_op", err_text)
+            self.assertNotIn("block_commented_op", err_text)
+
+            # Adding both missing literal metrics makes validation succeed.
+            for metric_name in ("missing_literal_op", "missing_positional_op"):
+                baseline_doc["benchmarks"][f"DriftBenchmarkTest::{metric_name}"] = {
+                    "suite": "DriftBenchmarkTest",
+                    "metric": metric_name,
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 1.0,
+                    "p95": 1.2,
+                }
+            _write_json(baseline_path, baseline_doc)
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc_ok = report_benchmarks.main([
+                    "--validate-baseline", baseline_path,
+                    "--check-suites-root", tmp,
+                    "--require-static-benchmark-metrics",
+                ])
+            self.assertEqual(rc_ok, 0)
+
+    def test_committed_jvm_benchmark_baseline_passes_existing_suite_level_checks(self) -> None:
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        baseline_path = os.path.join(repo_root, "tools", "ci", "benchmark_baseline.json")
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "benchmark-baseline-refresh.yml")
+        with mock.patch.object(sys, "stdout", io.StringIO()):
+            rc = report_benchmarks.main([
+                "--validate-baseline", baseline_path,
+                "--require-commit",
+                "--require-max-spread",
+                "--check-refresh-workflow", workflow_path,
+                "--check-suites-root", repo_root,
+            ])
+        self.assertEqual(rc, 0)
 
 
 if __name__ == "__main__":

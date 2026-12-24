@@ -215,6 +215,7 @@ object WorldPicker {
         selfAvatarId: UUID? = null,
         ignoreAvatars: Boolean = false,
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.INACTIVE,
+        candidateFilter: ((SimObject) -> Boolean)? = null,
     ): PickHit? {
         val candidates = ArrayList<ObbCandidate>()
         val hideAllSelfInMouselook =
@@ -253,6 +254,7 @@ object WorldPicker {
             ) {
                 continue
             }
+            if (candidateFilter != null && !candidateFilter(obj)) continue
 
             val wt = transformProvider?.invoke(obj) ?: scene.worldTransform(obj) ?: continue
             val worldPos = wt.first

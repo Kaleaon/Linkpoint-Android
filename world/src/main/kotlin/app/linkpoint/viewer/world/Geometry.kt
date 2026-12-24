@@ -1065,59 +1065,6 @@ object Geometry {
     ): GpuFace = uploadConsolidatedRigged(engine, listOf(f), maxBoneIndex, scratchPool).firstOrNull()
         ?: uploadPacked(engine, packRiggedFace(f, maxBoneIndex, scratchPool))
 
-    /**
-     * Encode an orthonormalized TBN frame `(T, B, N)` with [handedness] (`>= 0f` right-handed,
-     * `< 0f` left-handed / mirrored UV) into a Filament-compatible `SHORT4` normalized quaternion.
-     *
-     * Orthonormalizes `T` against `N` via Gram-Schmidt, constructs right-handed `B = cross(N, T)`
-     * so `[T, B, N]` is a proper rotation matrix, converts it to a unit quaternion, and encodes
-     * [handedness] in the sign of `qw` (clamped away from zero so Filament always reads the
-     * intended handedness after `SHORT4` quantization). Falls back to
-     * [packNormalToTangentQuatShort4] if `T` is near zero or parallel to `N`.
-     */
-    internal fun packTangentFrameToShort4(
-        nxIn: Float,
-        nyIn: Float,
-        nzIn: Float,
-        txIn: Float,
-        tyIn: Float,
-        tzIn: Float,
-        handedness: Float,
-        out: ByteBuffer,
-    ) {
-        val nLenSq = nxIn * nxIn + nyIn * nyIn + nzIn * nzIn
-        val nx: Float
-        val ny: Float
-        val nz: Float
-        if (nLenSq.isFinite() && nLenSq > 1e-12f) {
-            val invN = 1f / sqrt(nLenSq)
-            nx = nxIn * invN
-            ny = nyIn * invN
-            nz = nzIn * invN
-        } else {
-            nx = 0f
-            ny = 0f
-            nz = 1f
-        }
-
-        // Gram-Schmidt orthonormalize T against N.
-        val nDotT = nx * txIn + ny * tyIn + nz * tzIn
-        var tx = txIn - nx * nDotT
-        var ty = tyIn - ny * nDotT
-        var tz = tzIn - nz * nDotT
-        val tLenSq = tx * tx + ty * ty + tz * tz
-        if (!tLenSq.isFinite() || tLenSq <= 1e-12f) {
-            packNormalToTangentQuatShort4(nx, ny, nz, out)
-            return
-        }
-        val invT = 1f / sqrt(tLenSq)
-        tx *= invT
-        ty *= invT
-        tz *= invT
-
-        packOrthonormalTbnToShort4(nx, ny, nz, tx, ty, tz, handedness, out)
-    }
-
     private fun packOrthonormalTbnToShort4(
         nx: Float,
         ny: Float,
@@ -1612,31 +1559,45 @@ object Geometry {
      * Re-upload morphed bind-pose vertex positions and tangent frames into stream 0 of a
      * consolidated multi-face [VertexBuffer] (such as a dedicated GPU-skinned system avatar body)
      * without touching skin weights (stream 1) or the index buffer.
+     *
+     * When [ownedFaces] is provided, only indices where `ownedFaces[i]` is `true` are validated
+     * against their shared dedicated [VertexBuffer] and packed into stream 0, leaving shared
+     * unmorphed faces (`FACE_UPPER`, `FACE_LOWER`) untouched.
      */
     fun updateConsolidatedVertices(
         engine: Engine,
         gpuFaces: List<GpuFace>,
         faces: List<MeshFace>,
         stagingPool: NativeBufferPool? = null,
+        ownedFaces: BooleanArray? = null,
     ): Boolean {
         if (gpuFaces.isEmpty() || gpuFaces.size != faces.size) return false
-        val sharedVb = gpuFaces[0].vb
+        var sharedVb: VertexBuffer? = null
         var totalVertices = 0
         for (i in faces.indices) {
+            if (ownedFaces != null && (i >= ownedFaces.size || !ownedFaces[i])) continue
             val gf = gpuFaces[i]
             val f = faces[i]
-            if (gf.vb !== sharedVb || f.vertexCount != gf.vertexCount || f.vertexCount <= 0) return false
+            if (sharedVb == null) {
+                sharedVb = gf.vb
+            } else if (gf.vb !== sharedVb) {
+                return false
+            }
+            if (f.vertexCount != gf.vertexCount || f.vertexCount <= 0) return false
             totalVertices += f.vertexCount
         }
+        val targetVb = sharedVb ?: return false
+        if (totalVertices <= 0) return false
         val pool = stagingPool ?: defaultScratchPool
         val vertexBytes = totalVertices * STRIDE
         val vertexSlab = pool.acquire(vertexBytes)
         return try {
             for (i in faces.indices) {
+                if (ownedFaces != null && (i >= ownedFaces.size || !ownedFaces[i])) continue
                 val _ = packFaceVerticesInto(faces[i], vertexSlab)
             }
             vertexSlab.flip()
-            submitVertexBuffer(engine, sharedVb, 0, vertexSlab, vertexBytes, pool)
+            submitVertexBuffer(engine, targetVb, 0, vertexSlab, vertexBytes, pool)
             true
         } catch (t: Throwable) {
             pool.release(vertexSlab)
