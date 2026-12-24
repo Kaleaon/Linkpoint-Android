@@ -1156,7 +1156,7 @@ class LocalGridServer(
     }
 
     private fun serveUdp() {
-        val packetBuffer = ByteArray(65_507)
+        val packetBuffer = ByteArray(MAX_UDP_DATAGRAM_BYTES)
         while (running) {
             val datagram = DatagramPacket(packetBuffer, packetBuffer.size)
             try {
@@ -2459,6 +2459,7 @@ class LocalGridServer(
         const val MAX_HTTP_QUEUE_CAPACITY = 32
         const val DEFAULT_MAX_BODY_BYTES = 1 * 1024 * 1024
         const val DEFAULT_UDP_SOCKET_BUFFER_BYTES = 1 * 1024 * 1024
+        const val MAX_UDP_DATAGRAM_BYTES = 4_096
         const val MAX_LOGIN_FAILURES = 5
         const val LOGIN_LOCKOUT_MS = 60_000L
         private const val DEFAULT_HTTP_WORKER_KEEP_ALIVE_SECONDS = 30L

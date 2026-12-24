@@ -555,7 +555,7 @@ class ThemedModalChromeContractTest {
         val dialogSrc = readUiSource("components/ThemedDialog.kt")
         val sheetSrc = readUiSource("components/ThemedBottomSheet.kt")
         val confirmSrc = readUiSource("components/ConfirmDestructiveDialog.kt")
-        val overlaySrc = readUiSource("components/AccessibleControls.kt")
+        val overlaySrc = readUiSource("components/AccessibleControls.kt") + readUiSource("components/AccessibleModalOverlayHost.kt")
         val controlsSrc = readUiSource("components/ThemedControls.kt")
         val eventReminderSrc = readUiSource("EventReminderDialog.kt")
 

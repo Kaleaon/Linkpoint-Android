@@ -101,6 +101,7 @@ fun HopItineraryHudPill(
             width = look.controlBorderWidth,
         ),
     ) {
+        val densityTokens = look.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -109,7 +110,7 @@ fun HopItineraryHudPill(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 ThemedIconButton(
                     onClick = onToggleCollapsed,
