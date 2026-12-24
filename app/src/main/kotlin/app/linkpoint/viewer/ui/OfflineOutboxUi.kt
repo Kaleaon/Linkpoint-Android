@@ -19,21 +19,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Outbox
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -233,7 +226,7 @@ internal fun OfflineOutboxTab(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -278,7 +271,7 @@ internal fun OfflineOutboxTab(
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.offline_hub_chat_dismiss_status_cd),
                                 tint = cs.error,
                             )
@@ -322,7 +315,7 @@ internal fun OfflineOutboxTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_outbox_list"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         contentPadding = PaddingValues(bottom = 12.dp),
                     ) {
                         items(items, key = { it.id }) { item ->
@@ -498,13 +491,13 @@ internal fun OfflineOutboxItemCard(
         )
 
         is OfflineOutboxPayload.OfflineNotecardDraft -> Triple(
-            Icons.Filled.Description,
+            LinkpointIcons.Inventory.Notecard,
             stringResource(R.string.offline_outbox_item_notecard_title, payload.title),
             payload.bodyText.ifBlank { payload.description },
         )
 
         is OfflineOutboxPayload.DeferredOutfitEquip -> Triple(
-            Icons.Filled.Checkroom,
+            LinkpointIcons.Avatar.Outfit,
             payload.outfitTitle,
             stringResource(
                 if (payload.replace) {
@@ -586,15 +579,15 @@ internal fun OfflineOutboxItemCard(
             }
 
             if (isStale) {
-                Surface(
+                ThemedSurface(
                     shape = LocalLinkpointLook.current.badgeShape,
-                    color = cs.tertiaryContainer,
+                    containerColor = cs.tertiaryContainer,
                     modifier = Modifier.testTag("offline_outbox_stale_${item.id}"),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Schedule,
@@ -650,7 +643,7 @@ internal fun OfflineOutboxItemCard(
                         .testTag("offline_outbox_edit_${item.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Edit,
+                        imageVector = LinkpointIcons.Action.Edit,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -667,7 +660,7 @@ internal fun OfflineOutboxItemCard(
                             .testTag("offline_outbox_retry_${item.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -684,7 +677,7 @@ internal fun OfflineOutboxItemCard(
                         .testTag("offline_outbox_discard_${item.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Delete,
+                        imageVector = LinkpointIcons.Action.Trash,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -704,9 +697,9 @@ private fun OfflineOutboxStatusBadge(status: OfflineOutboxItemStatus) {
         OfflineOutboxItemStatus.SYNCING -> Triple(cs.primaryContainer, cs.onPrimaryContainer, R.string.offline_outbox_status_syncing)
         OfflineOutboxItemStatus.FAILED -> Triple(cs.errorContainer, cs.onErrorContainer, R.string.offline_outbox_status_failed)
     }
-    Surface(
+    ThemedSurface(
         shape = LocalLinkpointLook.current.badgeShape,
-        color = bg,
+        containerColor = bg,
     ) {
         Text(
             text = stringResource(labelRes),
@@ -811,7 +804,7 @@ internal fun OfflineOutboxImReplyDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = stringResource(R.string.offline_outbox_im_dialog_recipient, recipientName),
                 style = MaterialTheme.typography.labelLarge,
@@ -900,7 +893,7 @@ internal fun OfflineOutboxNotecardDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             ThemedTextField(
                 value = title,
                 onValueChange = {
@@ -1019,7 +1012,7 @@ internal fun OfflineOutboxOutfitEditDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = outfitTitle,
                 style = MaterialTheme.typography.titleSmall,
@@ -1113,7 +1106,7 @@ internal fun OfflineOutboxStudioBuildEditDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = payload.projectName,
                 style = MaterialTheme.typography.titleSmall,
@@ -1243,7 +1236,7 @@ internal fun OfflineOutboxReadyBanner(
                     .testTag("offline_outbox_banner_dismiss_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = LinkpointIcons.Action.Close,
                     contentDescription = stringResource(R.string.offline_outbox_banner_dismiss_cd),
                 )
             }
@@ -1302,7 +1295,7 @@ internal fun OfflineOutboxReviewSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             syncNotice?.let { notice ->
                 Text(
@@ -1320,7 +1313,7 @@ internal fun OfflineOutboxReviewSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("offline_outbox_review_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 items(items, key = { it.id }) { item ->
@@ -1341,7 +1334,7 @@ internal fun OfflineOutboxReviewSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
@@ -1372,7 +1365,7 @@ internal fun OfflineOutboxReviewSheet(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            imageVector = LinkpointIcons.Comms.Send,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

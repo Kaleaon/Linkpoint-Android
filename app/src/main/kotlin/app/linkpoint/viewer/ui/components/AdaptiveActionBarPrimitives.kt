@@ -553,9 +553,9 @@ fun AdaptiveCardActionBar(
                 )
             }
         } else {
-            // STACKED_ROWS: at large font scales or narrow widths (< 240.dp, e.g. 320dp drawer cards)
-            // stack every button full-width; otherwise pair the first two actions on row 1 and place
-            // any 3rd+ action on a clean second row.
+            // STACKED_ROWS: at large font scales or narrow card widths (< 240.dp) stack every button
+            // full-width so action labels never crush; otherwise pair the first two actions on row 1
+            // and place any 3rd+ action on a clean second row.
             if (
                 fontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD ||
                 maxWidth < 240.dp ||

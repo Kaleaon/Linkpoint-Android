@@ -92,6 +92,7 @@ class BodyShapeStudioTest {
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldToolsMenuSheet.kt"),
                 File(file.parentFile, "WorldCameraControlsSheet.kt"),
             )
 
@@ -209,10 +210,7 @@ class BodyShapeStudioTest {
         val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
         val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         val bomDialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt")
+        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
 
         assertTrue("Must keep shape_reset_defaults testTag", studioSrc.contains("\"shape_reset_defaults\""))
         assertTrue("Must keep shape_sync_grid testTag", studioSrc.contains("\"shape_sync_grid\""))

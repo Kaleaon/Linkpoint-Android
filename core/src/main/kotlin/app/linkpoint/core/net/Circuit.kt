@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,6 +95,7 @@ class Circuit @JvmOverloads constructor(
     private val packetsReceivedCount = AtomicLong(0L)
     private val packetsResentCount = AtomicLong(0L)
     private val packetsLostCount = AtomicLong(0L)
+    private val packetsWithLossCount = AtomicLong(0L)
     private val bytesSentCount = AtomicLong(0L)
     private val bytesReceivedCount = AtomicLong(0L)
 
@@ -106,6 +108,7 @@ class Circuit @JvmOverloads constructor(
     private val bucketPacketsSent = LongArray(TELEMETRY_WINDOW_BUCKETS)
     private val bucketPacketsResent = LongArray(TELEMETRY_WINDOW_BUCKETS)
     private val bucketPacketsLost = LongArray(TELEMETRY_WINDOW_BUCKETS)
+    private val bucketPacketsWithLoss = LongArray(TELEMETRY_WINDOW_BUCKETS)
 
     /** Total reliable packets resent due to missing acknowledgements. */
     val packetsResent: Long get() = packetsResentCount.get()
@@ -122,13 +125,17 @@ class Circuit @JvmOverloads constructor(
     /** Total UDP packets transmitted on this circuit. */
     val packetsSent: Long get() = packetsSentCount.get()
 
-    /** Estimated packet loss ratio in `[0f, 1f]` computed from resent and dropped reliable packets. */
+    /**
+     * Estimated packet loss ratio in `[0f, 1f]` measuring the fraction of unique sent packets
+     * that experienced retransmission or terminal expiry (counted at most once per packet so
+     * multi-retry packets and expired packets are never double-counted).
+     */
     val packetLossRatio: Float
         get() {
             val sent = packetsSentCount.get()
             if (sent <= 0L) return 0f
-            val dropped = packetsResentCount.get() + packetsLostCount.get()
-            return (dropped.toFloat() / sent.toFloat()).coerceIn(0f, 1f)
+            val affected = packetsWithLossCount.get()
+            return (affected.toFloat() / sent.toFloat()).coerceIn(0f, 1f)
         }
 
     private fun recordWindowSample(
@@ -138,6 +145,7 @@ class Circuit @JvmOverloads constructor(
         sent: Long = 0L,
         resent: Long = 0L,
         lost: Long = 0L,
+        withLoss: Long = 0L,
     ) {
         val sec = Math.floorDiv(nowMs, TELEMETRY_BUCKET_MS)
         val idx = Math.floorMod(sec, TELEMETRY_WINDOW_BUCKETS)
@@ -152,12 +160,14 @@ class Circuit @JvmOverloads constructor(
                 bucketPacketsSent[idx] = 0L
                 bucketPacketsResent[idx] = 0L
                 bucketPacketsLost[idx] = 0L
+                bucketPacketsWithLoss[idx] = 0L
             }
             if (bytesIn > 0L) bucketBytesIn[idx] += bytesIn
             if (bytesOut > 0L) bucketBytesOut[idx] += bytesOut
             if (sent > 0L) bucketPacketsSent[idx] += sent
             if (resent > 0L) bucketPacketsResent[idx] += resent
             if (lost > 0L) bucketPacketsLost[idx] += lost
+            if (withLoss > 0L) bucketPacketsWithLoss[idx] += withLoss
         }
     }
 
@@ -172,6 +182,7 @@ class Circuit @JvmOverloads constructor(
         var winSent = 0L
         var winResent = 0L
         var winLost = 0L
+        var winWithLoss = 0L
         val windowDurationSec: Float
         synchronized(telemetryLock) {
             for (i in 0 until TELEMETRY_WINDOW_BUCKETS) {
@@ -184,6 +195,7 @@ class Circuit @JvmOverloads constructor(
                         winSent += bucketPacketsSent[i]
                         winResent += bucketPacketsResent[i]
                         winLost += bucketPacketsLost[i]
+                        winWithLoss += bucketPacketsWithLoss[i]
                     }
                 }
             }
@@ -207,7 +219,7 @@ class Circuit @JvmOverloads constructor(
             0f
         }
         val windowLoss = if (winSent > 0L) {
-            ((winResent + winLost).toFloat() / winSent.toFloat()).coerceIn(0f, 1f)
+            (winWithLoss.toFloat() / winSent.toFloat()).coerceIn(0f, 1f)
         } else {
             0f
         }
@@ -219,8 +231,9 @@ class Circuit @JvmOverloads constructor(
         val sentTotal = packetsSentCount.get()
         val resentTotal = packetsResentCount.get()
         val lostTotal = packetsLostCount.get()
+        val withLossTotal = packetsWithLossCount.get()
         val lifetimeLoss = if (sentTotal > 0L) {
-            ((resentTotal + lostTotal).toFloat() / sentTotal.toFloat()).coerceIn(0f, 1f)
+            (withLossTotal.toFloat() / sentTotal.toFloat()).coerceIn(0f, 1f)
         } else {
             0f
         }
@@ -245,7 +258,12 @@ class Circuit @JvmOverloads constructor(
         class Packet(val bytes: ByteArray) : SendItem
         class FlushBarrier(val ack: CompletableDeferred<Unit>) : SendItem
     }
-    private data class MaintenanceProgress(val completed: Long = 0L, val active: Boolean = false)
+    private data class MaintenanceProgress(
+        val completed: Long = 0L,
+        val active: Boolean = false,
+        val requestedWakeGen: Long = 0L,
+        val completedWakeGen: Long = 0L,
+    )
 
     private val pending = ConcurrentHashMap<Int, Pending>()
     private val toAck = java.util.Collections.synchronizedList(ArrayList<Int>())
@@ -266,6 +284,7 @@ class Circuit @JvmOverloads constructor(
     @Volatile private var maintenanceJob: Job? = null
 
     @Volatile private var closed = false
+    private val closeCircuitSent = java.util.concurrent.atomic.AtomicBoolean(false)
     internal val isClosed: Boolean get() = closed
     internal val isSocketClosed: Boolean get() = synchronized(socketLock) { socket.isClosed }
     internal val currentSocketTimeoutMs: Int get() = synchronized(socketLock) { socket.soTimeout }
@@ -679,17 +698,27 @@ class Circuit @JvmOverloads constructor(
      * circuit closes / stops).
      */
     internal suspend fun wakeMaintenanceAndAwait(timeoutMs: Long): Boolean {
-        val before = _maintenanceProgress.value
-        if (closed || timeoutMs <= 0L || !before.active || maintenanceJob?.isActive != true) {
+        if (closed || timeoutMs <= 0L || maintenanceJob?.isActive != true) {
             wakeMaintenance()
             return false
         }
-        val target = before.completed + 1L
+        val after = _maintenanceProgress.updateAndGet { current ->
+            if (current.active) {
+                current.copy(requestedWakeGen = current.requestedWakeGen + 1L)
+            } else {
+                current
+            }
+        }
+        if (!after.active) {
+            wakeMaintenance()
+            return false
+        }
+        val wakeGen = after.requestedWakeGen
         wakeMaintenance()
         val result = withTimeoutOrNull(timeoutMs) {
-            _maintenanceProgress.first { it.completed >= target || !it.active || closed }
+            _maintenanceProgress.first { it.completedWakeGen >= wakeGen || !it.active || closed }
         }
-        return result != null && result.completed >= target
+        return result != null && result.completedWakeGen >= wakeGen
     }
 
     internal fun nextMaintenanceDeadlineAt(): Long {
@@ -722,27 +751,38 @@ class Circuit @JvmOverloads constructor(
     private suspend fun maintenanceLoop() {
         try {
             while (scope.isActive && !closed) {
-                val now = monotonicClock()
-                val deadline = nextMaintenanceDeadlineAt()
-                if (deadline == Long.MAX_VALUE) {
-                    val result = maintenanceWake.receiveCatching()
-                    if (result.isClosed || closed || !scope.isActive) return
+                val progress = _maintenanceProgress.value
+                if (progress.requestedWakeGen > progress.completedWakeGen) {
+                    val _ = maintenanceWake.tryReceive()
                 } else {
-                    val waitMs = deadline - now
-                    if (waitMs > 0L) {
-                        val _ = withTimeoutOrNull(waitMs) {
-                            maintenanceWake.receiveCatching()
+                    val now = monotonicClock()
+                    val deadline = nextMaintenanceDeadlineAt()
+                    if (deadline == Long.MAX_VALUE) {
+                        val result = maintenanceWake.receiveCatching()
+                        if (result.isClosed || closed || !scope.isActive) return
+                    } else {
+                        val waitMs = deadline - now
+                        if (waitMs > 0L) {
+                            val _ = withTimeoutOrNull(waitMs) {
+                                maintenanceWake.receiveCatching()
+                            }
+                            if (closed || !scope.isActive) return
                         }
-                        if (closed || !scope.isActive) return
                     }
                 }
                 if (closed || !scope.isActive) return
+                val cycleWakeGen = _maintenanceProgress.value.requestedWakeGen
                 _maintenanceWakeCount.update { it + 1L }
                 val tickNow = monotonicClock()
                 flushAcksIfDue(tickNow)
                 resend(tickNow)
                 checkPing(tickNow)
-                _maintenanceProgress.update { it.copy(completed = it.completed + 1L) }
+                _maintenanceProgress.update {
+                    it.copy(
+                        completed = it.completed + 1L,
+                        completedWakeGen = maxOf(it.completedWakeGen, cycleWakeGen),
+                    )
+                }
             }
         } finally {
             _maintenanceProgress.update { it.copy(active = false) }
@@ -805,28 +845,35 @@ class Circuit @JvmOverloads constructor(
         for (chunk in batch.chunked(255)) send(Messages.packetAck(chunk))
     }
 
+    private fun sendDirectLocked(targetSocket: DatagramSocket, msg: Outgoing): Boolean {
+        if (targetSocket.isClosed) return false
+        val seq = sequence.incrementAndGet()
+        val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
+        val bytes = if (msg.zeroCoded) {
+            PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
+        } else {
+            PacketCodec.encode(seq, flags, msg.id, msg.body)
+        }
+        val now = monotonicClock()
+        val _ = packetsSentCount.incrementAndGet()
+        recordWindowSample(now, sent = 1L)
+        return try {
+            targetSocket.send(DatagramPacket(bytes, bytes.size, remote))
+            val size = bytes.size.toLong()
+            val _ = bytesSentCount.addAndGet(size)
+            recordWindowSample(now, bytesOut = size)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun flushAcksDirectlyLocked(targetSocket: DatagramSocket) {
         if (targetSocket.isClosed) return
         val batch = drainPendingAcks()
         if (batch.isEmpty()) return
         for (chunk in batch.chunked(255)) {
-            val msg = Messages.packetAck(chunk)
-            val seq = sequence.incrementAndGet()
-            val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
-            val bytes = if (msg.zeroCoded) {
-                PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
-            } else {
-                PacketCodec.encode(seq, flags, msg.id, msg.body)
-            }
-            val now = monotonicClock()
-            val _ = packetsSentCount.incrementAndGet()
-            recordWindowSample(now, sent = 1L)
-            try {
-                targetSocket.send(DatagramPacket(bytes, bytes.size, remote))
-                val size = bytes.size.toLong()
-                val _ = bytesSentCount.addAndGet(size)
-                recordWindowSample(now, bytesOut = size)
-            } catch (_: Exception) {
+            if (!sendDirectLocked(targetSocket, Messages.packetAck(chunk))) {
                 return
             }
         }
@@ -853,31 +900,42 @@ class Circuit @JvmOverloads constructor(
             if (p.tries >= maxResends) {
                 pending.remove(seq)
                 val _ = packetsLostCount.incrementAndGet()
-                recordWindowSample(now, lost = 1L)
+                val firstLossForPacket = if (p.tries == 0) 1L else 0L
+                if (firstLossForPacket > 0L) {
+                    val _ = packetsWithLossCount.incrementAndGet()
+                }
+                recordWindowSample(now, lost = 1L, withLoss = firstLossForPacket)
                 _lost.tryEmit(p.id)
                 continue
             }
+            val firstLossForPacket = if (p.tries == 0) 1L else 0L
             p.tries++
             p.sentAt = now
             val _ = packetsResentCount.incrementAndGet()
-            recordWindowSample(now, resent = 1L)
+            if (firstLossForPacket > 0L) {
+                val _ = packetsWithLossCount.incrementAndGet()
+            }
+            recordWindowSample(now, resent = 1L, withLoss = firstLossForPacket)
             val resentBytes = p.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
             p.bytes = resentBytes
             transmit(resentBytes)
         }
     }
 
-    fun close() {
+    fun close(sendCloseCircuit: Boolean = false) {
         closed = true
         _maintenanceProgress.update { it.copy(active = false) }
         val _ = sendQueue.close()
         drainPendingSendBarriers()
         val _ = maintenanceWake.close()
-        jobs.forEach { it.cancel() }
         synchronized(socketLock) {
             flushAcksDirectlyLocked(socket)
+            if (sendCloseCircuit && closeCircuitSent.compareAndSet(false, true)) {
+                val _ = sendDirectLocked(socket, Messages.closeCircuit())
+            }
             val _ = runCatching { socket.close() }
         }
+        jobs.forEach { it.cancel() }
     }
 
     companion object {

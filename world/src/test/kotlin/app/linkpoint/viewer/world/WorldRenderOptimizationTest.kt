@@ -856,10 +856,15 @@ class WorldRenderOptimizationTest {
             WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(10_000, 1.0f, DeviceTier.STANDARD),
         )
 
-        // Preserves 0 (unlimited) across all tiers and scales
+        // Preserves 0 (unlimited) on STANDARD and HIGH_END, while CONSTRAINED clamps <= 0 to 35k base before scaling
         assertEquals(0, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(0, 1.0f, DeviceTier.STANDARD))
-        assertEquals(0, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(0, 0.50f, DeviceTier.CONSTRAINED))
-        assertEquals(0, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(-1, 0.75f, DeviceTier.CONSTRAINED))
+        assertEquals(0, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(0, 0.50f, DeviceTier.HIGH_END))
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity,
+            WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(0, 1.0f, DeviceTier.CONSTRAINED),
+        )
+        assertEquals(17_500, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(0, 0.50f, DeviceTier.CONSTRAINED))
+        assertEquals(26_250, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(-1, 0.75f, DeviceTier.CONSTRAINED))
 
         // Handles NaN and out-of-range scales safely
         assertEquals(120_000, WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(120_000, Float.NaN, DeviceTier.STANDARD))
@@ -1986,6 +1991,7 @@ class WorldRenderOptimizationTest {
             "prim.mat",
             "prim_mask.mat",
             "prim_blend.mat",
+            "prim_blend_2pass.mat",
         )
         for (name in corePrimNames) {
             val expanded = readExpanded(name)
@@ -1998,17 +2004,10 @@ class WorldRenderOptimizationTest {
                 "$name must strip unused stereo variants via variantFilter",
                 parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) },
             )
-            if (name in litCorePrimNames) {
-                assertFalse(
-                    "$name must retain vsm variants so PCSS soft shadows do not fail with missing variants",
-                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
-                )
-            } else {
-                assertTrue(
-                    "$name must strip unused vsm variants via variantFilter",
-                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
-                )
-            }
+            assertFalse(
+                "$name must retain VSM depth variants for shadow rendering, even when unlit (issue #3979)",
+                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+            )
             assertEquals(name.removeSuffix(".mat"), parsed.name)
             assertTrue("$name requires uv0 & tangents", "uv0" in parsed.requires && "tangents" in parsed.requires)
             assertTrue("$name declares uGlow", parsed.parameters.any { it.name == "uGlow" })

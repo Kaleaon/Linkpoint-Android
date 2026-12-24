@@ -108,14 +108,14 @@ class EventQueueBackoffAndWatchdogTest {
     }
 
     @Test
-    fun held503And504AreStillTreatedAsTransientFailures(): Unit = runBlocking {
-        for (status in listOf(503, 504)) {
+    fun held503AndFast504AreStillTreatedAsTransientFailures(): Unit = runBlocking {
+        for ((status, elapsedMs) in listOf(503 to 10_000L, 504 to 100L)) {
             val nowMs = AtomicLong(1_000L)
             val pollSuccesses = AtomicInteger(0)
             val transientFailures = CopyOnWriteArrayList<Int>()
             val http = FakeHttp { _, _ ->
-                // Even when held past minHeldPollMs, 503/504 are always transient failures.
-                nowMs.addAndGet(10_000L)
+                // Held 503 and fast (< minHeldPollMs) 504 are always transient failures.
+                nowMs.addAndGet(elapsedMs)
                 HttpResponse(status, ByteArray(0))
             }
             val sc = scope()
@@ -144,11 +144,11 @@ class EventQueueBackoffAndWatchdogTest {
         }
     }
 
-    // ---- AC 2: Held 499/502 >= minHeldPollMs reset failures and invoke onPollSuccess --------
+    // ---- AC 2: Held 499/502/504 >= minHeldPollMs reset failures and invoke onPollSuccess ----
 
     @Test
-    fun held499And502ResetFailuresAndInvokeOnPollSuccess(): Unit = runBlocking {
-        for (heldStatus in listOf(499, 502)) {
+    fun held499And502And504ResetFailuresAndInvokeOnPollSuccess(): Unit = runBlocking {
+        for (heldStatus in listOf(499, 502, 504)) {
             val nowMs = AtomicLong(1_000L)
             val calls = AtomicInteger(0)
             val pollSuccesses = AtomicInteger(0)
@@ -1432,7 +1432,8 @@ class EventQueueBackoffAndWatchdogTest {
             assertEquals(100f, snap.avgPollMs ?: -1f, 0.01f)
             assertEquals(2L, snap.idleTimeoutCount)
             assertEquals(2L, snap.idleHoldCount)
-            assertEquals(0L, snap.errorPollCount)
+            // The terminating HTTP 404 exit is counted as an error poll.
+            assertEquals(1L, snap.errorPollCount)
         } finally {
             sc.cancel()
         }
@@ -1500,7 +1501,7 @@ class EventQueueBackoffAndWatchdogTest {
             assertEquals(EventQueueExit.GONE_404, exit)
             assertEquals(listOf(50L to 200), reportedElapsed.toList())
             assertEquals(listOf(30_000L to 499, 30_000L to 502), reportedIdle.toList())
-            assertEquals(listOf(200L to 500), reportedErrors.toList())
+            assertEquals(listOf(200L to 500, 0L to 404), reportedErrors.toList())
             val snap = eq.pollLatencySnapshot()
             assertEquals(1L, snap.pollCount)
             assertEquals(50L, snap.lastPollMs)
@@ -1508,7 +1509,7 @@ class EventQueueBackoffAndWatchdogTest {
             assertEquals(50L, snap.maxPollMs)
             assertEquals(2L, snap.idleHoldCount)
             assertEquals(2L, snap.idleTimeoutCount)
-            assertEquals(1L, snap.errorPollCount)
+            assertEquals(2L, snap.errorPollCount)
         } finally {
             sc.cancel()
         }
@@ -1803,6 +1804,130 @@ class EventQueueBackoffAndWatchdogTest {
                 assertTrue("Expected eventQueueHttp.evictIdleConnections() before watchdog restart: $events", eqEvictIndex in (firstPollIndex + 1) until restartedPollIndex)
             } finally {
                 s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun eventQueueCountsTerminal404And410AndOnlineTransportExceptionsAsErrorPolls(): Unit = runBlocking {
+        // 1. Terminal 404 and 410 exits must each increment errorPollCount and invoke onErrorPoll once.
+        for (status in listOf(404, 410)) {
+            val callbackCount = AtomicInteger(0)
+            val http = FakeHttp { _, _ -> HttpResponse(status, ByteArray(0)) }
+            val sc = scope()
+            try {
+                val eq = EventQueue(
+                    http = http,
+                    url = "https://caps.test/eq",
+                    maxTransientFailures = 3,
+                    baseBackoffMs = 5L,
+                )
+                val exit = withTimeout(5_000L) {
+                    eq.run(
+                        scope = sc,
+                        onEvent = {},
+                        onErrorPoll = { _, _ -> callbackCount.incrementAndGet() },
+                    )
+                }
+                assertEquals(EventQueueExit.GONE_404, exit)
+                assertEquals("HTTP $status must record 1 error poll", 1L, eq.pollLatencySnapshot().errorPollCount)
+                assertEquals("HTTP $status must invoke onErrorPoll once", 1, callbackCount.get())
+            } finally {
+                sc.cancel()
+            }
+        }
+
+        // 2. Caught online transport exceptions increment errorPollCount once per failed poll.
+        run {
+            val callbackCount = AtomicInteger(0)
+            val http = FakeHttp { _, _ -> throw SocketTimeoutException("read timed out") }
+            val sc = scope()
+            try {
+                val eq = EventQueue(
+                    http = http,
+                    url = "https://caps.test/eq",
+                    isOnline = MutableStateFlow(true),
+                    maxTransientFailures = 2,
+                    baseBackoffMs = 5L,
+                )
+                val exit = withTimeout(5_000L) {
+                    eq.run(
+                        scope = sc,
+                        onEvent = {},
+                        onErrorPoll = { _, _ -> callbackCount.incrementAndGet() },
+                    )
+                }
+                assertEquals(EventQueueExit.MAX_FAILURES, exit)
+                assertEquals(2L, eq.pollLatencySnapshot().errorPollCount)
+                assertEquals(2, callbackCount.get())
+            } finally {
+                sc.cancel()
+            }
+        }
+
+        // 3. HTTP 500 must not be double-counted by both the status branch and catch(Exception).
+        run {
+            val callbackCount = AtomicInteger(0)
+            val http = FakeHttp { _, _ -> HttpResponse(500, ByteArray(0)) }
+            val sc = scope()
+            try {
+                val eq = EventQueue(
+                    http = http,
+                    url = "https://caps.test/eq",
+                    maxTransientFailures = 2,
+                    baseBackoffMs = 5L,
+                )
+                val exit = withTimeout(5_000L) {
+                    eq.run(
+                        scope = sc,
+                        onEvent = {},
+                        onErrorPoll = { _, _ -> callbackCount.incrementAndGet() },
+                    )
+                }
+                assertEquals(EventQueueExit.MAX_FAILURES, exit)
+                assertEquals(2L, eq.pollLatencySnapshot().errorPollCount)
+                assertEquals(2, callbackCount.get())
+            } finally {
+                sc.cancel()
+            }
+        }
+
+        // 4. Offline transport exceptions must not be counted as online error polls.
+        run {
+            val callbackCount = AtomicInteger(0)
+            val onlineFlow = MutableStateFlow(true)
+            val exceptionThrown = CompletableDeferred<Unit>()
+            val http = FakeHttp { _, _ ->
+                onlineFlow.value = false
+                val _ = exceptionThrown.complete(Unit)
+                throw SocketTimeoutException("offline")
+            }
+            val sc = scope()
+            try {
+                val eq = EventQueue(
+                    http = http,
+                    url = "https://caps.test/eq",
+                    isOnline = onlineFlow,
+                    maxTransientFailures = 2,
+                    baseBackoffMs = 5L,
+                )
+                val job = sc.launch {
+                    eq.run(
+                        scope = sc,
+                        onEvent = {},
+                        onErrorPoll = { _, _ -> callbackCount.incrementAndGet() },
+                    )
+                }
+                withTimeout(5_000L) { exceptionThrown.await() }
+                // Wait until run() suspends waiting for isOnline to turn true, then cancel.
+                while (onlineFlow.subscriptionCount.value == 0) {
+                    kotlinx.coroutines.yield()
+                }
+                job.cancel()
+                assertEquals(0L, eq.pollLatencySnapshot().errorPollCount)
+                assertEquals(0, callbackCount.get())
+            } finally {
                 sc.cancel()
             }
         }

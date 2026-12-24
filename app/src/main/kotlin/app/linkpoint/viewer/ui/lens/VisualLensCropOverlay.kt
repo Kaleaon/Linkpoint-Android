@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +58,8 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -145,6 +146,7 @@ fun VisualLensCropOverlay(
         ),
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
+            sound = if (playCancelInteractionSound) UiInteractionSound.DRAWER_CLOSE else null,
             onInvoke = { currentOnCancel() },
         ),
     )
@@ -177,74 +179,6 @@ fun VisualLensCropOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it }
-                .semantics {
-                    contentDescription = cropSurfaceDesc
-                    stateDescription = cropStateDesc
-                    customActions = listOf(
-                        CustomAccessibilityAction(moveLeftLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f))
-                            true
-                        },
-                        CustomAccessibilityAction(moveRightLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f))
-                            true
-                        },
-                        CustomAccessibilityAction(moveUpLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP))
-                            true
-                        },
-                        CustomAccessibilityAction(moveDownLabel) {
-                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP))
-                            true
-                        },
-                        CustomAccessibilityAction(expandLabel) {
-                            updateCrop(expandCropRect(latestCrop))
-                            true
-                        },
-                        CustomAccessibilityAction(shrinkLabel) {
-                            updateCrop(shrinkCropRect(latestCrop))
-                            true
-                        },
-                        CustomAccessibilityAction(resetLabel) {
-                            updateCrop(NormalizedCropRect.DEFAULT)
-                            true
-                        },
-                        CustomAccessibilityAction(scanLabel) {
-                            onConfirmScan()
-                            true
-                        },
-                    )
-                }
-                .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { start ->
-                            val w = canvasSize.width.toFloat().coerceAtLeast(1f)
-                            val h = canvasSize.height.toFloat().coerceAtLeast(1f)
-                            activeHandle = hitTestCropHandle(
-                                touch = start,
-                                crop = latestCrop,
-                                width = w,
-                                height = h,
-                            )
-                        },
-                        onDragEnd = { activeHandle = CropDragHandle.NONE },
-                        onDragCancel = { activeHandle = CropDragHandle.NONE },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            val w = canvasSize.width.toFloat().coerceAtLeast(1f)
-                            val h = canvasSize.height.toFloat().coerceAtLeast(1f)
-                            val dx = dragAmount.x / w
-                            val dy = dragAmount.y / h
-                            val updated = applyCropDrag(
-                                current = latestCrop,
-                                handle = activeHandle,
-                                dx = dx,
-                                dy = dy,
-                            )
-                            updateCrop(updated)
-                        },
-                    )
-                }
                 .linkpointDpadCapture(
                     shape = look.cardShape,
                     onNavigationKeyEvent = { event ->
@@ -323,6 +257,74 @@ fun VisualLensCropOverlay(
                         true
                     },
                 )
+                .semantics {
+                    contentDescription = cropSurfaceDesc
+                    stateDescription = cropStateDesc
+                    customActions = listOf(
+                        CustomAccessibilityAction(moveLeftLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f))
+                            true
+                        },
+                        CustomAccessibilityAction(moveRightLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f))
+                            true
+                        },
+                        CustomAccessibilityAction(moveUpLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP))
+                            true
+                        },
+                        CustomAccessibilityAction(moveDownLabel) {
+                            updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP))
+                            true
+                        },
+                        CustomAccessibilityAction(expandLabel) {
+                            updateCrop(expandCropRect(latestCrop))
+                            true
+                        },
+                        CustomAccessibilityAction(shrinkLabel) {
+                            updateCrop(shrinkCropRect(latestCrop))
+                            true
+                        },
+                        CustomAccessibilityAction(resetLabel) {
+                            updateCrop(NormalizedCropRect.DEFAULT)
+                            true
+                        },
+                        CustomAccessibilityAction(scanLabel) {
+                            onConfirmScan()
+                            true
+                        },
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { start ->
+                            val w = canvasSize.width.toFloat().coerceAtLeast(1f)
+                            val h = canvasSize.height.toFloat().coerceAtLeast(1f)
+                            activeHandle = hitTestCropHandle(
+                                touch = start,
+                                crop = latestCrop,
+                                width = w,
+                                height = h,
+                            )
+                        },
+                        onDragEnd = { activeHandle = CropDragHandle.NONE },
+                        onDragCancel = { activeHandle = CropDragHandle.NONE },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            val w = canvasSize.width.toFloat().coerceAtLeast(1f)
+                            val h = canvasSize.height.toFloat().coerceAtLeast(1f)
+                            val dx = dragAmount.x / w
+                            val dy = dragAmount.y / h
+                            val updated = applyCropDrag(
+                                current = latestCrop,
+                                handle = activeHandle,
+                                dx = dx,
+                                dy = dy,
+                            )
+                            updateCrop(updated)
+                        },
+                    )
+                }
                 .testTag("visual_lens_crop_canvas"),
         ) {
             val w = size.width
@@ -374,9 +376,9 @@ fun VisualLensCropOverlay(
 
         // Top instructional header.
         val density = look.densityTokens
-        Surface(
+        ThemedSurface(
             shape = look.cardShape,
-            color = cs.hudOverlaySurface(),
+            containerColor = cs.hudOverlaySurface(look),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .viewportOverlayTopSafeAreaPadding()
@@ -404,9 +406,9 @@ fun VisualLensCropOverlay(
         }
 
         // Bottom single-pointer adjustment and action bar.
-        Surface(
+        ThemedSurface(
             shape = look.cardShape,
-            color = cs.hudOverlaySurface(),
+            containerColor = cs.hudOverlaySurface(look),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .viewportOverlayBottomSafeAreaPadding()

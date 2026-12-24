@@ -149,7 +149,8 @@ internal fun UriInspectorErrorSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag(sheetTestTag),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing)) {
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        Column(verticalArrangement = Arrangement.spacedBy(listSpacing)) {
             Text(
                 text = message.ifBlank { fallbackMessage },
                 style = MaterialTheme.typography.bodyMedium,
@@ -157,7 +158,7 @@ internal fun UriInspectorErrorSheet(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                horizontalArrangement = Arrangement.spacedBy(listSpacing),
             ) {
                 ThemedButton(
                     onClick = onDismiss,

@@ -21,9 +21,7 @@ class WorldGesturesSourceTest {
 
     @Test
     fun worldScreenHasThemedGesturesChipOpeningQuickPlaySheet() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt")
+        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         val sheet = readAppSource(
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldGesturesSheet.kt",
         )

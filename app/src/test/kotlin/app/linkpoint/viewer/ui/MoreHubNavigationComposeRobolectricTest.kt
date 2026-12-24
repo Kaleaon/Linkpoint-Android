@@ -114,11 +114,13 @@ class MoreHubNavigationComposeRobolectricTest {
 
         // All three sections start expanded by default with every canonical destination reachable.
         val expectedSectionTags = listOf(
-            // World and Assets (10)
+            // World and Assets (12)
             "more_item_outfits",
+            "more_item_avatar_render_settings",
             "more_item_teleport",
             "more_item_area_search",
             "more_item_parcel",
+            "more_item_my_land",
             "more_item_gestures",
             "more_item_asset_upload",
             "more_item_controls",

@@ -235,12 +235,11 @@ internal fun ChatDetailInspector(
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val replyHint = stringResource(R.string.split_detail_chat_reply_hint)
             ThemedTextField(
                 value = replyDraft,
                 onValueChange = { replyDraft = it },
-                placeholder = { Text(replyHint) },
-                accessibilityLabel = replyHint,
+                accessibilityLabel = stringResource(R.string.split_detail_chat_reply_hint),
+                placeholder = { Text(stringResource(R.string.split_detail_chat_reply_hint)) },
                 singleLine = true,
                 modifier = Modifier
                     .weight(1f)

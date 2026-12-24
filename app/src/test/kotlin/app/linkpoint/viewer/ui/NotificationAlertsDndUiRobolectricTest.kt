@@ -34,10 +34,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -579,5 +581,273 @@ class NotificationAlertsDndUiRobolectricTest {
             allowIo.get().countDown()
             val _ = executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun vipVoiceChannelsShowLiveDndStatusOpenVipSettingsAndRefreshOnResume() {
+        val host = createHost("vip_voice_dnd_status_ui_test")
+        host.prefs.incomingVoiceCallChannelRevision = 4
+        host.syncIncomingVoiceCallChannelRevision(4)
+        host.prefs.missedVoiceCallChannelRevision = 3
+        host.syncMissedVoiceCallChannelRevision(3)
+
+        val vipIncomingV4 = NotificationChannel(
+            VoiceCallNotifications.incomingCallChannelId(4, isVipCaller = true),
+            "VIP Incoming Voice Calls",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply { setBypassDnd(false) }
+        val vipMissedV3 = NotificationChannel(
+            VoiceCallNotifications.missedCallChannelId(3, isVipCaller = true),
+            "VIP Missed Voice Calls",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply { setBypassDnd(false) }
+        nm.createNotificationChannel(vipIncomingV4)
+        nm.createNotificationChannel(vipMissedV3)
+
+        val testLifecycleOwner = TestLifecycleOwner()
+        composeRule.runOnUiThread {
+            testLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides testLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        NotificationAlertsAndTonesPanel(host = host)
+                    }
+                }
+            }
+        }
+
+        val vipIncomingStatus = composeRule.onNodeWithTag("sound_notif_voice_vip_incoming_call_dnd_status")
+        val vipIncomingButton = composeRule.onNodeWithTag("sound_notif_voice_vip_incoming_call_dnd_settings_button")
+        val _ = vipIncomingStatus.performScrollTo()
+        val _ = vipIncomingStatus.assertIsDisplayed()
+        val _ = vipIncomingStatus.assertTextContains("Off", substring = true)
+        val _ = vipIncomingButton.performScrollTo()
+        val _ = vipIncomingButton.performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
+        val incomingSettingsIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(incomingSettingsIntent)
+        assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, incomingSettingsIntent.action)
+        assertEquals("voice_vip_incoming_call_v4", incomingSettingsIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+
+        val vipMissedStatus = composeRule.onNodeWithTag("sound_notif_voice_vip_missed_call_dnd_status")
+        val vipMissedButton = composeRule.onNodeWithTag("sound_notif_voice_vip_missed_call_dnd_settings_button")
+        val _ = vipMissedStatus.performScrollTo()
+        val _ = vipMissedStatus.assertIsDisplayed()
+        val _ = vipMissedStatus.assertTextContains("Off", substring = true)
+        val _ = vipMissedButton.performScrollTo()
+        val _ = vipMissedButton.performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
+        val missedSettingsIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(missedSettingsIntent)
+        assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, missedSettingsIntent.action)
+        assertEquals("voice_vip_missed_call_v3", missedSettingsIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+
+        // Simulate user enabling Override Do Not Disturb on both VIP voice channels and returning on ON_RESUME.
+        vipIncomingV4.setBypassDnd(true)
+        nm.createNotificationChannel(vipIncomingV4)
+        vipMissedV3.setBypassDnd(true)
+        nm.createNotificationChannel(vipMissedV3)
+        composeRule.runOnUiThread {
+            testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = vipIncomingStatus.assertTextContains("Enabled", substring = true)
+                val _ = vipMissedStatus.assertTextContains("Enabled", substring = true)
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    fun chooseToneOnVoiceChannelTriggersDndGuardWhenOnlyVipChannelBypassesDnd() {
+        val host = createHost("vip_voice_dnd_rotation_guard_ui_test")
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.incomingCallChannelId(2, isVipCaller = false),
+                "Incoming Voice Calls",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { setBypassDnd(false) },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.incomingCallChannelId(2, isVipCaller = true),
+                "VIP Incoming Voice Calls",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { setBypassDnd(true) },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    NotificationAlertsAndTonesPanel(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chooseToneNode = composeRule.onNodeWithTag("sound_notif_voice_incoming_call_choose_tone")
+        val _ = chooseToneNode.performScrollTo()
+        val _ = chooseToneNode.performClick()
+
+        val dialogNode = composeRule.onNodeWithTag("sound_notif_dnd_rotation_guard_dialog")
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = dialogNode.assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        assertNull(Shadows.shadowOf(app).peekNextStartedActivity())
+
+        // Tapping Open Channel Settings routes directly to the VIP incoming voice channel.
+        val _ = composeRule.onNodeWithTag("sound_notif_dnd_rotation_guard_open_settings").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
+        val settingsIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(settingsIntent)
+        assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, settingsIntent.action)
+        assertEquals("voice_vip_incoming_call_v2", settingsIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+    }
+
+    @Test
+    fun dndReenableNoticeRoutesVipVoiceButtonsToMatchingVipChannelSettingsAndAutoClearsOnResume() {
+        val host = createHost("vip_voice_dnd_reenable_notice_ui_test")
+        host.prefs.incomingVoiceCallChannelRevision = 3
+        host.syncIncomingVoiceCallChannelRevision(3)
+        host.prefs.missedVoiceCallChannelRevision = 2
+        host.syncMissedVoiceCallChannelRevision(2)
+
+        val vipIncomingV3 = NotificationChannel(
+            VoiceCallNotifications.incomingCallChannelId(3, isVipCaller = true),
+            "VIP Incoming Voice Calls",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply { setBypassDnd(false) }
+        val vipMissedV2 = NotificationChannel(
+            VoiceCallNotifications.missedCallChannelId(2, isVipCaller = true),
+            "VIP Missed Voice Calls",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply { setBypassDnd(false) }
+        nm.createNotificationChannel(vipIncomingV3)
+        nm.createNotificationChannel(vipMissedV2)
+
+        host.prefs.setDndOverrideLostChannelIds(
+            setOf(
+                Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+                Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+            ),
+        )
+        host.refreshDndOverrideLostChannels()
+
+        val testLifecycleOwner = TestLifecycleOwner()
+        composeRule.runOnUiThread {
+            testLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides testLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        NotificationAlertsAndTonesPanel(host = host)
+                    }
+                }
+            }
+        }
+
+        val vipIncomingShortcut = composeRule.onNodeWithTag("sound_notif_dnd_reenable_voice_vip_incoming_call")
+        val vipMissedShortcut = composeRule.onNodeWithTag("sound_notif_dnd_reenable_voice_vip_missed_call")
+        val _ = vipIncomingShortcut.assertIsDisplayed()
+        val _ = vipIncomingShortcut.assertTextContains("VIP Incoming Voice Calls", substring = true)
+        val _ = vipMissedShortcut.assertIsDisplayed()
+        val _ = vipMissedShortcut.assertTextContains("VIP Missed Voice Calls", substring = true)
+
+        val _ = vipIncomingShortcut.performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
+        val incomingIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(incomingIntent)
+        assertEquals("voice_vip_incoming_call_v3", incomingIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+
+        val _ = vipMissedShortcut.performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
+        val missedIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(missedIntent)
+        assertEquals("voice_vip_missed_call_v2", missedIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+
+        // Re-enabling DND override on both VIP voice channels auto-clears the notice on ON_RESUME.
+        vipIncomingV3.setBypassDnd(true)
+        nm.createNotificationChannel(vipIncomingV3)
+        vipMissedV2.setBypassDnd(true)
+        nm.createNotificationChannel(vipMissedV2)
+        composeRule.runOnUiThread {
+            testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            host.dndOverrideLostChannelIds.value.isEmpty()
+        }
+        composeRule.onNodeWithTag("sound_notif_dnd_reenable_notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun playUiSoundRespectsAndroidDndForNonVipBusyBypassSoundsAndAllowsOnlyVipBypass() {
+        val host = createHost("play_ui_sound_dnd_decoupling_test")
+        val recorded = mutableListOf<Pair<UiSoundEffect, Boolean>>()
+
+        // Enable SL in-world Busy mode: non-VIP actions with respectDoNotDisturb = false still play,
+        // but must forward bypassDnd = false to LocalUiSounds.play so Android DND silences them.
+        host.session.setDoNotDisturb(true)
+
+        val nonVipEffects = listOf(
+            UiSoundEffect.TELEPORT,
+            UiSoundEffect.INVENTORY_UNPACKED,
+            UiSoundEffect.PAYMENT,
+            UiSoundEffect.SNAPSHOT_SHUTTER,
+        )
+        for (effect in nonVipEffects) {
+            host.uiSoundPolicy.resetCooldowns()
+            host.dispatchUiSound(
+                effect = effect,
+                respectDoNotDisturb = false,
+                play = { playedEffect, _, _, bypassDnd ->
+                    recorded += playedEffect to bypassDnd
+                    true
+                },
+            )
+        }
+
+        // Genuine VIP alert sets bypassSystemDnd = true and forwards bypassDnd = true.
+        host.dispatchUiSound(
+            effect = UiSoundEffect.IM_RECEIVED,
+            respectDoNotDisturb = false,
+            bypassSystemDnd = true,
+            channel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            play = { playedEffect, _, _, bypassDnd ->
+                recorded += playedEffect to bypassDnd
+                true
+            },
+        )
+
+        assertEquals(
+            listOf(
+                UiSoundEffect.TELEPORT to false,
+                UiSoundEffect.INVENTORY_UNPACKED to false,
+                UiSoundEffect.PAYMENT to false,
+                UiSoundEffect.SNAPSHOT_SHUTTER to false,
+                UiSoundEffect.IM_RECEIVED to true,
+            ),
+            recorded,
+        )
     }
 }

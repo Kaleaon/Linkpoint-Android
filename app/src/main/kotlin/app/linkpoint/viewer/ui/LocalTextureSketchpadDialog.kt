@@ -2,7 +2,9 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.view.MotionEvent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.AutoFixNormal
@@ -23,14 +26,12 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -69,22 +71,20 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.SkinSlider
-import app.linkpoint.viewer.ui.components.SliderHapticTracker
+import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -97,17 +97,27 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import android.graphics.Color as AndroidColor
 
-private val SKETCHPAD_SWATCHES: List<Int> = listOf(
-    0xFF1A1A1A.toInt(), // Jet black (eyeliner / ink)
-    0xFFFFFFFF.toInt(), // Pure white
-    0xFFE63946.toInt(), // Crimson / lip red
-    0xFFF4A261.toInt(), // Warm terracotta
-    0xFFE9C46A.toInt(), // Gold
-    0xFF2A9D8F.toInt(), // Teal
-    0xFF3A86FF.toInt(), // Cobalt blue
-    0xFF8338EC.toInt(), // Violet
-    0xFFFF66B3.toInt(), // Rose pink
-    0xFF8D5524.toInt(), // Skin / bronze brown
+private const val SKETCHPAD_MIN_SCALE = 0.75f
+private const val SKETCHPAD_MAX_SCALE = 6f
+private const val SKETCHPAD_ZOOM_STEP = 0.5f
+private const val SKETCHPAD_SCALE_EPSILON = 0.001f
+
+private data class SketchpadSwatch(
+    val argb: Int,
+    @param:StringRes val nameRes: Int,
+)
+
+private val SKETCHPAD_SWATCHES: List<SketchpadSwatch> = listOf(
+    SketchpadSwatch(0xFF1A1A1A.toInt(), R.string.sketchpad_color_jet_black),
+    SketchpadSwatch(0xFFFFFFFF.toInt(), R.string.sketchpad_color_pure_white),
+    SketchpadSwatch(0xFFE63946.toInt(), R.string.sketchpad_color_crimson_red),
+    SketchpadSwatch(0xFFF4A261.toInt(), R.string.sketchpad_color_warm_terracotta),
+    SketchpadSwatch(0xFFE9C46A.toInt(), R.string.sketchpad_color_gold),
+    SketchpadSwatch(0xFF2A9D8F.toInt(), R.string.sketchpad_color_teal),
+    SketchpadSwatch(0xFF3A86FF.toInt(), R.string.sketchpad_color_cobalt_blue),
+    SketchpadSwatch(0xFF8338EC.toInt(), R.string.sketchpad_color_violet),
+    SketchpadSwatch(0xFFFF66B3.toInt(), R.string.sketchpad_color_rose_pink),
+    SketchpadSwatch(0xFF8D5524.toInt(), R.string.sketchpad_color_bronze_brown),
 )
 
 /**
@@ -223,7 +233,7 @@ internal fun LocalTextureSketchpadDialog(
     val isFlushing = activeFlushCount > 0
     var reloadError by remember { mutableStateOf<String?>(null) }
 
-    var selectedColorArgb by remember { mutableIntStateOf(SKETCHPAD_SWATCHES.first()) }
+    var selectedColorArgb by remember { mutableIntStateOf(SKETCHPAD_SWATCHES.first().argb) }
     var brushRadiusPx by remember { mutableFloatStateOf((canvasDim / 48f).coerceIn(3f, 24f)) }
     var brushOpacity by remember { mutableFloatStateOf(1f) }
     var isEraser by remember { mutableStateOf(false) }
@@ -483,11 +493,14 @@ internal fun LocalTextureSketchpadDialog(
                 modifier = Modifier.testTag("sketchpad_resolution_badge"),
             )
 
-            // Action toolbar: Brush/Eraser, Undo, Redo, Clear, Reset View
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+            // Action toolbar: Brush/Eraser, Undo, Redo, Clear, Zoom Out, Zoom In, Reset View
+            val canZoomOut = viewScale > SKETCHPAD_MIN_SCALE + SKETCHPAD_SCALE_EPSILON
+            val canZoomIn = viewScale < SKETCHPAD_MAX_SCALE - SKETCHPAD_SCALE_EPSILON
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.testTag("sketchpad_toolbar"),
             ) {
                 ThemedHudChip(
                     label = stringResource(
@@ -499,7 +512,6 @@ internal fun LocalTextureSketchpadDialog(
                     onClick = { isEraser = !isEraser },
                     modifier = Modifier.testTag("sketchpad_eraser_toggle"),
                 )
-                Spacer(Modifier.weight(1f))
                 ThemedIconButton(
                     enabled = canUndo,
                     onClick = { performUndo() },
@@ -543,6 +555,36 @@ internal fun LocalTextureSketchpadDialog(
                         Icons.Filled.DeleteSweep,
                         contentDescription = stringResource(R.string.sketchpad_clear_cd),
                         tint = if (canClear) cs.error else cs.onSurface.copy(alpha = 0.38f),
+                    )
+                }
+                ThemedIconButton(
+                    enabled = canZoomOut,
+                    onClick = {
+                        viewScale = (viewScale - SKETCHPAD_ZOOM_STEP)
+                            .coerceIn(SKETCHPAD_MIN_SCALE, SKETCHPAD_MAX_SCALE)
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_zoom_out_btn"),
+                ) {
+                    Icon(
+                        LinkpointIcons.Action.Decrease,
+                        contentDescription = stringResource(R.string.sketchpad_zoom_out_cd),
+                    )
+                }
+                ThemedIconButton(
+                    enabled = canZoomIn,
+                    onClick = {
+                        viewScale = (viewScale + SKETCHPAD_ZOOM_STEP)
+                            .coerceIn(SKETCHPAD_MIN_SCALE, SKETCHPAD_MAX_SCALE)
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_zoom_in_btn"),
+                ) {
+                    Icon(
+                        LinkpointIcons.Action.Add,
+                        contentDescription = stringResource(R.string.sketchpad_zoom_in_cd),
                     )
                 }
                 ThemedIconButton(
@@ -661,7 +703,7 @@ internal fun LocalTextureSketchpadDialog(
                     }
                     ThemedHudChip(
                         label = stringResource(labelRes),
-                        icon = if (overlay != SecondLifeUvOverlay.NONE) Icons.Filled.GridOn else null,
+                        icon = if (overlay != SecondLifeUvOverlay.NONE) LinkpointIcons.World.GridNetwork else null,
                         selected = uvOverlay == overlay,
                         active = uvOverlay == overlay,
                         onClick = { uvOverlay = overlay },
@@ -671,181 +713,189 @@ internal fun LocalTextureSketchpadDialog(
             }
 
             // Drawing surface with checkerboard alpha backdrop, bitmap, and non-destructive UV wireframe
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
-                border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
+            val canvasCd = stringResource(R.string.sketchpad_canvas_cd)
+            val activeToolLabel = stringResource(
+                if (isEraser) R.string.sketchpad_tool_eraser else R.string.sketchpad_tool_brush,
+            )
+            val canvasState = stringResource(
+                R.string.sketchpad_canvas_state,
+                (viewScale * 100f).roundToInt(),
+                activeToolLabel,
+            )
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onSizeChanged { canvasBoxSize = it }
-                        .pointerInteropFilter { event ->
-                            val actionMasked = event.actionMasked
-                            val actionIndex = event.actionIndex
-                            val toolType = event.getToolType(actionIndex)
-                            val route = strokeEngine.routePointer(
-                                actionMasked = actionMasked,
-                                toolType = toolType,
-                                pointerCount = event.pointerCount,
-                            )
-                            syncHistoryFlags()
+                    .aspectRatio(1f)
+                    .clip(MaterialTheme.shapes.small)
+                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant), shape = MaterialTheme.shapes.small)
+                    .semantics {
+                        contentDescription = canvasCd
+                        stateDescription = canvasState
+                    }
+                    .onSizeChanged { canvasBoxSize = it }
+                    .pointerInteropFilter { event ->
+                        val actionMasked = event.actionMasked
+                        val actionIndex = event.actionIndex
+                        val toolType = event.getToolType(actionIndex)
+                        val route = strokeEngine.routePointer(
+                            actionMasked = actionMasked,
+                            toolType = toolType,
+                            pointerCount = event.pointerCount,
+                        )
+                        syncHistoryFlags()
 
-                            when (route) {
-                                SketchPointerRoute.REJECT_PALM -> true
+                        when (route) {
+                            SketchPointerRoute.REJECT_PALM -> true
 
-                                SketchPointerRoute.PAN_ZOOM -> {
-                                    if (strokeEngine.isStrokeInProgress) {
-                                        strokeEngine.cancelStroke()
-                                        rerasterizeCanvas()
+                            SketchPointerRoute.PAN_ZOOM -> {
+                                if (strokeEngine.isStrokeInProgress) {
+                                    strokeEngine.cancelStroke()
+                                    rerasterizeCanvas()
+                                }
+                                when (actionMasked) {
+                                    MotionEvent.ACTION_DOWN,
+                                    MotionEvent.ACTION_POINTER_DOWN,
+                                    -> {
+                                        isPanning = true
+                                        val (fx, fy, span) = computeGestureFocusAndSpan(event)
+                                        lastPanFocusX = fx
+                                        lastPanFocusY = fy
+                                        lastPinchSpan = span
                                     }
-                                    when (actionMasked) {
-                                        MotionEvent.ACTION_DOWN,
-                                        MotionEvent.ACTION_POINTER_DOWN,
-                                        -> {
-                                            isPanning = true
+
+                                    MotionEvent.ACTION_MOVE -> {
+                                        if (isPanning) {
                                             val (fx, fy, span) = computeGestureFocusAndSpan(event)
+                                            panX += (fx - lastPanFocusX)
+                                            panY += (fy - lastPanFocusY)
+                                            if (event.pointerCount >= 2 && lastPinchSpan > 10f && span > 10f) {
+                                                viewScale = (viewScale * (span / lastPinchSpan))
+                                                    .coerceIn(SKETCHPAD_MIN_SCALE, SKETCHPAD_MAX_SCALE)
+                                            }
                                             lastPanFocusX = fx
                                             lastPanFocusY = fy
                                             lastPinchSpan = span
                                         }
+                                    }
 
-                                        MotionEvent.ACTION_MOVE -> {
-                                            if (isPanning) {
-                                                val (fx, fy, span) = computeGestureFocusAndSpan(event)
-                                                panX += (fx - lastPanFocusX)
-                                                panY += (fy - lastPanFocusY)
-                                                if (event.pointerCount >= 2 && lastPinchSpan > 10f && span > 10f) {
-                                                    viewScale = (viewScale * (span / lastPinchSpan)).coerceIn(0.75f, 6f)
-                                                }
-                                                lastPanFocusX = fx
-                                                lastPanFocusY = fy
-                                                lastPinchSpan = span
-                                            }
-                                        }
-
-                                        MotionEvent.ACTION_UP,
-                                        MotionEvent.ACTION_POINTER_UP,
-                                        MotionEvent.ACTION_CANCEL,
-                                        -> {
-                                            if (event.pointerCount <= 1 || actionMasked == MotionEvent.ACTION_CANCEL) {
-                                                isPanning = false
-                                            } else {
-                                                val (fx, fy, span) = computeGestureFocusAndSpan(event, ignoreIndex = actionIndex)
-                                                lastPanFocusX = fx
-                                                lastPanFocusY = fy
-                                                lastPinchSpan = span
-                                            }
+                                    MotionEvent.ACTION_UP,
+                                    MotionEvent.ACTION_POINTER_UP,
+                                    MotionEvent.ACTION_CANCEL,
+                                    -> {
+                                        if (event.pointerCount <= 1 || actionMasked == MotionEvent.ACTION_CANCEL) {
+                                            isPanning = false
+                                        } else {
+                                            val (fx, fy, span) = computeGestureFocusAndSpan(event, ignoreIndex = actionIndex)
+                                            lastPanFocusX = fx
+                                            lastPanFocusY = fy
+                                            lastPinchSpan = span
                                         }
                                     }
-                                    true
                                 }
+                                true
+                            }
 
-                                SketchPointerRoute.DRAW -> {
-                                    isPanning = false
-                                    val cfg = currentBrushConfig()
-                                    val samples = StylusStrokeEngine.extractMotionSamples(
-                                        event = event,
-                                        pointerIndex = 0,
-                                        viewToCanvas = ::viewToCanvasCoords,
-                                    )
-                                    when (actionMasked) {
-                                        MotionEvent.ACTION_DOWN -> {
-                                            showClearUndoBanner = false
-                                            samples.firstOrNull()?.let { first ->
-                                                val _ = strokeEngine.beginStroke(first, cfg)
-                                                rerasterizeCanvas()
-                                                hotReloadThrottler.markDirty()
-                                            }
-                                        }
-
-                                        MotionEvent.ACTION_MOVE -> {
-                                            if (!strokeEngine.isStrokeInProgress) {
-                                                showClearUndoBanner = false
-                                                samples.firstOrNull()?.let { val _ = strokeEngine.beginStroke(it, cfg) }
-                                            }
-                                            if (strokeEngine.appendSamples(samples, cfg)) {
-                                                rerasterizeCanvas()
-                                                hotReloadThrottler.markDirty()
-                                                scheduleHotReload(forceImmediate = false)
-                                            }
-                                        }
-
-                                        MotionEvent.ACTION_UP -> {
-                                            val _ = strokeEngine.appendSamples(samples, cfg)
-                                            val _ = strokeEngine.endStroke()
+                            SketchPointerRoute.DRAW -> {
+                                isPanning = false
+                                val cfg = currentBrushConfig()
+                                val samples = StylusStrokeEngine.extractMotionSamples(
+                                    event = event,
+                                    pointerIndex = 0,
+                                    viewToCanvas = ::viewToCanvasCoords,
+                                )
+                                when (actionMasked) {
+                                    MotionEvent.ACTION_DOWN -> {
+                                        showClearUndoBanner = false
+                                        samples.firstOrNull()?.let { first ->
+                                            val _ = strokeEngine.beginStroke(first, cfg)
                                             rerasterizeCanvas()
-                                            syncHistoryFlags()
                                             hotReloadThrottler.markDirty()
-                                            scheduleHotReload(forceImmediate = true)
                                         }
+                                    }
 
-                                        MotionEvent.ACTION_CANCEL -> {
-                                            strokeEngine.cancelStroke()
+                                    MotionEvent.ACTION_MOVE -> {
+                                        if (!strokeEngine.isStrokeInProgress) {
+                                            showClearUndoBanner = false
+                                            samples.firstOrNull()?.let { val _ = strokeEngine.beginStroke(it, cfg) }
+                                        }
+                                        if (strokeEngine.appendSamples(samples, cfg)) {
                                             rerasterizeCanvas()
-                                            syncHistoryFlags()
+                                            hotReloadThrottler.markDirty()
+                                            scheduleHotReload(forceImmediate = false)
                                         }
                                     }
-                                    true
-                                }
-                            }
-                        }
-                        .testTag("sketchpad_canvas"),
-                ) {
-                    val rev = canvasRevision
-                    val overlayColor = cs.primary.copy(alpha = 0.72f)
-                    val uvPolylines = remember(uvOverlay) { SecondLifeUvTemplates.polylinesFor(uvOverlay) }
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        // 1. Alpha transparency checkerboard backdrop
-                        val tilePx = 16.dp.toPx().coerceAtLeast(8f)
-                        val cols = (size.width / tilePx).toInt() + 1
-                        val rows = (size.height / tilePx).toInt() + 1
-                        for (r in 0 until rows) {
-                            for (c in 0 until cols) {
-                                val light = ((r + c) and 1) == 0
-                                drawRect(
-                                    color = if (light) Color(0xFFD9DCE0) else Color(0xFFB5BAC2), // guardrail-allow-hardcoded-color: neutral alpha checkerboard backdrop for paint contrast
-                                    topLeft = Offset(c * tilePx, r * tilePx),
-                                    size = Size(tilePx, tilePx),
-                                )
-                            }
-                        }
 
-                        // 2. Transformed canvas bitmap & non-destructive UV wireframe overlay
-                        withTransform({
-                            translate(left = panX, top = panY)
-                            scale(scaleX = viewScale, scaleY = viewScale, pivot = center)
-                        }) {
-                            // Read rev so Compose redraws whenever workingBitmap pixels update.
-                            if (rev >= 0L && !workingBitmap.isRecycled) {
-                                drawImage(
-                                    image = workingBitmap.asImageBitmap(),
-                                    srcOffset = IntOffset.Zero,
-                                    srcSize = IntSize(workingBitmap.width, workingBitmap.height),
-                                    dstOffset = IntOffset.Zero,
-                                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                                )
-                            }
-
-                            if (uvPolylines.isNotEmpty()) {
-                                val strokeW = (1.25.dp.toPx() / viewScale).coerceIn(0.75f, 3f)
-                                for (poly in uvPolylines) {
-                                    val path = Path()
-                                    poly.points.forEachIndexed { index, pt ->
-                                        val px = pt.u * size.width
-                                        val py = pt.v * size.height
-                                        if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                                    MotionEvent.ACTION_UP -> {
+                                        val _ = strokeEngine.appendSamples(samples, cfg)
+                                        val _ = strokeEngine.endStroke()
+                                        rerasterizeCanvas()
+                                        syncHistoryFlags()
+                                        hotReloadThrottler.markDirty()
+                                        scheduleHotReload(forceImmediate = true)
                                     }
-                                    if (poly.closed) path.close()
-                                    drawPath(
-                                        path = path,
-                                        color = overlayColor,
-                                        style = Stroke(width = strokeW),
-                                    )
+
+                                    MotionEvent.ACTION_CANCEL -> {
+                                        strokeEngine.cancelStroke()
+                                        rerasterizeCanvas()
+                                        syncHistoryFlags()
+                                    }
                                 }
+                                true
+                            }
+                        }
+                    }
+                    .testTag("sketchpad_canvas"),
+            ) {
+                val rev = canvasRevision
+                val overlayColor = cs.primary.copy(alpha = 0.72f)
+                val uvPolylines = remember(uvOverlay) { SecondLifeUvTemplates.polylinesFor(uvOverlay) }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    // 1. Alpha transparency checkerboard backdrop
+                    val tilePx = 16.dp.toPx().coerceAtLeast(8f)
+                    val cols = (size.width / tilePx).toInt() + 1
+                    val rows = (size.height / tilePx).toInt() + 1
+                    for (r in 0 until rows) {
+                        for (c in 0 until cols) {
+                            val light = ((r + c) and 1) == 0
+                            drawRect(
+                                color = if (light) Color(0xFFD9DCE0) else Color(0xFFB5BAC2), // guardrail-allow-hardcoded-color: neutral alpha checkerboard backdrop for paint contrast
+                                topLeft = Offset(c * tilePx, r * tilePx),
+                                size = Size(tilePx, tilePx),
+                            )
+                        }
+                    }
+
+                    // 2. Transformed canvas bitmap & non-destructive UV wireframe overlay
+                    withTransform({
+                        translate(left = panX, top = panY)
+                        scale(scaleX = viewScale, scaleY = viewScale, pivot = center)
+                    }) {
+                        // Read rev so Compose redraws whenever workingBitmap pixels update.
+                        if (rev >= 0L && !workingBitmap.isRecycled) {
+                            drawImage(
+                                image = workingBitmap.asImageBitmap(),
+                                srcOffset = IntOffset.Zero,
+                                srcSize = IntSize(workingBitmap.width, workingBitmap.height),
+                                dstOffset = IntOffset.Zero,
+                                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                            )
+                        }
+
+                        if (uvPolylines.isNotEmpty()) {
+                            val strokeW = (1.25.dp.toPx() / viewScale).coerceIn(0.75f, 3f)
+                            for (poly in uvPolylines) {
+                                val path = Path()
+                                poly.points.forEachIndexed { index, pt ->
+                                    val px = pt.u * size.width
+                                    val py = pt.v * size.height
+                                    if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                                }
+                                if (poly.closed) path.close()
+                                drawPath(
+                                    path = path,
+                                    color = overlayColor,
+                                    style = Stroke(width = strokeW),
+                                )
                             }
                         }
                     }
@@ -853,110 +903,82 @@ internal fun LocalTextureSketchpadDialog(
             }
 
             // Color swatches
-            val swatchLook = LocalLinkpointLook.current
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(swatchLook.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(swatchLook.densityTokens.listSpacing),
+                modifier = Modifier.selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                SKETCHPAD_SWATCHES.forEachIndexed { index, argb ->
-                    val isSelected = !isEraser && selectedColorArgb == argb
-                    val swatchCd = stringResource(R.string.sketchpad_color_swatch_cd, index + 1)
+                val swatchShape = LocalLinkpointLook.current.swatchShape
+                SKETCHPAD_SWATCHES.forEachIndexed { index, swatch ->
+                    val isSelected = !isEraser && selectedColorArgb == swatch.argb
+                    val swatchName = stringResource(swatch.nameRes)
+                    val swatchCd = stringResource(R.string.sketchpad_color_swatch_cd, swatchName)
+                    val swatchColor = Color(swatch.argb)
+                    val checkTint = ColorContrast.ensureMinContrast(
+                        fg = cs.onPrimary,
+                        bg = swatchColor,
+                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                    )
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(swatchLook.badgeShape)
-                            .audioClickable(
-                                role = Role.Button,
+                            .clip(swatchShape)
+                            .audioSelectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
                                 sound = UiInteractionSound.SELECTION_TICK,
-                            ) {
-                                selectedColorArgb = argb
-                                isEraser = false
-                            }
+                                onClick = {
+                                    selectedColorArgb = swatch.argb
+                                    isEraser = false
+                                },
+                            )
                             .semantics { contentDescription = swatchCd }
                             .testTag("sketchpad_color_$index"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = swatchLook.badgeShape,
-                            containerColor = Color(argb),
-                            border = swatchLook.borderStroke(
-                                color = if (isSelected) cs.primary else cs.outline,
-                                width = if (isSelected) 3.dp else swatchLook.controlBorderWidth,
-                            ),
-                            modifier = Modifier.size(30.dp),
-                        ) {}
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(swatchShape)
+                                .background(swatchColor)
+                                .themedBorder(
+                                    color = if (isSelected) cs.primary else cs.outline,
+                                    width = if (isSelected) 3.dp else 1.dp,
+                                    shape = swatchShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Status.Confirm,
+                                    contentDescription = null,
+                                    tint = checkTint,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
 
             // Brush Size & Opacity sliders
-            val performHaptic = rememberHapticPerformer()
-            val performUiAudio = rememberUiAudioPerformer()
-            val sizeHapticTracker = remember {
-                SliderHapticTracker(initialValue = brushRadiusPx, valueRange = 2f..40f, steps = 0)
-            }
-            val opacityHapticTracker = remember {
-                SliderHapticTracker(initialValue = brushOpacity, valueRange = 0.1f..1f, steps = 0)
-            }
-            SideEffect {
-                sizeHapticTracker.sync(brushRadiusPx, 2f..40f, 0)
-                opacityHapticTracker.sync(brushOpacity, 0.1f..1f, 0)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                val brushSizeLabel = stringResource(R.string.sketchpad_brush_size_label, brushRadiusPx.roundToInt())
-                Text(
-                    text = brushSizeLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.width(74.dp),
-                )
-                SkinSlider(
-                    value = brushRadiusPx,
-                    onValueChange = { next ->
-                        if (sizeHapticTracker.onUserValueChange(next, 2f..40f, 0)) {
-                            performHaptic(HapticEffect.SLIDER_STEP)
-                            performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                        }
-                        brushRadiusPx = next
-                    },
-                    valueRange = 2f..40f,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { contentDescription = brushSizeLabel }
-                        .testTag("sketchpad_size_slider"),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                val brushOpacityLabel = stringResource(R.string.sketchpad_opacity_label, (brushOpacity * 100f).roundToInt())
-                Text(
-                    text = brushOpacityLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.width(74.dp),
-                )
-                SkinSlider(
-                    value = brushOpacity,
-                    onValueChange = { next ->
-                        if (opacityHapticTracker.onUserValueChange(next, 0.1f..1f, 0)) {
-                            performHaptic(HapticEffect.SLIDER_STEP)
-                            performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                        }
-                        brushOpacity = next
-                    },
-                    valueRange = 0.1f..1f,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { contentDescription = brushOpacityLabel }
-                        .testTag("sketchpad_opacity_slider"),
-                )
-            }
+            val brushSizeValueText = stringResource(R.string.sketchpad_brush_size_value, brushRadiusPx.roundToInt())
+            ThemedLabeledSlider(
+                label = stringResource(R.string.sketchpad_brush_size_label),
+                value = brushRadiusPx,
+                onValueChange = { brushRadiusPx = it },
+                valueRange = 2f..40f,
+                valueFormatter = { brushSizeValueText },
+                sliderModifier = Modifier.testTag("sketchpad_size_slider"),
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.sketchpad_opacity_label),
+                value = brushOpacity,
+                onValueChange = { brushOpacity = it },
+                valueRange = 0.1f..1f,
+                unit = SliderValueUnit.PERCENT,
+                sliderModifier = Modifier.testTag("sketchpad_opacity_slider"),
+            )
 
             // Live status line (stylus palm-rejection mode + live hot-reload counter)
             val statusText = if (stylusModeActive) {

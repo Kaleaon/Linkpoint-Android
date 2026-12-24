@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -165,7 +164,7 @@ fun ThemedCommerceConfirmationDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = cs.surfaceContainerHigh,
-                border = BorderStroke(badgeLook.controlBorderWidth.coerceAtLeast(1.dp), lp.warn.copy(alpha = 0.5f)),
+                border = LocalLinkpointLook.current.borderStroke(color = lp.warn.copy(alpha = 0.5f), width = badgeLook.controlBorderWidth.coerceAtLeast(1.dp)),
                 modifier = Modifier
                     .size(30.dp)
                     .testTag(CommerceConfirmationDialogDefaults.WARNING_ICON_TEST_TAG),
@@ -218,7 +217,7 @@ fun CommerceLedgerBreakdownCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

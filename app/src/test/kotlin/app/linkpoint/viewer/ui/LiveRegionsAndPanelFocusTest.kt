@@ -32,6 +32,7 @@ class LiveRegionsAndPanelFocusTest {
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldStatusBanners.kt"),
                 File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
                 File(file.parentFile, "WorldViewportFocus.kt"),
             )
@@ -42,6 +43,11 @@ class LiveRegionsAndPanelFocusTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+            )
+
+            "SettingsScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "SettingsLocalRegionPanel.kt"),
             )
 
             else -> listOf(file)
@@ -181,11 +187,7 @@ class LiveRegionsAndPanelFocusTest {
     fun mcpHudOverlaysAndWorldDrawersWirePaneTitleFocusAndLiveRegions() {
         val mcpHud = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt")
         val minimap = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt")
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldCameraControlsSheet.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldStatusBanners.kt")
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
 
         assertTrue("McpApprovalOverlayCard must set paneTitle", mcpHud.contains("paneTitle ="))
         assertTrue(
@@ -203,7 +205,12 @@ class LiveRegionsAndPanelFocusTest {
         assertTrue("WaypointAutopilotStrip must use AutoPilotAnnouncementTracker", minimap.contains("AutoPilotAnnouncementTracker()"))
 
         assertTrue("WorldScreen must provide LocalPanelHeaderFocusRequester to ActiveWorldTool drawers", worldScreen.contains("LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester"))
-        assertTrue("world_cam_bottom_sheet must set paneTitle and heading() for consolidated camera/hover controls", worldScreen.contains("testTag(\"world_cam_bottom_sheet\")") && worldScreen.contains("paneTitle = camSheetTitle") && worldScreen.contains("heading()"))
+        assertTrue(
+            "world_cam_bottom_sheet must set paneTitle and use ThemedToolPanel heading chrome for consolidated camera/hover controls",
+            worldScreen.contains("testTag(\"world_cam_bottom_sheet\")") &&
+                worldScreen.contains("paneTitle = camSheetTitle") &&
+                worldScreen.contains("ThemedToolPanel("),
+        )
         assertTrue("world_quick_touch_banner must use linkpointPoliteStatus", worldScreen.contains("testTag(\"world_quick_touch_banner\")") && worldScreen.contains("linkpointPoliteStatus"))
     }
 
@@ -215,8 +222,7 @@ class LiveRegionsAndPanelFocusTest {
         val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         val systemDialogHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
-        val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsLocalRegionPanel.kt")
+        val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
         val teleport = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt")
         val people = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt")
 

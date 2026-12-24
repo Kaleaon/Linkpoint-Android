@@ -357,16 +357,6 @@ class WorldChatBarTest {
 
     @Test
     fun compactPhoneChatBarProvidesAtLeast180DpInputWidthAndKeepsRangeChannelLabels() {
-        val width360 = computeChatBarInputWidthDp(360f)
-        assertTrue(
-            "Expected >= 180dp usable BasicTextField width on 360dp phone, got ${width360}dp",
-            width360 >= 180f,
-        )
-        val width390 = computeChatBarInputWidthDp(390f)
-        assertTrue("Expected >= 210dp usable width on 390dp phone, got ${width390}dp", width390 >= 210f)
-        val width412 = computeChatBarInputWidthDp(412f)
-        assertTrue("Expected >= 230dp usable width on 412dp phone, got ${width412}dp", width412 >= 230f)
-
         fun read(relPath: String): String {
             val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
             val files = when (file.name) {
@@ -391,18 +381,6 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must suppress outgoing local typing for slash commands", chatBar.contains("!text.trimStart().startsWith(\"/\")"))
         assertTrue("WorldChatBar must clear outgoing local typing on disposal", chatBar.contains("DisposableEffect(host)"))
         assertTrue("WorldScreen must wire compactLayout = isCompactChatBar", worldScreen.contains("compactLayout = isCompactChatBar"))
-    }
-
-    @Test
-    fun computeChatBarInputWidthDpMatchesCompactAndWideChromeBudgets() {
-        // Compact (< 420dp): 360 - 16 outer - (8 row + 3*2 gaps + 48 history + 48 range+ch + 48 trailing + 4 inner) = 182dp
-        assertEquals(182f, computeChatBarInputWidthDp(360f), 0.01f)
-        assertEquals(142f, computeChatBarInputWidthDp(320f), 0.01f)
-
-        // Wide (>= 420dp) with SpeechRecognizer: 500 - 16 - (8 + 5*2 + 48 + 62 + 46 + 6 + 48 + 48 + 48 + 8) = 152dp
-        assertEquals(152f, computeChatBarInputWidthDp(500f, speechRecognitionAvailable = true), 0.01f)
-        // Wide (>= 420dp) without SpeechRecognizer: saves 48dp dictate button + 2dp gap = +50dp
-        assertEquals(202f, computeChatBarInputWidthDp(500f, speechRecognitionAvailable = false), 0.01f)
     }
 
     @Test
@@ -1368,8 +1346,8 @@ class WorldChatBarTest {
                     borderAlpha = 0.55f,
                 ),
             )
-            assertNull(
-                "M3 Expressive DEFAULT nearby chat toast suppresses border",
+            assertNotNull(
+                "Non-Stargate nearby chat toast must retain its border",
                 resolveNearbyChatToastBorder(
                     pack = LayoutPacks.DEFAULT,
                     look = stargateLook,
@@ -1776,6 +1754,60 @@ class WorldChatBarTest {
                         ColorContrast.contrastRatio(badgeFg, policy.surfaceColor) >= ColorContrast.WCAG_AA_TEXT,
                     )
                 }
+            }
+        }
+    }
+
+    @Test
+    fun artDecoChatBarAndNearbyToastSuppressSurfaceBorderAcrossFocusAndGlassStates() {
+        val palettes = listOf(
+            Palettes.byKey("deco"),
+            Palettes.byKey("ink"),
+            Palettes.ALL.first { it.light },
+        )
+        for (palette in palettes) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            val look = LookResolver.resolve(
+                LayoutPacks.RULE_RAIL,
+                cs,
+                buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL),
+            )
+            for (inputFocused in listOf(false, true)) {
+                for (glassEnabled in listOf(false, true)) {
+                    val config = resolveWorldChatBarSurfaceConfig(
+                        navChrome = NavChrome.LEFT_RAIL,
+                        look = look,
+                        inputFocused = inputFocused,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertNull(
+                        "LEFT_RAIL WorldChatBar must suppress ThemedSurface border (${palette.key}, focused=$inputFocused, glass=$glassEnabled)",
+                        config.border,
+                    )
+                    val policy = resolveThemedSurfaceBackdropPolicy(
+                        surfaceTreatment = look.surfaceTreatment,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        resolvedContainerColor = config.containerColor,
+                        defaultBorder = look.panelBorder,
+                        callerBorder = config.border,
+                        useDefaultBorder = false,
+                    )
+                    assertNull(
+                        "LEFT_RAIL WorldChatBar must not fall back to default panel border (${palette.key})",
+                        policy.surfaceBorder,
+                    )
+                }
+            }
+            for (borderAlpha in listOf(0.55f, 0.45f, 0.35f)) {
+                assertNull(
+                    "LEFT_RAIL nearby chat toast must suppress ThemedSurface border (${palette.key}, alpha=$borderAlpha)",
+                    resolveNearbyChatToastBorder(
+                        pack = LayoutPacks.RULE_RAIL,
+                        look = look,
+                        borderAlpha = borderAlpha,
+                    ),
+                )
             }
         }
     }

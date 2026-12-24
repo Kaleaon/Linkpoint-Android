@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,12 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -100,6 +97,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -123,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
@@ -135,6 +134,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
@@ -1438,6 +1438,7 @@ fun WorldChatBar(
     feedExpanded: Boolean? = null,
     onFeedExpandedChange: ((Boolean) -> Unit)? = null,
     onInputBarHeightChanged: ((Int) -> Unit)? = null,
+    onOpenCommandPaletteVoice: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1804,7 +1805,7 @@ fun WorldChatBar(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_chat_bar"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         if (liveChatAnnouncement.isNotBlank()) {
             Box(
@@ -1898,10 +1899,10 @@ fun WorldChatBar(
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Mic,
+                        imageVector = LinkpointIcons.Media.VoiceMic,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
                     )
@@ -1967,11 +1968,6 @@ fun WorldChatBar(
                 Modifier.fillMaxWidth()
             }
 
-            NavChrome.WINAMP_CLASSIC ->
-                Modifier
-                    .fillMaxWidth()
-                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
-
             NavChrome.TOP_PIVOT ->
                 Modifier
                     .fillMaxWidth()
@@ -1994,7 +1990,12 @@ fun WorldChatBar(
             NavChrome.PIP_BOY ->
                 Modifier
                     .fillMaxWidth()
-                    .pipBoyCornerBrackets(color = cs.primary)
+                    .pipBoyCornerBrackets(
+                        color = resolvePipBoyTacticalAccentColor(
+                            accentColor = cs.primary,
+                            surfaceBackground = chatBarSurfaceConfig.containerColor,
+                        ),
+                    )
 
             NavChrome.STARGATE_COMMAND -> {
                 val tactical = stargateTacticalColors(
@@ -2020,6 +2021,14 @@ fun WorldChatBar(
                             surfaceBackground = chatBarSurfaceConfig.containerColor,
                             inputFocused = inputFocused,
                         ),
+                    )
+
+            NavChrome.LEFT_RAIL ->
+                Modifier
+                    .fillMaxWidth()
+                    .artDecoSteppedFrame(
+                        fallbackAccent = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+                        isFocused = inputFocused,
                     )
 
             else -> Modifier.fillMaxWidth()
@@ -2049,7 +2058,7 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 // Toggle recent local chat mini-feed overlay with unread local badge
                 val unreadLocalCount = chatUnread.localCount
@@ -2225,7 +2234,7 @@ fun WorldChatBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .padding(horizontal = if (compactLayout) 2.dp else 4.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     if (!compactLayout) {
                         ThemedSurface(
@@ -2371,6 +2380,7 @@ fun WorldChatBar(
                     contentColors = chatBarContentColors,
                     onRecallPrevious = composerAssist.onRecallPrevious,
                     onDictateClick = onDictateClick,
+                    onDictateLongClick = onOpenCommandPaletteVoice,
                     onTranslateToggleClick = onTranslateToggleClick,
                     onSendClick = { sendCurrentMessage() },
                     onOverflowOpenHaptic = { performHaptic(HapticEffect.CHIP_TAP) },
@@ -2395,6 +2405,7 @@ private fun WorldChatTrailingActions(
     contentColors: WorldChatBarContentColors,
     onRecallPrevious: () -> Unit,
     onDictateClick: () -> Unit,
+    onDictateLongClick: (() -> Unit)? = null,
     onTranslateToggleClick: () -> Unit,
     onSendClick: () -> Unit,
     onOverflowOpenHaptic: () -> Unit,
@@ -2416,7 +2427,7 @@ private fun WorldChatTrailingActions(
                     .testTag("world_chat_send"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    imageVector = LinkpointIcons.Comms.Send,
                     contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
                     tint = if (canSend) contentColors.activeIcon else contentColors.disabledSendIcon,
                     modifier = Modifier.size(20.dp),
@@ -2434,7 +2445,7 @@ private fun WorldChatTrailingActions(
                         .testTag("world_chat_overflow_toggle"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.MoreVert,
+                        imageVector = LinkpointIcons.Action.MoreVertical,
                         contentDescription = stringResource(R.string.inventory_preview_more_actions),
                         tint = when {
                             isListening -> contentColors.listeningIcon
@@ -2454,7 +2465,7 @@ private fun WorldChatTrailingActions(
                             text = { Text(historyPrevLabel) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.KeyboardArrowUp,
+                                    imageVector = LinkpointIcons.Nav.ChevronUp,
                                     contentDescription = null,
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
@@ -2474,7 +2485,7 @@ private fun WorldChatTrailingActions(
                             text = { Text(dictateActionLabel) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                    imageVector = if (isListening) Icons.Filled.Stop else LinkpointIcons.Media.VoiceMic,
                                     contentDescription = null,
                                     tint = if (isListening) cs.error else cs.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
@@ -2495,7 +2506,7 @@ private fun WorldChatTrailingActions(
                         text = { Text(translateActionLabel) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Translate,
+                                imageVector = LinkpointIcons.System.Locale,
                                 contentDescription = null,
                                 tint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
@@ -2522,7 +2533,7 @@ private fun WorldChatTrailingActions(
                     .testTag("world_chat_history_recall"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    imageVector = LinkpointIcons.Nav.ChevronUp,
                     contentDescription = historyPrevLabel,
                     tint = contentColors.inactiveIcon,
                     modifier = Modifier.size(20.dp),
@@ -2532,20 +2543,43 @@ private fun WorldChatTrailingActions(
 
         // Push-to-dictate microphone button (hidden when SpeechRecognizer is unavailable)
         if (speechRecognitionAvailable) {
-            ThemedIconButton(
-                onClick = onDictateClick,
-                playInteractionSound = false,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { stateDescription = dictateStateLabel }
-                    .testTag("world_chat_dictate"),
-            ) {
+            val dictateIcon: @Composable () -> Unit = {
                 Icon(
-                    imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                    imageVector = if (isListening) Icons.Filled.Stop else LinkpointIcons.Media.VoiceMic,
                     contentDescription = dictateActionLabel,
                     tint = if (isListening) contentColors.listeningIcon else contentColors.inactiveIcon,
                     modifier = Modifier.size(20.dp),
                 )
+            }
+            if (onDictateLongClick != null) {
+                @OptIn(ExperimentalFoundationApi::class)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .combinedClickable(
+                            role = Role.Button,
+                            onClick = onDictateClick,
+                            onLongClick = onDictateLongClick,
+                        )
+                        .semantics { stateDescription = dictateStateLabel }
+                        .testTag("world_chat_dictate"),
+                ) {
+                    dictateIcon()
+                }
+            } else {
+                ThemedIconButton(
+                    onClick = onDictateClick,
+                    playInteractionSound = false,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { stateDescription = dictateStateLabel }
+                        .testTag("world_chat_dictate"),
+                ) {
+                    dictateIcon()
+                }
             }
         }
 
@@ -2558,7 +2592,7 @@ private fun WorldChatTrailingActions(
                 .testTag("world_chat_translate_toggle"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Translate,
+                imageVector = LinkpointIcons.System.Locale,
                 contentDescription = translateActionLabel,
                 tint = if (replyTranslateEnabled) contentColors.activeIcon else contentColors.inactiveIcon,
                 modifier = Modifier.size(20.dp),
@@ -2574,7 +2608,7 @@ private fun WorldChatTrailingActions(
                 .testTag("world_chat_send"),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.Send,
+                imageVector = LinkpointIcons.Comms.Send,
                 contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
                 tint = if (canSend) contentColors.activeIcon else contentColors.disabledSendIcon,
                 modifier = Modifier.size(20.dp),
@@ -2628,16 +2662,11 @@ private fun NearbyChatOverlayStrip(
             .fillMaxWidth()
             .testTag("world_chat_fading_overlay"),
         horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(resolveNearbyChatToastSpacing(pack = pack, look = look)),
     ) {
         val count = toasts.size
         toasts.forEachIndexed { index, toast ->
             val ageFromNewest = (count - 1 - index).coerceAtLeast(0)
-            val surfaceAlpha = when (ageFromNewest) {
-                0 -> 0.88f
-                1 -> 0.80f
-                else -> 0.72f
-            }
             val borderAlpha = when (ageFromNewest) {
                 0 -> 0.55f
                 1 -> 0.45f
@@ -2660,11 +2689,11 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
-            val pillContainerAlpha = if (pack.navChrome == NavChrome.SKEUOMORPH) {
-                (surfaceAlpha + 0.08f).coerceAtMost(0.96f)
-            } else {
-                surfaceAlpha
-            }
+            val pillContainerAlpha = resolveNearbyChatToastSurfaceAlpha(
+                pack = pack,
+                look = look,
+                ageFromNewest = ageFromNewest,
+            )
             val pillContainerColor = look.panelSurface.copy(alpha = pillContainerAlpha)
             val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
                 pack = pack,
@@ -2684,7 +2713,14 @@ private fun NearbyChatOverlayStrip(
                     )
 
                 NavChrome.PIP_BOY ->
-                    Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
+                    Modifier.pipBoyCornerBrackets(
+                        color = resolvePipBoyTacticalAccentColor(
+                            accentColor = cs.primary,
+                            surfaceBackground = pillContainerColor,
+                        ),
+                        armLength = 6.dp,
+                        strokeWidth = 1.5.dp,
+                    )
 
                 NavChrome.STARGATE_COMMAND -> {
                     val tactical = stargateTacticalColors(
@@ -2711,6 +2747,17 @@ private fun NearbyChatOverlayStrip(
                         cutSize = 5.dp,
                         armLength = 6.dp,
                         strokeWidth = 1.5.dp,
+                    )
+
+                NavChrome.LEFT_RAIL ->
+                    Modifier.artDecoSteppedFrame(
+                        fallbackAccent = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+                        outerStrokeWidth = 1.dp,
+                        bracketStrokeWidth = 1.25.dp,
+                        stepOuterLength = 7.dp,
+                        stepInnerLength = 3.5.dp,
+                        stepInset = 2.dp,
+                        isFocused = false,
                     )
 
                 else -> Modifier
@@ -2864,7 +2911,7 @@ private fun WorldChatMiniFeed(
                             .fillMaxWidth()
                             .heightIn(max = 144.dp)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         items(lines, key = { it.id }) { entry ->
                             val sender = AccessibleControlsDefaults.formatChatSenderHeader(
@@ -2887,7 +2934,7 @@ private fun WorldChatMiniFeed(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .semantics(mergeDescendants = true) {},
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             ) {
                                 Text(
                                     text = "$sender:",
@@ -2900,7 +2947,7 @@ private fun WorldChatMiniFeed(
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
                                     LinkifiedMessageText(
                                         messageId = entry.id,

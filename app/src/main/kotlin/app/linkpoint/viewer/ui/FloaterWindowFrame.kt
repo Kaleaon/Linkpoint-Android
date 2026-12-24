@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -48,6 +50,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -85,11 +88,17 @@ import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -105,8 +114,14 @@ import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.macAquaGel
+import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
+import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -149,6 +164,22 @@ internal fun handleFloaterKeyEvent(
 }
 
 /**
+ * Resolves the outer `ThemedSurface` border for [FloaterWindowFrame], omitting [ResolvedFloaterChrome.border]
+ * for glossy chrome (which draws its own specular rim), Stargate tactical frames (which draw
+ * chamfered corner brackets and chevron notches via `stargateTacticalFrameForSurface`), and
+ * Art Deco geometric stepped frames (which draw their own double-rule frame via `artDecoSteppedFrame`).
+ */
+internal fun resolveFloaterSurfaceBorder(
+    chrome: ResolvedFloaterChrome,
+    isGlossChrome: Boolean,
+    isGeometricSteppedChrome: Boolean = false,
+): BorderStroke? = if (isGlossChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
+    null
+} else {
+    chrome.border
+}
+
+/**
  * Overlapping desktop floating window frame matching `FloatersDesktop.jsx` and `FloaterWindow.jsx`.
  *
  * Supports pointer drag on the titlebar, bottom-right pointer resize handle, keyboard move/resize,
@@ -176,6 +207,7 @@ internal fun FloaterWindowFrame(
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
 
@@ -255,6 +287,7 @@ internal fun FloaterWindowFrame(
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
     val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
 
     Box(
         modifier = modifier
@@ -281,7 +314,10 @@ internal fun FloaterWindowFrame(
                     canClose = canClose,
                     isCaptured = false,
                     onRectChange = currentOnRectChange,
-                    onClose = currentOnClose,
+                    onClose = {
+                        currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                        currentOnClose()
+                    },
                 )
             }
             .pointerInput(panelId) {
@@ -303,14 +339,19 @@ internal fun FloaterWindowFrame(
             .testTag("desktop_floater_$panelId"),
     ) {
         val glassEnabled = LocalGlassEffectsEnabled.current
-        val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
+        val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+        val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+        val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
         val isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
+        val isFrostedChrome = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
         val titleBarBackground = if (chrome.isGlassChrome && !glassEnabled) {
             chrome.titleBarBackground.copy(alpha = 1f)
         } else {
             chrome.titleBarBackground
         }
-        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome && !chrome.isStargateTacticalFrame
+        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isSharpBevel && !chrome.isStargateTacticalFrame
+        val isMacAquaChrome = chrome.isMacAquaChrome
+        val useTrafficLightControls = chrome.actionButtonStyle == FloaterActionButtonStyle.TRAFFIC_LIGHT
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
             ?: if (isFocused) cs.primary else cs.outlineVariant
@@ -319,10 +360,15 @@ internal fun FloaterWindowFrame(
             shape = chrome.shape,
             containerColor = chrome.windowSurface,
             contentColor = cs.onSurface,
-            border = if (isGlossChrome || isGeometricSteppedChrome) null else chrome.border,
+            border = resolveFloaterSurfaceBorder(
+                chrome = chrome,
+                isGlossChrome = isGlossChrome,
+                isGeometricSteppedChrome = isGeometricSteppedChrome,
+            ),
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
+            applySurfaceTreatment = !isMacAquaChrome,
             modifier = containerSizeModifier
                 .desktopShadow(spec = chrome.shadow, shape = chrome.shape)
                 .then(
@@ -330,10 +376,17 @@ internal fun FloaterWindowFrame(
                         chrome.isStargateTacticalFrame -> {
                             Modifier.stargateTacticalFrameForSurface(
                                 accentColor = stargateAccentColor,
-                                containerColor = chrome.windowSurface,
+                                containerColor = if (shaded) titleBarBackground else chrome.windowSurface,
+                                topSurfaceColor = titleBarBackground,
                                 colorScheme = cs,
                                 chamferSize = if (shaded) 4.dp else 6.dp,
                                 showChevronNotches = !shaded && clampedRect.widthDp >= 240,
+                            )
+                        }
+
+                        isMacAquaChrome -> {
+                            Modifier.macAquaPorcelainSurface(
+                                cornerRadius = if (shaded) layout.cornerSmall else layout.cornerMedium,
                             )
                         }
 
@@ -368,10 +421,51 @@ internal fun FloaterWindowFrame(
             Column(modifier = containerSizeModifier) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                 val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
-                val headerDecorationModifier = if (isBevelChrome) {
-                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                val wc = look.desktopAdaptation.windowChrome
+                val titleBarCornerRadius = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
+                    if (shaded) layout.cornerSmall else layout.cornerLarge
                 } else {
-                    when (chrome.headerStyle) {
+                    (if (shaded) wc.panelRadius * 0.8f else wc.panelRadius)
+                        .takeIf { it > 0.dp }
+                        ?: if (shaded) layout.cornerSmall else layout.cornerMedium
+                }
+                val headerDecorationModifier = when {
+                    isSharpBevel -> Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+
+                    isRoundedBevel -> Modifier.roundedTactileBevel(
+                        cornerRadius = titleBarCornerRadius,
+                        bottomCornerRadius = if (shaded) titleBarCornerRadius else 0.dp,
+                        raised = true,
+                        drawRim = false,
+                    )
+
+                    isFrostedChrome ->
+                        Modifier
+                            .themedLiquidGlass(
+                                cornerRadius = titleBarCornerRadius,
+                                bottomCornerRadius = if (shaded) titleBarCornerRadius else 0.dp,
+                                alpha = titleBarBackground.alpha.coerceIn(0.72f, 0.90f),
+                                refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                                tintOverride = titleBarBackground.copy(alpha = 1f),
+                                drawRim = false,
+                            )
+                            .drawBehind {
+                                drawLine(
+                                    color = chrome.titleBarForeground.copy(alpha = 0.24f),
+                                    start = Offset(0f, 0.5.dp.toPx()),
+                                    end = Offset(size.width, 0.5.dp.toPx()),
+                                    strokeWidth = 1.dp.toPx(),
+                                )
+                            }
+
+                    isMacAquaChrome -> Modifier.macAquaPinstripe()
+
+                    isMacAqua -> Modifier.macAquaPinstripe(
+                        base = titleBarBackground,
+                        stripeColor = chrome.titleBarForeground,
+                    )
+
+                    else -> when (chrome.headerStyle) {
                         DesktopHeaderStyle.GLASS -> Modifier.drawBehind {
                             drawLine(
                                 color = chrome.titleBarForeground.copy(alpha = 0.24f),
@@ -462,7 +556,13 @@ internal fun FloaterWindowFrame(
                         .fillMaxWidth()
                         .heightIn(min = headerHeightDp)
                         .height(IntrinsicSize.Min)
-                        .background(titleBarBackground)
+                        .then(
+                            if (isMacAquaChrome || isMacAqua || isFrostedChrome) {
+                                Modifier
+                            } else {
+                                Modifier.background(titleBarBackground)
+                            },
+                        )
                         .then(headerDecorationModifier)
                         .padding(chrome.titleBarPadding)
                         .linkpointDpadCapture(
@@ -502,6 +602,7 @@ internal fun FloaterWindowFrame(
                                                 (nowMs - lastTitlebarTapUptimeMs) in 1L..viewConfiguration.doubleTapTimeoutMillis
                                             if (isDoubleTap) {
                                                 lastTitlebarTapUptimeMs = 0L
+                                                currentPerformUiAudio(UiInteractionSound.SELECTION_TICK)
                                                 currentOnToggleShade()
                                             } else {
                                                 lastTitlebarTapUptimeMs = nowMs
@@ -542,6 +643,23 @@ internal fun FloaterWindowFrame(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(chrome.titleBarGap),
                 ) {
+                    if (useTrafficLightControls) {
+                        FloaterAquaTrafficLightsRow(
+                            panelId = panelId,
+                            chrome = chrome,
+                            isFocused = isFocused,
+                            canClose = canClose,
+                            canMinimise = canMinimise,
+                            closeCd = closeCd,
+                            minimiseCd = minimiseCd,
+                            shadeCd = shadeCd,
+                            shadeStateDescription = shadeStateDescription,
+                            onClose = onClose,
+                            onMinimise = onMinimise,
+                            onFocus = onFocus,
+                            onToggleShade = onToggleShade,
+                        )
+                    }
                     if (chrome.elbowBadge.visible) {
                         Box(
                             modifier = Modifier
@@ -564,6 +682,9 @@ internal fun FloaterWindowFrame(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                    }
+                    if (isMacAqua && !useTrafficLightControls) {
+                        MacAquaTrafficLights()
                     }
                     Text(
                         text = renderedTitle,
@@ -633,39 +754,21 @@ internal fun FloaterWindowFrame(
                                 )
                             }
                         }
-                        FloaterCaptionButton(
-                            chrome = chrome,
-                            icon = if (shaded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-                            contentDescription = shadeCd,
-                            stateDescription = shadeStateDescription,
-                            chromeTestTag = "floater_shade_chrome_$panelId",
-                            sound = UiInteractionSound.SELECTION_TICK,
-                            onClick = {
-                                onFocus()
-                                onToggleShade()
-                            },
-                            modifier = Modifier.testTag("floater_shade_$panelId"),
-                        )
-                        if (canMinimise) {
-                            FloaterCaptionButton(
+                        if (!useTrafficLightControls) {
+                            FloaterStandardCaptionButtons(
+                                panelId = panelId,
                                 chrome = chrome,
-                                icon = Icons.Filled.Remove,
-                                contentDescription = minimiseCd,
-                                chromeTestTag = "floater_minimise_chrome_$panelId",
-                                sound = UiInteractionSound.DRAWER_CLOSE,
-                                onClick = onMinimise,
-                                modifier = Modifier.testTag("floater_minimise_$panelId"),
-                            )
-                        }
-                        if (canClose) {
-                            FloaterCaptionButton(
-                                chrome = chrome,
-                                icon = LinkpointIcons.Action.Close,
-                                contentDescription = closeCd,
-                                chromeTestTag = "floater_close_chrome_$panelId",
-                                sound = UiInteractionSound.DRAWER_CLOSE,
-                                onClick = onClose,
-                                modifier = Modifier.testTag("floater_close_$panelId"),
+                                shaded = shaded,
+                                canMinimise = canMinimise,
+                                canClose = canClose,
+                                shadeCd = shadeCd,
+                                shadeStateDescription = shadeStateDescription,
+                                minimiseCd = minimiseCd,
+                                closeCd = closeCd,
+                                onFocus = onFocus,
+                                onToggleShade = onToggleShade,
+                                onMinimise = onMinimise,
+                                onClose = onClose,
                             )
                         }
                     }
@@ -775,6 +878,200 @@ internal fun FloaterWindowFrame(
 }
 
 @Composable
+private fun FloaterAquaTrafficLightsRow(
+    panelId: String,
+    chrome: ResolvedFloaterChrome,
+    isFocused: Boolean,
+    canClose: Boolean,
+    canMinimise: Boolean,
+    closeCd: String,
+    minimiseCd: String,
+    shadeCd: String,
+    shadeStateDescription: String,
+    onClose: () -> Unit,
+    onMinimise: () -> Unit,
+    onFocus: () -> Unit,
+    onToggleShade: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.testTag("floater_aqua_traffic_lights_$panelId"),
+    ) {
+        if (canClose) {
+            MacAquaTrafficLightButton(
+                chrome = chrome,
+                dotColor = if (isFocused) cs.error else cs.outlineVariant,
+                contentDescription = closeCd,
+                chromeTestTag = "floater_close_chrome_$panelId",
+                sound = UiInteractionSound.DRAWER_CLOSE,
+                onClick = onClose,
+                modifier = Modifier.testTag("floater_close_$panelId"),
+            )
+        }
+        if (canMinimise) {
+            MacAquaTrafficLightButton(
+                chrome = chrome,
+                dotColor = if (isFocused) lp.warn else cs.outlineVariant,
+                contentDescription = minimiseCd,
+                chromeTestTag = "floater_minimise_chrome_$panelId",
+                sound = UiInteractionSound.DRAWER_CLOSE,
+                onClick = onMinimise,
+                modifier = Modifier.testTag("floater_minimise_$panelId"),
+            )
+        }
+        MacAquaTrafficLightButton(
+            chrome = chrome,
+            dotColor = if (isFocused) lp.ok else cs.outlineVariant,
+            contentDescription = shadeCd,
+            stateDescription = shadeStateDescription,
+            chromeTestTag = "floater_shade_chrome_$panelId",
+            sound = UiInteractionSound.SELECTION_TICK,
+            onClick = {
+                onFocus()
+                onToggleShade()
+            },
+            modifier = Modifier.testTag("floater_shade_$panelId"),
+        )
+    }
+}
+
+@Composable
+private fun FloaterStandardCaptionButtons(
+    panelId: String,
+    chrome: ResolvedFloaterChrome,
+    shaded: Boolean,
+    canMinimise: Boolean,
+    canClose: Boolean,
+    shadeCd: String,
+    shadeStateDescription: String,
+    minimiseCd: String,
+    closeCd: String,
+    onFocus: () -> Unit,
+    onToggleShade: () -> Unit,
+    onMinimise: () -> Unit,
+    onClose: () -> Unit,
+) {
+    FloaterCaptionButton(
+        chrome = chrome,
+        icon = if (shaded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+        contentDescription = shadeCd,
+        stateDescription = shadeStateDescription,
+        chromeTestTag = "floater_shade_chrome_$panelId",
+        sound = UiInteractionSound.SELECTION_TICK,
+        onClick = {
+            onFocus()
+            onToggleShade()
+        },
+        modifier = Modifier.testTag("floater_shade_$panelId"),
+    )
+    if (canMinimise) {
+        FloaterCaptionButton(
+            chrome = chrome,
+            icon = Icons.Filled.Remove,
+            contentDescription = minimiseCd,
+            chromeTestTag = "floater_minimise_chrome_$panelId",
+            sound = UiInteractionSound.DRAWER_CLOSE,
+            onClick = onMinimise,
+            modifier = Modifier.testTag("floater_minimise_$panelId"),
+        )
+    }
+    if (canClose) {
+        FloaterCaptionButton(
+            chrome = chrome,
+            icon = LinkpointIcons.Action.Close,
+            contentDescription = closeCd,
+            chromeTestTag = "floater_close_chrome_$panelId",
+            sound = UiInteractionSound.DRAWER_CLOSE,
+            onClick = onClose,
+            modifier = Modifier.testTag("floater_close_$panelId"),
+        )
+    }
+}
+
+@Composable
+private fun MacAquaTrafficLightButton(
+    chrome: ResolvedFloaterChrome,
+    dotColor: Color,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    stateDescription: String? = null,
+    chromeTestTag: String? = null,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+) {
+    val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val minTouchTarget = look.densityTokens.minTouchTarget
+    val density = LocalDensity.current
+    val enforceFullTouchHeight = density.fontScale > 1.0f
+    val rimColor = ColorContrast.ensureMinContrast(
+        fg = cs.outline,
+        bg = chrome.titleBarBackground,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(
+                minWidth = minTouchTarget,
+                minHeight = if (enforceFullTouchHeight) {
+                    minTouchTarget
+                } else {
+                    maxOf(chrome.actionButtonSize, chrome.titleBarHeight)
+                },
+            )
+            .then(
+                if (enforceFullTouchHeight) {
+                    Modifier.minimumInteractiveComponentSize()
+                } else {
+                    Modifier
+                },
+            )
+            .semantics {
+                this.contentDescription = contentDescription
+                if (stateDescription != null) {
+                    this.stateDescription = stateDescription
+                }
+            }
+            .linkpointFocusable(
+                shape = CircleShape,
+                interactionSource = interactionSource,
+            )
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                sound = sound,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(12.dp)
+                .clip(CircleShape)
+                .macAquaGel(
+                    base = dotColor,
+                    highlight = lp.specularHighlight,
+                    cornerRadius = 6.dp,
+                )
+                .themedBorder(color = rimColor, width = 0.5.dp, shape = CircleShape)
+                .then(
+                    if (chromeTestTag != null) {
+                        Modifier.testTag(chromeTestTag)
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
+    }
+}
+
+@Composable
 private fun FloaterCaptionButton(
     chrome: ResolvedFloaterChrome,
     icon: ImageVector,
@@ -786,19 +1083,21 @@ private fun FloaterCaptionButton(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val minTouchTarget = look.densityTokens.minTouchTarget
-    val useBevel = chrome.actionButtonUseBevel ||
-        look.surfaceTreatment == SurfaceTreatment.BEVEL ||
+    val useSharpBevel = chrome.actionButtonUseBevel ||
+        LookResolver.isSharpBevel(layout) ||
         chrome.isBevelFrame
-    val buttonBackground = if (useBevel && !chrome.actionButtonUseBevel) {
+    val useRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !useSharpBevel
+    val buttonBackground = if (useSharpBevel && !chrome.actionButtonUseBevel) {
         chrome.windowSurface
     } else {
         chrome.actionButtonBackground
     }
-    val buttonForeground = if (useBevel && !chrome.actionButtonUseBevel) {
+    val buttonForeground = if (useSharpBevel && !chrome.actionButtonUseBevel) {
         ColorContrast.bestOnColor(
             container = buttonBackground,
             preferred = cs.onSurface,
@@ -808,9 +1107,9 @@ private fun FloaterCaptionButton(
     } else {
         chrome.actionButtonForeground
     }
-    val buttonAlpha = if (useBevel) 1f else chrome.actionButtonAlpha
+    val buttonAlpha = if (useSharpBevel) 1f else chrome.actionButtonAlpha
     val visualBorder = when {
-        useBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL -> null
+        useSharpBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL -> null
 
         chrome.actionButtonBorderWidth > 0.dp -> look.borderStroke(
             color = buttonForeground,
@@ -819,14 +1118,13 @@ private fun FloaterCaptionButton(
 
         else -> null
     }
-    val iconSize = if (useBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL) {
+    val iconSize = if (useSharpBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL) {
         16.dp
     } else {
         14.dp
     }
 
-    val density = LocalDensity.current
-    val enforceFullTouchHeight = density.fontScale > 1.0f
+    val enforceFullTouchHeight = currentEffectiveFontScale() > 1.0f
 
     Box(
         modifier = modifier
@@ -891,10 +1189,19 @@ private fun FloaterCaptionButton(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
-                        if (useBevel) {
-                            Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
-                        } else {
-                            Modifier
+                        when {
+                            useSharpBevel -> Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
+
+                            useRoundedBevel -> Modifier.roundedTactileBevel(
+                                cornerRadius = look.desktopAdaptation.windowChrome.controlRadius
+                                    .takeIf { it > 0.dp }
+                                    ?: layout.cornerSmall,
+                                raised = !isPressed,
+                                drawRim = visualBorder == null,
+                                rimColor = cs.outlineVariant,
+                            )
+
+                            else -> Modifier
                         },
                     ),
                 contentAlignment = Alignment.Center,

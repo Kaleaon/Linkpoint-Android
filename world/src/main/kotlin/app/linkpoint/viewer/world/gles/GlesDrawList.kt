@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.ResolvedStudioLight
+import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
@@ -252,6 +253,8 @@ data class GlesDrawItem<T>(
     val textureIsSrgb: Boolean = false,
     val emissiveTexIsSrgb: Boolean = false,
     val specularTexIsSrgb: Boolean = false,
+    /** Shader channel bitmask for `uSpecularMapParams.w` (`0f` none, `1f` alpha, `2f` RGB, `3f` RGBA). */
+    val specularChannelMask: Float = if (hasSpecularMap) SpecularChannelMode.MASK_RGBA else SpecularChannelMode.MASK_NONE,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
@@ -382,6 +385,39 @@ data class GlesInstanceBatch<T>(
 }
 
 /**
+ * Reusable scratch workspace for [GlesDrawListPlanner.planOpaqueInstanceBatchesInto] so offscreen
+ * opaque passes (such as the planar mirror pass) can plan static instancing batches without
+ * per-frame collection allocations.
+ */
+internal class GlesOpaqueBatchScratch<T> {
+    val batches: ArrayList<GlesInstanceBatch<T>> = ArrayList(256)
+    internal val groupMap: LinkedHashMap<Any, ArrayList<GlesDrawItem<T>>> = LinkedHashMap(128)
+    internal val bucketPool: ArrayList<ArrayList<GlesDrawItem<T>>> = ArrayList(128)
+    internal var poolCursor: Int = 0
+
+    fun reset() {
+        batches.clear()
+        for (i in 0 until poolCursor) {
+            bucketPool[i].clear()
+        }
+        poolCursor = 0
+        groupMap.clear()
+    }
+
+    internal fun acquireGroupList(): ArrayList<GlesDrawItem<T>> {
+        if (poolCursor < bucketPool.size) {
+            val list = bucketPool[poolCursor++]
+            list.clear()
+            return list
+        }
+        val list = ArrayList<GlesDrawItem<T>>(8)
+        bucketPool += list
+        poolCursor++
+        return list
+    }
+}
+
+/**
  * Reusable scratch workspace for [GlesDrawListPlanner.planShadowInstanceBatchesInto] so sun shadow
  * batch planning avoids per-frame array/buffer allocations.
  */
@@ -446,22 +482,31 @@ internal fun <T> filterDrawItemsForMainPass(
  * Populates reusable [out] with opaque draw items eligible for the mirrored planar water
  * reflection pass:
  * - Always keeps items in [reflectionOnlyLocalIds] (already matched against the mirrored frustum).
- * - Keeps rigged items and items without finite [GlesDrawItem.worldBoundingRadius] conservatively.
- * - Tests remaining static opaque items against [reflectionCuller] when provided.
+ * - Excludes items in [allReflectionOnlyLocalIds] that are not in [reflectionOnlyLocalIds]
+ *   (e.g. planar-mirror-only or local-probe-only off-frustum items), even if rigged or unbounded.
+ * - Keeps remaining main-pass rigged items and items without finite [GlesDrawItem.worldBoundingRadius]
+ *   conservatively, and tests static main-pass opaque items against [reflectionCuller] when provided.
  */
 internal fun <T> filterOpaqueDrawItemsForReflectionPass(
     opaqueItems: List<GlesDrawItem<T>>,
     reflectionCuller: FrustumCuller?,
     reflectionOnlyLocalIds: Set<Long>,
     out: MutableList<GlesDrawItem<T>>,
+    allReflectionOnlyLocalIds: Set<Long> = reflectionOnlyLocalIds,
 ): List<GlesDrawItem<T>> {
-    if (reflectionCuller == null) return opaqueItems
+    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) return opaqueItems
     out.clear()
     for (i in opaqueItems.indices) {
         val item = opaqueItems[i]
+        if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
+            if (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) {
+                out += item
+            }
+            continue
+        }
         val radius = item.worldBoundingRadius
         val keep =
-            (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) ||
+            reflectionCuller == null ||
                 item.isRigged ||
                 !radius.isFinite() ||
                 item.modelMatrix.size < 15 ||
@@ -699,6 +744,7 @@ object GlesDrawListPlanner {
         val specularTexGlId: Int,
         val specularTexFlipY: Boolean,
         val specularTexIsSrgb: Boolean,
+        val specularChannelMask: Float,
         val baseKhr: TextureTransform?,
         val normalKhr: TextureTransform?,
         val mrKhr: TextureTransform?,
@@ -791,6 +837,7 @@ object GlesDrawListPlanner {
             specularTexGlId = if (isLit && item.hasSpecularMap) item.specularTexGlId else 0,
             specularTexFlipY = isLit && item.hasSpecularMap && item.specularTexGlId != 0 && item.specularTexFlipY,
             specularTexIsSrgb = isLit && item.hasSpecularMap && item.specularTexIsSrgb,
+            specularChannelMask = if (isLit && item.hasSpecularMap) item.specularChannelMask else SpecularChannelMode.MASK_NONE,
             baseKhr = if (isLit) item.baseKhr else null,
             normalKhr = if (isLit) item.normalKhr else null,
             mrKhr = if (isLit) item.mrKhr else null,
@@ -877,6 +924,64 @@ object GlesDrawListPlanner {
         }
         flushBand()
         return result
+    }
+
+    /**
+     * Allocation-reusing variant of [planOpaqueInstanceBatches] backed by [scratch] for offscreen
+     * opaque passes (such as the planar mirror reflection pass).
+     */
+    internal fun <T> planOpaqueInstanceBatchesInto(
+        opaqueItems: List<GlesDrawItem<T>>,
+        scratch: GlesOpaqueBatchScratch<T>,
+        maxInstancesPerBatch: Int = MAX_INSTANCES_PER_BATCH,
+    ): List<GlesInstanceBatch<T>> {
+        scratch.reset()
+        if (opaqueItems.isEmpty()) return scratch.batches
+        val cap = maxInstancesPerBatch.coerceIn(MIN_INSTANCES_PER_BATCH, MAX_INSTANCES_PER_BATCH)
+        val outBatches = scratch.batches
+        val bandGroups = scratch.groupMap
+        var bandProgramId: GlesShaderProgramId? = null
+        var bandMasked = false
+        var bandDepthBucket = -1
+
+        fun flushBand() {
+            val progId = bandProgramId ?: return
+            if (bandGroups.isEmpty()) return
+            for (group in bandGroups.values) {
+                emitChunkedBatches(progId, group, cap, outBatches)
+            }
+            bandGroups.clear()
+        }
+
+        for (i in opaqueItems.indices) {
+            val item = opaqueItems[i]
+            val progId = resolveProgramId(item)
+            if (!isEligibleForStaticInstancing(item)) {
+                flushBand()
+                bandProgramId = null
+                val single = scratch.acquireGroupList()
+                single += item
+                outBatches += GlesInstanceBatch(programId = progId, items = single)
+                continue
+            }
+            val masked = item.alphaCutoff > 0f
+            val depthBucket = quantizeOpaqueDepthBucket(item.distSq)
+            if (bandProgramId != progId || bandMasked != masked || bandDepthBucket != depthBucket) {
+                flushBand()
+                bandProgramId = progId
+                bandMasked = masked
+                bandDepthBucket = depthBucket
+            }
+            val key = colorBatchKey(progId, item)
+            var list = bandGroups[key]
+            if (list == null) {
+                list = scratch.acquireGroupList()
+                bandGroups[key] = list
+            }
+            list += item
+        }
+        flushBand()
+        return outBatches
     }
 
     /**
@@ -2238,6 +2343,7 @@ internal data class GlesResolvedFaceMaterial(
     val specularColorR: Float = 1f,
     val specularColorG: Float = 1f,
     val specularColorB: Float = 1f,
+    val specularChannelMask: Float = SpecularChannelMode.MASK_NONE,
     val doubleSided: Boolean = false,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
@@ -2308,6 +2414,7 @@ internal fun resolveGlesFaceMaterial(
         specularColorR = effectivePbr?.specularColorFactor?.getOrElse(0) { 1f } ?: 1f,
         specularColorG = effectivePbr?.specularColorFactor?.getOrElse(1) { 1f } ?: 1f,
         specularColorB = effectivePbr?.specularColorFactor?.getOrElse(2) { 1f } ?: 1f,
+        specularChannelMask = effectivePbr?.specularChannelMode?.shaderMask ?: SpecularChannelMode.MASK_NONE,
         doubleSided = effectivePbr?.doubleSided == true,
         baseKhr = effectivePbr?.transforms?.get(TextureSlot.BASE_COLOR),
         normalKhr = effectivePbr?.transforms?.get(TextureSlot.NORMAL),

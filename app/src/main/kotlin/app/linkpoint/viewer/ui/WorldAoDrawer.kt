@@ -11,15 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -60,6 +53,8 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -253,7 +248,7 @@ fun WorldAoDrawer(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             AoTransportBar(
                 enabled = profile.enabled,
@@ -273,7 +268,7 @@ fun WorldAoDrawer(
             // AO Set selector + rename/delete controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedSectionTitle(
@@ -291,7 +286,7 @@ fun WorldAoDrawer(
                             .testTag("ao_rename_set_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Edit,
+                            imageVector = LinkpointIcons.Action.Edit,
                             contentDescription = stringResource(R.string.world_ao_rename_set_cd),
                         )
                     }
@@ -332,7 +327,7 @@ fun WorldAoDrawer(
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.world_ao_new_set_chip),
-                    icon = Icons.Filled.Add,
+                    icon = LinkpointIcons.Action.Add,
                     onClick = {
                         newSetName = ""
                         showCreateSetDialog = true
@@ -341,7 +336,7 @@ fun WorldAoDrawer(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.world_world_ao_import_notecard),
-                    icon = Icons.Filled.Description,
+                    icon = LinkpointIcons.Inventory.Notecard,
                     onClick = {
                         notecardSearch = ""
                         importError = null
@@ -509,7 +504,7 @@ fun WorldAoDrawer(
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
                     value = animSearch,
@@ -607,7 +602,7 @@ fun WorldAoDrawer(
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
                     value = notecardSearch,
@@ -711,7 +706,7 @@ fun WorldAoDrawer(
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (result.importedCount > 0) {
                     val animCountLabel =
@@ -759,7 +754,7 @@ fun WorldAoDrawer(
                             .fillMaxWidth()
                             .heightIn(max = 180.dp)
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         for (missingName in result.missingAnimations) {
                             Text(
@@ -814,7 +809,7 @@ fun AddAnimationToAoDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = "\"${LocaleFormatters.isolateBidi(item.name)}\" ${LocaleFormatters.directionalArrow()} ${LocaleFormatters.isolateBidi(activeSet.name)}",
                 style = MaterialTheme.typography.bodyMedium,
@@ -938,7 +933,7 @@ private fun AoSitOverrideModeSelector(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("ao_sit_override_selector"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Text(
             text = stringResource(R.string.world_ao_override_furniture_title),
@@ -1004,7 +999,7 @@ private fun AoTransportBar(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.GraphicEq,
@@ -1065,7 +1060,7 @@ private fun AoSelectedSlotPane(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Declutter slice 11 (#2444): the slot title yields width to the
@@ -1081,7 +1076,7 @@ private fun AoSelectedSlotPane(
         )
         ThemedHudChip(
             label = stringResource(R.string.world_ao_add_animation_chip),
-            icon = Icons.Filled.Add,
+            icon = LinkpointIcons.Action.Add,
             onClick = onAddAnimation,
             modifier = Modifier.testTag("ao_add_animation_button"),
         )
@@ -1132,7 +1127,7 @@ private fun AoSelectedSlotPane(
     } else {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             val playingColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
             slotAnims.forEachIndexed { index, anim ->
@@ -1157,10 +1152,10 @@ private fun AoSelectedSlotPane(
                             .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)
                             .testTag("ao_play_anim_${anim.assetId}"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Icon(
-                            imageVector = if (isPlaying) Icons.Filled.PlayCircle else Icons.Filled.PlayArrow,
+                            imageVector = if (isPlaying) Icons.Filled.PlayCircle else LinkpointIcons.Media.Play,
                             contentDescription = null,
                             tint = if (isPlaying) playingColors.content else cs.onSurfaceVariant,
                         )
@@ -1189,7 +1184,7 @@ private fun AoSelectedSlotPane(
                                     .testTag("ao_move_up_anim_${anim.assetId}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.KeyboardArrowUp,
+                                    imageVector = LinkpointIcons.Nav.ChevronUp,
                                     contentDescription = stringResource(R.string.world_ao_move_up_cd, anim.name),
                                 )
                             }
@@ -1201,7 +1196,7 @@ private fun AoSelectedSlotPane(
                                     .testTag("ao_move_down_anim_${anim.assetId}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.KeyboardArrowDown,
+                                    imageVector = LinkpointIcons.Nav.ChevronDown,
                                     contentDescription = stringResource(R.string.world_ao_move_down_cd, anim.name),
                                 )
                             }
@@ -1213,7 +1208,7 @@ private fun AoSelectedSlotPane(
                                 .testTag("ao_remove_anim_${anim.assetId}"),
                         ) {
                             Icon(
-                                Icons.Filled.Close,
+                                LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(
                                     R.string.world_ao_remove_from_slot_cd,
                                     anim.name,

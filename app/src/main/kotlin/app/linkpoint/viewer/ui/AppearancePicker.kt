@@ -16,7 +16,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -101,6 +100,7 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
 import kotlinx.coroutines.Dispatchers
@@ -114,6 +114,8 @@ private val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.METAL_JEWEL,
     PaletteFamily.DAYLIGHT,
 )
+
+private val STATIC_PALETTE_FILTER_FAMILIES = listOf(PaletteFamily.ALL) + PRESET_GROUP_ORDER
 
 private enum class ThemeStudioTab(
     @param:StringRes val labelRes: Int,
@@ -518,7 +520,7 @@ fun AppearanceBottomSheet(
                             Row(
                                 modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             ) {
                                 Icon(
                                     imageVector = tab.icon,
@@ -654,7 +656,7 @@ fun AppearanceBottomSheet(
                             verticalArrangement = Arrangement.spacedBy(sheetGap),
                         ) {
                             item(key = "palettes_live_preview") {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
@@ -698,7 +700,7 @@ fun AppearanceBottomSheet(
                             verticalArrangement = Arrangement.spacedBy(sheetGap),
                         ) {
                             item(key = "layouts_live_preview") {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
@@ -1011,7 +1013,7 @@ internal fun AppearanceStudioLauncherCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             LayoutWireframePreview(
                 chrome = activeLayout.navChrome,
@@ -1020,7 +1022,7 @@ internal fun AppearanceStudioLauncherCard(
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = "${activeLayout.name} · ${activePalette.name}",
@@ -1031,7 +1033,7 @@ internal fun AppearanceStudioLauncherCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SettingsAccentBadge(text = stringResource(activeGroup.labelRes), accent = cs.secondary)
@@ -1198,6 +1200,27 @@ internal fun previewCardTitleStyle(
     typography.labelLarge
 }
 
+@Composable
+internal fun LiveDesignPreviewCardForTest(
+    activeLayout: LayoutPack,
+    activePalette: PaletteDef,
+    crtEffectsEnabled: Boolean,
+    glassEffectsEnabled: Boolean,
+    crtPausedByPowerPolicy: Boolean = false,
+    glassPausedByPowerPolicy: Boolean = false,
+    largeTypeEnabled: Boolean = false,
+) {
+    LiveDesignPreviewCard(
+        activeLayout = activeLayout,
+        activePalette = activePalette,
+        crtEffectsEnabled = crtEffectsEnabled,
+        glassEffectsEnabled = glassEffectsEnabled,
+        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+        glassPausedByPowerPolicy = glassPausedByPowerPolicy,
+        largeTypeEnabled = largeTypeEnabled,
+    )
+}
+
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @Composable
 private fun LiveDesignPreviewCard(
@@ -1240,10 +1263,16 @@ private fun LiveDesignPreviewCard(
             Modifier.fillMaxWidth()
         }
 
-        PreviewCardChrome.BEVEL_3D ->
+        PreviewCardChrome.BEVEL_3D -> {
+            val retroBevel = previewLook.retroControlBevel
             Modifier
                 .fillMaxWidth()
-                .bevel3DFrame(raised = true, thickness = 2.dp)
+                .bevel3DFrame(
+                    raised = retroBevel.raisedPolarity,
+                    thickness = if (retroBevel.enabled) retroBevel.thickness else 2.dp,
+                    doubleBevel = retroBevel.doubleBevel,
+                )
+        }
 
         PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
             Modifier
@@ -1323,7 +1352,7 @@ private fun LiveDesignPreviewCard(
         typography = previewTypography,
     ) {
         CompositionLocalProvider(LocalGlassEffectsEnabled provides effectiveGlassEnabled) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     shape = previewShape,
@@ -1331,6 +1360,7 @@ private fun LiveDesignPreviewCard(
                     border = cardBorder,
                     useDefaultBorder = false,
                     tonalElevation = cardElevation,
+                    applySurfaceTreatment = false,
                     modifier = cardModifier.testTag("appearance_live_preview_card"),
                 ) {
                     val clippedBackdropModifier = if (
@@ -1394,7 +1424,7 @@ private fun LiveDesignPreviewCard(
                                         .fillMaxWidth()
                                         .padding(horizontal = previewPad, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     LayoutWireframePreview(
                                         chrome = chrome,
@@ -1403,13 +1433,13 @@ private fun LiveDesignPreviewCard(
                                     )
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     ) {
                                         val activeLayoutName = activeLayout.localizedName()
                                         val activePaletteName = activePalette.localizedName()
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                         ) {
                                             if (chrome == NavChrome.MAC_AQUA) {
                                                 MacAquaTrafficLights()
@@ -1452,8 +1482,8 @@ private fun LiveDesignPreviewCard(
                                             )
                                         }
                                         FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                         ) {
                                             SettingsAccentBadge(text = stringResource(activePalette.family().labelRes), accent = cs.secondary)
                                             if (LayoutPacks.isCanonical(activeLayout.key)) {
@@ -1524,7 +1554,7 @@ private fun LiveDesignPreviewCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("appearance_preview_chips"),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     val previewChips = listOf(
@@ -1635,18 +1665,18 @@ internal fun resolveFeaturedComboChipColors(
 )
 
 @Composable
-private fun rememberMaterialYouPreviewSwatches(): List<Color> {
-    val context = LocalContext.current
+internal fun rememberMaterialYouPreviewSwatches(): List<Color> {
     val systemDarkTheme = isSystemInDarkTheme()
-    val uiMode = LocalConfiguration.current.uiMode
-    return remember(context, systemDarkTheme, uiMode) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val raw = if (systemDarkTheme) {
-                dynamicDarkColorScheme(context)
-            } else {
-                dynamicLightColorScheme(context)
-            }
-            listOf(raw.background, raw.surface, raw.primary, raw.secondary, raw.tertiary)
+    val dynamicScheme = rememberPlatformDynamicColorScheme(darkTheme = systemDarkTheme)
+    return remember(dynamicScheme, systemDarkTheme) {
+        if (dynamicScheme != null) {
+            listOf(
+                dynamicScheme.background,
+                dynamicScheme.surface,
+                dynamicScheme.primary,
+                dynamicScheme.secondary,
+                dynamicScheme.tertiary,
+            )
         } else {
             val fallback = Palettes.dynamicFallbackFor(darkTheme = systemDarkTheme)
             listOf("bg", "surf", "pri", "sec", "sec2").map { Color(fallback.c.getValue(it)) }
@@ -1682,13 +1712,13 @@ private fun FeaturedDesignCombosStrip(
     val performHaptic = rememberHapticPerformer()
     val materialYouSwatches = rememberMaterialYouPreviewSwatches()
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_featured_combos_title))
         FocusableHorizontalStrip(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("appearance_featured_combos"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             for (combo in LayoutPacks.FEATURED_COMBOS) {
                 val comboLayout = LayoutPacks.byKey(combo.layoutKey)
@@ -1748,16 +1778,16 @@ private fun FeaturedDesignCombosStrip(
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                             for (swatch in comboSwatches) {
                                 Box(
                                     modifier = Modifier
                                         .size(10.dp)
                                         .clip(MaterialTheme.shapes.extraSmall)
                                         .background(swatch)
-                                        .border(0.5.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                                        .themedBorder(color = cs.outlineVariant, width = 0.5.dp, shape = MaterialTheme.shapes.extraSmall),
                                 )
                             }
                         }
@@ -1793,7 +1823,7 @@ private fun AppearanceLayoutPackSection(
     val isPipBoy = activeChrome == NavChrome.PIP_BOY
     val supportsGlass = activeChrome.supportsGlassEffects()
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_layout_pack_title, LayoutPacks.ALL.size))
         Text(
             text = stringResource(R.string.settings_appearance_picker_structural_geometry_framing_typography_a, Palettes.ALL.size),
@@ -1893,12 +1923,12 @@ private fun AppearanceLayoutPackSection(
                     .fillMaxWidth()
                     .padding(gridPad)
                     .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (pair in LayoutPacks.ALL.chunked(2)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         for (pack in pair) {
                             val isSelected = currentLayoutKey == pack.key
@@ -1949,7 +1979,7 @@ private fun AppearanceColourPackSection(
     }
     val allVisibleExpanded = groupsToRender.isNotEmpty() && groupsToRender.all { it.name in expandedGroupKeys }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1999,9 +2029,9 @@ private fun AppearanceColourPackSection(
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     val activeSwatches = if (isMaterialYouActive) {
                         materialYouSwatches
                     } else {
@@ -2013,7 +2043,7 @@ private fun AppearanceColourPackSection(
                                 .size(14.dp)
                                 .clip(MaterialTheme.shapes.extraSmall)
                                 .background(swatch)
-                                .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
                         )
                     }
                 }
@@ -2061,7 +2091,7 @@ private fun AppearanceColourPackSection(
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
         ) {
-            for (fam in PaletteFamily.entries) {
+            for (fam in STATIC_PALETTE_FILTER_FAMILIES) {
                 ThemedHudChip(
                     label = stringResource(fam.labelRes),
                     selected = selectedFamily == fam,
@@ -2077,7 +2107,7 @@ private fun AppearanceColourPackSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             for (group in groupsToRender) {
                 val palettesInGroup = Palettes.ALL.filter { it.family() == group }
@@ -2093,18 +2123,17 @@ private fun AppearanceColourPackSection(
                     }
                 }
 
+                val groupLook = LocalLinkpointLook.current
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (isExpanded) cs.surfaceContainer else cs.surfaceContainerLow,
                     contentColor = cs.onSurface,
-                    border = if (containsActive || isExpanded) {
-                        LocalLinkpointLook.current.borderStroke(
-                            color = groupAccent.copy(alpha = 0.72f),
-                            width = 1.5.dp,
-                        )
-                    } else {
-                        null
-                    },
+                    border = resolvePresetGroupCardBorder(
+                        look = groupLook,
+                        containsActive = containsActive,
+                        isExpanded = isExpanded,
+                        groupAccent = groupAccent,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
@@ -2162,7 +2191,7 @@ private fun AppearanceColourPackSection(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 for (p in palettesInGroup) {
@@ -2219,6 +2248,60 @@ internal fun layoutPackTileBorderWidth(
 
 internal fun paletteRowSelectedBorderWidth(activeLayout: LayoutPack): Dp = if (activeLayout.navChrome == NavChrome.BRUTALIST) activeLayout.borderWidth else 2.dp
 
+internal fun resolvePresetGroupCardBorder(
+    look: ResolvedLook,
+    containsActive: Boolean,
+    isExpanded: Boolean,
+    groupAccent: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL || (!containsActive && !isExpanded)) {
+    null
+} else {
+    look.borderStroke(
+        color = groupAccent.copy(alpha = 0.72f),
+        width = 1.5.dp,
+    )
+}
+
+internal fun resolveLayoutPackTileBorder(
+    activeLayout: LayoutPack,
+    look: ResolvedLook,
+    selected: Boolean,
+    colorScheme: ColorScheme,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
+    look.borderStroke(borderColor, width = layoutPackTileBorderWidth(activeLayout, selected))
+}
+
+internal fun resolveMaterialYouPaletteTileBorder(
+    look: ResolvedLook,
+    selected: Boolean,
+    colorScheme: ColorScheme,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
+    look.borderStroke(
+        color = borderColor,
+        width = if (selected) 2.dp else 1.dp,
+    )
+}
+
+internal fun resolvePaletteRowBorder(
+    activeLayout: LayoutPack,
+    look: ResolvedLook,
+    selected: Boolean,
+    groupAccent: Color,
+): BorderStroke? = if (!selected || look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    look.borderStroke(
+        color = groupAccent,
+        width = paletteRowSelectedBorderWidth(activeLayout),
+    )
+}
+
 @Composable
 private fun LayoutPackTile(
     pack: LayoutPack,
@@ -2228,13 +2311,11 @@ private fun LayoutPackTile(
 ) {
     val activeLayout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
-    val borderColor = if (selected) cs.primary else cs.outlineVariant
     val containerColor = when {
         selected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
         activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
         else -> cs.surfaceContainerLow
     }
-    val borderWidth = layoutPackTileBorderWidth(activeLayout, selected)
 
     val tileLook = LocalLinkpointLook.current
     ThemedSurface(
@@ -2251,11 +2332,16 @@ private fun LayoutPackTile(
             .testTag("layout_pack_${pack.key}"),
         containerColor = containerColor,
         contentColor = cs.onSurface,
-        border = LocalLinkpointLook.current.borderStroke(borderColor, width = borderWidth),
+        border = resolveLayoutPackTileBorder(
+            activeLayout = activeLayout,
+            look = tileLook,
+            selected = selected,
+            colorScheme = cs,
+        ),
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2312,8 +2398,8 @@ internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when 
     NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
     NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
     NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO, NavChrome.PSP_XMB -> CornerRadius(8f, 8f)
-    NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
-    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
+    NavChrome.COMPACT_DOCK -> CornerRadius(3f, 3f)
+    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK, NavChrome.STARGATE_COMMAND -> CornerRadius(0f, 0f)
     NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
     else -> CornerRadius(2f, 2f)
 }
@@ -2679,13 +2765,33 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.STARGATE_COMMAND -> {
-                // 7-chevron strip at top + angular viewport + tactical bottom dock
+                // 7-chevron strip at top + chamfered angular viewport + chamfered tactical bottom dock
                 val segW = (w - 10f) / 7f
                 for (i in 0..6) {
                     drawRect(color = if (i == 2) accent else muted, topLeft = Offset(2f + i * (segW + 1f), 2f), size = Size(segW, 3f))
                 }
-                drawRect(color = surface, topLeft = Offset(2f, 7f), size = Size(w - 4f, h - 14f))
-                drawRect(color = accent, topLeft = Offset(2f, h - 5f), size = Size(w - 4f, 3f))
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 2f,
+                    top = 7f,
+                    width = w - 4f,
+                    height = h - 14f,
+                    cut = 3f,
+                    fillColor = surface,
+                    strokeColor = muted,
+                    strokeWidth = 1f,
+                )
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 2f,
+                    top = h - 5f,
+                    width = w - 4f,
+                    height = 3f,
+                    cut = 1.5f,
+                    fillColor = accent,
+                    strokeColor = accent,
+                    strokeWidth = 0.8f,
+                )
             }
 
             NavChrome.LIQUID_GLASS -> {
@@ -2809,12 +2915,35 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.SKEUOMORPH -> {
-                // Soft tactile rounded pill header + twin rounded surface cards
-                drawRoundRect(color = accent.copy(alpha = 0.75f), topLeft = Offset(3f, 3f), size = Size(w - 6f, 6f), cornerRadius = CornerRadius(6f, 6f))
-                val cardW = (w - 9f) / 2f
-                val cardH = h - 14f
-                drawRoundRect(color = surface, topLeft = Offset(3f, 11f), size = Size(cardW, cardH), cornerRadius = CornerRadius(5f, 5f))
-                drawRoundRect(color = surface, topLeft = Offset(6f + cardW, 11f), size = Size(cardW, cardH), cornerRadius = CornerRadius(5f, 5f))
+                // Tactile rounded top header + rounded content surface + filled segmented bottom dock
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.7f),
+                    topLeft = Offset(3f, 2.5f),
+                    size = Size(w - 6f, 5f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
+                drawRoundRect(
+                    color = surface,
+                    topLeft = Offset(3f, 9.5f),
+                    size = Size(w - 6f, (h - 19f).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius(5f, 5f),
+                )
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.55f),
+                    topLeft = Offset(3f, h - 7.5f),
+                    size = Size(w - 6f, 5.5f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
+                val segGap = 1.5f
+                val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)
+                for (i in 0..2) {
+                    drawRoundRect(
+                        color = if (i == 0) accent else surface.copy(alpha = 0.85f),
+                        topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
+                        size = Size(segW, 3.5f),
+                        cornerRadius = CornerRadius(2.5f, 2.5f),
+                    )
+                }
             }
 
             NavChrome.CYBERPUNK -> {
@@ -2883,9 +3012,9 @@ private fun MaterialYouPaletteTile(
     onClick: () -> Unit,
 ) {
     val activeLayout = LocalLinkpointLayout.current
+    val tileLook = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val systemDarkTheme = isSystemInDarkTheme()
-    val borderColor = if (selected) cs.primary else cs.outlineVariant
     val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
 
     ThemedSurface(
@@ -2895,9 +3024,10 @@ private fun MaterialYouPaletteTile(
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,
         contentColor = cs.onSurface,
-        border = LocalLinkpointLook.current.borderStroke(
-            color = borderColor,
-            width = if (selected) 2.dp else 1.dp,
+        border = resolveMaterialYouPaletteTileBorder(
+            look = tileLook,
+            selected = selected,
+            colorScheme = cs,
         ),
     ) {
         ThemedRadioRow(
@@ -2915,14 +3045,14 @@ private fun MaterialYouPaletteTile(
                 .padding(horizontal = 4.dp, vertical = 2.dp)
                 .testTag("palette_${Palettes.MATERIAL_YOU_KEY}"),
             leadingPreview = {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     for (swatch in swatches) {
                         Box(
                             modifier = Modifier
                                 .size(15.dp)
                                 .clip(MaterialTheme.shapes.extraSmall)
                                 .background(swatch)
-                                .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
                         )
                     }
                 }
@@ -2945,8 +3075,8 @@ private fun PaletteRow(
     onClick: () -> Unit,
 ) {
     val activeLayout = LocalLinkpointLayout.current
+    val tileLook = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val borderColor = if (selected) groupAccent else cs.outlineVariant
     val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
 
     ThemedSurface(
@@ -2956,14 +3086,12 @@ private fun PaletteRow(
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,
         contentColor = cs.onSurface,
-        border = if (selected) {
-            LocalLinkpointLook.current.borderStroke(
-                borderColor,
-                width = paletteRowSelectedBorderWidth(activeLayout),
-            )
-        } else {
-            null
-        },
+        border = resolvePaletteRowBorder(
+            activeLayout = activeLayout,
+            look = tileLook,
+            selected = selected,
+            groupAccent = groupAccent,
+        ),
     ) {
         ThemedRadioRow(
             title = SettingsThemeStyle.formatTitle(palette.localizedName(), activeLayout),
@@ -2974,19 +3102,15 @@ private fun PaletteRow(
                 .padding(horizontal = 4.dp, vertical = 2.dp)
                 .testTag("palette_${palette.key}"),
             leadingPreview = {
-                val look = LocalLinkpointLook.current
-                Row(horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing.coerceAtMost(2.dp))) {
+                Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     for (k in listOf("bg", "surf", "pri", "sec", "sec2")) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = MaterialTheme.shapes.extraSmall,
-                            containerColor = Color(palette.c.getValue(k)),
-                            border = look.borderStroke(color = cs.outlineVariant, width = 0.75.dp),
-                            useDefaultBorder = false,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                            modifier = Modifier.size(15.dp),
-                        ) {}
+                        Box(
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .background(Color(palette.c.getValue(k)))
+                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
+                        )
                     }
                 }
             },

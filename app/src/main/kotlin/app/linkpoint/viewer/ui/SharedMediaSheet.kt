@@ -13,9 +13,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,23 +31,13 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -122,6 +110,7 @@ import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -152,6 +141,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -271,23 +261,21 @@ object SharedMediaLogic {
         pickedFaceIndex: Int,
         mediaImpl: MediaImplState?,
         settingAllows: Boolean = true,
-    ): ResolvedMediaFace? {
-        if (!settingAllows) return null
-        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
-        val shouldInteract = ObjectMediaPlayback.firstClickShouldInteract(
-            focused = mediaImpl?.focused == true,
-            firstClickInteract = entry.firstClickInteract,
-            settingAllows = settingAllows,
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): ResolvedMediaFace? = ObjectMediaPlayback.shouldOpenSharedMediaOnFirstClick(
+        obj = obj,
+        pickedFaceIndex = pickedFaceIndex,
+        mediaImpl = mediaImpl,
+        settingAllows = settingAllows,
+        isOwner = isOwner,
+        isGroupMember = isGroupMember,
+    )?.let {
+        ResolvedMediaFace(
+            faceIndex = it.faceIndex,
+            entry = it.entry,
+            isPickedFace = it.isPickedFace,
         )
-        return if (shouldInteract) {
-            ResolvedMediaFace(
-                faceIndex = pickedFaceIndex,
-                entry = entry,
-                isPickedFace = true,
-            )
-        } else {
-            null
-        }
     }
 
     /**
@@ -300,28 +288,28 @@ object SharedMediaLogic {
         pickedFaceIndex: Int,
         mediaImpl: MediaImplState?,
         settingAllows: Boolean = true,
-    ): ResolvedMediaFace? {
-        if (!settingAllows) return null
-        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
-        val shouldInteract = ObjectMediaPlayback.firstClickShouldInteract(
-            focused = mediaImpl?.focused == true,
-            firstClickInteract = entry.firstClickInteract,
-            settingAllows = settingAllows,
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): ResolvedMediaFace? = ObjectMediaPlayback.shouldFocusSharedMediaOnFirstClick(
+        obj = obj,
+        pickedFaceIndex = pickedFaceIndex,
+        mediaImpl = mediaImpl,
+        settingAllows = settingAllows,
+        isOwner = isOwner,
+        isGroupMember = isGroupMember,
+    )?.let {
+        ResolvedMediaFace(
+            faceIndex = it.faceIndex,
+            entry = it.entry,
+            isPickedFace = it.isPickedFace,
         )
-        return if (!shouldInteract) {
-            ResolvedMediaFace(
-                faceIndex = pickedFaceIndex,
-                entry = entry,
-                isPickedFace = true,
-            )
-        } else {
-            null
-        }
     }
 
     /**
      * Evaluates a two-tap Shared Media interaction on [pickedFaceIndex]:
      * - When [mediaEnabled] is false, always returns [SharedMediaTapDecision.Fallthrough].
+     * - When [ObjectMediaPlayback.permitsInteract] denies the actor relation ([isOwner],
+     *   [isGroupMember]), returns [SharedMediaTapDecision.Fallthrough].
      * - When the face qualifies for immediate interaction (either `firstClickInteract = true` or
      *   already focused), returns [SharedMediaTapDecision.OpenSheet].
      * - When [mediaEnabled] is true and the face has an unfocused `firstClickInteract = false`
@@ -333,21 +321,32 @@ object SharedMediaLogic {
         pickedFaceIndex: Int,
         mediaImpl: MediaImplState?,
         mediaEnabled: Boolean,
-    ): SharedMediaTapDecision {
-        if (!mediaEnabled) return SharedMediaTapDecision.Fallthrough
-        val resolved = shouldOpenSharedMediaOnFirstClick(
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): SharedMediaTapDecision = when (
+        val decision = ObjectMediaPlayback.evaluateMediaTap(
             obj = obj,
             pickedFaceIndex = pickedFaceIndex,
             mediaImpl = mediaImpl,
-            settingAllows = true,
+            mediaEnabled = mediaEnabled,
+            isOwner = isOwner,
+            isGroupMember = isGroupMember,
         )
-        if (resolved != null) return SharedMediaTapDecision.OpenSheet(resolved)
-        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex)
-        return if (entry != null) {
-            SharedMediaTapDecision.FocusFace(pickedFaceIndex, entry)
-        } else {
-            SharedMediaTapDecision.Fallthrough
-        }
+    ) {
+        is ObjectMediaPlayback.MediaTapDecision.OpenSheet -> SharedMediaTapDecision.OpenSheet(
+            ResolvedMediaFace(
+                faceIndex = decision.face.faceIndex,
+                entry = decision.face.entry,
+                isPickedFace = decision.face.isPickedFace,
+            ),
+        )
+
+        is ObjectMediaPlayback.MediaTapDecision.FocusFace -> SharedMediaTapDecision.FocusFace(
+            faceIndex = decision.faceIndex,
+            entry = decision.entry,
+        )
+
+        ObjectMediaPlayback.MediaTapDecision.Fallthrough -> SharedMediaTapDecision.Fallthrough
     }
 
     /** True when the actor satisfies [MediaEntry.permsControl] for this media face. */
@@ -1270,7 +1269,7 @@ fun SharedMediaSheet(
                 .aspectRatio(16f / 9f)
                 .clip(MaterialTheme.shapes.medium)
                 .background(cs.surfaceContainerLowest)
-                .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.medium)
+                .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.medium)
                 .testTag("shared_media_canvas"),
             contentAlignment = Alignment.Center,
         ) {
@@ -1447,7 +1446,7 @@ fun SharedMediaSheet(
                                     ),
                                 )
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = pageTitle?.takeIf { it.isNotBlank() } ?: displayName,
@@ -1571,11 +1570,11 @@ fun SharedMediaSheet(
             modifier = Modifier.testTag("shared_media_transport_row"),
             horizontalSpacing = 8.dp,
             verticalSpacing = 8.dp,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
         ) {
             if (canNavigate) {
                 TransportCircleButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    icon = LinkpointIcons.Nav.Back,
                     contentDescription = stringResource(R.string.world_map_back),
                     enabled = resolvedPlugin == MediaPlugin.WEB && webCanGoBack,
                     onClick = { webViewRef?.goBack() },
@@ -1589,7 +1588,7 @@ fun SharedMediaSheet(
                     testTag = "shared_media_forward",
                 )
                 TransportCircleButton(
-                    icon = Icons.Filled.Home,
+                    icon = LinkpointIcons.Nav.Home,
                     contentDescription = stringResource(R.string.automation_landmark_home_chip),
                     enabled = activeEntry.homeUrl.isNotBlank(),
                     onClick = { navigateFromControls(activeEntry.homeUrl) },
@@ -1664,7 +1663,7 @@ fun SharedMediaSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        imageVector = if (isPlaying) Icons.Filled.Pause else LinkpointIcons.Media.Play,
                         contentDescription = stringResource(if (isPlaying) R.string.media_action_pause else R.string.media_action_play),
                     )
                 }
@@ -1679,7 +1678,7 @@ fun SharedMediaSheet(
             )
 
             TransportCircleButton(
-                icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                icon = if (isMuted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
                 contentDescription = stringResource(if (isMuted) R.string.voice_action_unmute else R.string.voice_action_mute),
                 stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(
                     isMuted,
@@ -1758,7 +1757,7 @@ fun SharedMediaSheet(
                 onClick = { showDetails = !showDetails },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Info,
+                        imageVector = LinkpointIcons.Status.Info,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1869,7 +1868,7 @@ private fun SharedMediaAddressBar(
                 placeholder = { Text(stringResource(R.string.world_shared_media_url_placeholder)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = if (isHttps) Icons.Filled.Lock else Icons.Filled.Public,
+                        imageVector = if (isHttps) LinkpointIcons.System.Locked else Icons.Filled.Public,
                         contentDescription = if (isHttps) "HTTPS" else "URL",
                         tint = cs.primary,
                         modifier = Modifier.size(18.dp),
@@ -1884,7 +1883,7 @@ private fun SharedMediaAddressBar(
                             .testTag("shared_media_reload"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = stringResource(R.string.world_shared_media_reload_cd),
                             tint = cs.onSurfaceVariant,
                         )
@@ -1923,7 +1922,7 @@ private fun SharedMediaAddressBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = if (isHttps) Icons.Filled.Lock else Icons.Filled.Public,
+                    imageVector = if (isHttps) LinkpointIcons.System.Locked else Icons.Filled.Public,
                     contentDescription = if (isHttps) "HTTPS" else "URL",
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),
@@ -1951,7 +1950,7 @@ private fun SharedMediaAddressBar(
                         .testTag("shared_media_reload"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.world_shared_media_reload_cd),
                         tint = cs.onSurfaceVariant,
                     )
@@ -1977,7 +1976,7 @@ private fun TransportCircleButton(
         shape = LocalLinkpointLook.current.buttonShape,
         color = if (enabled) cs.surfaceContainerHigh else cs.surfaceContainer,
         contentColor = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = if (enabled) 1f else 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = if (enabled) 1f else 0.4f)),
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .then(
@@ -2066,7 +2065,7 @@ internal fun SharedMediaStatusBanner(
                     .testTag("shared_media_banner_dismiss"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = LinkpointIcons.Action.Close,
                     contentDescription = stringResource(R.string.world_shared_media_dismiss_banner_cd),
                     tint = contentColor,
                 )
@@ -2092,14 +2091,14 @@ internal fun SharedMediaRecoveryOverlay(
             .linkpointAssertiveAlert()
             .testTag("shared_media_recovery_overlay"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterVertically),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Warning,
+                imageVector = LinkpointIcons.Status.Warning,
                 contentDescription = null,
                 tint = cs.error,
                 modifier = Modifier.size(18.dp),
@@ -2121,7 +2120,7 @@ internal fun SharedMediaRecoveryOverlay(
             overflow = TextOverflow.Ellipsis,
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(

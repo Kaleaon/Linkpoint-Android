@@ -66,10 +66,7 @@ class ProfileIntegrationTest {
 
     @Test
     fun profileExtrasDialogExposesFullDesktopParityTabsEditingAndSocialActions() {
-        val src = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasSupport.kt",
-        ).joinToString("\n") { resolveAppFile(it).readText() }
+        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt").readText()
         val supportSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasSupport.kt").readText()
         val pickerSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt").readText()
         assertTrue("Must use theme-adaptive ThemedDialog", src.contains("ThemedDialog"))
@@ -123,7 +120,7 @@ class ProfileIntegrationTest {
         // Notes & social actions
         assertTrue("Must allow saving private notes", src.contains("profile_save_notes_btn"))
         assertTrue("Must expose Offer TP action", src.contains("profile_offer_tp_btn"))
-        assertTrue("Must expose Add Friend action", src.contains("profile_add_friend_btn"))
+        assertTrue("Must expose Add Friend action", supportSrc.contains("profile_add_friend_btn"))
         assertTrue("Must expose Block/Unblock action", src.contains("profile_block_btn"))
         assertTrue(
             "Must teleport via host.teleportToLocation so dialog dismissal cannot cancel teleport",
@@ -146,9 +143,10 @@ class ProfileIntegrationTest {
         )
         val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""")
         val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
-        assertTrue(
-            "All Root Layout Pack shell branches (including LcarsSplitFrameShell wide + compact) must render ShellHeaderRow or HeaderActionIcons(state)",
-            shellHeaderOrActions.findAll(rootShellsSrc).count() >= 9,
+        assertEquals(
+            "All Root Layout Pack shell branches (including wide + compact responsive branches) must render ShellHeaderRow or HeaderActionIcons(state)",
+            13,
+            shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
         val designShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
         assertEquals(
@@ -157,9 +155,10 @@ class ProfileIntegrationTest {
             shellHeaderOrActions.findAll(designShellsSrc).count(),
         )
         val classicShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt").readText()
-        assertTrue(
-            "All 5 ClassicAppShells must render ShellHeaderRow or HeaderActionIcons(state)",
-            shellHeaderOrActions.findAll(classicShellsSrc).count() >= 5,
+        assertEquals(
+            "All 5 ClassicAppShells branches must render ShellHeaderRow or HeaderActionIcons(state)",
+            6,
+            shellHeaderOrActions.findAll(classicShellsSrc).count(),
         )
 
         val moreSrc = listOf("MoreScreens.kt", "ContactsScreen.kt", "ProfileScreen.kt")

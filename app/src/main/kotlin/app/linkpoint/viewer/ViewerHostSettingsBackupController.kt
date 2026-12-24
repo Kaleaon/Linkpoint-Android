@@ -268,6 +268,9 @@ internal class ViewerHostSettingsBackupController(
         host.radarAlertLocalChat.value = prefs.radarAlertLocalChat
         host.radarAlertToast.value = prefs.radarAlertToast
         host.radarAlertSound.value = prefs.radarAlertSound
+        host.friendPresenceToast.value = prefs.friendPresenceToast
+        host.friendPresenceLocalChat.value = prefs.friendPresenceLocalChat
+        host.friendPresenceSound.value = prefs.friendPresenceSound
         host.notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
         host.notifyMissedVoiceCalls.value = prefs.notifyMissedVoiceCalls
         host.notifyAppUpdates.value = prefs.notifyAppUpdates
@@ -283,6 +286,9 @@ internal class ViewerHostSettingsBackupController(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(activeGridScope)
         host.lovenseConfig.value = reloadedLovenseConfig
         host.session.configureLovense(reloadedLovenseConfig)
+        val reloadedLslBridgeConfig = prefs.loadLslBridgeConfig()
+        host.lslBridgeConfig.value = reloadedLslBridgeConfig
+        host.session.configureLslBridge(reloadedLslBridgeConfig)
         host.reloadAutomationPrefs(activeGridScope, cancelPendingTriggers = true)
         host.reloadAccountScopedPreferencesFromStore()
         host.notifyVipFriendIm.value = prefs.notifyVipFriendIm

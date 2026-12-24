@@ -728,6 +728,18 @@ class ShellErgonomicsAndA11yContractTest {
             "internal fun M3ExpressiveShell( NavigationRail must scroll vertically",
             m3Body.contains("AdaptiveM3NavigationRail("),
         )
+        assertTrue(
+            "internal fun M3ExpressiveShell( must wire pinnedScrollBehavior for top bar tonal shift",
+            m3Body.contains("pinnedScrollBehavior"),
+        )
+        assertTrue(
+            "internal fun M3ExpressiveShell( must set scrolledContainerColor on TopAppBar",
+            m3Body.contains("scrolledContainerColor"),
+        )
+        assertTrue(
+            "internal fun M3ExpressiveShell( must attach nestedScroll to ShellScaffoldFrame",
+            m3Body.contains("nestedScroll"),
+        )
 
         // Verify zero hardcoded Color(0x...) and zero CircularProgressIndicator in CanonicalPackShells, DesignPackShells & ClassicAppShells.
         val shellFiles =
@@ -938,7 +950,7 @@ class ShellErgonomicsAndA11yContractTest {
         // 6. All 21 shells honor toolbarHeightDp (via ShellHeaderRow or explicit toolbarHeightDp on custom top bars).
         assertTrue(
             "ShellHeaderRow must enforce state.packGeometry.toolbarHeightDp.dp minimum height",
-            Regex("""internal fun ShellHeaderRow\([\s\S]{0,1200}minHeight:\s*Dp\s*=\s*state\.packGeometry\.toolbarHeightDp\.dp[\s\S]{0,1200}\.heightIn\(min\s*=\s*minHeight\)""")
+            Regex("""internal fun ShellHeaderRow\([\s\S]{0,1200}\.heightIn\(min\s*=\s*state\.packGeometry\.toolbarHeightDp\.dp\)""")
                 .find(rootSrc) != null,
         )
         for ((src, sig) in listOf(

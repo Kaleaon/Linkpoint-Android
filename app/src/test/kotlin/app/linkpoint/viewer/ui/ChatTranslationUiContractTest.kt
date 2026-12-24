@@ -41,7 +41,7 @@ class ChatTranslationUiContractTest {
 
     @Test
     fun worldChatBarWiresMiniFeedInlineTranslationAndOutgoingPreview() {
-        val source = readUiSource("WorldChatBar.kt") + readUiSource("ChatComposerAssistUi.kt")
+        val source = readUiSource("WorldChatBar.kt") + "\n" + readUiSource("ChatComposerAssistUi.kt")
         assertTrue(source.contains("world_chat_translate_toggle"))
         assertTrue(source.contains("world_chat_feed_translated_"))
         assertTrue(source.contains("OutgoingTranslationPreviewStrip"))

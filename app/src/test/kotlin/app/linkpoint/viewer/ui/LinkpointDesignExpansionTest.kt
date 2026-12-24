@@ -105,8 +105,7 @@ class LinkpointDesignExpansionTest {
     @Test
     fun radarLoginMoreAndWorldHudAdaptToAllFourNewDesignPacks() {
         val radar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RadarFilterSortLogic.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RadarTopPivotChrome.kt")
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RadarFilterSortLogic.kt")
         assertTrue("RadarScreen must style PIP_BOY scope", radar.contains("NavChrome.PIP_BOY"))
         assertTrue("RadarScreen must style STARGATE_COMMAND scope", radar.contains("NavChrome.STARGATE_COMMAND"))
         assertTrue("RadarScreen must style LIQUID_GLASS scope", radar.contains("NavChrome.LIQUID_GLASS"))

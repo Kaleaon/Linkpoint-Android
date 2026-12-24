@@ -32,7 +32,15 @@ class HeadingSemanticsContractTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "MapScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "MapInspectorTeleportHeader.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -206,15 +214,9 @@ class HeadingSemanticsContractTest {
         // Multi-section workflows using ThemedSectionTitle or Modifier.linkpointHeading()
         assertScreenExposesProgrammaticHeadings(
             screenFile = "MapScreen.kt",
-            minHeadings = 1,
+            minHeadings = 2,
             allowThemedSectionTitle = true,
-            description = "expose programmatic heading on map screen",
-        )
-        assertScreenExposesProgrammaticHeadings(
-            screenFile = "MapInspectorTeleportHeader.kt",
-            minHeadings = 1,
-            allowThemedSectionTitle = true,
-            description = "expose programmatic heading on map inspector header",
+            description = "expose programmatic headings on compact and expanded map inspector headers",
         )
         assertScreenExposesProgrammaticHeadings(
             screenFile = "PlacesDrawer.kt",

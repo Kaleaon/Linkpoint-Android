@@ -8,9 +8,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,13 +22,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.PendingInventoryRevealRequest
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.inventoryLayoutMode
@@ -122,11 +130,8 @@ class InventoryHeaderAndFilterSheetUiTest {
         composeRule.onNodeWithText("My Favorite Outfits").performClick()
         composeRule.waitForIdle()
 
-        // Header shows folder title, Multi-select, Layout toggle, direct New Folder, and overflow menu.
-        composeRule.onNodeWithTag("inventory_multi_select_toggle")
-            .assertIsDisplayed()
-            .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
+        // Sticky toolbar shows search input, direct New Folder, Layout toggle, and overflow menu.
+        composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_layout_mode_toggle")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
@@ -139,6 +144,8 @@ class InventoryHeaderAndFilterSheetUiTest {
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("inventory_multi_select_toggle").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_create_menu").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_new_folder").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_new_notecard").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_upload_asset").assertDoesNotExist()
@@ -151,12 +158,16 @@ class InventoryHeaderAndFilterSheetUiTest {
         composeRule.onNodeWithTag("inventory_filters_clear").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_filter_chips").assertDoesNotExist()
 
-        // Opening overflow menu reveals labeled creation actions and Refresh.
+        // Opening overflow menu reveals compact overflow actions: Create Menu, creation actions, Multi-Select, Protected Folders, Broken Links, and Refresh.
         composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_create_menu").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_new_folder").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_new_notecard").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_upload_asset").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_multi_select_toggle").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_menu_protected_folders").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_menu_broken_links").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_refresh").assertIsDisplayed()
     }
 
@@ -322,7 +333,9 @@ class InventoryHeaderAndFilterSheetUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_grid_item_${clothingItem.id}").assertIsDisplayed()
 
-        // Enter multi-select and toggle item card selection.
+        // Enter multi-select via compact overflow menu and toggle item card selection.
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_multi_select_toggle").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_multi_select_toolbar").assertIsDisplayed()
@@ -430,6 +443,314 @@ class InventoryHeaderAndFilterSheetUiTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_toolbar_new_folder").assertDoesNotExist()
+    }
+
+    @Test
+    fun stickyToolbarMeasuresAtMost56dpAndScrollsSecondaryChromeOffScreenInListMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+        host.prefs.inventoryRecentsStripCollapsed = false
+        val nowSec = (System.currentTimeMillis() / 1000L).toInt()
+        val manyItems = (1..20).map { idx ->
+            InventoryItem(
+                id = UUID.fromString("20000000-0000-4000-8000-%012d".format(idx)),
+                parentId = folderId,
+                name = "Inventory Row %02d".format(idx),
+                assetType = InventoryActionLogic.ASSET_SCRIPT,
+                invType = 10,
+                description = "",
+                assetId = null,
+                ownerMask = InventoryItem.PERM_COPY,
+                creationDate = if (idx <= 3) nowSec - (idx * 60) else 0,
+            )
+        }
+        val state = sampleState().copy(
+            items = linkedMapOf(
+                folderId to manyItems,
+                trashId to listOf(trashedScriptItem),
+            ),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("My Favorite Outfits").performClick()
+        composeRule.waitForIdle()
+
+        val toolbarBounds = composeRule.onNodeWithTag("inventory_sticky_toolbar").getUnclippedBoundsInRoot()
+        assertTrue("Pinned sticky toolbar should measure <= 56dp, was ${toolbarBounds.height}", toolbarBounds.height <= 56.dp)
+        val listBounds = composeRule.onNodeWithTag("inventory_content_list").getUnclippedBoundsInRoot()
+        assertTrue("Pinned chrome above inventory_content_list should be <= 56dp, top was ${listBounds.top}", listBounds.top <= 56.dp)
+
+        composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_breadcrumb_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_utility_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_quick_recents_strip").assertIsDisplayed()
+
+        // Scroll down to the bottom item -> secondary chrome scrolls off screen while search input stays pinned.
+        composeRule.onNodeWithTag("inventory_content_list")
+            .performScrollToNode(hasText("Inventory Row 20"))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
+        composeRule.onNodeWithText("Inventory Row 20").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_breadcrumb_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_utility_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_quick_recents_strip").assertDoesNotExist()
+    }
+
+    @Test
+    fun gridModeSpansHeadersFullWidthAndScrollsSecondaryChromeOffScreen() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.GRID.prefValue
+        host.prefs.inventoryRecentsStripCollapsed = false
+        val nowSec = (System.currentTimeMillis() / 1000L).toInt()
+        val manyItems = (1..20).map { idx ->
+            InventoryItem(
+                id = UUID.fromString("30000000-0000-4000-8000-%012d".format(idx)),
+                parentId = folderId,
+                name = "Grid Item %02d".format(idx),
+                assetType = InventoryActionLogic.ASSET_SCRIPT,
+                invType = 10,
+                description = "",
+                assetId = null,
+                ownerMask = InventoryItem.PERM_COPY,
+                creationDate = if (idx <= 3) nowSec - (idx * 60) else 0,
+            )
+        }
+        val state = sampleState().copy(
+            items = linkedMapOf(
+                folderId to manyItems,
+                trashId to listOf(trashedScriptItem),
+            ),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_grid_folder_$folderId").performClick()
+        composeRule.waitForIdle()
+
+        val breadcrumbBounds = composeRule.onNodeWithTag("inventory_breadcrumb_row").getUnclippedBoundsInRoot()
+        val firstCardBounds = composeRule.onNodeWithTag("inventory_grid_item_${manyItems.first().id}").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Breadcrumb header (${breadcrumbBounds.width}) should span full width beyond a single grid card (${firstCardBounds.width})",
+            breadcrumbBounds.width > firstCardBounds.width * 1.5f,
+        )
+        assertTrue(
+            "Breadcrumb header (${breadcrumbBounds.bottom}) should sit above the first grid card (${firstCardBounds.top})",
+            breadcrumbBounds.bottom <= firstCardBounds.top,
+        )
+
+        composeRule.onNodeWithTag("inventory_content_grid")
+            .performScrollToNode(hasText("Grid Item 20"))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
+        composeRule.onNodeWithText("Grid Item 20").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_breadcrumb_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_utility_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_quick_recents_strip").assertDoesNotExist()
+    }
+
+    @Test
+    fun emptyFolderKeepsScrollableHeaderReachableAboveEmptyState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+        val emptyFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                emptyFolderId to InventoryFolder(emptyFolderId, rootId, "Empty Closet", -1, 1),
+            ),
+            items = linkedMapOf(),
+            loaded = setOf(rootId, emptyFolderId),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Empty Closet").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_breadcrumb_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_utility_row").assertIsDisplayed()
+        composeRule.onNodeWithText("This folder is empty.").assertIsDisplayed()
+    }
+
+    @Test
+    fun pendingScrollTargetOffsetsPastAllLeadingHeaderSections() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+        host.prefs.inventoryRecentsStripCollapsed = false
+        val nowSec = (System.currentTimeMillis() / 1000L).toInt()
+        val outfitWearable = clothingItem.copy(creationDate = nowSec - 60)
+        val extraItems = (1..20).map { idx ->
+            InventoryItem(
+                id = UUID.fromString("40000000-0000-4000-8000-%012d".format(idx)),
+                parentId = folderId,
+                name = "Zeta Target %02d".format(idx),
+                assetType = InventoryActionLogic.ASSET_SCRIPT,
+                invType = 10,
+                description = "",
+                assetId = null,
+                ownerMask = InventoryItem.PERM_COPY,
+            )
+        }
+        val targetItem = extraItems.last()
+        val state = sampleState().copy(
+            items = linkedMapOf(
+                folderId to (listOf(outfitWearable) + extraItems),
+                trashId to listOf(trashedScriptItem),
+            ),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        host.pendingInventoryReveal.value = PendingInventoryRevealRequest(requestId = 1L, itemId = targetItem.id)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasTestTag("inventory_highlighted_row") and hasText("Zeta Target 20"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeRule.onNode(hasTestTag("inventory_highlighted_row") and hasText("Zeta Target 20")).assertIsDisplayed()
+    }
+
+    @Test
+    fun classicInventoryLeadingHeaderItemCountReflectsActiveSections() {
+        assertEquals(2, classicInventoryLeadingHeaderItemCount(hasStatusBanners = false, hasQuickRecents = false))
+        assertEquals(3, classicInventoryLeadingHeaderItemCount(hasStatusBanners = true, hasQuickRecents = false))
+        assertEquals(3, classicInventoryLeadingHeaderItemCount(hasStatusBanners = false, hasQuickRecents = true))
+        assertEquals(4, classicInventoryLeadingHeaderItemCount(hasStatusBanners = true, hasQuickRecents = true))
+        assertEquals(
+            1,
+            classicInventoryLeadingHeaderItemCount(
+                hasStatusBanners = false,
+                hasQuickRecents = false,
+                scrollStickyToolbarInsideList = true,
+            ),
+        )
+        assertEquals(
+            1,
+            classicInventoryLeadingHeaderItemCount(
+                hasStatusBanners = true,
+                hasQuickRecents = true,
+                scrollStickyToolbarInsideList = true,
+            ),
+        )
+    }
+
+    @Test
+    fun filterSheetDateSectionSupportsSinceLogoffRelativeAgeFilteringAndReset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val nowSec = (System.currentTimeMillis() / 1000L).toInt()
+        val oldItem = clothingItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000011"),
+            name = "Old Winter Coat",
+            creationDate = nowSec - (5 * 86_400),
+        )
+        val freshItem = scriptItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000012"),
+            name = "Fresh Arrival Script",
+            creationDate = nowSec - 600,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderId to InventoryFolder(folderId, rootId, "My Favorite Outfits", -1, 1),
+            ),
+            items = linkedMapOf(
+                folderId to listOf(oldItem, freshItem),
+            ),
+            loaded = setOf(rootId, folderId),
+        )
+        // Clear any persisted last logoff so fallback helper text is verified first.
+        host.prefs.setLastLogoffEpochSec(host.activeAccountKey(), 0L)
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open filter sheet and verify Date controls and fallback helper note.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Date").assertIsDisplayed()
+        composeRule.onNodeWithText("No prior logoff yet; using current login time.").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_filter_date_newer_than").assertIsSelected().assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_filter_date_hours").assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_filter_date_days").assertIsEnabled()
+
+        // Enabling Since logoff disables Hours, Days, and direction chips.
+        composeRule.onNodeWithTag("inventory_filter_since_logoff").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_date_hours").assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_filter_date_days").assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_filter_date_newer_than").assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_filter_date_older_than").assertIsNotEnabled()
+
+        // Turn Since logoff off, select Older than 1 day, and verify only Old Winter Coat matches.
+        composeRule.onNodeWithTag("inventory_filter_since_logoff").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_date_older_than").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_date_days").performTextReplacement("1")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filters_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("1").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText("Old Winter Coat")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Old Winter Coat").assertIsDisplayed()
+        composeRule.onNodeWithText("Fresh Arrival Script").assertDoesNotExist()
+
+        // Re-open sheet and tap Reset -> clears date filter and badge.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_sheet_reset").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filters_badge").assertDoesNotExist()
     }
 
     @Test

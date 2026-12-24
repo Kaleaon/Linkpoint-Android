@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Icon
@@ -63,7 +62,9 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -96,6 +97,7 @@ internal fun BuildStudioPbrSection(
     assetDisplayNames: Map<UUID, String>,
     isConnected: Boolean = backend.canMutate,
     host: ViewerHost? = null,
+    offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
@@ -133,16 +135,36 @@ internal fun BuildStudioPbrSection(
     }
     var loadingBaseMaterial by remember(faceMaterialId) { mutableStateOf(false) }
     val baseMaterialLoadFailedMsg = stringResource(R.string.world_build_studio_base_material_load_failed)
-    LaunchedEffect(faceMaterialId) {
+    LaunchedEffect(faceMaterialId, host, offlineBaseMaterialLookup, backend.isLiveSession) {
         val matId = faceMaterialId
-        if (matId == null || matId == Llsd.NIL_UUID || matId == BLANK_MATERIAL_ASSET_ID || host == null) {
+        if (matId == null || matId == Llsd.NIL_UUID || matId == BLANK_MATERIAL_ASSET_ID) {
             fetchedBaseMaterial = null
             loadingBaseMaterial = false
             return@LaunchedEffect
         }
-        val cached = host.materials.peek(matId)
+        val cached = host?.materials?.peek(matId)
         if (cached != null) {
             fetchedBaseMaterial = cached
+            loadingBaseMaterial = false
+            return@LaunchedEffect
+        }
+        if (offlineBaseMaterialLookup != null) {
+            loadingBaseMaterial = true
+            val localMat = try {
+                withContext(Dispatchers.IO) { offlineBaseMaterialLookup(matId) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+            loadingBaseMaterial = false
+            if (localMat != null || !backend.isLiveSession || host == null) {
+                fetchedBaseMaterial = localMat
+                return@LaunchedEffect
+            }
+        }
+        if (host == null || !backend.isLiveSession) {
+            fetchedBaseMaterial = null
             loadingBaseMaterial = false
             return@LaunchedEffect
         }
@@ -386,7 +408,7 @@ internal fun BuildStudioPbrSection(
                             modifier =
                             Modifier
                                 .size(6.dp)
-                                .clip(CircleShape)
+                                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                                 .background(if (isActiveBadge) cs.primary else cs.onSurfaceVariant),
                         )
                         Text(

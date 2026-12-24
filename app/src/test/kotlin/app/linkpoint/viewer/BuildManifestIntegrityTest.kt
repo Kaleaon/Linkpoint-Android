@@ -60,16 +60,26 @@ class BuildManifestIntegrityTest {
     private fun gradleScripts(root: File): List<File> = listOf(
         "settings.gradle.kts",
         "build.gradle.kts",
+        "build-logic/build.gradle.kts",
         "app/build.gradle.kts",
-        "core/build.gradle.kts",
-        "media-audio/build.gradle.kts",
-        "mockgrid/build.gradle.kts",
         "viewer-contracts/build.gradle.kts",
-        "viewer-data/build.gradle.kts",
         "world/build.gradle.kts",
+        "viewer-data/build.gradle.kts",
+        "media-audio/build.gradle.kts",
+        "core/build.gradle.kts",
+        "mockgrid/build.gradle.kts",
         "wear/build.gradle.kts",
         "macrobenchmark/build.gradle.kts",
     ).map { File(root, it) }.filter { it.isFile }
+
+    private fun buildLogicSource(
+        root: File,
+        fileName: String,
+    ): String {
+        val file = File(root, "build-logic/src/main/kotlin/app/linkpoint/buildlogic/$fileName")
+        assertTrue("build-logic helper $fileName must exist", file.isFile)
+        return stripGradleComments(Files.readString(file.toPath()))
+    }
 
     @Test
     fun settingsIncludesEachModuleOnceAndEveryModuleHasABuildScript() {
@@ -310,6 +320,11 @@ class BuildManifestIntegrityTest {
                     !withoutNonSourceExcludes.contains("setExcludes"),
             )
         }
+        val coreBuild = stripGradleComments(Files.readString(File(root, "core/build.gradle.kts").toPath()))
+        assertTrue(
+            "core/build.gradle.kts must declare the mcpSchema compiled source set",
+            """sourceSets.create("mcpSchema")""" in coreBuild,
+        )
         val skipDirs = setOf(".git", "build", ".gradle")
         val stray = mutableListOf<String>()
         val seenInSourceSet = mutableSetOf<String>()
@@ -420,12 +435,20 @@ class BuildManifestIntegrityTest {
             "environmentVariable(\"LINKPOINT_WEAR_VERSION_CODE\")" in wearBuild &&
                 "gradleProperty(\"linkpointWearVersionCode\")" in wearBuild,
         )
-        val stampingTasks = File(root, "build-logic/src/main/kotlin/app/linkpoint/buildlogic/ManifestStampingTasks.kt").readText()
+        val manifestStampingTasks = buildLogicSource(root, "ManifestStampingTasks.kt")
         assertTrue(
             "wear releaseVersionCode must derive 100_000_000 offset from LINKPOINT_VERSION_CODE / linkpointVersionCode",
-            ("100_000_000" in wearBuild || "100_000_000" in stampingTasks) &&
-                "environmentVariable(\"LINKPOINT_VERSION_CODE\")" in wearBuild &&
-                "gradleProperty(\"linkpointVersionCode\")" in wearBuild,
+            "environmentVariable(\"LINKPOINT_VERSION_CODE\")" in wearBuild &&
+                "gradleProperty(\"linkpointVersionCode\")" in wearBuild &&
+                (
+                    "100_000_000" in wearBuild ||
+                        (
+                            "StampReleaseManifestTask::deriveWearVersionCode" in wearBuild &&
+                                "WEAR_VERSION_CODE_OFFSET = 100_000_000" in manifestStampingTasks &&
+                                "fun deriveWearVersionCode(" in manifestStampingTasks &&
+                                "+ WEAR_VERSION_CODE_OFFSET" in manifestStampingTasks
+                            )
+                    ),
         )
         assertTrue(
             "wear androidComponents release manifest stamping missing",
@@ -1206,17 +1229,23 @@ class BuildManifestIntegrityTest {
     @Test
     fun testWorkerMaxParallelForksAreCapped() {
         val root = repoRoot()
-        val testConfigHelpers = stripGradleComments(
-            Files.readString(File(root, "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt").toPath()),
+        val testConfigHelpers = buildLogicSource(root, "TestConfigHelpers.kt")
+        assertTrue(
+            "build-logic TestConfigHelpers.kt must default globalProp to linkpoint.maxTestForks and cap via coerceIn(1, defaultCap)",
+            Regex("""globalProp:\s*String\s*=\s*"linkpoint\.maxTestForks"""").find(testConfigHelpers) != null &&
+                Regex("""coerceIn\(1, defaultCap\)""").find(testConfigHelpers) != null,
         )
         for (rel in listOf("app/build.gradle.kts", "core/build.gradle.kts", "mockgrid/build.gradle.kts")) {
             val script = stripGradleComments(Files.readString(File(root, rel).toPath()))
-            val combined = "$script\n$testConfigHelpers"
+            val hasInlineCap =
+                Regex(""""linkpoint\.maxTestForks"""").find(script) != null &&
+                    Regex("""coerceIn\(1, defaultCap\)""").find(script) != null
+            val usesBuildLogicCap =
+                Regex("""resolveConfiguredMaxTestForks\(""").find(script) != null &&
+                    Regex("""configureAdaptiveMaxParallelForks\(""").find(script) != null
             assertTrue(
                 "$rel must cap maxParallelForks via linkpoint.maxTestForks",
-                (Regex(""""linkpoint\.maxTestForks"""").find(combined) != null) &&
-                    (Regex("""coerceIn\(1, defaultCap\)""").find(combined) != null) &&
-                    (Regex("""resolveConfiguredMaxTestForks|linkpoint\.maxTestForks""").find(script) != null),
+                hasInlineCap || usesBuildLogicCap,
             )
         }
     }
@@ -1281,18 +1310,22 @@ class BuildManifestIntegrityTest {
     fun appUnitTestTimeoutDefaultsToFifteenMinutesAndSupportsGradlePropertyOverride() {
         val root = repoRoot()
         val appBuild = stripGradleComments(Files.readString(File(root, "app/build.gradle.kts").toPath()))
-        val testConfigHelpers = stripGradleComments(
-            Files.readString(File(root, "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt").toPath()),
-        )
-        val combined = "$appBuild\n$testConfigHelpers"
+        val testConfigHelpers = buildLogicSource(root, "TestConfigHelpers.kt")
+        val hasInlineOverride =
+            Regex("""providers\.gradleProperty\("linkpoint\.unitTestTimeoutMinutes"\)""").find(appBuild) != null
+        val usesBuildLogicOverride =
+            Regex("""resolveConfiguredUnitTestTimeoutMinutes\(""").find(appBuild) != null &&
+                Regex("""providers\.gradleProperty\("linkpoint\.unitTestTimeoutMinutes"\)""").find(testConfigHelpers) != null
         assertTrue(
-            "app/build.gradle.kts and TestConfigHelpers must support -Plinkpoint.unitTestTimeoutMinutes override",
-            Regex("""providers\.gradleProperty\("linkpoint\.unitTestTimeoutMinutes"\)""").find(combined) != null &&
-                Regex("""resolveConfiguredUnitTestTimeoutMinutes|linkpoint\.unitTestTimeoutMinutes""").find(appBuild) != null,
+            "app/build.gradle.kts must support -Plinkpoint.unitTestTimeoutMinutes override",
+            hasInlineOverride || usesBuildLogicOverride,
         )
         assertTrue(
             "app/build.gradle.kts must default unit test timeout to 15 minutes",
-            Regex("""defaultMinutes\s*=\s*15L""").find(appBuild) != null &&
+            (
+                Regex("""defaultMinutes:\s*Long\s*=\s*15L""").find(appBuild) != null ||
+                    Regex("""resolveConfiguredUnitTestTimeoutMinutes\(\s*providers\s*,\s*defaultMinutes\s*=\s*15L\s*\)""").find(appBuild) != null
+                ) &&
                 Regex("""test\.timeout\.set\(Duration\.ofMinutes\(appUnitTestTimeoutMinutes\)\)""").find(appBuild) != null,
         )
     }

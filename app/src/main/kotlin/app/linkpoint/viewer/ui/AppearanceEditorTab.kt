@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +87,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.poseStandControlItem
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -518,7 +518,7 @@ internal fun AppearanceEditorTab(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("appearance_editor_list"),
-            contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
+            contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding.withShellOverlayBottom(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // 1. Horizontal Wearable Slot Chips
@@ -658,7 +658,7 @@ internal fun AppearanceEditorTab(
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Text(
                                     text = cardTitle,
@@ -789,7 +789,11 @@ internal fun AppearanceEditorTab(
                                     }
 
                                     AppearanceEditorRetryAction.OpenSaveCopyDialog -> {
-                                        copyNameDraft = "$wearableDisplayName (Copy)".take(63)
+                                        copyNameDraft =
+                                            ctx.getString(
+                                                R.string.settings_outfits_appearance_wearable_copy_name,
+                                                wearableDisplayName,
+                                            ).take(63)
                                         showSaveCopyDialog = true
                                     }
                                 }
@@ -822,7 +826,11 @@ internal fun AppearanceEditorTab(
                                     if (selectedSlot == WearableType.SHAPE) {
                                         showSaveAsDialog = true
                                     } else {
-                                        copyNameDraft = "$wearableDisplayName (Copy)".take(63)
+                                        copyNameDraft =
+                                            ctx.getString(
+                                                R.string.settings_outfits_appearance_wearable_copy_name,
+                                                wearableDisplayName,
+                                            ).take(63)
                                         showSaveCopyDialog = true
                                     }
                                 },
@@ -1092,9 +1100,12 @@ internal fun AppearanceEditorTab(
                 item(key = "shape_cat_title") {
                     val heading =
                         if (trimmedShapeQuery.isNotEmpty()) {
-                            "Matches (${visibleShapeSliders.size})"
+                            stringResource(
+                                R.string.settings_outfits_appearance_shape_matches_heading,
+                                visibleShapeSliders.size,
+                            )
                         } else {
-                            "$selectedShapeCategory (${visibleShapeSliders.size})"
+                            "${shapeCategoryLabel(selectedShapeCategory)} (${visibleShapeSliders.size})"
                         }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1346,7 +1357,7 @@ internal fun AppearanceEditorTab(
                                             .background(
                                                 if (hasTex) cs.surfaceContainerHigh else cs.surfaceContainerLow,
                                                 MaterialTheme.shapes.extraSmall,
-                                            ).border(1.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                                            ).themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.extraSmall),
                                     ) {
                                         Icon(
                                             imageVector = LinkpointIcons.Inventory.Texture,
@@ -1421,7 +1432,13 @@ internal fun AppearanceEditorTab(
                     enabled = canConfirmCopySave,
                     onClick = {
                         if (activeWearable == null) return@ThemedButton
-                        val chosenName = copyNameDraft.trim().ifBlank { "$wearableDisplayName (Copy)" }
+                        val chosenName =
+                            copyNameDraft.trim().ifBlank {
+                                ctx.getString(
+                                    R.string.settings_outfits_appearance_wearable_copy_name,
+                                    wearableDisplayName,
+                                ).take(63)
+                            }
                         showSaveCopyDialog = false
                         launchWearableCopySave(chosenName)
                     },

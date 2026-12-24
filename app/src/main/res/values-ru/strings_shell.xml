@@ -36,13 +36,27 @@
     <string name="calendar_tab_events">События</string>
     <string name="calendar_tab_land_watchdog">Контроль земли</string>
     <string name="calendar_tab_land_watchdog_short">Контроль</string>
+    <string name="custom_grid_accounts_intact_note">Сохранённые аккаунты и кэш останутся без изменений.</string>
     <string name="custom_grid_allow_cleartext_detail">Сети OpenSim часто отдают URL входа и возможностей по обычному http://. Включайте только для сети, которой доверяете; Second Life всегда остаётся на HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Разрешить открытый http:// для этой сети</string>
     <string name="custom_grid_allow_insecure_tls_detail">Для самоподписанных https://-серверов OpenSim: пропускать проверку сертификата и имени хоста только для этой сети.</string>
     <string name="custom_grid_allow_insecure_tls_title">Разрешить непроверенный TLS для этой сети</string>
+    <string name="custom_grid_cache_namespace_notice">Сохранённые аккаунты останутся привязанными. Изменение хоста или порта конечной точки создаст новое пространство имён кэша.</string>
+    <string name="custom_grid_edit_subtitle">Обновите параметры подключения или перезагрузите /get_grid_info без потери сохранённых аккаунтов.</string>
+    <string name="custom_grid_edit_title">Изменить пользовательский грид</string>
+    <string name="custom_grid_info_destinations_label">Места:</string>
+    <string name="custom_grid_info_help_label">Справка:</string>
+    <string name="custom_grid_info_password_label">Пароль:</string>
+    <string name="custom_grid_info_register_label">Регистрация:</string>
+    <string name="custom_grid_info_splash_label">Заставка:</string>
     <string name="custom_grid_nearby_heading">Гриды поблизости</string>
     <string name="custom_grid_nearby_item_cd">Выбрать ближайший грид %1$s по адресу %2$s</string>
     <string name="custom_grid_nearby_scanning">Поиск в сети Wi-Fi…</string>
+    <string name="custom_grid_refresh_failed_error">Не удалось связаться с /get_grid_info для этого грида.</string>
+    <string name="custom_grid_refresh_info">Обновить данные грида</string>
+    <string name="custom_grid_refresh_success">Данные грида обновлены.</string>
+    <string name="custom_grid_resolved_info_title">Полученные данные грида</string>
+    <string name="custom_grid_save_changes">Сохранить изменения</string>
     <string name="desktop_floater_close_cd">Закрыть %1$s</string>
     <string name="desktop_floater_geometry_cd">Переместить или изменить размер %1$s</string>
     <string name="desktop_floater_geometry_done">Готово</string>
@@ -306,6 +320,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Отключено</string>
     <string name="mcp_bridge_relay_status_off">Выкл.</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Переподключение (%1$s)… · повтор через %2$d с</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Нет сети · ожидание подключения</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Токен регистрации ретранслятора должен отличаться от локального токена Bearer MCP.</string>
     <string name="mcp_bridge_relay_token_too_short">Токен регистрации ретранслятора должен содержать не менее 16 символов.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Заблокирован link-local хост или хост метаданных облака.</string>
@@ -828,6 +843,7 @@
     <string name="parcel_prim_usage_label">Примы %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Использование примов участка</string>
     <string name="parcel_shared_media_title">Общие медиа</string>
+    <string name="persistent_map_mini_footer">Север сверху · дальность %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Скрыто при активном Щите приватности</string>
     <string name="privacy_shield_redacted_notification_title">Личное уведомление</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Новое групповое сообщение</string>
@@ -1415,7 +1431,9 @@
     <string name="shell_desktop_shortcut_build_move">Переместить</string>
     <string name="shell_desktop_shortcut_build_rotate">Повернуть</string>
     <string name="shell_desktop_shortcut_build_stretch">Растянуть</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Переключить боковую панель</string>
+    <string name="shell_desktop_shortcut_command_palette">Палитра команд</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Переключить окна и панели</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Переключить окна и панели (назад)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Диагностика и статистика</string>
     <string name="shell_desktop_shortcut_friends">Друзья</string>
     <string name="shell_desktop_shortcut_group_build_mode">Режим строительства</string>
@@ -1466,6 +1484,10 @@
         <item quantity="many">Импортировано %1$d примов (%2$d записей архива) из %3$s.</item>
         <item quantity="other">Импортировано %1$d прима (%2$d записей архива) из %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">Архив превышает лимит этого устройства: %1$s записей.</string>
+    <string name="shell_dest_oar_limit_entry_size">Запись архива превышает лимит размера файла для этого устройства: %1$s.</string>
+    <string name="shell_dest_oar_limit_prims">Архив превышает лимит этого устройства: %1$s примов.</string>
+    <string name="shell_dest_oar_limit_total_size">Архив превышает лимит распакованного размера для этого устройства: %1$s.</string>
     <string name="shell_dest_oar_open_failed">Не удалось открыть целевой файл OAR</string>
     <string name="shell_dest_password_reset_failed">Ошибка сброса пароля: %1$s</string>
     <string name="shell_dest_password_updated">Пароль для %1$s обновлён.</string>
@@ -1628,6 +1650,7 @@
     <string name="shell_login_cyberpunk_grid_access">NETLINK // АВТОРИЗАЦИЯ ГРИДА</string>
     <string name="shell_login_delete_grid_cd">Удалить %1$s</string>
     <string name="shell_login_destination">Назначение: %1$s</string>
+    <string name="shell_login_edit_grid_cd">Изменить %1$s</string>
     <string name="shell_login_enter_a_valid_region_name">Введите корректное имя региона, Регион/x/y/z или SLurl</string>
     <string name="shell_login_enter_an_opensim_login_uri">Введите URI входа OpenSim. Linkpoint автоматически проверит /get_grid_info и использует URI входа при его недоступности.</string>
     <string name="shell_login_expressive_viewer">ЭКСПРЕССИВНЫЙ ВЬЮВЕР</string>
@@ -2062,6 +2085,7 @@
         <item quantity="many">Загрузка неполная: получено %1$d из %2$d байт</item>
         <item quantity="other">Загрузка неполная: получено %1$d из %2$d байта</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Недостаточно свободного места (требуется %1$s, доступно %2$s)</string>
     <string name="shell_update_downloading_indeterminate">Загрузка Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% от Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Загрузка обновления</string>
@@ -2121,6 +2145,7 @@
     <string name="split_detail_label_distance">Дистанция</string>
     <string name="split_detail_label_flags">Флаги</string>
     <string name="split_detail_label_folders">Папки</string>
+    <string name="split_detail_label_heading">Курс</string>
     <string name="split_detail_label_items">Предметы</string>
     <string name="split_detail_label_nearby_objects">Объекты рядом</string>
     <string name="split_detail_label_position">Позиция</string>

@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,19 +46,27 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.resolveBevel3DColors
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.RenderBackendStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -161,6 +172,7 @@ class DesktopCameraHudComposeRobolectricTest {
             LayoutPacks.CYBERPUNK,
             LayoutPacks.POLISHED,
             LayoutPacks.MAC_AQUA,
+            LayoutPacks.STARGATE,
         )
         var currentPack by mutableStateOf(packs.first())
         var closeCount = 0
@@ -449,6 +461,155 @@ class DesktopCameraHudComposeRobolectricTest {
         )
         assertEquals(LayoutPacks.POLISHED.displayFontFamily, polishedStyle.fontFamily)
         assertEquals(LayoutPacks.POLISHED.headerLetterSpacing.sp, polishedStyle.letterSpacing)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun worldScreenHudTestHost_gatesFloatingCamHudToggleByHasDesktopTaskbar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalVisible = host.desktopCameraHudVisible.value
+        var hasDesktopTaskbar by mutableStateOf(false)
+
+        try {
+            host.setDesktopCameraHudVisible(false)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        WorldScreenHudTestHost(
+                            host = host,
+                            selection = selection,
+                            hasDesktopTaskbar = hasDesktopTaskbar,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Wide-tablet viewport without DesktopTaskbar retains the floating CAM HUD toggle
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.desktopCameraHudVisible.value)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+
+            // When DesktopTaskbar is active, the floating toggle is suppressed while the HUD stays visible
+            composeRule.runOnIdle { hasDesktopTaskbar = true }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+
+            // Closing DesktopCameraHud via its own close button updates ViewerHost state
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_close").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.desktopCameraHudVisible.value)
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+        } finally {
+            host.setDesktopCameraHudVisible(originalVisible)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun artDecoCameraHudAndTaskbarToggleResolveZeroDpSharpButtonShapesAcrossAll64Palettes() {
+        val artDecoPack = LayoutPacks.RULE_RAIL
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, artDecoPack)
+            val extra = buildLinkpointExtraColors(palette, artDecoPack, scheme)
+            val resolved = LookResolver.resolve(artDecoPack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            assertEquals(
+                "${palette.key} + RULE_RAIL must resolve 0.dp cameraHud.buttonRadius",
+                0.dp,
+                resolved.desktopAdaptation.cameraHud.buttonRadius,
+            )
+            assertEquals(
+                "${palette.key} + RULE_RAIL must resolve sharp 0.dp Camera HUD button shape",
+                RoundedCornerShape(0.dp),
+                resolveDesktopCameraHudButtonShape(artDecoPack, resolved.desktopAdaptation.cameraHud),
+            )
+        }
+
+        // Preserve chamfer handling for CardStyle.CHAMFER packs (e.g. Stargate)
+        val stargateShape = resolveDesktopCameraHudButtonShape(
+            LayoutPacks.STARGATE,
+            LayoutPacks.STARGATE.desktopAdaptation.cameraHud,
+        )
+        assertTrue(
+            "Chamfer layout must preserve CutCornerShape for Camera HUD buttons",
+            stargateShape is CutCornerShape,
+        )
+        // LookResolver.resolveDesktopCameraHudChrome currently resolves panelShape via
+        // resolveDesktopCornerShape (RoundedCornerShape(6.dp)) rather than CutCornerShape.
+        val stargateHudChrome = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = LayoutPacks.STARGATE.desktopAdaptation,
+        )
+        assertEquals(
+            "Stargate Camera HUD panelRadius must resolve to 6.dp",
+            6.dp,
+            stargateHudChrome.panelRadius,
+        )
+        assertEquals(
+            "Stargate Camera HUD panelShape must resolve via resolveDesktopCornerShape(6.dp)",
+            RoundedCornerShape(6.dp),
+            stargateHudChrome.panelShape,
+        )
+
+        val palettesToRender = listOf(
+            Palettes.byKey("deco"),
+            Palettes.byKey("ink"),
+            Palettes.byKey("aero"),
+        )
+        var currentPalette by mutableStateOf(palettesToRender.first())
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = currentPalette, layout = artDecoPack) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.fillMaxSize()) {
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = {},
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                    DesktopCameraHudTaskbarToggle(
+                        visible = true,
+                        onToggle = {},
+                        modifier = Modifier.align(Alignment.BottomStart),
+                    )
+                }
+            }
+        }
+
+        val controlTags = listOf(
+            "desktop_camera_hud_close",
+            "desktop_camera_hud_orbit_up",
+            "desktop_camera_hud_mode_toggle",
+            "desktop_camera_hud_orbit_down",
+            "desktop_camera_hud_orbit_left",
+            "desktop_camera_hud_reset",
+            "desktop_camera_hud_orbit_right",
+            "desktop_taskbar_cam_hud_toggle",
+        )
+        for (palette in palettesToRender) {
+            composeRule.runOnIdle { currentPalette = palette }
+            composeRule.waitForIdle()
+            val look = requireNotNull(capturedLook)
+            assertEquals(0.dp, look.desktopAdaptation.cameraHud.buttonRadius)
+            assertEquals(
+                RoundedCornerShape(0.dp),
+                resolveDesktopCameraHudButtonShape(artDecoPack, look.desktopAdaptation.cameraHud),
+            )
+            for (tag in controlTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
+        }
     }
 
     @Test

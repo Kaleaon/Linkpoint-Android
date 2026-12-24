@@ -126,7 +126,7 @@ class PeopleHubAndBadgesTest {
 
     @Test
     fun allShellFilesWireDestinationBadgesAndBadgeComponents() {
-        val rootSrc = listOf("ui/Root.kt", "ui/ShellChromePrimitives.kt").joinToString("\n") { File(uiDir(), it).readText() }
+        val rootSrc = File(uiDir(), "ui/Root.kt").readText()
         val designPacksSrc = File(uiDir(), "ui/DesignPackShells.kt").readText()
         val classicSrc = File(uiDir(), "ui/ClassicAppShells.kt").readText()
         val canonicalSrc = File(uiDir(), "ui/CanonicalPackShells.kt").readText()

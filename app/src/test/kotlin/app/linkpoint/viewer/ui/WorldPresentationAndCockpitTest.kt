@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.ExternalPresentationState
@@ -2091,5 +2093,300 @@ class WorldPresentationAndCockpitTest {
             cancelsBeforeClick,
             verticalCancels,
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `CameraTrackpadPane gates buttons gestures TalkBack actions and D-pad capture on inputEnabled`() {
+        val cameraRig = CameraRig()
+        var driveState by mutableStateOf(TouchCockpitDriveState(inputEnabled = true))
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    worldKeyboardFocusActive = false,
+                    driveState = driveState,
+                )
+            }
+        }
+
+        val trackpad = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface")
+        val cameraButtonTags = listOf(
+            "world_touch_cockpit_orbit_left",
+            "world_touch_cockpit_orbit_right",
+            "world_touch_cockpit_orbit_up",
+            "world_touch_cockpit_orbit_down",
+            "world_touch_cockpit_zoom_in",
+            "world_touch_cockpit_zoom_out",
+            "world_touch_cockpit_preset_behind",
+            "world_touch_cockpit_preset_front",
+            "world_touch_cockpit_preset_overhead",
+            "world_touch_cockpit_preset_reset",
+        )
+
+        // While inputEnabled = true, TalkBack actions are present and D-pad capture orbits the camera.
+        val enabledCustomActions = trackpad.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertTrue("Trackpad should expose TalkBack custom actions when enabled", enabledCustomActions.isNotEmpty())
+        val _ = trackpad.requestFocus()
+        composeRule.waitForIdle()
+        val yawBeforeCaptureOrbit = cameraRig.yaw
+        val _ = trackpad.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+        assertTrue("D-pad capture should orbit camera while inputEnabled=true", cameraRig.yaw < yawBeforeCaptureOrbit)
+        assertTrue(
+            "Trackpad should be in active D-pad capture mode before overlay opens",
+            trackpad.fetchSemanticsNode().config[DpadCaptureActiveKey],
+        )
+
+        // Opening an overlay sets driveState.inputEnabled = false (even with worldKeyboardFocusActive = false).
+        driveState = driveState.copy(inputEnabled = false)
+        composeRule.waitForIdle()
+
+        // Active D-pad capture must exit cleanly, trackpad semantics must be disabled with no TalkBack actions.
+        val disabledTrackpadNode = trackpad.assertIsNotEnabled().fetchSemanticsNode()
+        assertFalse(
+            "Opening an overlay must exit active D-pad capture",
+            disabledTrackpadNode.config[DpadCaptureActiveKey],
+        )
+        assertFalse(
+            "Trackpad TalkBack custom actions must be omitted when inputEnabled=false",
+            SemanticsActions.CustomActions in disabledTrackpadNode.config,
+        )
+
+        // All 10 Theater trackpad camera buttons must be disabled and ignore clicks.
+        val yawWhileDisabled = cameraRig.yaw
+        val pitchWhileDisabled = cameraRig.pitch
+        val distanceWhileDisabled = cameraRig.distance
+        for (tag in cameraButtonTags) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsNotEnabled().performClick()
+        }
+        composeRule.waitForIdle()
+        assertEquals(yawWhileDisabled, cameraRig.yaw, 0.0001f)
+        assertEquals(pitchWhileDisabled, cameraRig.pitch, 0.0001f)
+        assertEquals(distanceWhileDisabled, cameraRig.distance, 0.0001f)
+
+        // Drag and pinch gestures on the trackpad surface must be blocked when inputEnabled = false.
+        val _ = trackpad.performTouchInput {
+            swipe(
+                start = center,
+                end = Offset(center.x + 120f, center.y + 80f),
+            )
+            pinch(
+                start0 = Offset(center.x - 40f, center.y),
+                end0 = Offset(center.x - 10f, center.y),
+                start1 = Offset(center.x + 40f, center.y),
+                end1 = Offset(center.x + 10f, center.y),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(yawWhileDisabled, cameraRig.yaw, 0.0001f)
+        assertEquals(pitchWhileDisabled, cameraRig.pitch, 0.0001f)
+        assertEquals(distanceWhileDisabled, cameraRig.distance, 0.0001f)
+
+        // D-pad capture cannot be re-entered and arrow/+/- keys do not move the camera while inputEnabled = false.
+        val _ = trackpad.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionLeft)
+            pressKey(Key.Equals)
+            pressKey(Key.Minus)
+        }
+        composeRule.waitForIdle()
+        assertFalse(
+            "D-pad capture must remain inactive while inputEnabled=false",
+            trackpad.fetchSemanticsNode().config[DpadCaptureActiveKey],
+        )
+        assertEquals(yawWhileDisabled, cameraRig.yaw, 0.0001f)
+        assertEquals(distanceWhileDisabled, cameraRig.distance, 0.0001f)
+
+        // Closing the overlay re-enables all 10 camera buttons and TalkBack actions.
+        driveState = driveState.copy(inputEnabled = true)
+        composeRule.waitForIdle()
+        for (tag in cameraButtonTags) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsEnabled()
+        }
+        val restoredCustomActions = trackpad.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertTrue("Trackpad TalkBack actions must be restored when inputEnabled=true", restoredCustomActions.isNotEmpty())
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_orbit_left").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Orbit Left button must orbit camera again after inputEnabled=true", cameraRig.yaw > yawWhileDisabled)
+    }
+
+    @Test
+    fun `CameraTrackpadPane separates single-finger orbit from two-finger pinch zoom and staggered lift`() {
+        val cameraRig = CameraRig()
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                )
+            }
+        }
+
+        val trackpad = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface")
+
+        // 1. Single-finger drag orbits both yaw and pitch.
+        val yawBeforeDrag = cameraRig.yaw
+        val pitchBeforeDrag = cameraRig.pitch
+        val distanceBeforeDrag = cameraRig.distance
+        val _ = trackpad.performTouchInput {
+            swipe(
+                start = Offset(centerX - 40f, centerY + 30f),
+                end = Offset(centerX + 50f, centerY - 30f),
+                durationMillis = 120L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertNotEquals("Single-finger drag should orbit yaw", yawBeforeDrag, cameraRig.yaw, 0.0001f)
+        assertNotEquals("Single-finger drag should orbit pitch", pitchBeforeDrag, cameraRig.pitch, 0.0001f)
+
+        assertEquals("Single-finger orbit must not zoom", distanceBeforeDrag, cameraRig.distance, 0.0001f)
+
+        // 2. A pinch with large centroid drift must zoom without entering FREE_PAN.
+        val yawBeforePinch = cameraRig.yaw
+        val pitchBeforePinch = cameraRig.pitch
+        val distanceBeforePinch = cameraRig.distance
+        val _ = trackpad.performTouchInput {
+            down(pointerId = 0, position = Offset(centerX - 30f, centerY))
+            down(pointerId = 1, position = Offset(centerX + 30f, centerY))
+            advanceEventTime(16L)
+            // Spread while drifting centroid by (+20, -15) px, beyond the 12px pan deadzone.
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 40f, centerY - 15f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 80f, centerY - 15f))
+            move()
+            advanceEventTime(16L)
+            // Hold separation fixed while the centroid drifts again; pinch classification must stay latched.
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 25f, centerY + 10f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 95f, centerY + 10f))
+            move()
+            advanceEventTime(16L)
+            up(pointerId = 0)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Two-finger pinch-out should decrease camera distance",
+            cameraRig.distance < distanceBeforePinch,
+        )
+        assertEquals("Two-finger pinch with centroid drift must not change yaw", yawBeforePinch, cameraRig.yaw, 0.0001f)
+        assertEquals(
+            "Two-finger pinch with centroid drift must not change pitch",
+            pitchBeforePinch,
+            cameraRig.pitch,
+            0.0001f,
+        )
+        assertEquals(
+            "Large centroid drift during pinch should remain in ORBIT mode",
+            CameraMode.ORBIT,
+            cameraRig.mode,
+        )
+
+        // 3. Staggered finger lift after a two-finger pinch must not trigger a stray single-finger orbit jump.
+        val yawBeforeStaggered = cameraRig.yaw
+        val pitchBeforeStaggered = cameraRig.pitch
+        val distanceBeforeStaggered = cameraRig.distance
+        val _ = trackpad.performTouchInput {
+            down(pointerId = 0, position = Offset(centerX - 60f, centerY))
+            down(pointerId = 1, position = Offset(centerX + 60f, centerY))
+            advanceEventTime(16L)
+            // Pinch fingers together (zoom out) simultaneously with slight centroid drift.
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 25f, centerY + 3f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 35f, centerY + 3f))
+            move()
+            advanceEventTime(16L)
+            // Lift finger 1 first, then move remaining finger 0 significantly before releasing.
+            up(pointerId = 1)
+            advanceEventTime(16L)
+            moveTo(pointerId = 0, position = Offset(centerX + 55f, centerY - 45f))
+            advanceEventTime(16L)
+            up(pointerId = 0)
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Two-finger pinch-in should increase camera distance",
+            cameraRig.distance > distanceBeforeStaggered,
+        )
+        assertEquals(
+            "Staggered finger lift must not orbit yaw",
+            yawBeforeStaggered,
+            cameraRig.yaw,
+            0.0001f,
+        )
+        assertEquals(
+            "Staggered finger lift must not orbit pitch",
+            pitchBeforeStaggered,
+            cameraRig.pitch,
+            0.0001f,
+        )
+
+        // 4. Once all pointers release, a subsequent single-finger drag orbits normally again.
+        val _ = trackpad.performTouchInput {
+            swipe(
+                start = Offset(centerX, centerY),
+                end = Offset(centerX - 60f, centerY + 40f),
+                durationMillis = 100L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertNotEquals(
+            "Single-finger drag after all pointers lift should orbit yaw again",
+            yawBeforeStaggered,
+            cameraRig.yaw,
+            0.0001f,
+        )
+        assertNotEquals(
+            "Single-finger drag after all pointers lift should orbit pitch again",
+            pitchBeforeStaggered,
+            cameraRig.pitch,
+            0.0001f,
+        )
+
+        // 5. A new parallel two-finger drag is still an intentional pan, not a pinch.
+        val distanceBeforePan = cameraRig.distance
+        val _ = trackpad.performTouchInput {
+            down(pointerId = 0, position = Offset(centerX - 30f, centerY))
+            down(pointerId = 1, position = Offset(centerX + 30f, centerY))
+            advanceEventTime(16L)
+            updatePointerTo(pointerId = 0, position = Offset(centerX, centerY + 20f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 60f, centerY + 20f))
+            move()
+            up(pointerId = 0)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Parallel two-finger drag must enter FREE_PAN", CameraMode.FREE_PAN, cameraRig.mode)
+        assertEquals("Parallel two-finger drag must not zoom", distanceBeforePan, cameraRig.distance, 0.0001f)
     }
 }

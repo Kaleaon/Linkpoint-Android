@@ -210,8 +210,8 @@ internal fun AvatarRenderSettingsScreen(
                 ThemedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    placeholder = { Text(stringResource(R.string.avatar_render_settings_search_placeholder)) },
                     accessibilityLabel = stringResource(R.string.avatar_render_settings_search_placeholder),
+                    placeholder = { Text(stringResource(R.string.avatar_render_settings_search_placeholder)) },
                     leadingIcon = {
                         Icon(
                             imageVector = LinkpointIcons.Action.Search,
@@ -301,7 +301,7 @@ internal fun AvatarRenderSettingsScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp).withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
                     items(
@@ -542,7 +542,11 @@ private fun AvatarRenderSegmentButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = textColor,
-        borderColor = borderColor,
+        border = LocalLinkpointLook.current.borderStroke(
+            color = borderColor,
+            width = LocalLinkpointLook.current.controlBorderWidth,
+        ),
+        useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)

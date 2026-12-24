@@ -561,8 +561,8 @@ class LiveSessionBuildBackend(
             try {
                 action()
                 succeeded = true
-            } catch (_: IllegalArgumentException) {
-                onError(DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
+            } catch (e: IllegalArgumentException) {
+                onError(e.message?.takeIf { it.isNotBlank() } ?: DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
             }
         }
         return executed && succeeded

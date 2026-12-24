@@ -13,6 +13,7 @@ import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import app.linkpoint.viewer.world.shared.TextureStreamState
+import app.linkpoint.viewer.world.shared.toTextureStreamerTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -37,6 +38,7 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 class SharedTextureStreamerWorkerPoolTest {
     private fun loadJ2kFixture(): ByteArray {
@@ -802,6 +804,250 @@ class SharedTextureStreamerWorkerPoolTest {
             )
         } finally {
             pool.shutdown()
+        }
+    }
+
+    @Test
+    fun statsAndDiagnosticsTelemetryExposeLiveWorkerPoolSizing() {
+        val pool = SharedRenderResourcePool()
+        try {
+            val constrainedProfile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 256L * 1024L * 1024L,
+                totalDeviceRamBytes = 3L * 1024L * 1024L * 1024L,
+                isLowRamDevice = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            pool.applyBudgetProfile(constrainedProfile)
+            assertEquals(1, pool.textureStreamer.stats().workerPoolCoreSize)
+            assertEquals(1, pool.textureStreamer.stats().workerPoolMaxSize)
+            val constrainedStats = pool.stats()
+            assertEquals(1, constrainedStats.workerPoolCoreSize)
+            assertEquals(1, constrainedStats.workerPoolMaxSize)
+            val constrainedDiag = constrainedStats.toTextureStreamerTelemetry()
+            assertEquals(1, constrainedDiag.workerPoolCoreSize)
+            assertEquals(1, constrainedDiag.workerPoolMaxSize)
+
+            val expectedHighEnd = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.HIGH_END)
+            val highEndProfile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * 1024L * 1024L,
+                totalDeviceRamBytes = 12L * 1024L * 1024L * 1024L,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            pool.applyBudgetProfile(highEndProfile)
+            assertEquals(expectedHighEnd, pool.textureStreamer.stats().workerPoolCoreSize)
+            assertEquals(expectedHighEnd, pool.textureStreamer.stats().workerPoolMaxSize)
+            val highEndDiag = pool.stats().toTextureStreamerTelemetry()
+            assertEquals(expectedHighEnd, highEndDiag.workerPoolCoreSize)
+            assertEquals(expectedHighEnd, highEndDiag.workerPoolMaxSize)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun requestStreamAsyncRetriesTransientFailureAfterFetcherCooldownExpires() {
+        val j2kBytes = loadJ2kFixture()
+        val nowMs = AtomicLong(1_000L)
+        val failHttp = AtomicBoolean(true)
+        val httpCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return if (failHttp.get()) {
+                    HttpResponse(503, ByteArray(0))
+                } else {
+                    HttpResponse(200, j2kBytes)
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val fetcherExecutor = Executors.newFixedThreadPool(2)
+        val scope = CoroutineScope(SupervisorJob() + fetcherExecutor.asCoroutineDispatcher())
+        val fetcher = TextureFetcher(
+            http = http,
+            scope = scope,
+            capability = { "https://sim.test/GetTexture" },
+            maxDimension = 128,
+            failureRetryAfterMs = 30_000L,
+            failureClock = { nowMs.get() },
+        )
+        val pool = SharedRenderResourcePool(
+            maxTexturePoolBytes = 8L * 1024L * 1024L,
+            maxGeometryPoolBytes = 1024L * 1024L,
+        )
+        try {
+            val id = UUID.fromString("91000000-0000-0000-0000-000000000001")
+            val pooledLatch = CountDownLatch(1)
+            pool.textureStreamer.onTexturePooled = { pooledId, _ ->
+                if (pooledId == id) pooledLatch.countDown()
+            }
+
+            // 1. Initial request fails transiently -> track marked FAILED and fetcher records cooldown tombstone.
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = id,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 1f,
+                    targetMaxDimension = 128,
+                    usage = TextureUsage.SRGB_COLOR,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5L)
+            while (pool.textureStreamer.streamState(id) != TextureStreamState.FAILED && System.nanoTime() < deadline) {
+                Thread.sleep(10L)
+            }
+            assertEquals(TextureStreamState.FAILED, pool.textureStreamer.streamState(id))
+            assertNotNull("TextureFetcher must record a cooldown failure tombstone", fetcher.failure(id))
+            val callsAfterFailure = httpCalls.get()
+            assertTrue("Expected at least one HTTP attempt before failure", callsAfterFailure >= 1)
+
+            // 2. While cooldown is active, requestStreamAsync short-circuits without re-queueing.
+            val _ = nowMs.addAndGet(10_000L)
+            assertNotNull(fetcher.failure(id))
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = id,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 1f,
+                    targetMaxDimension = 128,
+                    usage = TextureUsage.SRGB_COLOR,
+                ),
+            )
+            assertEquals(TextureStreamState.FAILED, pool.textureStreamer.streamState(id))
+            assertEquals(0, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            assertEquals(callsAfterFailure, httpCalls.get())
+
+            // 3. Once cooldown expires, requestStreamAsync resets FAILED -> QUEUED and retries cleanly.
+            failHttp.set(false)
+            val _ = nowMs.addAndGet(20_000L)
+            assertNull("Fetcher failure tombstone must expire after cooldown", fetcher.failure(id))
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = id,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 1f,
+                    targetMaxDimension = 128,
+                    usage = TextureUsage.SRGB_COLOR,
+                ),
+            )
+            assertEquals(TextureStreamState.QUEUED, pool.textureStreamer.streamState(id))
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            assertTrue("Retried texture must decode and pool after cooldown expiry", pooledLatch.await(10L, TimeUnit.SECONDS))
+            assertEquals(TextureStreamState.POOLED_FULL, pool.textureStreamer.streamState(id))
+            assertNotNull(pool.peekTexture(id))
+            assertTrue("Retry must issue a new HTTP fetch", httpCalls.get() > callsAfterFailure)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+            fetcherExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun prefetchMipAsyncRetriesTransientFailureAfterFetcherCooldownExpires() {
+        val j2kBytes = loadJ2kFixture()
+        val nowMs = AtomicLong(1_000L)
+        val failHttp = AtomicBoolean(true)
+        val httpCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return if (failHttp.get()) {
+                    HttpResponse(503, ByteArray(0))
+                } else {
+                    HttpResponse(200, j2kBytes)
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val fetcherExecutor = Executors.newFixedThreadPool(2)
+        val scope = CoroutineScope(SupervisorJob() + fetcherExecutor.asCoroutineDispatcher())
+        val fetcher = TextureFetcher(
+            http = http,
+            scope = scope,
+            capability = { "https://sim.test/GetTexture" },
+            maxDimension = 128,
+            failureRetryAfterMs = 30_000L,
+            failureClock = { nowMs.get() },
+        )
+        val pool = SharedRenderResourcePool(
+            maxTexturePoolBytes = 8L * 1024L * 1024L,
+            maxGeometryPoolBytes = 1024L * 1024L,
+        )
+        try {
+            val id = UUID.fromString("92000000-0000-0000-0000-000000000001")
+            val pooledLatch = CountDownLatch(1)
+            pool.textureStreamer.onTexturePooled = { pooledId, _ ->
+                if (pooledId == id) pooledLatch.countDown()
+            }
+
+            // 1. Initial prefetch fails transiently -> track marked FAILED and fetcher records cooldown tombstone.
+            assertTrue(pool.prefetchTextureMipAsync(fetcher, id, targetMaxDimension = 32, priorityScore = 1f))
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5L)
+            while (pool.textureStreamer.streamState(id) != TextureStreamState.FAILED && System.nanoTime() < deadline) {
+                Thread.sleep(10L)
+            }
+            assertEquals(TextureStreamState.FAILED, pool.textureStreamer.streamState(id))
+            assertNotNull("TextureFetcher must record a cooldown failure tombstone", fetcher.failure(id))
+            val callsAfterFailure = httpCalls.get()
+            assertTrue("Expected at least one HTTP attempt before failure", callsAfterFailure >= 1)
+
+            // 2. While cooldown is active, prefetchMipAsync returns false without re-queueing.
+            val _ = nowMs.addAndGet(10_000L)
+            assertNotNull(fetcher.failure(id))
+            assertFalse(pool.prefetchTextureMipAsync(fetcher, id, targetMaxDimension = 32, priorityScore = 1f))
+            assertEquals(TextureStreamState.FAILED, pool.textureStreamer.streamState(id))
+            assertEquals(0, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            assertEquals(callsAfterFailure, httpCalls.get())
+
+            // 3. Once cooldown expires, prefetchMipAsync returns true, resets FAILED -> QUEUED, and retries cleanly.
+            failHttp.set(false)
+            val _ = nowMs.addAndGet(20_000L)
+            assertNull("Fetcher failure tombstone must expire after cooldown", fetcher.failure(id))
+            assertTrue(pool.prefetchTextureMipAsync(fetcher, id, targetMaxDimension = 32, priorityScore = 1f))
+            assertEquals(TextureStreamState.QUEUED, pool.textureStreamer.streamState(id))
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            assertTrue("Retried mip prefetch must decode and pool after cooldown expiry", pooledLatch.await(10L, TimeUnit.SECONDS))
+            assertEquals(TextureStreamState.POOLED_PREVIEW, pool.textureStreamer.streamState(id))
+            assertNotNull(pool.peekTexture(id))
+            assertTrue("Retry must issue a new HTTP fetch", httpCalls.get() > callsAfterFailure)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+            fetcherExecutor.shutdownNow()
         }
     }
 }

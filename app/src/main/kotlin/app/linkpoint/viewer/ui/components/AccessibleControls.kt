@@ -10,7 +10,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
@@ -902,8 +901,8 @@ object AccessibleControlsDefaults {
         val rawBorder = if (muted) outlineVariant else primary
 
         val safeIcon = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_BLACK)
-            val lightBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_WHITE)
+            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
+            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawIcon,
                 backgrounds = listOf(effectiveBg, darkBackdropBg, lightBackdropBg),
@@ -917,8 +916,8 @@ object AccessibleControlsDefaults {
             )
         }
         val safeBorder = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_BLACK)
-            val lightBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_WHITE)
+            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
+            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawBorder,
                 backgrounds = listOf(surface, effectiveBg, darkBackdropBg, lightBackdropBg),
@@ -2031,6 +2030,7 @@ fun AccessibleModalOverlayHost(
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         SoftKeyAction(
             label = defaultOverlayCloseLabel,
+            sound = null,
             onInvoke = handleDismiss,
         )
     } else {
@@ -2038,6 +2038,7 @@ fun AccessibleModalOverlayHost(
     }
 
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+    val hostDensity = LocalDensity.current
 
     Dialog(
         onDismissRequest = {
@@ -2058,7 +2059,10 @@ fun AccessibleModalOverlayHost(
             right = resolvedSoftKeyRight,
         )
         SyncDialogWindowSystemBars()
-        CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
+        CompositionLocalProvider(
+            LocalDensity provides hostDensity,
+            LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
+        ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,
@@ -2258,6 +2262,7 @@ fun MasterAudioMuteButton(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     tonalFloating: Boolean = false,
+    minSize: Dp = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
 ) {
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
@@ -2284,13 +2289,13 @@ fun MasterAudioMuteButton(
         Box(
             modifier = modifier
                 .defaultMinSize(
-                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minWidth = minSize,
+                    minHeight = minSize,
                 )
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(colors.containerColor, shape)
-                .border(LocalLinkpointLook.current.borderStroke(colors.borderColor), shape)
+                .themedBorder(border = LocalLinkpointLook.current.borderStroke(colors.borderColor), shape = shape)
                 .toggleable(
                     value = muted,
                     role = Role.Switch,
@@ -2362,13 +2367,13 @@ fun ThemedSwitchRow(
                 )
                 .padding(vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             leadingContent?.invoke()
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = title,
@@ -2499,7 +2504,7 @@ fun ThemedRadioRow(
                 )
                 .padding(horizontal = 6.dp, vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             SkinRadioIndicator(
                 selected = selected,
@@ -2510,7 +2515,7 @@ fun ThemedRadioRow(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = title,
@@ -2565,6 +2570,7 @@ fun ThemedOverflowActionMenu(
     triggerTestTag: String? = null,
     menuTestTag: String? = null,
     playInteractionSound: Boolean = true,
+    triggerMinSize: Dp = 48.dp,
 ) {
     if (actions.isEmpty()) return
     val cs = MaterialTheme.colorScheme
@@ -2573,8 +2579,9 @@ fun ThemedOverflowActionMenu(
     Box(modifier = modifier) {
         ThemedIconButton(
             onClick = { expanded = true },
+            minSize = triggerMinSize,
             modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = triggerMinSize, minHeight = triggerMinSize)
                 .minimumInteractiveComponentSize()
                 .then(if (triggerTestTag != null) Modifier.testTag(triggerTestTag) else Modifier),
             playInteractionSound = playInteractionSound,
@@ -2821,12 +2828,12 @@ fun ThemedInlineStatusBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = verticalPad),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (icon != null) {
                     Icon(
@@ -2973,7 +2980,7 @@ fun ThemedExpandableRow(
     expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
     collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
@@ -3090,7 +3097,7 @@ fun ThemedLabeledSlider(
     if (numericInputConfig == null && onResetToBaseline == null) {
         Column(
             modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (showHeader) {
                 Row(
@@ -3101,7 +3108,7 @@ fun ThemedLabeledSlider(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = label,
@@ -3273,11 +3280,11 @@ fun ThemedLabeledSlider(
             .fillMaxWidth()
             .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (showHeader) {
                 Text(
@@ -3404,7 +3411,7 @@ fun ThemedLabeledSlider(
                 enabled = enabled,
                 tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
                 modifier = Modifier
-                    .border(LocalLinkpointLook.current.borderStroke(cs.outlineVariant), resetButtonShape)
+                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant), shape = resetButtonShape)
                     .background(cs.surfaceContainerHigh, resetButtonShape)
                     .then(resetButtonTestTag?.let { Modifier.testTag(it) } ?: Modifier),
             )
@@ -3596,6 +3603,7 @@ private fun SliderNumericValueChip(
             border = chipBorder,
         )
         ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
             shape = chipShape,
             containerColor = resolvedChipColors.containerColor,
             contentColor = resolvedChipColors.contentColor,
@@ -4055,7 +4063,7 @@ fun ThemedStatusBadge(
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (icon != null) {
                 Icon(
@@ -4396,12 +4404,4 @@ fun ThemedHoldActionButton(
             )
         }
     }
-}
-
-/**
- * Consumes pointer taps on a modal card surface so they do not bubble through to the backdrop
- * scrim's outside-tap dismissal handler.
- */
-fun Modifier.consumeModalBackdropTaps(): Modifier = pointerInput(Unit) {
-    detectTapGestures {}
 }

@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -136,6 +137,9 @@ internal val LocalLinkpointShapes = staticCompositionLocalOf<Shapes> { LayoutPac
 
 /** Semantic resolved look tokens for the active palette × layout pack, memoized per pair. */
 val LocalLinkpointLook = staticCompositionLocalOf { LookResolver.default() }
+
+/** Resolved density and spacing tokens for the active layout pack, synchronized with [LocalLinkpointLook]. */
+val LocalLinkpointDensity = staticCompositionLocalOf { LookResolver.default().densityTokens }
 
 /** Resolved motion tokens for the active layout pack, power/hardware policy, and reduced-motion state. */
 val LocalLinkpointMotion = staticCompositionLocalOf { MotionResolver.default() }
@@ -223,11 +227,23 @@ const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
 const val HUD_OVERLAY_SURFACE_ALPHA: Float = 0.95f
 
 /**
- * Returns a scene-safe translucent HUD backdrop fill ([ColorScheme.surfaceContainer] at
- * [HUD_OVERLAY_SURFACE_ALPHA]) that preserves >= 4.5:1 WCAG 2.1 AA text contrast over arbitrary
- * 3D viewports across all 128 canonical palette modes without distorting theme foreground tokens.
+ * Returns a look-aware, scene-safe HUD backdrop fill ([ColorScheme.surfaceContainer]) using
+ * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor.
+ * Resolves to opaque `1.0f` in Brutalist mode while preserving >= 4.5:1 WCAG 2.1 AA text
+ * contrast over arbitrary 3D viewports across all 128 canonical palette modes.
  */
-fun ColorScheme.hudOverlaySurface(): Color = surfaceContainer.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color = surfaceContainer.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA))
+
+/**
+ * Returns a look-aware HUD overlay border color using [ResolvedLook.hudOverlayBorderAlpha].
+ * Resolves to crisp opaque `1.0f` borders in Brutalist mode and token-driven translucent borders
+ * in other layout packs.
+ */
+fun ColorScheme.hudOverlayBorderColor(
+    look: ResolvedLook,
+    baseColor: Color = outlineVariant,
+    minAlpha: Float = look.hudOverlayBorderAlpha,
+): Color = baseColor.copy(alpha = look.hudOverlayBorderAlpha.coerceAtLeast(minAlpha))
 
 /**
  * Maximum translucent alpha permitted when tinting a surface with a `*Container` token.
@@ -1408,6 +1424,31 @@ internal fun SyncDialogWindowDimBehind(dimBehind: Boolean) {
 }
 
 @Composable
+internal fun rememberPlatformDynamicColorScheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+): ColorScheme? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        return null
+    }
+    val context = LocalContext.current
+    // Reading LocalConfiguration.current alongside live Android 12+ system color resources ensures
+    // same-polarity wallpaper updates re-evaluate the tokens and refresh the dynamic scheme,
+    // while unrelated configuration changes (e.g., rotation or keyboard) with identical tokens
+    // reuse the cached ColorScheme without rebuilding.
+    val uiMode = LocalConfiguration.current.uiMode
+    val systemAccent1 = colorResource(android.R.color.system_accent1_500)
+    val systemAccent2 = colorResource(android.R.color.system_accent2_500)
+    val systemNeutral1 = colorResource(android.R.color.system_neutral1_500)
+    return remember(context, darkTheme, uiMode, systemAccent1, systemAccent2, systemNeutral1) {
+        if (darkTheme) {
+            dynamicDarkColorScheme(context)
+        } else {
+            dynamicLightColorScheme(context)
+        }
+    }
+}
+
+@Composable
 fun LinkpointTheme(
     palette: PaletteDef,
     layout: LayoutPack = LayoutPacks.DEFAULT,
@@ -1419,7 +1460,6 @@ fun LinkpointTheme(
     uiEffectsState: UiEffectsState? = null,
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
     val systemDarkTheme = isSystemInDarkTheme()
     val uiMode = LocalConfiguration.current.uiMode
     val hasActiveCustomTheme = customTheme != null && customTheme.active && customTheme.colors.isNotEmpty()
@@ -1435,14 +1475,8 @@ fun LinkpointTheme(
     val effectivePalette = remember(resolvedBasePalette.key, resolvedBasePalette.c, customTheme) {
         CustomThemeCodec.mergeWithPalette(resolvedBasePalette, customTheme)
     }
-    val rawDynamicScheme = if (useMaterialYouDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        remember(context, systemDarkTheme, uiMode) {
-            if (systemDarkTheme) {
-                dynamicDarkColorScheme(context)
-            } else {
-                dynamicLightColorScheme(context)
-            }
-        }
+    val rawDynamicScheme = if (useMaterialYouDynamic) {
+        rememberPlatformDynamicColorScheme(darkTheme = systemDarkTheme)
     } else {
         null
     }
@@ -1568,6 +1602,7 @@ fun LinkpointTheme(
         LocalLinkpointLayout provides layout,
         LocalLinkpointPackGeometry provides packGeometry,
         LocalLinkpointLook provides resolvedLook,
+        LocalLinkpointDensity provides resolvedLook.densityTokens,
         LocalLinkpointMotion provides resolvedMotion,
         LocalFocusRingShape provides resolvedLook.tileShape,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,

@@ -131,7 +131,7 @@ internal fun BuildStudioEditLinkedBar(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_edit_linked),
@@ -196,23 +196,20 @@ internal fun BuildStudioObjectNameDescSection(
     onStatus: (String, Boolean) -> Unit,
 ) {
     val resources = LocalContext.current.resources
+    val focusModifier = host?.let { Modifier.worldTextInputFocus(it.worldInput) } ?: Modifier
     ThemedTextField(
         value = name,
         onValueChange = { onNameChange(it.take(63)) },
         label = { Text(stringResource(R.string.world_build_studio_name)) },
         singleLine = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier),
+        modifier = Modifier.fillMaxWidth().then(focusModifier),
     )
     ThemedTextField(
         value = desc,
         onValueChange = { onDescChange(it.take(127)) },
         label = { Text(stringResource(R.string.world_build_studio_description)) },
         singleLine = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier),
+        modifier = Modifier.fillMaxWidth().then(focusModifier),
     )
     ThemedButton(
         enabled = isConnected,

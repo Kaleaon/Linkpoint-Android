@@ -386,6 +386,7 @@ class ControlAudioCuesComposeTest {
                     if (showDialog) {
                         ThemedModalDialog(
                             onDismissRequest = { showDialog = false },
+                            paneTitle = "Modal Panel",
                         ) { dismiss ->
                             ThemedToolPanel(
                                 title = "Modal Panel",
@@ -449,6 +450,7 @@ class ControlAudioCuesComposeTest {
                     if (showDialog) {
                         ThemedModalDialog(
                             onDismissRequest = { showDialog = false },
+                            paneTitle = "Silent Modal",
                             playTransitionSound = false,
                         ) { _ ->
                             Text("Silent modal body")
@@ -488,6 +490,7 @@ class ControlAudioCuesComposeTest {
                                 dismissCallbackCount++
                                 showDialog = false
                             },
+                            paneTitle = "Guarded Modal",
                             canDismiss = canDismiss,
                             onDismissBlocked = { blockedCount++ },
                         ) { dismiss ->
@@ -1163,7 +1166,7 @@ class ControlAudioCuesComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-port")
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun topBarActionsEmitButtonTap() {
         val captured = mutableListOf<UiInteractionSound>()
         var balanceClicks = 0

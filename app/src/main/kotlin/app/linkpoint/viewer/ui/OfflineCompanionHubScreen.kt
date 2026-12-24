@@ -27,25 +27,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -91,6 +78,7 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -107,6 +95,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -234,10 +223,10 @@ internal fun OfflineCompanionHubScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.CloudOff,
+                    imageVector = LinkpointIcons.Status.CloudOffline,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),
@@ -259,7 +248,7 @@ internal fun OfflineCompanionHubScreen(
             }
 
             if (accountOptions.isNotEmpty() && selectedAccount != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = stringResource(R.string.offline_hub_accounts_label),
                         style = MaterialTheme.typography.labelMedium,
@@ -553,12 +542,12 @@ private fun OfflineChatLogsTab(
         modifier = Modifier
             .fillMaxSize()
             .testTag("offline_hub_chat_tab"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = pluralStringResource(
@@ -590,7 +579,7 @@ private fun OfflineChatLogsTab(
                     .testTag("offline_hub_chat_export_save"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Download,
+                    imageVector = LinkpointIcons.Action.Download,
                     contentDescription = stringResource(R.string.offline_hub_chat_export_save_cd),
                 )
             }
@@ -602,9 +591,7 @@ private fun OfflineChatLogsTab(
                             .ifBlank { "linkpoint" }
                         val shareResult = withContext(Dispatchers.IO) {
                             runCatching {
-                                val sharedDir = File(context.cacheDir, "shared").apply {
-                                    val _ = mkdirs()
-                                }
+                                val sharedDir = prepareSharedChatExportDir(context.cacheDir)
                                 val shareFile = File(sharedDir, "linkpoint_chat_$safeName.txt")
                                 val exportedCount = FileOutputStream(shareFile).use { out ->
                                     host.chatLogStore.exportPlainText(
@@ -664,7 +651,7 @@ private fun OfflineChatLogsTab(
                     .testTag("offline_hub_chat_export_share"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Share,
+                    imageVector = LinkpointIcons.Action.Share,
                     contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd),
                 )
             }
@@ -675,7 +662,7 @@ private fun OfflineChatLogsTab(
             onValueChange = { searchQuery = it },
             label = { Text(stringResource(R.string.offline_hub_chat_search_label)) },
             placeholder = { Text(stringResource(R.string.offline_hub_chat_search_placeholder)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
                     ThemedIconButton(
@@ -744,7 +731,7 @@ private fun OfflineChatLogsTab(
                                 .testTag("offline_hub_chat_status_dismiss"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.offline_hub_chat_dismiss_status_cd),
                                 tint = cs.error,
                             )
@@ -801,7 +788,7 @@ private fun OfflineChatLogsTab(
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("offline_hub_chat_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 contentPadding = PaddingValues(bottom = 12.dp),
             ) {
                 items(
@@ -992,14 +979,14 @@ private fun OfflineLandmarksTab(
         modifier = Modifier
             .fillMaxSize()
             .testTag("offline_hub_landmarks_tab"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             label = { Text(stringResource(R.string.offline_hub_landmarks_search_label)) },
             placeholder = { Text(stringResource(R.string.offline_hub_landmarks_search_placeholder)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
                     ThemedIconButton(
@@ -1069,7 +1056,7 @@ private fun OfflineLandmarksTab(
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("offline_hub_landmarks_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 contentPadding = PaddingValues(bottom = 12.dp),
             ) {
                 if (favorites.isNotEmpty()) {
@@ -1161,10 +1148,10 @@ private fun OfflineLandmarkCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = if (item.isFavorite) Icons.Filled.Star else Icons.Filled.History,
+                    imageVector = if (item.isFavorite) LinkpointIcons.Action.Favorite else LinkpointIcons.Nav.History,
                     contentDescription = null,
                     tint = if (item.isFavorite) cs.tertiary else cs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
@@ -1188,7 +1175,7 @@ private fun OfflineLandmarkCard(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onCopySlurl,
@@ -1200,7 +1187,7 @@ private fun OfflineLandmarkCard(
                         .testTag("${testTagPrefix}_copy_slurl"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ContentCopy,
+                        imageVector = LinkpointIcons.Action.Copy,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -1221,7 +1208,7 @@ private fun OfflineLandmarkCard(
                         .testTag("${testTagPrefix}_connect_teleport"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Login,
+                        imageVector = LinkpointIcons.System.Login,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -1307,14 +1294,14 @@ private fun OfflineOutfitsTab(
         modifier = Modifier
             .fillMaxSize()
             .testTag("offline_hub_outfits_tab"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             label = { Text(stringResource(R.string.offline_hub_outfits_search_label)) },
             placeholder = { Text(stringResource(R.string.offline_hub_outfits_search_placeholder)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
                     ThemedIconButton(
@@ -1433,8 +1420,8 @@ private fun OfflineOutfitsTab(
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("offline_hub_outfits_grid"),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
                     items(filteredOutfits, key = { it.folderId }) { entry ->
@@ -1589,7 +1576,7 @@ private fun OfflineOutfitCard(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Filled.Checkroom,
+                            imageVector = LinkpointIcons.Avatar.Outfit,
                             contentDescription = null,
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier
@@ -1599,9 +1586,9 @@ private fun OfflineOutfitCard(
                     }
                 }
                 if (entry.isPinned) {
-                    Surface(
+                    ThemedSurface(
                         shape = LocalLinkpointLook.current.badgeShape,
-                        color = cs.primaryContainer,
+                        containerColor = cs.primaryContainer,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(8.dp)
@@ -1610,10 +1597,10 @@ private fun OfflineOutfitCard(
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.PushPin,
+                                imageVector = LinkpointIcons.Action.Pin,
                                 contentDescription = null,
                                 tint = cs.onPrimaryContainer,
                                 modifier = Modifier.size(12.dp),
@@ -1631,7 +1618,7 @@ private fun OfflineOutfitCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = displayTitle,
@@ -1676,7 +1663,7 @@ private fun OfflineOutfitCard(
                 ) {
                     if (isQueuedForNextLogin) {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

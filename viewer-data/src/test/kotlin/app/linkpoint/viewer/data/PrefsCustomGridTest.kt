@@ -3,6 +3,8 @@ package app.linkpoint.viewer.data
 import android.content.SharedPreferences
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
+import app.linkpoint.core.audio.MediaFilterRules
+import app.linkpoint.core.audio.MediaFilterRulesCodec
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
@@ -340,11 +342,20 @@ class PrefsCustomGridTest {
 
     @Test
     fun layoutKeyDefaultsToM3ExpressiveOnFreshInstallAndPreservesPolishedOnUpgrade() {
-        // 1. Fresh install: returns m3_expressive without writing to empty SharedPreferences
+        // 1. Fresh install: returns m3_expressive and persists both M3 migration markers once
         val freshSp = InMemorySharedPreferences()
         val freshPrefs = Prefs(freshSp)
         assertEquals(Prefs.DEFAULT_LAYOUT_KEY, freshPrefs.layoutKey)
-        assertTrue(freshSp.data.isEmpty())
+        assertEquals(true, freshSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3])
+        assertEquals(true, freshSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3])
+        assertFalse(freshSp.contains(LayoutPackPrefsMigration.KEY_LAYOUT))
+        assertEquals(1, freshSp.editCalls)
+
+        // Repeated reads and relaunch before any other writes perform no redundant edits
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, freshPrefs.layoutKey)
+        val freshRelaunched = Prefs(freshSp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, freshRelaunched.layoutKey)
+        assertEquals(1, freshSp.editCalls)
 
         // Fresh install saves another preference, reads layoutKey, then restarts -> stays m3_expressive
         freshPrefs.paletteKey = "material_design_dark"
@@ -373,11 +384,20 @@ class PrefsCustomGridTest {
 
     @Test
     fun paletteKeyDefaultsToMaterialDesignDarkOnFreshInstallAndPreservesInkOnUpgrade() {
-        // 1. Fresh install: returns material_design_dark without writing to empty SharedPreferences
+        // 1. Fresh install: returns material_design_dark and persists both M3 migration markers once
         val freshSp = InMemorySharedPreferences()
         val freshPrefs = Prefs(freshSp)
         assertEquals(Prefs.DEFAULT_PALETTE_KEY, freshPrefs.paletteKey)
-        assertTrue(freshSp.data.isEmpty())
+        assertEquals(true, freshSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3])
+        assertEquals(true, freshSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3])
+        assertFalse(freshSp.contains(LayoutPackPrefsMigration.KEY_PALETTE))
+        assertEquals(1, freshSp.editCalls)
+
+        // Repeated reads and relaunch before any other writes perform no redundant edits
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, freshPrefs.paletteKey)
+        val freshRelaunched = Prefs(freshSp)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, freshRelaunched.paletteKey)
+        assertEquals(1, freshSp.editCalls)
 
         // Fresh install saves another preference, reads paletteKey, then restarts -> stays material_design_dark
         freshPrefs.layoutKey = "m3_expressive"
@@ -402,6 +422,79 @@ class PrefsCustomGridTest {
         explicitSp.data["palette"] = "vaporwave"
         val explicitPrefs = Prefs(explicitSp)
         assertEquals("vaporwave", explicitPrefs.paletteKey)
+    }
+
+    @Test
+    fun freshInstallKeepsM3DefaultsAcrossColdStartAfterLoginWritesSentinelKeys() {
+        val sp = InMemorySharedPreferences()
+
+        // Session 1: cold start reads layout and palette before login writes sentinel keys
+        val session1 = Prefs(sp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, session1.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, session1.paletteKey)
+
+        // Normal login writes grid, remember, start, and name without re-reading layout/palette
+        session1.gridKey = Grid.AGNI.key
+        session1.remember = true
+        session1.startLocation = "last"
+        session1.rememberedName = "Ada Lovelace"
+
+        // Session 2: cold start sees sentinel keys, but persisted M3 markers keep M3 defaults
+        val session2 = Prefs(sp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, session2.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, session2.paletteKey)
+        assertFalse(sp.contains(LayoutPackPrefsMigration.KEY_LAYOUT))
+        assertFalse(sp.contains(LayoutPackPrefsMigration.KEY_PALETTE))
+    }
+
+    @Test
+    fun freshInstallWithoutReadingLayoutOrPaletteKeepsM3DefaultsAcrossColdStart() {
+        val sp = InMemorySharedPreferences()
+
+        // Session 1: never reads layoutKey or paletteKey, only writes login sentinel keys
+        val session1 = Prefs(sp)
+        session1.gridKey = Grid.AGNI.key
+        session1.remember = true
+        session1.startLocation = "home"
+        session1.rememberedName = "Grace Hopper"
+
+        // Session 2: still keeps M3 defaults because Prefs init persisted both markers
+        val session2 = Prefs(sp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, session2.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, session2.paletteKey)
+    }
+
+    @Test
+    fun readLayoutAndPaletteKeysPersistMigrationMarkersOnEmptyReadsWhenStartedWithEmptyPrefs() {
+        val sp = InMemorySharedPreferences()
+
+        assertEquals(
+            LayoutPackPrefsMigration.DEFAULT_LAYOUT_KEY,
+            LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs = true),
+        )
+        assertEquals(true, sp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3])
+        assertEquals(1, sp.editCalls)
+
+        // Repeated read hits the persisted flag without extra writes
+        assertEquals(
+            LayoutPackPrefsMigration.DEFAULT_LAYOUT_KEY,
+            LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs = true),
+        )
+        assertEquals(1, sp.editCalls)
+
+        assertEquals(
+            LayoutPackPrefsMigration.DEFAULT_PALETTE_KEY,
+            LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs = true),
+        )
+        assertEquals(true, sp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3])
+        assertEquals(2, sp.editCalls)
+
+        // Repeated read hits the persisted flag without extra writes
+        assertEquals(
+            LayoutPackPrefsMigration.DEFAULT_PALETTE_KEY,
+            LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs = true),
+        )
+        assertEquals(2, sp.editCalls)
     }
 
     @Test
@@ -1183,5 +1276,366 @@ class PrefsCustomGridTest {
         val _ = prefs.removeCustomGrid(Grid.LEGACY_MOCK_KEY)
         assertEquals(vip1, prefs.loadVipFriendIds(localAliceScope))
         assertEquals(folder1, prefs.loadProtectedFolderIds(localAliceScope))
+    }
+
+    @Test
+    fun updateCustomGridPreservesKeyOrderAccountsCredentialsAndTransportFlags() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val grid1 = Grid(
+            key = "custom-alpha",
+            label = "Alpha Grid",
+            loginUrl = "https://alpha.example.test:8002/",
+            splashUrl = "https://alpha.example.test/old-welcome",
+            allowCleartextCaps = false,
+            allowInsecureTls = false,
+        )
+        val grid2 = Grid(
+            key = "custom-beta",
+            label = "Beta Grid",
+            loginUrl = "https://beta.example.test:8002/",
+        )
+        val grid3 = Grid(
+            key = "custom-gamma",
+            label = "Gamma Grid",
+            loginUrl = "https://gamma.example.test:8002/",
+        )
+        val _ = prefs.addCustomGrid(grid1)
+        val _ = prefs.addCustomGrid(grid2)
+        val _ = prefs.addCustomGrid(grid3)
+
+        val account = SavedAccountProfile(
+            gridKey = grid2.key,
+            gridLabel = grid2.label,
+            residentName = "Wolf Resident",
+        )
+        val _ = prefs.upsertSavedAccount(account)
+        val pwdKey = AccountKey.passwordStorageKey(grid2.key, account.residentName)
+        val mfaKey = AccountKey.mfaStorageKey(grid2.key, account.residentName)
+        sp.edit()
+            .putString(pwdKey, "encrypted-pwd")
+            .putString(mfaKey, "encrypted-mfa")
+            .apply()
+        prefs.setTosAccepted(grid2.key, true)
+
+        val edited = grid2.copy(
+            key = "completely-different-key",
+            label = "Beta Grid Renamed",
+            loginUrl = "http://beta.example.test:9000/",
+            splashUrl = "https://beta.example.test/welcome",
+            destinationsUrl = "https://beta.example.test/destinations",
+            registerUrl = "https://beta.example.test/register",
+            passwordUrl = "https://beta.example.test/password",
+            helpUrl = "https://beta.example.test/help",
+            allowCleartextCaps = true,
+            allowInsecureTls = true,
+        )
+        val updatedList = prefs.updateCustomGrid(grid2.key, edited)
+
+        assertEquals(listOf("custom-alpha", "custom-beta", "custom-gamma"), updatedList.map { it.key })
+        val persisted = updatedList[1]
+        assertEquals(grid2.key, persisted.key)
+        assertEquals("Beta Grid Renamed", persisted.label)
+        assertEquals("http://beta.example.test:9000/", persisted.loginUrl)
+        assertEquals("https://beta.example.test/welcome", persisted.splashUrl)
+        assertEquals("https://beta.example.test/destinations", persisted.destinationsUrl)
+        assertEquals("https://beta.example.test/register", persisted.registerUrl)
+        assertEquals("https://beta.example.test/password", persisted.passwordUrl)
+        assertEquals("https://beta.example.test/help", persisted.helpUrl)
+        assertTrue(persisted.allowCleartextCaps)
+        assertTrue(persisted.allowInsecureTls)
+
+        // Saved accounts, credentials, MFA tokens, and ToS acceptance stay intact.
+        assertEquals(listOf(account), prefs.loadSavedAccounts())
+        assertEquals("encrypted-pwd", sp.getString(pwdKey, null))
+        assertEquals("encrypted-mfa", sp.getString(mfaKey, null))
+        assertTrue(prefs.tosAccepted(grid2.key))
+    }
+
+    @Test
+    fun updateCustomGridRejectsDuplicateUrisOnOtherGridsAndPresetKeys() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val grid1 = Grid(
+            key = "custom-one",
+            label = "Grid One",
+            loginUrl = "https://one.example.test:8002/",
+        )
+        val grid2 = Grid(
+            key = "custom-two",
+            label = "Grid Two",
+            loginUrl = "https://two.example.test:8002/",
+        )
+        val _ = prefs.addCustomGrid(grid1)
+        val _ = prefs.addCustomGrid(grid2)
+
+        val duplicateErr = runCatching {
+            prefs.updateCustomGrid(grid2.key, grid2.copy(loginUrl = "https://one.example.test:8002/"))
+        }.exceptionOrNull()
+        assertTrue(duplicateErr is IllegalArgumentException)
+        assertEquals(listOf(grid1, grid2), prefs.loadCustomGrids())
+
+        val presetAgniErr = runCatching {
+            prefs.updateCustomGrid(Grid.AGNI.key, Grid.AGNI.copy(label = "Tampered"))
+        }.exceptionOrNull()
+        assertTrue(presetAgniErr is IllegalArgumentException)
+
+        val presetAditiErr = runCatching {
+            prefs.updateCustomGrid(Grid.ADITI.key, Grid.ADITI.copy(label = "Tampered"))
+        }.exceptionOrNull()
+        assertTrue(presetAditiErr is IllegalArgumentException)
+
+        val missingErr = runCatching {
+            prefs.updateCustomGrid("custom-nonexistent", grid1)
+        }.exceptionOrNull()
+        assertTrue(missingErr is IllegalArgumentException)
+    }
+
+    @Test
+    fun removeCustomGridPurgesCanonicalAndLegacyMediaFilterKeysForTargetGridOnly() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val grid1 = Grid(
+            key = LoginClient.customGridKey("http://craft.example.org:8002/", "craft"),
+            label = "Craft World",
+            loginUrl = "http://craft.example.org:8002/",
+        )
+        val grid2 = Grid(
+            key = LoginClient.customGridKey("http://metro.example.org:8002/", "metro"),
+            label = "Metropolis",
+            loginUrl = "http://metro.example.org:8002/",
+        )
+        val _ = prefs.addCustomGrid(grid1)
+        val _ = prefs.addCustomGrid(grid2)
+
+        val grid1AliceScope = prefs.canonicalAccountScope(grid1.key, "Alice Resident")
+        val grid1AliceLegacy = "${grid1.key}_Alice Resident"
+        val grid1BobScope = prefs.canonicalAccountScope(grid1.key, "Bob Resident")
+        val grid2AliceScope = prefs.canonicalAccountScope(grid2.key, "Alice Resident")
+        val grid2AliceLegacy = "${grid2.key}_Alice Resident"
+        val agniAliceScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+
+        val grid1AliceRules = MediaFilterRules(
+            allowedDomains = listOf("stream.somafm.com"),
+            blockedDomains = listOf("ads.craft.example.org"),
+        )
+        val grid1BobRules = MediaFilterRules(allowedDomains = listOf("bob.example.org"))
+        val grid2AliceRules = MediaFilterRules(allowedDomains = listOf("metro.example.org"))
+        val agniAliceRules = MediaFilterRules(blockedDomains = listOf("blocked.agni.example.org"))
+
+        prefs.saveMediaFilterRules(grid1AliceScope, grid1AliceRules)
+        prefs.saveMediaFilterRules(grid1BobScope, grid1BobRules)
+        prefs.saveMediaFilterRules(grid2AliceScope, grid2AliceRules)
+        prefs.saveMediaFilterRules(agniAliceScope, agniAliceRules)
+
+        val grid1AliceCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(grid1AliceScope)}"
+        val grid1AliceLegacyKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(grid1AliceLegacy)}"
+        val grid1BobCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(grid1BobScope)}"
+        val grid2AliceCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(grid2AliceScope)}"
+        val grid2AliceLegacyKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(grid2AliceLegacy)}"
+        val agniAliceCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(agniAliceScope)}"
+
+        sp.edit()
+            .putString(grid1AliceLegacyKey, MediaFilterRulesCodec.encode(grid1AliceRules))
+            .putString(grid2AliceLegacyKey, MediaFilterRulesCodec.encode(grid2AliceRules))
+            .apply()
+
+        val _ = prefs.removeCustomGrid(grid1.key)
+
+        // Deleted custom grid canonical and legacy keys are purged.
+        assertFalse(sp.contains(grid1AliceCanonicalKey))
+        assertFalse(sp.contains(grid1AliceLegacyKey))
+        assertFalse(sp.contains(grid1BobCanonicalKey))
+        assertEquals(MediaFilterRules.EMPTY, prefs.loadMediaFilterRules(grid1AliceScope, grid1AliceLegacy))
+        assertEquals(MediaFilterRules.EMPTY, prefs.loadMediaFilterRules(grid1BobScope))
+
+        // Other custom grid and built-in grid keys remain intact.
+        assertTrue(sp.contains(grid2AliceCanonicalKey))
+        assertTrue(sp.contains(grid2AliceLegacyKey))
+        assertTrue(sp.contains(agniAliceCanonicalKey))
+        assertEquals(grid2AliceRules, prefs.loadMediaFilterRules(grid2AliceScope))
+        assertEquals(agniAliceRules, prefs.loadMediaFilterRules(agniAliceScope))
+    }
+
+    @Test
+    fun removeSavedAccountPurgesCanonicalAndLegacyMediaFilterKeysForTargetAccountOnly() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val customGrid = Grid(
+            key = LoginClient.customGridKey("http://craft.example.org:8002/", "craft"),
+            label = "Craft World",
+            loginUrl = "http://craft.example.org:8002/",
+        )
+        val _ = prefs.addCustomGrid(customGrid)
+
+        val agniAliceScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val agniAliceLegacy = "${Grid.AGNI.key}_Alice Resident"
+        val agniBobScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Resident")
+        val agniBobLegacy = "${Grid.AGNI.key}_Bob Resident"
+        val customAliceScope = prefs.canonicalAccountScope(customGrid.key, "Alice Resident")
+        val customAliceLegacy = "${customGrid.key}_Alice Resident"
+
+        val aliceAgniRules = MediaFilterRules(
+            allowedDomains = listOf("stream.somafm.com"),
+            blockedDomains = listOf("ads.example.net"),
+        )
+        val bobAgniRules = MediaFilterRules(allowedDomains = listOf("bob.example.org"))
+        val aliceCustomRules = MediaFilterRules(blockedDomains = listOf("custom.example.net"))
+
+        prefs.saveMediaFilterRules(agniAliceScope, aliceAgniRules)
+        prefs.saveMediaFilterRules(agniBobScope, bobAgniRules)
+        prefs.saveMediaFilterRules(customAliceScope, aliceCustomRules)
+
+        val agniAliceCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(agniAliceScope)}"
+        val agniAliceLegacyKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(agniAliceLegacy)}"
+        val agniBobLegacyKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(agniBobLegacy)}"
+        val customAliceCanonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(customAliceScope)}"
+        val customAliceLegacyKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(customAliceLegacy)}"
+
+        sp.edit()
+            .putString(agniAliceLegacyKey, MediaFilterRulesCodec.encode(aliceAgniRules))
+            .putString(agniBobLegacyKey, MediaFilterRulesCodec.encode(bobAgniRules))
+            .putString(customAliceLegacyKey, MediaFilterRulesCodec.encode(aliceCustomRules))
+            .apply()
+
+        val _ = prefs.removeSavedAccount(Grid.AGNI.key, "Alice Resident")
+
+        // Removed account canonical and legacy keys are purged.
+        assertFalse(sp.contains(agniAliceCanonicalKey))
+        assertFalse(sp.contains(agniAliceLegacyKey))
+        assertEquals(MediaFilterRules.EMPTY, prefs.loadMediaFilterRules(agniAliceScope, agniAliceLegacy))
+
+        // Other resident on same grid and same resident on custom grid remain intact.
+        assertTrue(sp.contains(agniBobLegacyKey))
+        assertTrue(sp.contains(customAliceCanonicalKey))
+        assertTrue(sp.contains(customAliceLegacyKey))
+        assertEquals(bobAgniRules, prefs.loadMediaFilterRules(agniBobScope))
+        assertEquals(aliceCustomRules, prefs.loadMediaFilterRules(customAliceScope))
+
+        // Removing the custom grid account purges its canonical and legacy keys without affecting Bob on Agni.
+        val _ = prefs.removeSavedAccount(customGrid.key, "Alice Resident")
+        assertFalse(sp.contains(customAliceCanonicalKey))
+        assertFalse(sp.contains(customAliceLegacyKey))
+        assertEquals(MediaFilterRules.EMPTY, prefs.loadMediaFilterRules(customAliceScope, customAliceLegacy))
+        assertEquals(bobAgniRules, prefs.loadMediaFilterRules(agniBobScope))
+    }
+
+    @Test
+    fun updateCustomGridPreservesKeyOrderAccountsCredentialsAndTransportFlags() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val grid1 = Grid(
+            key = "custom-alpha",
+            label = "Alpha Grid",
+            loginUrl = "https://alpha.example.test:8002/",
+            splashUrl = "https://alpha.example.test/old-welcome",
+            allowCleartextCaps = false,
+            allowInsecureTls = false,
+        )
+        val grid2 = Grid(
+            key = "custom-beta",
+            label = "Beta Grid",
+            loginUrl = "https://beta.example.test:8002/",
+        )
+        val grid3 = Grid(
+            key = "custom-gamma",
+            label = "Gamma Grid",
+            loginUrl = "https://gamma.example.test:8002/",
+        )
+        val _ = prefs.addCustomGrid(grid1)
+        val _ = prefs.addCustomGrid(grid2)
+        val _ = prefs.addCustomGrid(grid3)
+
+        val account = SavedAccountProfile(
+            gridKey = grid2.key,
+            gridLabel = grid2.label,
+            residentName = "Wolf Resident",
+        )
+        val _ = prefs.upsertSavedAccount(account)
+        val pwdKey = AccountKey.passwordStorageKey(grid2.key, account.residentName)
+        val mfaKey = AccountKey.mfaStorageKey(grid2.key, account.residentName)
+        sp.edit()
+            .putString(pwdKey, "encrypted-pwd")
+            .putString(mfaKey, "encrypted-mfa")
+            .apply()
+        prefs.setTosAccepted(grid2.key, true)
+
+        val edited = grid2.copy(
+            key = "completely-different-key",
+            label = "Beta Grid Renamed",
+            loginUrl = "http://beta.example.test:9000/",
+            splashUrl = "https://beta.example.test/welcome",
+            destinationsUrl = "https://beta.example.test/destinations",
+            registerUrl = "https://beta.example.test/register",
+            passwordUrl = "https://beta.example.test/password",
+            helpUrl = "https://beta.example.test/help",
+            allowCleartextCaps = true,
+            allowInsecureTls = true,
+        )
+        val updatedList = prefs.updateCustomGrid(grid2.key, edited)
+
+        assertEquals(listOf("custom-alpha", "custom-beta", "custom-gamma"), updatedList.map { it.key })
+        val persisted = updatedList[1]
+        assertEquals(grid2.key, persisted.key)
+        assertEquals("Beta Grid Renamed", persisted.label)
+        assertEquals("http://beta.example.test:9000/", persisted.loginUrl)
+        assertEquals("https://beta.example.test/welcome", persisted.splashUrl)
+        assertEquals("https://beta.example.test/destinations", persisted.destinationsUrl)
+        assertEquals("https://beta.example.test/register", persisted.registerUrl)
+        assertEquals("https://beta.example.test/password", persisted.passwordUrl)
+        assertEquals("https://beta.example.test/help", persisted.helpUrl)
+        assertTrue(persisted.allowCleartextCaps)
+        assertTrue(persisted.allowInsecureTls)
+
+        // Saved accounts, credentials, MFA tokens, and ToS acceptance stay intact.
+        assertEquals(listOf(account), prefs.loadSavedAccounts())
+        assertEquals("encrypted-pwd", sp.getString(pwdKey, null))
+        assertEquals("encrypted-mfa", sp.getString(mfaKey, null))
+        assertTrue(prefs.tosAccepted(grid2.key))
+    }
+
+    @Test
+    fun updateCustomGridRejectsDuplicateUrisOnOtherGridsAndPresetKeys() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val grid1 = Grid(
+            key = "custom-one",
+            label = "Grid One",
+            loginUrl = "https://one.example.test:8002/",
+        )
+        val grid2 = Grid(
+            key = "custom-two",
+            label = "Grid Two",
+            loginUrl = "https://two.example.test:8002/",
+        )
+        val _ = prefs.addCustomGrid(grid1)
+        val _ = prefs.addCustomGrid(grid2)
+
+        val duplicateErr = runCatching {
+            prefs.updateCustomGrid(grid2.key, grid2.copy(loginUrl = "https://one.example.test:8002/"))
+        }.exceptionOrNull()
+        assertTrue(duplicateErr is IllegalArgumentException)
+        assertEquals(listOf(grid1, grid2), prefs.loadCustomGrids())
+
+        val presetAgniErr = runCatching {
+            prefs.updateCustomGrid(Grid.AGNI.key, Grid.AGNI.copy(label = "Tampered"))
+        }.exceptionOrNull()
+        assertTrue(presetAgniErr is IllegalArgumentException)
+
+        val presetAditiErr = runCatching {
+            prefs.updateCustomGrid(Grid.ADITI.key, Grid.ADITI.copy(label = "Tampered"))
+        }.exceptionOrNull()
+        assertTrue(presetAditiErr is IllegalArgumentException)
+
+        val missingErr = runCatching {
+            prefs.updateCustomGrid("custom-nonexistent", grid1)
+        }.exceptionOrNull()
+        assertTrue(missingErr is IllegalArgumentException)
     }
 }

@@ -45,7 +45,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,18 +59,15 @@ import app.linkpoint.core.inventory.MarketplaceMerchantStatus
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -437,7 +433,7 @@ private fun MarketplaceErrorBanner(
     onRetry: () -> Unit,
 ) {
     ThemedSurface(
-        containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
+        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
         modifier = Modifier
             .fillMaxWidth()
@@ -500,10 +496,17 @@ private fun MarketplaceListingsBody(
                     .testTag("marketplace_loading_indicator"),
                 contentAlignment = Alignment.Center,
             ) {
-                LinkpointLoadingState(
-                    layout = LinkpointLoadingLayout.Block,
-                    label = stringResource(R.string.inventory_marketplace_loading),
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                ) {
+                    ThemedCircularProgressIndicator()
+                    Text(
+                        text = stringResource(R.string.inventory_marketplace_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
@@ -776,7 +779,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
         )
 
         MarketplaceListingStatus.INACTIVE -> Triple(
-            MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.TERTIARY),
+            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.22f),
             MaterialTheme.colorScheme.tertiary,
             R.string.inventory_marketplace_status_inactive,
         )
@@ -800,7 +803,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
             Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .clip(LocalLinkpointLook.current.badgeShape)
+                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                     .background(fgColor),
             )
             Text(
@@ -847,9 +850,9 @@ private fun MarketplaceConfirmStatusDialog(
                 onClick = onConfirm,
                 enabled = !busy,
                 variant = if (activate) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                stateDescription = stringResource(actionRes),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .semantics { selected = activate }
                     .testTag("marketplace_confirm_status_action"),
             ) {
                 Text(stringResource(actionRes))

@@ -68,14 +68,15 @@ class QuickRoutinesContractTest {
 
     @Test
     fun worldScreenToolsMenuIncludesQuickRoutinesShortcut() {
-        val toolsMenuSheet = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt")
-        val overlayHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt")
+        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
 
+        val toolsMenu = world
+            .substringAfter("ActiveWorldTool.TOOLS_MENU -> {")
+            .substringBefore("ActiveWorldTool.QUICK_PREFS -> QuickPrefsDrawer(")
         assertTrue(
             "Tools Menu must expose world_quick_routines_chip routing to ActiveWorldTool.QUICK_PREFS",
-            toolsMenuSheet.contains("testTag(\"world_quick_routines_chip\")") &&
-                toolsMenuSheet.contains("onSelectTool(ActiveWorldTool.QUICK_PREFS)") &&
-                overlayHost.contains("ActiveWorldTool.TOOLS_MENU ->"),
+            toolsMenu.contains("testTag(\"world_quick_routines_chip\")") &&
+                toolsMenu.contains("activeTool = ActiveWorldTool.QUICK_PREFS"),
         )
     }
 

@@ -345,9 +345,9 @@ class GesturesScreenComposeRobolectricTest {
             listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP),
             captured,
         )
-        captured.clear()
 
         // Long-pressing an active row enters selection mode and emits SELECTION_TICK.
+        captured.clear()
         val _ = composeRule.onNodeWithTag("gesture_active_row_$waveId").performTouchInput { longClick() }
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)

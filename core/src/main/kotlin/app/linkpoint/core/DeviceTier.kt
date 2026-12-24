@@ -4,7 +4,10 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.net.DisplayNameCache
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
+import app.linkpoint.core.scene.OxpReadLimits
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
+import app.linkpoint.core.sim.LocalGridServerConfig
+import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.core.sim.PfsReadLimits
 import java.util.Locale
 
@@ -169,8 +172,17 @@ data class DeviceTierDefaults(
     val buildStudioJournalMaxEntries: Int = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
     val buildStudioMaxTrackedUndoObjects: Int = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
     val pfsReadLimits: PfsReadLimits = STANDARD_PFS_READ_LIMITS,
+    val oxpReadLimits: OxpReadLimits = STANDARD_OXP_READ_LIMITS,
+    val oxpExportMaxBytes: Long = STANDARD_OXP_EXPORT_MAX_BYTES,
+    val oarReadLimits: OarReadLimits = STANDARD_OAR_READ_LIMITS,
+    val localGridServerConfig: LocalGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
     val environmentAcousticsEnabled: Boolean = true,
     val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
+    val legacyBakeFetchConcurrency: Int = STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY,
+    val legacyBakeCompositeConcurrency: Int = STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+    val legacyBakeUploadConcurrency: Int = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+    val legacyBakeDecodeTargetPx: Int = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+    val legacyBakeStrictDecodeBound: Boolean = false,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -403,6 +415,16 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES: Int = 8
         const val STANDARD_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
         const val HIGH_END_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
+        const val CONSTRAINED_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 2
+        const val STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 6
+        const val HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 6
+        const val CONSTRAINED_LEGACY_BAKE_COMPOSITE_CONCURRENCY: Int = 1
+        const val STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY: Int = 4
+        const val HIGH_END_LEGACY_BAKE_COMPOSITE_CONCURRENCY: Int = 4
+        const val CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 2
+        const val STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
+        const val HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
+        const val DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX: Int = CONSTRAINED_MAX_TEXTURE_DIMENSION
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -420,6 +442,63 @@ data class DeviceTierDefaults(
             maxEntryBytes = 16L * 1024L * 1024L,
             maxTotalUncompressedBytes = 64L * 1024L * 1024L,
             maxPrims = 16_384,
+        )
+        val CONSTRAINED_OXP_READ_LIMITS: OxpReadLimits = OxpReadLimits(
+            maxEntries = 2_048,
+            maxEntryBytes = 4L * 1024L * 1024L,
+            maxTotalUncompressedBytes = 16L * 1024L * 1024L,
+            maxPrims = 4_096,
+        )
+        val STANDARD_OXP_READ_LIMITS: OxpReadLimits = OxpReadLimits(
+            maxEntries = 5_000,
+            maxEntryBytes = 8L * 1024L * 1024L,
+            maxTotalUncompressedBytes = 32L * 1024L * 1024L,
+            maxPrims = 8_192,
+        )
+        val HIGH_END_OXP_READ_LIMITS: OxpReadLimits = OxpReadLimits(
+            maxEntries = 10_000,
+            maxEntryBytes = 16L * 1024L * 1024L,
+            maxTotalUncompressedBytes = 64L * 1024L * 1024L,
+            maxPrims = 16_384,
+        )
+        const val CONSTRAINED_OXP_EXPORT_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val STANDARD_OXP_EXPORT_MAX_BYTES: Long = 32L * 1024L * 1024L
+        const val HIGH_END_OXP_EXPORT_MAX_BYTES: Long = 64L * 1024L * 1024L
+        val CONSTRAINED_OAR_READ_LIMITS: OarReadLimits = OarReadLimits(
+            maxEntries = 2_048,
+            maxEntryBytes = 4L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 16L * 1024L * 1024L,
+            maxPrims = 1_024,
+        )
+        val STANDARD_OAR_READ_LIMITS: OarReadLimits = OarReadLimits(
+            maxEntries = 5_000,
+            maxEntryBytes = 8L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 32L * 1024L * 1024L,
+            maxPrims = 2_048,
+        )
+        val HIGH_END_OAR_READ_LIMITS: OarReadLimits = OarReadLimits(
+            maxEntries = 10_000,
+            maxEntryBytes = 16L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 64L * 1024L * 1024L,
+            maxPrims = 4_096,
+        )
+        val CONSTRAINED_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
+            maxHttpWorkers = 4,
+            maxHttpQueueCapacity = 8,
+            maxHttpBodyBytes = 256 * 1024,
+            udpSocketBufferBytes = 256 * 1024,
+        )
+        val STANDARD_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
+            maxHttpWorkers = 8,
+            maxHttpQueueCapacity = 16,
+            maxHttpBodyBytes = 512 * 1024,
+            udpSocketBufferBytes = 512 * 1024,
+        )
+        val HIGH_END_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
+            maxHttpWorkers = 16,
+            maxHttpQueueCapacity = 32,
+            maxHttpBodyBytes = 1 * 1024 * 1024,
+            udpSocketBufferBytes = 1 * 1024 * 1024,
         )
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
@@ -543,8 +622,17 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = CONSTRAINED_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = CONSTRAINED_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = CONSTRAINED_PFS_READ_LIMITS,
+            oxpReadLimits = CONSTRAINED_OXP_READ_LIMITS,
+            oxpExportMaxBytes = CONSTRAINED_OXP_EXPORT_MAX_BYTES,
+            oarReadLimits = CONSTRAINED_OAR_READ_LIMITS,
+            localGridServerConfig = CONSTRAINED_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = false,
             maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
+            legacyBakeFetchConcurrency = CONSTRAINED_LEGACY_BAKE_FETCH_CONCURRENCY,
+            legacyBakeCompositeConcurrency = CONSTRAINED_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+            legacyBakeUploadConcurrency = CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeStrictDecodeBound = true,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -665,8 +753,17 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = STANDARD_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = STANDARD_PFS_READ_LIMITS,
+            oxpReadLimits = STANDARD_OXP_READ_LIMITS,
+            oxpExportMaxBytes = STANDARD_OXP_EXPORT_MAX_BYTES,
+            oarReadLimits = STANDARD_OAR_READ_LIMITS,
+            localGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
+            legacyBakeFetchConcurrency = STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY,
+            legacyBakeCompositeConcurrency = STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+            legacyBakeUploadConcurrency = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeStrictDecodeBound = false,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -787,8 +884,17 @@ data class DeviceTierDefaults(
             buildStudioJournalMaxEntries = HIGH_END_BUILD_STUDIO_JOURNAL_MAX_ENTRIES,
             buildStudioMaxTrackedUndoObjects = HIGH_END_BUILD_STUDIO_MAX_TRACKED_UNDO_OBJECTS,
             pfsReadLimits = HIGH_END_PFS_READ_LIMITS,
+            oxpReadLimits = HIGH_END_OXP_READ_LIMITS,
+            oxpExportMaxBytes = HIGH_END_OXP_EXPORT_MAX_BYTES,
+            oarReadLimits = HIGH_END_OAR_READ_LIMITS,
+            localGridServerConfig = HIGH_END_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,
+            legacyBakeFetchConcurrency = HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY,
+            legacyBakeCompositeConcurrency = HIGH_END_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
+            legacyBakeUploadConcurrency = HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY,
+            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeStrictDecodeBound = false,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

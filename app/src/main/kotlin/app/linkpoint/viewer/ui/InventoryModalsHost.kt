@@ -18,7 +18,9 @@ import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -51,6 +53,7 @@ internal fun InventoryScreenModalsHost(
     uiScope: CoroutineScope,
     snack: SnackbarHostState,
     filterState: InventoryFilterState,
+    hasPersistedLastLogoff: Boolean,
     trashId: UUID?,
     lostAndFoundId: UUID?,
     selectedTargets: List<InventoryTarget>,
@@ -59,9 +62,22 @@ internal fun InventoryScreenModalsHost(
     clearSearchAndFilters: () -> Unit,
     applyFindOriginalResolution: (FindOriginalResolution) -> Unit,
     runMutation: (String, suspend () -> Unit) -> Unit,
+    runReversibleMutation: (String, InventoryUndoCommand, String, suspend () -> Unit) -> Unit = { label, _, _, block ->
+        runMutation(label, block)
+    },
     onPasteClipboard: (InventoryFolder) -> Unit,
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     runBulkOperation: (String, String, Int, Boolean, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
+    runReversibleBulkOperation: (
+        String,
+        String,
+        Int,
+        Boolean,
+        (BulkInventoryResult) -> InventoryUndoCommand?,
+        suspend ((Int, Int) -> Unit) -> BulkInventoryResult,
+    ) -> Unit = { verb, pastTense, totalCount, syncSelection, _, block ->
+        runBulkOperation(verb, pastTense, totalCount, syncSelection, block)
+    },
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
 ) {
@@ -148,10 +164,12 @@ internal fun InventoryScreenModalsHost(
             crawlProgress = crawlProgress,
             uiScope = uiScope,
             filterState = filterState,
+            hasPersistedLastLogoff = hasPersistedLastLogoff,
             clearActiveSelection = clearActiveSelection,
             clearSearchAndFilters = clearSearchAndFilters,
             applyFindOriginalResolution = applyFindOriginalResolution,
             runMutation = runMutation,
+            runReversibleMutation = runReversibleMutation,
             onPasteClipboard = onPasteClipboard,
             onPasteClipboardAsLink = onPasteClipboardAsLink,
             folders = folders,
@@ -204,6 +222,7 @@ internal fun InventoryScreenModalsHost(
             trashId = trashId,
             lostAndFoundId = lostAndFoundId,
             runMutation = runMutation,
+            runReversibleMutation = runReversibleMutation,
             folders = folders,
         )
         InventoryPreviewAndEditorModalsHost(
@@ -223,6 +242,7 @@ internal fun InventoryScreenModalsHost(
             selectedTargets = selectedTargets,
             bulkCaps = bulkCaps,
             runBulkOperation = runBulkOperation,
+            runReversibleBulkOperation = runReversibleBulkOperation,
         )
     }
 }
@@ -237,6 +257,7 @@ private fun InventoryOrganizeDialogsHost(
     trashId: UUID?,
     lostAndFoundId: UUID?,
     runMutation: (String, suspend () -> Unit) -> Unit,
+    runReversibleMutation: (String, InventoryUndoCommand, String, suspend () -> Unit) -> Unit,
     folders: List<InventoryFolder>,
 ) {
     with(uiState) {
@@ -494,12 +515,32 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(
                         onClick = {
                             val updatedName = renameText
+                            val previousName = target.name
                             renamingTarget = null
-                            runMutation("rename") {
+                            val renameBlock: suspend () -> Unit = {
                                 when (target) {
                                     is InventoryTarget.Folder -> host.session.renameInventoryFolderAsync(target.folder.id, updatedName)
                                     is InventoryTarget.Item -> host.session.renameInventoryItemAsync(target.item.id, updatedName)
                                 }
+                            }
+                            if (updatedName != previousName) {
+                                val targetId = when (target) {
+                                    is InventoryTarget.Folder -> target.folder.id
+                                    is InventoryTarget.Item -> target.item.id
+                                }
+                                runReversibleMutation(
+                                    "rename",
+                                    InventoryUndoCommand.Rename(
+                                        targetId = targetId,
+                                        isFolder = target is InventoryTarget.Folder,
+                                        previousName = previousName,
+                                        newName = updatedName,
+                                    ),
+                                    ctx.getString(R.string.inventory_undo_renamed, LocaleFormatters.isolateBidi(updatedName)),
+                                    renameBlock,
+                                )
+                            } else {
+                                runMutation("rename", renameBlock)
                             }
                         },
                         enabled = renameText.isNotBlank(),
@@ -542,11 +583,37 @@ private fun InventoryOrganizeDialogsHost(
                 filterTestTag = "inventory_move_folder_filter",
                 onSelectFolder = { dest ->
                     movingTarget = null
-                    runMutation("move") {
+                    val moveBlock: suspend () -> Unit = {
                         when (target) {
                             is InventoryTarget.Folder -> host.session.moveInventoryFolderAsync(target.folder.id, dest.id)
                             is InventoryTarget.Item -> host.session.moveInventoryItemAsync(target.item.id, dest.id)
                         }
+                    }
+                    val prevParent = currentParentId
+                    if (prevParent != null && prevParent != dest.id) {
+                        val targetId = when (target) {
+                            is InventoryTarget.Folder -> target.folder.id
+                            is InventoryTarget.Item -> target.item.id
+                        }
+                        runReversibleMutation(
+                            "move",
+                            InventoryUndoCommand.Move(
+                                entries = listOf(
+                                    InventoryUndoCommand.MovedEntry(
+                                        id = targetId,
+                                        isFolder = target is InventoryTarget.Folder,
+                                        name = target.name,
+                                        previousParentId = prevParent,
+                                    ),
+                                ),
+                                destinationFolderId = dest.id,
+                                destinationName = dest.name,
+                            ),
+                            ctx.getString(R.string.inventory_undo_moved, LocaleFormatters.isolateBidi(target.name)),
+                            moveBlock,
+                        )
+                    } else {
+                        runMutation("move", moveBlock)
                     }
                 },
                 onDismiss = { movingTarget = null },
@@ -603,11 +670,23 @@ private fun InventoryOrganizeDialogsHost(
 
         // Permanent Deletion Confirmation Dialog
         confirmPermanentDelete?.let { target ->
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
+            val wornBlocker = remember(inv, target, activeWornItemIds) {
+                wornDeleteBlockerReason(inv, target, activeWornItemIds)
+            }
             ThemedDialog(
                 title = stringResource(R.string.social_info_delete_permanently),
                 onDismissRequest = { confirmPermanentDelete = null },
                 confirmButton = {
                     ThemedButton(
+                        enabled = wornBlocker == null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
@@ -615,6 +694,15 @@ private fun InventoryOrganizeDialogsHost(
                         onClick = {
                             confirmPermanentDelete = null
                             val preDeleteState = host.session.inventory.value
+                            val liveBlocker = wornDeleteBlockerReason(
+                                state = preDeleteState,
+                                target = target,
+                                activeWornItemIds = host.session.activeWornItemIds(preDeleteState),
+                            )
+                            if (liveBlocker != null) {
+                                error = liveBlocker.toLocalizedMessage(ctx)
+                                return@ThemedButton
+                            }
                             runMutation("delete") {
                                 when (target) {
                                     is InventoryTarget.Folder -> host.session.removeInventoryFolderAsync(target.folder.id)
@@ -642,12 +730,35 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { confirmPermanentDelete = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_info_permanently_delete_named, LocaleFormatters.isolateBidi(target.name)))
+                if (wornBlocker != null) {
+                    Text(
+                        text = wornBlocker.toLocalizedMessage(),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else {
+                    Text(stringResource(R.string.social_info_permanently_delete_named, LocaleFormatters.isolateBidi(target.name)))
+                }
             }
         }
 
         // Empty Trash Confirmation Dialog
         if (confirmEmptyTrash && trashId != null) {
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
+            val wornBlocker = remember(inv, trashId, activeWornItemIds) {
+                wornEmptyBlockerReason(
+                    state = inv,
+                    folderId = trashId,
+                    fallbackFolderName = "Trash",
+                    activeWornItemIds = activeWornItemIds,
+                )
+            }
             val trashDescendantCount = inv.trashDescendantCount()
             ThemedDialog(
                 title = stringResource(R.string.social_info_empty_trash),
@@ -655,12 +766,24 @@ private fun InventoryOrganizeDialogsHost(
                 modifier = Modifier.testTag("inventory_empty_trash_dialog"),
                 confirmButton = {
                     ThemedButton(
+                        enabled = wornBlocker == null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
                         ),
                         onClick = {
                             confirmEmptyTrash = false
+                            val prePurgeState = host.session.inventory.value
+                            val liveBlocker = wornEmptyBlockerReason(
+                                state = prePurgeState,
+                                folderId = trashId,
+                                fallbackFolderName = "Trash",
+                                activeWornItemIds = host.session.activeWornItemIds(prePurgeState),
+                            )
+                            if (liveBlocker != null) {
+                                error = liveBlocker.toLocalizedMessage(ctx)
+                                return@ThemedButton
+                            }
                             runMutation("empty Trash") {
                                 host.session.purgeInventoryFolderAsync(trashId)
                             }
@@ -671,28 +794,52 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { confirmEmptyTrash = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Text(
-                    if (trashDescendantCount > 0) {
-                        pluralStringResource(
-                            R.plurals.inventory_trash_empty_confirm_count,
-                            trashDescendantCount,
-                            trashDescendantCount,
-                        )
-                    } else {
-                        stringResource(R.string.social_info_permanently_delete_all_folders_and)
-                    },
-                )
+                if (wornBlocker != null) {
+                    Text(
+                        text = wornBlocker.toLocalizedMessage(),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else {
+                    Text(
+                        if (trashDescendantCount > 0) {
+                            pluralStringResource(
+                                R.plurals.inventory_trash_empty_confirm_count,
+                                trashDescendantCount,
+                                trashDescendantCount,
+                            )
+                        } else {
+                            stringResource(R.string.social_info_permanently_delete_all_folders_and)
+                        },
+                    )
+                }
             }
         }
 
         // Empty Lost and Found Confirmation Dialog
         if (confirmEmptyLostAndFound && lostAndFoundId != null) {
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
+            val wornBlocker = remember(inv, lostAndFoundId, activeWornItemIds) {
+                wornEmptyBlockerReason(
+                    state = inv,
+                    folderId = lostAndFoundId,
+                    fallbackFolderName = "Lost And Found",
+                    activeWornItemIds = activeWornItemIds,
+                )
+            }
             ThemedDialog(
                 title = stringResource(R.string.social_info_empty_lost_and_found),
                 onDismissRequest = { confirmEmptyLostAndFound = false },
                 modifier = Modifier.testTag("inventory_empty_lost_and_found_dialog"),
                 confirmButton = {
                     ThemedButton(
+                        enabled = wornBlocker == null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
@@ -700,6 +847,16 @@ private fun InventoryOrganizeDialogsHost(
                         onClick = {
                             confirmEmptyLostAndFound = false
                             val prePurgeState = host.session.inventory.value
+                            val liveBlocker = wornEmptyBlockerReason(
+                                state = prePurgeState,
+                                folderId = lostAndFoundId,
+                                fallbackFolderName = "Lost And Found",
+                                activeWornItemIds = host.session.activeWornItemIds(prePurgeState),
+                            )
+                            if (liveBlocker != null) {
+                                error = liveBlocker.toLocalizedMessage(ctx)
+                                return@ThemedButton
+                            }
                             runMutation("empty Lost and Found") {
                                 host.session.purgeInventoryFolderAsync(lostAndFoundId)
                                 host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnFolderDeleted(
@@ -715,10 +872,54 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { confirmEmptyLostAndFound = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_info_permanently_delete_all_lost_and_found))
+                if (wornBlocker != null) {
+                    Text(
+                        text = wornBlocker.toLocalizedMessage(),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else {
+                    Text(stringResource(R.string.social_info_permanently_delete_all_lost_and_found))
+                }
             }
         }
     }
+}
+
+private fun wornDeleteBlockerReason(
+    state: InventoryState,
+    target: InventoryTarget,
+    activeWornItemIds: Set<UUID>,
+): SessionNoticeReason? = when (target) {
+    is InventoryTarget.Item ->
+        if (target.item.id in activeWornItemIds) {
+            SessionNoticeReason.WornItemCannotDelete(target.item.name.takeIf { it.isNotBlank() })
+        } else {
+            null
+        }
+
+    is InventoryTarget.Folder ->
+        state.firstWornDescendantItem(target.folder.id, activeWornItemIds)?.let { worn ->
+            SessionNoticeReason.AncestorContainsWornItem(
+                folderName = target.folder.name,
+                wornItemName = worn.name,
+                action = WornItemBlockedAction.DELETE,
+            )
+        }
+}
+
+private fun wornEmptyBlockerReason(
+    state: InventoryState,
+    folderId: UUID,
+    fallbackFolderName: String,
+    activeWornItemIds: Set<UUID>,
+): SessionNoticeReason? {
+    val worn = state.firstWornDescendantItem(folderId, activeWornItemIds) ?: return null
+    val folderName = state.folders[folderId]?.name?.takeIf { it.isNotBlank() } ?: fallbackFolderName
+    return SessionNoticeReason.AncestorContainsWornItem(
+        folderName = folderName,
+        wornItemName = worn.name,
+        action = WornItemBlockedAction.EMPTY,
+    )
 }
 
 @Composable
@@ -981,6 +1182,14 @@ private fun InventoryBulkActionDialogsHost(
     selectedTargets: List<InventoryTarget>,
     bulkCaps: InventoryBulkCapabilities,
     runBulkOperation: (String, String, Int, Boolean, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
+    runReversibleBulkOperation: (
+        String,
+        String,
+        Int,
+        Boolean,
+        (BulkInventoryResult) -> InventoryUndoCommand?,
+        suspend ((Int, Int) -> Unit) -> BulkInventoryResult,
+    ) -> Unit,
 ) {
     val bulkVerbMoving = stringResource(R.string.inventory_bulk_verb_moving)
     val bulkVerbDeleting = stringResource(R.string.inventory_bulk_verb_deleting)
@@ -1007,7 +1216,45 @@ private fun InventoryBulkActionDialogsHost(
                         onClick = {
                             pendingDemoTrashPlan = null
                             val preDeleteState = host.session.inventory.value
-                            runBulkOperation(bulkVerbDeleting, bulkPastTrashed, count, false) { onProgress ->
+                            val snapshotEntries = buildList {
+                                plan.folderIds.forEach { folderId ->
+                                    val folder = preDeleteState.folders[folderId]
+                                    val parentId = folder?.parentId
+                                    if (folder != null && parentId != null) {
+                                        add(
+                                            InventoryUndoCommand.TrashedEntry(
+                                                id = folderId,
+                                                isFolder = true,
+                                                name = folder.name,
+                                                previousParentId = parentId,
+                                            ),
+                                        )
+                                    }
+                                }
+                                plan.itemIds.forEach { itemId ->
+                                    val item = preDeleteState.findItem(itemId)
+                                    if (item != null) {
+                                        add(
+                                            InventoryUndoCommand.TrashedEntry(
+                                                id = itemId,
+                                                isFolder = false,
+                                                name = item.name,
+                                                previousParentId = item.parentId,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                            runReversibleBulkOperation(
+                                bulkVerbDeleting,
+                                bulkPastTrashed,
+                                count,
+                                false,
+                                { result ->
+                                    val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
+                                    if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
+                                },
+                            ) { onProgress ->
                                 val result = host.session.trashInventoryTargetsBulkAsync(
                                     folderIds = plan.folderIds,
                                     itemIds = plan.itemIds,
@@ -1069,7 +1316,35 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val preDeleteState = host.session.inventory.value
-                            runBulkOperation(bulkVerbDeleting, bulkPastTrashed, count, true) { onProgress ->
+                            val snapshotEntries = selectedTargets.mapNotNull { target ->
+                                when (target) {
+                                    is InventoryTarget.Folder -> target.folder.parentId?.let { parentId ->
+                                        InventoryUndoCommand.TrashedEntry(
+                                            id = target.folder.id,
+                                            isFolder = true,
+                                            name = target.folder.name,
+                                            previousParentId = parentId,
+                                        )
+                                    }
+
+                                    is InventoryTarget.Item -> InventoryUndoCommand.TrashedEntry(
+                                        id = target.item.id,
+                                        isFolder = false,
+                                        name = target.item.name,
+                                        previousParentId = target.item.parentId,
+                                    )
+                                }
+                            }
+                            runReversibleBulkOperation(
+                                bulkVerbDeleting,
+                                bulkPastTrashed,
+                                count,
+                                true,
+                                { result ->
+                                    val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
+                                    if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
+                                },
+                            ) { onProgress ->
                                 val result = host.session.trashInventoryTargetsBulkAsync(
                                     folderIds = folderIds,
                                     itemIds = itemIds,
@@ -1100,50 +1375,81 @@ private fun InventoryBulkActionDialogsHost(
         }
 
         // Bulk Permanent Delete Confirmation Dialog (single confirmation for the whole selection)
-        if (confirmBulkPermanentDelete && selectedTargets.isNotEmpty() && bulkCaps.canDeletePermanently) {
-            val count = selectedTargets.size
-            ThemedDialog(
-                title = stringResource(R.string.inventory_bulk_permanent_delete_title),
-                onDismissRequest = { confirmBulkPermanentDelete = false },
-                modifier = Modifier.testTag("inventory_bulk_permanent_delete_dialog"),
-                confirmButton = {
-                    ThemedButton(
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        ),
-                        onClick = {
-                            confirmBulkPermanentDelete = false
-                            val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
-                            val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                            val preDeleteState = host.session.inventory.value
-                            runBulkOperation(bulkVerbPurging, bulkPastDeleted, count, true) { onProgress ->
-                                val result = host.session.deleteInventoryTargetsPermanentlyBulkAsync(
-                                    folderIds = folderIds,
-                                    itemIds = itemIds,
-                                    onProgress = onProgress,
-                                )
-                                host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnBulkDeleted(
-                                    preDeleteState = preDeleteState,
-                                    clipboard = host.inventoryClipboard.value,
-                                    deletedItemIds = itemIds,
-                                    deletedFolderIds = folderIds,
-                                    failedIds = result.failedIds,
-                                )
-                                result
-                            }
-                        },
-                        modifier = Modifier.testTag("inventory_bulk_permanent_delete_confirm"),
-                    ) { Text(stringResource(R.string.inventory_bulk_permanent_delete_confirm)) }
-                },
-                dismissButton = {
-                    ThemedButton(
-                        onClick = { confirmBulkPermanentDelete = false },
-                        variant = ThemedButtonVariant.TEXT,
-                    ) { Text(stringResource(R.string.action_cancel)) }
-                },
-            ) {
-                Text(pluralStringResource(R.plurals.inventory_bulk_permanent_delete_body, count, count))
+        if (confirmBulkPermanentDelete && selectedTargets.isNotEmpty()) {
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
+            val wornBlocker = remember(inv, selectedTargets, activeWornItemIds) {
+                selectedTargets.firstNotNullOfOrNull { target ->
+                    wornDeleteBlockerReason(inv, target, activeWornItemIds)
+                }
+            }
+            if (bulkCaps.canDeletePermanently || wornBlocker != null) {
+                val count = selectedTargets.size
+                ThemedDialog(
+                    title = stringResource(R.string.inventory_bulk_permanent_delete_title),
+                    onDismissRequest = { confirmBulkPermanentDelete = false },
+                    modifier = Modifier.testTag("inventory_bulk_permanent_delete_dialog"),
+                    confirmButton = {
+                        ThemedButton(
+                            enabled = bulkCaps.canDeletePermanently && wornBlocker == null,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ),
+                            onClick = {
+                                confirmBulkPermanentDelete = false
+                                val preDeleteState = host.session.inventory.value
+                                val liveWornIds = host.session.activeWornItemIds(preDeleteState)
+                                val liveBlocker = selectedTargets.firstNotNullOfOrNull { target ->
+                                    wornDeleteBlockerReason(preDeleteState, target, liveWornIds)
+                                }
+                                if (liveBlocker != null) {
+                                    error = liveBlocker.toLocalizedMessage(ctx)
+                                    return@ThemedButton
+                                }
+                                val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
+                                val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
+                                runBulkOperation(bulkVerbPurging, bulkPastDeleted, count, true) { onProgress ->
+                                    val result = host.session.deleteInventoryTargetsPermanentlyBulkAsync(
+                                        folderIds = folderIds,
+                                        itemIds = itemIds,
+                                        onProgress = onProgress,
+                                    )
+                                    host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnBulkDeleted(
+                                        preDeleteState = preDeleteState,
+                                        clipboard = host.inventoryClipboard.value,
+                                        deletedItemIds = itemIds,
+                                        deletedFolderIds = folderIds,
+                                        failedIds = result.failedIds,
+                                    )
+                                    result
+                                }
+                            },
+                            modifier = Modifier.testTag("inventory_bulk_permanent_delete_confirm"),
+                        ) { Text(stringResource(R.string.inventory_bulk_permanent_delete_confirm)) }
+                    },
+                    dismissButton = {
+                        ThemedButton(
+                            onClick = { confirmBulkPermanentDelete = false },
+                            variant = ThemedButtonVariant.TEXT,
+                        ) { Text(stringResource(R.string.action_cancel)) }
+                    },
+                ) {
+                    if (wornBlocker != null) {
+                        Text(
+                            text = wornBlocker.toLocalizedMessage(),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else {
+                        Text(pluralStringResource(R.plurals.inventory_bulk_permanent_delete_body, count, count))
+                    }
+                }
             }
         }
 
@@ -1165,7 +1471,51 @@ private fun InventoryBulkActionDialogsHost(
                     showBulkMovePicker = false
                     val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                     val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                    runBulkOperation(bulkVerbMoving, bulkPastMoved, count, true) { onProgress ->
+                    val snapshotEntries = selectedTargets.mapNotNull { target ->
+                        when (target) {
+                            is InventoryTarget.Folder ->
+                                target.folder.parentId
+                                    ?.takeIf { it != dest.id }
+                                    ?.let { parentId ->
+                                        InventoryUndoCommand.MovedEntry(
+                                            id = target.folder.id,
+                                            isFolder = true,
+                                            name = target.folder.name,
+                                            previousParentId = parentId,
+                                        )
+                                    }
+
+                            is InventoryTarget.Item ->
+                                target.item.parentId
+                                    .takeIf { it != dest.id }
+                                    ?.let { parentId ->
+                                        InventoryUndoCommand.MovedEntry(
+                                            id = target.item.id,
+                                            isFolder = false,
+                                            name = target.item.name,
+                                            previousParentId = parentId,
+                                        )
+                                    }
+                        }
+                    }
+                    runReversibleBulkOperation(
+                        bulkVerbMoving,
+                        bulkPastMoved,
+                        count,
+                        true,
+                        { result ->
+                            val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
+                            if (succeeded.isNotEmpty()) {
+                                InventoryUndoCommand.Move(
+                                    entries = succeeded,
+                                    destinationFolderId = dest.id,
+                                    destinationName = dest.name,
+                                )
+                            } else {
+                                null
+                            }
+                        },
+                    ) { onProgress ->
                         host.session.moveInventoryTargetsBulkAsync(
                             folderIds = folderIds,
                             itemIds = itemIds,
@@ -1353,6 +1703,7 @@ private fun InventoryBulkActionDialogsHost(
                 onApply = { request ->
                     if (isApplyingPermissions || request.itemIds.isEmpty()) return@InventoryBulkPermissionsSheet
                     permissionsCancelledByUser = false
+                    val preApplySelection = selectionState
                     val totalCount = request.itemIds.size
                     val updatedBeforeCancel = AtomicInteger(0)
                     val lastProgressUpdateMs = AtomicLong(0L)
@@ -1386,7 +1737,11 @@ private fun InventoryBulkActionDialogsHost(
                             )
                             showBulkPermissionsSheet = false
                             selectionState = if (result.hasFailures) {
-                                selectionState.copy(selectedIds = result.failedIds)
+                                InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+                                    selectionState = preApplySelection,
+                                    state = host.session.inventory.value,
+                                    failedIds = result.failedIds,
+                                )
                             } else {
                                 selectionState.exitMultiSelect()
                             }

@@ -19,11 +19,9 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
@@ -531,19 +529,19 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("resident_pass_sheet").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("qr_sheet_copy_button")
-            .performScrollTo()
             .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
             .performClick()
-        composeRule.waitForIdle()
-
-        val _ = composeRule.onNodeWithContentDescription(app.getString(R.string.qr_action_close))
-            .assertExists()
-            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
         assertEquals(1, copiedEntries.size)
         assertEquals("secondlife:///app/agent/$testAvatarId/about", copiedEntries[0].second)
+
+        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("profile_feedback_banner")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.social_profile_copied_uri))

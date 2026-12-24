@@ -34,13 +34,27 @@
     <string name="calendar_tab_events">Eventos</string>
     <string name="calendar_tab_land_watchdog">Monitor de terras</string>
     <string name="calendar_tab_land_watchdog_short">Monitor</string>
+    <string name="custom_grid_accounts_intact_note">Contas salvas e caches permanecem intactos.</string>
     <string name="custom_grid_allow_cleartext_detail">Grades OpenSim costumam servir URLs de login e capacidades por http:// simples. Ative apenas para uma grade confiável; o Second Life sempre permanece HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Permitir http:// sem criptografia para esta grade</string>
     <string name="custom_grid_allow_insecure_tls_detail">Para servidores OpenSim https:// autoassinados: ignore a verificação de certificado e nome do host apenas nesta grade.</string>
     <string name="custom_grid_allow_insecure_tls_title">Permitir TLS não verificado para esta grade</string>
+    <string name="custom_grid_cache_namespace_notice">As contas salvas continuam vinculadas. Alterar o host ou a porta do endpoint usa um novo namespace de cache.</string>
+    <string name="custom_grid_edit_subtitle">Atualize os dados de conexão ou recarregue /get_grid_info sem perder as contas salvas.</string>
+    <string name="custom_grid_edit_title">Editar grid personalizado</string>
+    <string name="custom_grid_info_destinations_label">Destinos:</string>
+    <string name="custom_grid_info_help_label">Ajuda:</string>
+    <string name="custom_grid_info_password_label">Senha:</string>
+    <string name="custom_grid_info_register_label">Cadastro:</string>
+    <string name="custom_grid_info_splash_label">Tela inicial:</string>
     <string name="custom_grid_nearby_heading">Grids próximos</string>
     <string name="custom_grid_nearby_item_cd">Selecionar grid próximo %1$s em %2$s</string>
     <string name="custom_grid_nearby_scanning">Procurando na sua rede Wi-Fi…</string>
+    <string name="custom_grid_refresh_failed_error">Não foi possível acessar /get_grid_info para este grid.</string>
+    <string name="custom_grid_refresh_info">Atualizar info do grid</string>
+    <string name="custom_grid_refresh_success">Informações do grid atualizadas.</string>
+    <string name="custom_grid_resolved_info_title">Informações resolvidas do grid</string>
+    <string name="custom_grid_save_changes">Salvar alterações</string>
     <string name="desktop_floater_close_cd">Fechar %1$s</string>
     <string name="desktop_floater_geometry_cd">Mover ou redimensionar %1$s</string>
     <string name="desktop_floater_geometry_done">Concluído</string>
@@ -298,6 +312,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Desconectado</string>
     <string name="mcp_bridge_relay_status_off">Desativado</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Reconectando (%1$s)… · nova tentativa em %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Offline · aguardando rede</string>
     <string name="mcp_bridge_relay_token_matches_bearer">O token de registro do relé deve ser separado do token Bearer local do MCP.</string>
     <string name="mcp_bridge_relay_token_too_short">O token de registro do relé deve ter pelo menos 16 caracteres.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Host link-local ou de metadados de nuvem bloqueado.</string>
@@ -800,6 +815,7 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Uso de prims da parcela</string>
     <string name="parcel_shared_media_title">Mídia compartilhada</string>
+    <string name="persistent_map_mini_footer">Norte acima · alcance %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Oculto enquanto o Escudo de privacidade está ativo</string>
     <string name="privacy_shield_redacted_notification_title">Notificação privada</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Nova mensagem de grupo</string>
@@ -1366,7 +1382,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_move">Mover</string>
     <string name="shell_desktop_shortcut_build_rotate">Girar</string>
     <string name="shell_desktop_shortcut_build_stretch">Esticar</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Alternar painel lateral</string>
+    <string name="shell_desktop_shortcut_command_palette">Paleta de comandos</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Alternar janelas e painéis</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Alternar janelas e painéis (reverso)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnósticos e estatísticas</string>
     <string name="shell_desktop_shortcut_friends">Amigos</string>
     <string name="shell_desktop_shortcut_group_build_mode">Modo de construção</string>
@@ -1415,6 +1433,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d prims importados (%2$d entradas de arquivo) de %3$s.</item>
         <item quantity="other">%1$d prims importados (%2$d entradas de arquivo) de %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">O arquivo excede o limite de %1$s entradas deste dispositivo.</string>
+    <string name="shell_dest_oar_limit_entry_size">Uma entrada do arquivo excede o limite de tamanho de arquivo de %1$s deste dispositivo.</string>
+    <string name="shell_dest_oar_limit_prims">O arquivo excede o limite de %1$s prims deste dispositivo.</string>
+    <string name="shell_dest_oar_limit_total_size">O arquivo excede o limite de tamanho descompactado de %1$s deste dispositivo.</string>
     <string name="shell_dest_oar_open_failed">Não foi possível abrir o arquivo OAR de destino</string>
     <string name="shell_dest_password_reset_failed">Falha ao redefinir senha: %1$s</string>
     <string name="shell_dest_password_updated">Senha atualizada para %1$s.</string>
@@ -1575,6 +1597,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_cyberpunk_grid_access">REDE // GRID AUTH</string>
     <string name="shell_login_delete_grid_cd">Excluir %1$s</string>
     <string name="shell_login_destination">Destino: %1$s</string>
+    <string name="shell_login_edit_grid_cd">Editar %1$s</string>
     <string name="shell_login_enter_a_valid_region_name">Digite um nome de região válido, Region/x/y/z, ou SLurl</string>
     <string name="shell_login_enter_an_opensim_login_uri">Digite um login do OpenSim URI. Verificações do Linkpoint /get_grid_info automaticamente e retorna para o URI de login se não estiver disponível.</string>
     <string name="shell_login_expressive_viewer">Expressivo espectador</string>
@@ -1996,6 +2019,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Download incompleto: recebidos %1$d de %2$d bytes</item>
         <item quantity="other">Download incompleto: recebidos %1$d de %2$d bytes</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Espaço livre insuficiente (necessário %1$s, %2$s disponíveis)</string>
     <string name="shell_update_downloading_indeterminate">Baixando Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Baixando atualização</string>
@@ -2055,6 +2079,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_distance">Distância</string>
     <string name="split_detail_label_flags">Sinalizadores</string>
     <string name="split_detail_label_folders">Pastas</string>
+    <string name="split_detail_label_heading">Direção</string>
     <string name="split_detail_label_items">Itens</string>
     <string name="split_detail_label_nearby_objects">Objetos próximos</string>
     <string name="split_detail_label_position">Posição</string>

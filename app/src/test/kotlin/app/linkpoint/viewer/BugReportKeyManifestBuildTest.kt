@@ -30,7 +30,14 @@ class BugReportKeyManifestBuildTest {
 
     @Test
     fun bugReportKeyIsStampedIntoMergedManifestPostCompileNotBuildConfig() {
-        val appBuild = stripGradleComments(Files.readString(File(repoRoot(), "app/build.gradle.kts").toPath()))
+        val root = repoRoot()
+        val appBuild = stripGradleComments(Files.readString(File(root, "app/build.gradle.kts").toPath()))
+        val manifestStampingTasksFile =
+            File(root, "build-logic")
+                .walkTopDown()
+                .single { it.isFile && it.nameWithoutExtension == "ManifestStampingTasks" }
+        val manifestStampingTasks = stripGradleComments(Files.readString(manifestStampingTasksFile.toPath()))
+        val combinedManifestStamping = "$appBuild\n$manifestStampingTasks"
         assertFalse(
             "app/build.gradle.kts must not declare BuildConfig.BUG_REPORT_KEY so verify and publish share release compile caches",
             appBuild.contains("""buildConfigField("String", "BUG_REPORT_KEY""""),
@@ -40,17 +47,19 @@ class BugReportKeyManifestBuildTest {
             appBuild.contains("""buildConfigField("String", "BUG_REPORT_ENDPOINT""""),
         )
         assertTrue(
-            "app/build.gradle.kts must stamp BUG_REPORT_KEY via StampManifestBugReportKeyTask on SingleArtifact.MERGED_MANIFEST",
-            appBuild.contains("import app.linkpoint.buildlogic.StampManifestBugReportKeyTask") &&
-                appBuild.contains("StampManifestBugReportKeyTask") &&
-                appBuild.contains("SingleArtifact.MERGED_MANIFEST"),
+            "app/build.gradle.kts must stamp BUG_REPORT_KEY via a non-cacheable SingleArtifact.MERGED_MANIFEST transform",
+            appBuild.contains("StampManifestBugReportKeyTask") &&
+                appBuild.contains("SingleArtifact.MERGED_MANIFEST") &&
+                combinedManifestStamping.contains("DisableCachingByDefault") &&
+                combinedManifestStamping.contains("escapeXmlAttribute"),
         )
         assertTrue(
-            "app/build.gradle.kts must preserve debug/release key precedence and dotenv lookup",
+            "app/build.gradle.kts must preserve debug/release key precedence and normalization",
             appBuild.contains("""gradleProperty("debugBugReportKey")""") &&
                 appBuild.contains("""gradleProperty("bugReportKey")""") &&
                 appBuild.contains("""environmentVariable("BUG_REPORT_KEY")""") &&
-                appBuild.contains("StampManifestBugReportKeyTask.readDotEnvValue"),
+                appBuild.contains("normalizeBugReportKey") &&
+                combinedManifestStamping.contains("fun normalizeBugReportKey("),
         )
         assertTrue(
             "app/build.gradle.kts must wire debug and release variants to StampManifestBugReportKeyTask without stamping benchmark",

@@ -6,10 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Environment
 import android.provider.MediaStore
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,22 +29,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +73,10 @@ import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.OarImportResult
+import app.linkpoint.core.sim.OarLimitExceededException
+import app.linkpoint.core.sim.OarLimitType
+import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
@@ -96,6 +88,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -130,6 +123,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.io.InputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -562,11 +556,19 @@ fun TransactionsScreen(
         }
     }
 
+    val overlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding()
+    val hasShellOverlayBottom = overlayBottom > 0.dp
+    val screenPadding = look.densityTokens.screenPadding
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .testTag("transactions_screen"),
         maxWidth = 760.dp,
+        contentPadding = if (hasShellOverlayBottom) {
+            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+        } else {
+            null
+        },
         contentModifier = Modifier.testTag("transactions_screen_content"),
     ) {
         ThemedToolPanel(
@@ -588,7 +590,12 @@ fun TransactionsScreen(
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("transactions_notices_list"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = if (hasShellOverlayBottom) {
+                    PaddingValues(bottom = screenPadding).withShellOverlayBottom()
+                } else {
+                    PaddingValues()
+                },
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 if (!isConnected) {
                     item(key = "reconnecting_banner") {
@@ -655,7 +662,7 @@ fun TransactionsScreen(
                     ThemedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                         label = { Text(stringResource(R.string.transactions_search_placeholder)) },
                         singleLine = true,
                         modifier = Modifier
@@ -692,7 +699,7 @@ fun TransactionsScreen(
                                     R.string.transactions_no_matches
                                 },
                             ),
-                            icon = Icons.Filled.AccountBalanceWallet,
+                            icon = LinkpointIcons.System.Wallet,
                             scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -795,7 +802,7 @@ fun TransactionsScreen(
         val residentTargetId = receipt.targetId?.takeIf { receipt.isResident }
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
-            icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = cs.primary) },
+            icon = { Icon(LinkpointIcons.World.TransactionReceipt, contentDescription = null, tint = cs.primary) },
             title = { Text(stringResource(R.string.transactions_receipt_title)) },
             text = {
                 ThemedCard(
@@ -822,7 +829,7 @@ fun TransactionsScreen(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("transactions_copy_receipt_button"),
                 ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.transactions_receipt_copy))
                 }
@@ -846,7 +853,7 @@ fun TransactionsScreen(
                             .testTag("transactions_receipt_view_profile_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Avatar.Profile, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.transactions_action_view_profile))
                     }
@@ -890,7 +897,7 @@ private fun TransactionsHeroCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -954,7 +961,7 @@ private fun TransactionsHeroCard(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -975,7 +982,7 @@ private fun TransactionsHeroCard(
                 actions = listOf(
                     AdaptiveCardButtonAction(
                         label = stringResource(R.string.transactions_send_linden),
-                        icon = Icons.AutoMirrored.Filled.Send,
+                        icon = LinkpointIcons.Comms.Send,
                         onClick = onSendLinden,
                         contentPadding = compactButtonPadding,
                         variant = ThemedButtonVariant.PRIMARY,
@@ -991,7 +998,7 @@ private fun TransactionsHeroCard(
                     ),
                     AdaptiveCardButtonAction(
                         label = stringResource(R.string.transactions_export_csv),
-                        icon = Icons.Filled.Download,
+                        icon = LinkpointIcons.Action.Download,
                         onClick = onExportCsv,
                         enabled = exportEnabled,
                         contentPadding = compactButtonPadding,
@@ -1017,7 +1024,7 @@ private fun TransactionsHeroCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("transactions_time_window_chips"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items(windows, key = { it.third }) { (window, labelRes, tagSuffix) ->
@@ -1054,7 +1061,7 @@ private fun TransactionsHeroCard(
                 if (shouldUseFourColumnMetricStrip(maxWidth, currentEffectiveFontScale())) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         TransactionsMetricTile(
                             label = inflowLabel,
@@ -1084,11 +1091,11 @@ private fun TransactionsHeroCard(
                 } else {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             TransactionsMetricTile(
                                 label = inflowLabel,
@@ -1105,7 +1112,7 @@ private fun TransactionsHeroCard(
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             TransactionsMetricTile(
                                 label = netLabel,
@@ -1145,7 +1152,7 @@ private fun TransactionsMetricTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = label,
@@ -1212,6 +1219,8 @@ fun OfflineGridScreen(
     var confirmClearAllGrids by remember { mutableStateOf(false) }
     var pendingClearGrid by remember { mutableStateOf<GridCacheSummary?>(null) }
 
+    val tierDefaults = remember(ctx) { LocalGridRuntime.resolveDeviceTierDefaults(ctx) }
+
     val importOarLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -1223,7 +1232,11 @@ fun OfflineGridScreen(
                 try {
                     val fileName = resolveDocumentDisplayName(ctx, uri)
                     val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                        LocalGridRuntime.importOar(input)
+                        importOarFromStream(
+                            context = ctx,
+                            input = input,
+                            limits = tierDefaults.oarReadLimits,
+                        )
                     } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
                     Result.success(fileName to imported)
                 } catch (e: CancellationException) {
@@ -1254,14 +1267,7 @@ fun OfflineGridScreen(
                     )
                 },
                 onFailure = { err ->
-                    oarNotice = ctx.getString(
-                        R.string.shell_dest_oar_import_failed,
-                        err.toUserFacingError(
-                            context = ctx,
-                            fallbackResId = R.string.shell_dest_unknown_error,
-                            logTag = "LocalGridOar",
-                        ),
-                    )
+                    oarNotice = formatOarImportError(ctx, err)
                 },
             )
         }
@@ -1342,10 +1348,17 @@ fun OfflineGridScreen(
         }
     }
 
+    val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp)
+            .then(
+                if (hasShellOverlayBottom) {
+                    Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)
+                } else {
+                    Modifier.padding(12.dp)
+                },
+            )
             .testTag("offline_grid_screen"),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -1354,7 +1367,8 @@ fun OfflineGridScreen(
             listModifier = Modifier.testTag("offline_grid_tab_$activeSubView"),
             maxWidth = 760.dp,
             contentPadding = PaddingValues(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            applyShellOverlayBottomPadding = true,
         ) {
             when (activeSubView) {
                 "account" -> {
@@ -1439,7 +1453,7 @@ fun OfflineGridScreen(
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                     variant = ThemedButtonVariant.OUTLINED,
                                 ) {
-                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text(stringResource(R.string.offline_grid_assets_refresh))
                                 }
@@ -1447,7 +1461,7 @@ fun OfflineGridScreen(
                             ThemedTextField(
                                 value = assetQuery,
                                 onValueChange = { assetQuery = it },
-                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                                 label = { Text(stringResource(R.string.offline_grid_assets_search)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("offline_grid_assets_filter"),
@@ -1457,7 +1471,7 @@ fun OfflineGridScreen(
                                     kind = StateBlockKind.EMPTY,
                                     title = stringResource(R.string.dest_offline_grid_assets_title),
                                     message = stringResource(R.string.offline_grid_assets_empty),
-                                    icon = Icons.Filled.Inventory2,
+                                    icon = LinkpointIcons.Inventory.Object,
                                     modifier = Modifier.fillMaxWidth(),
                                     scrollable = false,
                                 )
@@ -1525,7 +1539,7 @@ fun OfflineGridScreen(
                                     kind = StateBlockKind.EMPTY,
                                     title = stringResource(R.string.dest_offline_grid_cache_title),
                                     message = stringResource(R.string.dest_offline_grid_cache_subtitle),
-                                    icon = Icons.Filled.Storage,
+                                    icon = LinkpointIcons.System.StorageCache,
                                     modifier = Modifier.fillMaxWidth(),
                                     scrollable = false,
                                 )
@@ -1739,7 +1753,7 @@ private fun OfflineGridAccountPanel(
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = firstNameInput,
@@ -1856,7 +1870,7 @@ private fun OfflineGridAccountPanel(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.offline_grid_reset_password_btn))
                         }
@@ -1884,7 +1898,7 @@ private fun OfflineGridAccountPanel(
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                         ThemedButton(
                             enabled = resetPasswordInput.isNotBlank(),
                             onClick = {
@@ -2243,11 +2257,18 @@ fun GridConsoleScreen(
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
 
+    val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+    val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .testTag("grid_console_screen"),
         maxWidth = 760.dp,
+        contentPadding = if (hasShellOverlayBottom) {
+            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+        } else {
+            null
+        },
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_grid_console_title),
@@ -2277,7 +2298,12 @@ fun GridConsoleScreen(
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("grid_console_log_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = if (hasShellOverlayBottom) {
+                    PaddingValues(bottom = screenPadding).withShellOverlayBottom()
+                } else {
+                    PaddingValues()
+                },
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 item(key = "grid_console_severity_chips") {
                     ThemedFlowActionRow(
@@ -2353,7 +2379,7 @@ fun GridConsoleScreen(
                     ThemedTextField(
                         value = filterQuery,
                         onValueChange = { filterQuery = it },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                         label = { Text(stringResource(R.string.dest_grid_console_filter_label)) },
                         singleLine = true,
                         modifier = Modifier
@@ -2386,7 +2412,7 @@ fun GridConsoleScreen(
                             variant = if (isPaused) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(
-                                imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                imageVector = if (isPaused) LinkpointIcons.Media.Play else Icons.Filled.Pause,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -2409,7 +2435,7 @@ fun GridConsoleScreen(
                                 .testTag("grid_console_copy_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.dest_grid_console_copy))
                         }
@@ -2442,7 +2468,7 @@ fun GridConsoleScreen(
                                 .testTag("grid_console_download_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.dest_grid_console_download))
                         }
@@ -2546,7 +2572,7 @@ fun GridConsoleScreen(
                                                 .testTag("grid_console_clear_filter_button"),
                                             variant = ThemedButtonVariant.PRIMARY,
                                         ) {
-                                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text(stringResource(R.string.dest_grid_console_clear_filter))
                                         }
@@ -2604,10 +2630,7 @@ private fun GridConsoleSeverityToggleChip(
             containerColor = if (selected) activeContainerColor else inactiveContainerColor,
             contentColor = if (selected) activeContentColor else inactiveContentColor,
         ),
-        border = BorderStroke(
-            width = look.controlBorderWidth,
-            color = if (selected) activeContainerColor else cs.outlineVariant,
-        ),
+        border = LocalLinkpointLook.current.borderStroke(color = if (selected) activeContainerColor else cs.outlineVariant),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -2620,4 +2643,57 @@ private fun GridConsoleSeverityToggleChip(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+internal fun importOarFromStream(
+    context: Context,
+    input: InputStream,
+    limits: OarReadLimits = LocalGridRuntime.resolveDeviceTierDefaults(context).oarReadLimits,
+    importer: (InputStream, OarReadLimits) -> OarImportResult = LocalGridRuntime::importOar,
+): OarImportResult = importer(input, limits)
+
+internal fun formatOarImportError(context: Context, error: Throwable): String {
+    val limitEx = findOarLimitExceededException(error)
+    val detail = if (limitEx != null) {
+        when (limitEx.limitType) {
+            OarLimitType.MAX_ENTRIES -> context.getString(
+                R.string.shell_dest_oar_limit_entries,
+                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
+            )
+
+            OarLimitType.MAX_ENTRY_BYTES -> context.getString(
+                R.string.shell_dest_oar_limit_entry_size,
+                Formatter.formatShortFileSize(context, limitEx.limitValue),
+            )
+
+            OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES -> context.getString(
+                R.string.shell_dest_oar_limit_total_size,
+                Formatter.formatShortFileSize(context, limitEx.limitValue),
+            )
+
+            OarLimitType.MAX_PRIMS -> context.getString(
+                R.string.shell_dest_oar_limit_prims,
+                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
+            )
+        }
+    } else {
+        error.toUserFacingError(
+            context = context,
+            fallbackResId = R.string.shell_dest_unknown_error,
+            logTag = "LocalGridOar",
+        )
+    }
+    return context.getString(R.string.shell_dest_oar_import_failed, detail)
+}
+
+private fun findOarLimitExceededException(error: Throwable): OarLimitExceededException? {
+    val visited = HashSet<Throwable>()
+    var current: Throwable? = error
+    var depth = 0
+    while (current != null && depth < 6 && visited.add(current)) {
+        if (current is OarLimitExceededException) return current
+        current = current.cause
+        depth++
+    }
+    return null
 }

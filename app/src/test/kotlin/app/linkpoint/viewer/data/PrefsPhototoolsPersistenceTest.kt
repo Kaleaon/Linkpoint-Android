@@ -172,12 +172,8 @@ class PrefsPhototoolsPersistenceTest {
     fun rendererAndDrawerContractsStayWired() {
         val appRoot = listOf(File("src/main/kotlin/app/linkpoint/viewer"), File("app/src/main/kotlin/app/linkpoint/viewer"))
             .first { it.isDirectory }
-
-        val worldRoot = listOf(
-            File("../world/src/main/kotlin/app/linkpoint/viewer"),
-            File("world/src/main/kotlin/app/linkpoint/viewer"),
-            appRoot,
-        ).first { File(it, "world/WorldRenderer.kt").isFile }
+        val worldRoot = listOf(File("../world/src/main/kotlin/app/linkpoint/viewer"), File("world/src/main/kotlin/app/linkpoint/viewer"))
+            .first { it.isDirectory }
 
         val worldRendererSrc = File(worldRoot, "world/WorldRenderer.kt").readText()
         assertTrue("WorldRenderer must cap frustum FOV at 165f", worldRendererSrc.contains(".coerceAtMost(165f)"))

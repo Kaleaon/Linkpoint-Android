@@ -1,6 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -31,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -46,10 +52,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -69,6 +79,8 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 internal data class XmbSwitchColors(
     val trackLine: Color,
@@ -249,6 +261,64 @@ internal fun resolveXmbSliderOrbColors(resolved: ResolvedLook): XmbSliderOrbColo
 
 internal fun resolveRoundedSliderTrackHeight(thumbStyle: SliderThumbStyle): Dp = if (thumbStyle == SliderThumbStyle.XMB_ORB) 5.dp else 8.dp
 
+internal data class LcarsCheckboxColors(
+    val boxFill: Color,
+    val checkTint: Color,
+)
+
+internal fun resolveLcarsCheckboxColors(
+    colorScheme: ColorScheme,
+    checked: Boolean,
+): LcarsCheckboxColors = LcarsCheckboxColors(
+    boxFill = if (checked) colorScheme.primary else colorScheme.surfaceContainerHigh,
+    checkTint = ColorContrast.bestOnColor(
+        colorScheme.primary,
+        colorScheme.onPrimary,
+        colorScheme.onSurface,
+        ColorContrast.WCAG_AA_TEXT,
+    ),
+)
+
+internal data class SegmentedPillTrackGeometry(
+    val segments: Int,
+    val filledCount: Int,
+    val gapPx: Float,
+    val segmentWidthPx: Float,
+    val segmentHeightPx: Float,
+)
+
+internal fun resolveSegmentedPillTrackGeometry(
+    trackWidthPx: Float,
+    trackHeightPx: Float,
+    segments: Int,
+    nominalGapPx: Float,
+    nominalHeightPx: Float,
+    fraction: Float,
+): SegmentedPillTrackGeometry? {
+    if (trackWidthPx <= 0f || trackHeightPx <= 0f || segments <= 0) return null
+    val clampedFraction = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
+    val filledCount = (clampedFraction * segments).roundToInt().coerceIn(0, segments)
+    val safeNominalGap = if (nominalGapPx.isFinite()) nominalGapPx.coerceAtLeast(0f) else 0f
+    val effectiveGapPx = if (segments > 1) {
+        val maxTotalGap = (trackWidthPx - segments * 1f).coerceAtLeast(0f)
+        val nominalTotalGap = safeNominalGap * (segments - 1)
+        minOf(nominalTotalGap, maxTotalGap) / (segments - 1)
+    } else {
+        0f
+    }
+    val segmentWidthPx = ((trackWidthPx - effectiveGapPx * (segments - 1)) / segments).coerceAtLeast(0f)
+    val safeNominalHeight = if (nominalHeightPx.isFinite()) nominalHeightPx else 0f
+    val segmentHeightPx = safeNominalHeight.coerceIn(0f, trackHeightPx)
+    if (segmentWidthPx <= 0f || segmentHeightPx <= 0f) return null
+    return SegmentedPillTrackGeometry(
+        segments = segments,
+        filledCount = filledCount,
+        gapPx = effectiveGapPx,
+        segmentWidthPx = segmentWidthPx,
+        segmentHeightPx = segmentHeightPx,
+    )
+}
+
 internal fun resolveWinampLedSwitchLabelColor(
     colorScheme: ColorScheme,
     checked: Boolean,
@@ -278,6 +348,7 @@ fun SkinSwitchIndicator(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val stateTokens = remember(resolved, cs, lp.trackFill) {
         ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
     }
@@ -330,7 +401,7 @@ fun SkinSwitchIndicator(
                     .alpha(disabledAlpha)
                     .testTag("skin_switch_metro"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(
@@ -381,10 +452,10 @@ fun SkinSwitchIndicator(
                     .defaultMinSize(minWidth = 64.dp, minHeight = 28.dp)
                     .clip(pillShape)
                     .background(trackBg)
-                    .border(1.dp, if (checked) cs.primary else cs.outlineVariant, pillShape)
+                    .border(resolved.controlBorderWidth, if (checked) cs.primary else cs.outlineVariant, pillShape)
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
             ) {
                 if (checked) {
                     Text(
@@ -456,7 +527,7 @@ fun SkinSwitchIndicator(
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("skin_switch_winamp"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Box(
                     modifier = Modifier
@@ -504,18 +575,30 @@ fun SkinSwitchIndicator(
 
         SwitchControlStyle.AQUA_GEL -> {
             val pillShape = RoundedCornerShape(999.dp)
+            val aquaColors = resolveMacAquaSwitchColors(
+                resolved = resolved,
+                colorScheme = cs,
+                specularHighlight = lp.specularHighlight,
+                switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
+                checked = checked,
+                glassEnabled = glassEnabled,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 26.dp)
                     .then(
                         if (checked) {
-                            Modifier.macAquaGel(tint = cs.primary, cornerRadius = 13.dp)
+                            Modifier.macAquaGel(
+                                base = aquaColors.checkedTrackGel.base,
+                                highlight = aquaColors.checkedTrackGel.highlight,
+                                cornerRadius = aquaColors.checkedTrackGel.cornerRadius,
+                            )
                         } else {
                             Modifier
                                 .clip(pillShape)
-                                .background(cs.surfaceContainerHighest.copy(alpha = 0.78f))
-                                .border(1.dp, stateTokens.switchUncheckedOutlineColor, pillShape)
+                                .background(aquaColors.uncheckedTrackFill)
+                                .border(1.dp, aquaColors.uncheckedTrackBorder, pillShape)
                         },
                     )
                     .padding(3.dp)
@@ -526,15 +609,24 @@ fun SkinSwitchIndicator(
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    lp.specularHighlight,
-                                    cs.surfaceContainerHigh,
-                                ),
-                            ),
-                        )
-                        .border(0.75.dp, lp.specularHighlight.copy(alpha = 0.7f), CircleShape),
+                        .then(
+                            if (glassEnabled) {
+                                Modifier
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                aquaColors.thumbTopFill,
+                                                aquaColors.thumbBottomFill,
+                                            ),
+                                        ),
+                                    )
+                                    .border(0.75.dp, aquaColors.thumbBorder, CircleShape)
+                            } else {
+                                Modifier
+                                    .background(aquaColors.thumbTopFill)
+                                    .border(1.dp, aquaColors.thumbBorder, CircleShape)
+                            },
+                        ),
                 )
             }
         }
@@ -964,6 +1056,243 @@ private fun FrostedGlassSwitchIndicator(
     }
 }
 
+@Immutable
+internal data class MacAquaSwitchColors(
+    val checkedTrackGel: MacAquaGelStyle,
+    val uncheckedTrackFill: Color,
+    val uncheckedTrackBorder: Color,
+    val thumbTopFill: Color,
+    val thumbBottomFill: Color,
+    val thumbBorder: Color,
+)
+
+@Immutable
+internal data class MacAquaCheckboxColors(
+    val checkedGel: MacAquaGelStyle,
+    val uncheckedFill: Color,
+    val uncheckedBorder: Color,
+    val checkTint: Color,
+)
+
+@Immutable
+internal data class MacAquaRadioColors(
+    val selectedGel: MacAquaGelStyle,
+    val unselectedFill: Color,
+    val unselectedBorder: Color,
+    val dotColor: Color,
+)
+
+@Immutable
+internal data class MacAquaSliderOrbColors(
+    val orbGel: MacAquaGelStyle,
+    val border: Color,
+)
+
+internal fun resolveMacAquaSwitchColors(
+    resolved: ResolvedLook,
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    switchUncheckedOutlineColor: Color,
+    checked: Boolean,
+    glassEnabled: Boolean,
+): MacAquaSwitchColors {
+    val preferredThumbTop = if (glassEnabled) {
+        specularHighlight
+    } else if (checked) {
+        resolved.controlThumbOn
+    } else {
+        resolved.controlThumbOff
+    }
+    val checkedTrackGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primary,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = preferredThumbTop,
+        alternateForeground = colorScheme.onPrimary,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 13.dp,
+    )
+    val opaqueUncheckedTrack = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+    val uncheckedTrackFill = if (glassEnabled) {
+        colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)
+    } else {
+        opaqueUncheckedTrack
+    }
+    val uncheckedTrackBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = switchUncheckedOutlineColor,
+        bg1 = opaqueUncheckedTrack,
+        bg2 = colorScheme.surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+
+    val activeTrackBase = if (checked) checkedTrackGel.base.copy(alpha = 1f) else opaqueUncheckedTrack
+    val activeTrackPeak = if (checked && glassEnabled) checkedTrackGel.specularPeakSurface else activeTrackBase
+    val thumbTopFill = if (checked) {
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = preferredThumbTop,
+            bg1 = activeTrackBase,
+            bg2 = activeTrackPeak,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = preferredThumbTop,
+            bg = opaqueUncheckedTrack,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    val thumbBottomFill = if (!glassEnabled) {
+        thumbTopFill
+    } else if (checked) {
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = colorScheme.surfaceContainerHigh,
+            bg1 = activeTrackBase,
+            bg2 = activeTrackPeak,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.surfaceContainerHigh,
+            bg = opaqueUncheckedTrack,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    val preferredThumbBorder = if (glassEnabled) specularHighlight else resolved.controlBorder
+    val thumbBorder = if (checked) {
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = preferredThumbBorder,
+            bg1 = activeTrackBase,
+            bg2 = activeTrackPeak,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = preferredThumbBorder,
+            bg = opaqueUncheckedTrack,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    return MacAquaSwitchColors(
+        checkedTrackGel = checkedTrackGel,
+        uncheckedTrackFill = uncheckedTrackFill,
+        uncheckedTrackBorder = uncheckedTrackBorder,
+        thumbTopFill = thumbTopFill,
+        thumbBottomFill = thumbBottomFill,
+        thumbBorder = thumbBorder,
+    )
+}
+
+internal fun resolveMacAquaCheckboxColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    glassEnabled: Boolean,
+): MacAquaCheckboxColors {
+    val checkedGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primary,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = colorScheme.onPrimary,
+        alternateForeground = colorScheme.onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 6.dp,
+    )
+    val opaqueUnchecked = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+    val uncheckedFill = if (glassEnabled) {
+        colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+    } else {
+        opaqueUnchecked
+    }
+    val uncheckedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.outlineVariant,
+        bg1 = opaqueUnchecked,
+        bg2 = colorScheme.surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val checkTint = checkedGel.contentColor ?: ColorContrast.bestOnColor(
+        container = checkedGel.specularPeakSurface,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return MacAquaCheckboxColors(
+        checkedGel = checkedGel,
+        uncheckedFill = uncheckedFill,
+        uncheckedBorder = uncheckedBorder,
+        checkTint = checkTint,
+    )
+}
+
+internal fun resolveMacAquaRadioColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    glassEnabled: Boolean,
+): MacAquaRadioColors {
+    val selectedGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primary,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = colorScheme.onPrimary,
+        alternateForeground = colorScheme.onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 10.dp,
+    )
+    val opaqueUnselected = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+    val unselectedFill = if (glassEnabled) {
+        colorScheme.surfaceContainerHighest.copy(alpha = 0.75f)
+    } else {
+        opaqueUnselected
+    }
+    val unselectedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.outlineVariant,
+        bg1 = opaqueUnselected,
+        bg2 = colorScheme.surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val dotColor = selectedGel.contentColor ?: ColorContrast.bestOnColor(
+        container = selectedGel.specularPeakSurface,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return MacAquaRadioColors(
+        selectedGel = selectedGel,
+        unselectedFill = unselectedFill,
+        unselectedBorder = unselectedBorder,
+        dotColor = dotColor,
+    )
+}
+
+internal fun resolveMacAquaSliderOrbColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    glassEnabled: Boolean,
+): MacAquaSliderOrbColors {
+    val orbGel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primaryContainer,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = colorScheme.primary,
+        alternateForeground = colorScheme.onPrimaryContainer,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 10.dp,
+    )
+    val orbPeak = if (glassEnabled) orbGel.specularPeakSurface else orbGel.base.copy(alpha = 1f)
+    val border = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.primary,
+        bg1 = orbGel.base.copy(alpha = 1f),
+        bg2 = orbPeak,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return MacAquaSliderOrbColors(
+        orbGel = orbGel,
+        border = border,
+    )
+}
+
 internal data class CyberpunkSwitchColors(
     val track: Color,
     val thumb: Color,
@@ -1072,18 +1401,24 @@ fun SkinCheckboxIndicator(
 
         CheckboxControlStyle.LCARS_PILL -> {
             val boxShape = resolved.checkboxShape
+            val lcarsCheckboxColors = resolveLcarsCheckboxColors(cs, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 24.dp, height = 18.dp)
                     .clip(boxShape)
-                    .background(if (checked) cs.primary else cs.background)
-                    .border(1.5.dp, cs.primary, boxShape)
+                    .background(lcarsCheckboxColors.boxFill)
+                    .border(resolved.controlBorderWidth, cs.primary, boxShape)
                     .testTag("skin_checkbox_lcars"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(12.dp))
+                    Icon(
+                        LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        tint = lcarsCheckboxColors.checkTint,
+                        modifier = Modifier.size(12.dp),
+                    )
                 }
             }
         }
@@ -1149,25 +1484,39 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.AQUA_GEL -> {
+            val aquaColors = resolveMacAquaCheckboxColors(
+                colorScheme = cs,
+                specularHighlight = lp.specularHighlight,
+                glassEnabled = glassEnabled,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(21.dp)
                     .then(
                         if (checked) {
-                            Modifier.macAquaGel(tint = cs.primary, cornerRadius = 6.dp)
+                            Modifier.macAquaGel(
+                                base = aquaColors.checkedGel.base,
+                                highlight = aquaColors.checkedGel.highlight,
+                                cornerRadius = aquaColors.checkedGel.cornerRadius,
+                            )
                         } else {
                             Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(cs.surfaceContainerHighest.copy(alpha = 0.72f))
-                                .border(1.dp, cs.outlineVariant, RoundedCornerShape(6.dp))
+                                .background(aquaColors.uncheckedFill)
+                                .border(1.dp, aquaColors.uncheckedBorder, RoundedCornerShape(6.dp))
                         },
                     )
                     .testTag("skin_checkbox_glass"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                    Icon(
+                        LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        tint = aquaColors.checkTint,
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
             }
         }
@@ -1560,7 +1909,7 @@ fun SkinRadioIndicator(
                     .size(width = 24.dp, height = 14.dp)
                     .clip(pillShape)
                     .background(if (selected) cs.primary else cs.surfaceContainerHigh)
-                    .border(1.dp, cs.primary, pillShape)
+                    .border(resolved.controlBorderWidth, cs.primary, pillShape)
                     .testTag("skin_radio_lcars"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1639,25 +1988,34 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.AQUA_GEL -> {
+            val aquaColors = resolveMacAquaRadioColors(
+                colorScheme = cs,
+                specularHighlight = lp.specularHighlight,
+                glassEnabled = glassEnabled,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .then(
                         if (selected) {
-                            Modifier.macAquaGel(tint = cs.primary, cornerRadius = 10.dp)
+                            Modifier.macAquaGel(
+                                base = aquaColors.selectedGel.base,
+                                highlight = aquaColors.selectedGel.highlight,
+                                cornerRadius = aquaColors.selectedGel.cornerRadius,
+                            )
                         } else {
                             Modifier
                                 .clip(CircleShape)
-                                .background(cs.surfaceContainerHighest.copy(alpha = 0.75f))
-                                .border(1.dp, cs.outlineVariant, CircleShape)
+                                .background(aquaColors.unselectedFill)
+                                .border(1.dp, aquaColors.unselectedBorder, CircleShape)
                         },
                     )
                     .testTag("skin_radio_glass"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(cs.onPrimary))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(aquaColors.dotColor))
                 }
             }
         }
@@ -2144,13 +2502,22 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.AQUA_ORB -> {
+                            val orbColors = resolveMacAquaSliderOrbColors(
+                                colorScheme = cs,
+                                specularHighlight = lp.specularHighlight,
+                                glassEnabled = glassEnabled,
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                                     .clip(CircleShape)
-                                    .macAquaGel(tint = cs.primaryContainer, cornerRadius = 10.dp)
-                                    .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape)
+                                    .macAquaGel(
+                                        base = orbColors.orbGel.base,
+                                        highlight = orbColors.orbGel.highlight,
+                                        cornerRadius = orbColors.orbGel.cornerRadius,
+                                    )
+                                    .border(1.dp, orbColors.border, CircleShape)
                                     .testTag("skin_slider_thumb_aqua"),
                             )
                         }
@@ -2392,27 +2759,46 @@ fun SkinSlider(
 
                         SliderTrackStyle.SEGMENTED_PILLS -> {
                             // 10 discrete pill-shaped fader segments matching the approved Stitch LCARS design
-                            val segments = 10
-                            val gap = 4.dp.toPx()
-                            val segW = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(3f)
-                            val segH = 12.dp.toPx()
-                            val r = CornerRadius(segH / 2f, segH / 2f)
-                            val filled = (frac * segments).toInt().coerceIn(0, segments)
-                            for (i in 0 until segments) {
-                                val x = i * (segW + gap)
+                            val geometry = resolveSegmentedPillTrackGeometry(
+                                trackWidthPx = size.width,
+                                trackHeightPx = size.height,
+                                segments = 10,
+                                nominalGapPx = resolved.lcars.sliderSegmentGap.toPx(),
+                                nominalHeightPx = resolved.lcars.sliderSegmentHeight.toPx(),
+                                fraction = frac,
+                            ) ?: return@Canvas
+                            val pillStrokePx = resolved.controlBorderWidth.toPx()
+                            val r = CornerRadius(geometry.segmentHeightPx / 2f, geometry.segmentHeightPx / 2f)
+                            val top = centerY - geometry.segmentHeightPx / 2f
+                            for (i in 0 until geometry.segments) {
+                                val x = i * (geometry.segmentWidthPx + geometry.gapPx)
+                                val isFilled = i < geometry.filledCount
                                 drawRoundRect(
-                                    color = if (i < filled) cs.primary else lp.trackFill,
-                                    topLeft = Offset(x, centerY - segH / 2f),
-                                    size = Size(segW, segH),
+                                    color = if (isFilled) cs.primary else lp.trackFill,
+                                    topLeft = Offset(x, top),
+                                    size = Size(geometry.segmentWidthPx, geometry.segmentHeightPx),
                                     cornerRadius = r,
                                 )
-                                drawRoundRect(
-                                    color = lp.trackOutline,
-                                    topLeft = Offset(x + strokePx / 2f, centerY - segH / 2f + strokePx / 2f),
-                                    size = Size((segW - strokePx).coerceAtLeast(1f), (segH - strokePx).coerceAtLeast(1f)),
-                                    cornerRadius = r,
-                                    style = Stroke(width = strokePx),
-                                )
+                                if (!isFilled) {
+                                    val insetStroke = pillStrokePx.coerceAtMost(
+                                        minOf(geometry.segmentWidthPx, geometry.segmentHeightPx),
+                                    )
+                                    if (insetStroke > 0f) {
+                                        drawRoundRect(
+                                            color = lp.trackOutline,
+                                            topLeft = Offset(x + insetStroke / 2f, top + insetStroke / 2f),
+                                            size = Size(
+                                                (geometry.segmentWidthPx - insetStroke).coerceAtLeast(0f),
+                                                (geometry.segmentHeightPx - insetStroke).coerceAtLeast(0f),
+                                            ),
+                                            cornerRadius = CornerRadius(
+                                                (r.x - insetStroke / 2f).coerceAtLeast(0f),
+                                                (r.y - insetStroke / 2f).coerceAtLeast(0f),
+                                            ),
+                                            style = Stroke(width = insetStroke),
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -2650,13 +3036,13 @@ internal fun resolveSkeuomorphHighlightColor(
 internal fun resolveSkeuomorphRecessedLighting(
     isLight: Boolean,
     scrim: Color,
-    surfaceContainerLowest: Color,
+    surfaceContainerLowest: Color = Color.Unspecified,
     specularHighlight: Color,
 ): SkeuomorphRecessedLighting = SkeuomorphRecessedLighting(
     topShadowColor = scrim.copy(alpha = if (isLight) 0.26f else 0.38f),
     bottomCatchlightColor = resolveSkeuomorphHighlightColor(
         isLight = isLight,
-        surfaceContainerLowest = surfaceContainerLowest,
+        surfaceContainerLowest = if (surfaceContainerLowest == Color.Unspecified) specularHighlight else surfaceContainerLowest,
         specularHighlight = specularHighlight,
     ).copy(alpha = if (isLight) 0.24f else 0.18f),
 )
@@ -2668,3 +3054,220 @@ internal fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): 
         1.0f to lighting.bottomCatchlightColor,
     ),
 )
+
+/**
+ * Skin-native Retro OS (`NavChrome.WIN95_CLASSIC` and `NavChrome.WINAMP_CLASSIC`) linear progress
+ * indicator rendered inside a sharp `RectangleShape` [sunkenWellBevel] track with classic
+ * segmented rectangular fill blocks for determinate progress and stepped marquee blocks for
+ * indeterminate progress.
+ */
+@Composable
+internal fun SkinRetroLinearProgressIndicator(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+) {
+    val look = LocalLinkpointLook.current
+    val retroBevel = look.retroControlBevel
+    val reducedMotion = rememberReducedMotionEnabled()
+    val clampedProgress = progress?.invoke()?.let { value ->
+        if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
+    }
+    val marqueePhase = if (clampedProgress == null && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "win95_linear_progress")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "win95_linear_marquee_phase",
+        )
+        animated
+    } else {
+        0.35f
+    }
+
+    val rangeInfo = if (clampedProgress != null) {
+        ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
+    } else {
+        ProgressBarRangeInfo.Indeterminate
+    }
+
+    Box(
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = rangeInfo
+            }
+            .defaultMinSize(minWidth = 240.dp, minHeight = 16.dp)
+            .clip(RectangleShape)
+            .background(trackColor)
+            .sunkenWellBevel(
+                thickness = retroBevel.thickness,
+                doubleBevel = retroBevel.doubleBevel,
+            ),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .testTag("skin_progress_linear_win95"),
+        ) {
+            val insetPx = (retroBevel.thickness + 2.dp).toPx()
+            val innerWidth = size.width - insetPx * 2f
+            val innerHeight = size.height - insetPx * 2f
+            if (innerWidth <= 0f || innerHeight <= 0f) return@Canvas
+
+            val blockWidthPx = 8.dp.toPx()
+            val gapPx = 2.dp.toPx()
+            val pitchPx = blockWidthPx + gapPx
+            val totalBlocks = ((innerWidth + gapPx) / pitchPx).toInt().coerceAtLeast(1)
+
+            if (clampedProgress != null) {
+                val filledBlocks = if (clampedProgress <= 0f) {
+                    0
+                } else {
+                    (totalBlocks * clampedProgress).roundToInt().coerceIn(1, totalBlocks)
+                }
+                for (i in 0 until filledBlocks) {
+                    val left = insetPx + i * pitchPx
+                    val drawWidth = (insetPx + innerWidth - left).coerceAtMost(blockWidthPx)
+                    if (drawWidth > 0f) {
+                        drawRect(
+                            color = color,
+                            topLeft = Offset(left, insetPx),
+                            size = Size(drawWidth, innerHeight),
+                        )
+                    }
+                }
+            } else {
+                val marqueeBlocks = 3.coerceAtMost(totalBlocks)
+                val stepCount = totalBlocks + marqueeBlocks
+                val startIdx = if (reducedMotion) {
+                    ((totalBlocks - marqueeBlocks) / 2).coerceAtLeast(0)
+                } else {
+                    floor(marqueePhase * stepCount).toInt() - marqueeBlocks + 1
+                }
+                for (offset in 0 until marqueeBlocks) {
+                    val idx = startIdx + offset
+                    if (idx in 0 until totalBlocks) {
+                        val left = insetPx + idx * pitchPx
+                        val drawWidth = (insetPx + innerWidth - left).coerceAtMost(blockWidthPx)
+                        if (drawWidth > 0f) {
+                            drawRect(
+                                color = color,
+                                topLeft = Offset(left, insetPx),
+                                size = Size(drawWidth, innerHeight),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Skin-native Retro OS (`NavChrome.WIN95_CLASSIC` and `NavChrome.WINAMP_CLASSIC`) circular
+ * progress indicator rendered inside a [circularSunkenBevel] well with stepped retro segments.
+ */
+@Composable
+internal fun SkinRetroCircularProgressIndicator(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+    strokeWidth: Dp = 4.dp,
+) {
+    val look = LocalLinkpointLook.current
+    val retroBevel = look.retroControlBevel
+    val reducedMotion = rememberReducedMotionEnabled()
+    val clampedProgress = progress?.invoke()?.let { value ->
+        if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
+    }
+    val segmentCount = 8
+    val activeStep = if (clampedProgress == null && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "win95_circular_progress")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = segmentCount.toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 960, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "win95_circular_step",
+        )
+        floor(animated).toInt().mod(segmentCount)
+    } else {
+        0
+    }
+
+    val rangeInfo = if (clampedProgress != null) {
+        ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
+    } else {
+        ProgressBarRangeInfo.Indeterminate
+    }
+
+    Box(
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = rangeInfo
+            }
+            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .circularSunkenBevel(thickness = retroBevel.thickness),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .testTag("skin_progress_circular_win95"),
+        ) {
+            val minDim = size.minDimension
+            if (minDim <= 0f) return@Canvas
+
+            val radius = minDim / 2f
+            drawCircle(
+                color = trackColor,
+                radius = radius,
+                center = center,
+            )
+
+            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.4f).coerceAtLeast(1.5.dp.toPx())
+            val insetPx = (retroBevel.thickness + 3.dp).toPx() + strokePx / 2f
+            val arcDiameter = (minDim - insetPx * 2f).coerceAtLeast(0f)
+            if (arcDiameter <= 0f) return@Canvas
+
+            val arcTopLeft = Offset(
+                x = (size.width - arcDiameter) / 2f,
+                y = (size.height - arcDiameter) / 2f,
+            )
+            val arcSize = Size(arcDiameter, arcDiameter)
+            val stepDegrees = 360f / segmentCount
+            val sweepDegrees = stepDegrees * 0.62f
+            val inactiveColor = color.copy(alpha = 0.20f)
+
+            val filledCount = clampedProgress?.let { value ->
+                if (value <= 0f) 0 else (segmentCount * value).roundToInt().coerceIn(1, segmentCount)
+            }
+
+            for (i in 0 until segmentCount) {
+                val isActive = if (filledCount != null) {
+                    i < filledCount
+                } else {
+                    val dist = (i - activeStep).mod(segmentCount)
+                    dist < 3
+                }
+                drawArc(
+                    color = if (isActive) color else inactiveColor,
+                    startAngle = -90f + i * stepDegrees,
+                    sweepAngle = sweepDegrees,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Butt),
+                )
+            }
+        }
+    }
+}

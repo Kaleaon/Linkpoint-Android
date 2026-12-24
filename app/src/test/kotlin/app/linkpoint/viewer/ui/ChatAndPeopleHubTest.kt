@@ -384,7 +384,7 @@ class ChatAndPeopleHubTest {
         ).forEach { (message, marker) -> assertTrue(message, peopleSrc.contains(marker)) }
         assertTrue("FriendsScreen must use ThemedBottomSheet for compact viewports", peopleSrc.contains("ThemedBottomSheet("))
         assertTrue(
-            "FriendsScreen and RadarScreen must use shared canUseInternalTwoPaneSplit 600dp breakpoint",
+            "FriendsScreen and RadarScreen must use shared canUseInternalTwoPaneSplit (600dp breakpoint) helper",
             peopleSrc.contains("canUseInternalTwoPaneSplit("),
         )
         assertTrue("FriendsScreen detail sheet must wrap in ThemedToolPanel", peopleSrc.contains("ThemedToolPanel("))

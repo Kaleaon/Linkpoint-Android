@@ -140,7 +140,11 @@ class AttachmentUiControlsTest {
 
         assertTrue(outfitsSrc.contains("resolveWornAttachmentLabel("))
         assertTrue(outfitsSrc.contains("host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()"))
-        assertTrue(outfitsSrc.contains("selfAttachmentRevision,"))
+        assertTrue(
+            outfitsSrc.contains(
+                "remember(\n            wornAttachments,\n            searchQuery,\n            attachmentFallbackLabel,\n            selfAttachmentRevision,\n            meObj,\n            sortWornByArc,\n            selfComplexity,\n        )",
+            ),
+        )
         assertTrue(outfitsSrc.contains("resolveTrackedPointId = host.session::resolveAttachmentPointId"))
 
         assertTrue(infoSrc.contains("inventory_sheet_attach_slot"))

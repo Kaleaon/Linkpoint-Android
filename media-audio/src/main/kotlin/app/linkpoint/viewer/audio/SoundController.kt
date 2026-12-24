@@ -82,6 +82,10 @@ class SoundController(
     private val isVoiceOrRingingActive: () -> Boolean = { false },
     private val weatherSettings: () -> WeatherSettings = { WeatherSettings.DEFAULT },
     maxBinauralSources: Int = AndroidSoundBackend.MAX_STREAMS,
+    private val resolveVoiceSpeakerName: (UUID) -> String? = { session.knownName(it) },
+    private val voiceRadarCaptionsProvider: () -> Map<UUID, SoundRadarVoiceCaption> = { emptyMap() },
+    private val allowVoiceRadarNamesProvider: () -> Boolean = { true },
+    private val allowVoiceRadarCaptionsProvider: () -> Boolean = { true },
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
@@ -94,6 +98,7 @@ class SoundController(
     private val scene = SoundScene(
         backend = backend,
         assets = sounds,
+        maxChannels = maxBinauralSources.coerceIn(1, AndroidSoundBackend.MAX_STREAMS),
         mutedIds = { session.mutedIds.value },
         blacklistedSoundIds = blacklistedSoundIds,
         localAvatarId = { session.selfId },
@@ -125,6 +130,8 @@ class SoundController(
     private val radarTracker = SoundRadarTracker()
 
     @Volatile private var radarOverlaySuppressed: Boolean = false
+
+    @Volatile private var voiceCaptionRadarActive: Boolean = false
 
     private val _soundHistory = MutableStateFlow<List<SoundHistoryEntry>>(emptyList())
 
@@ -185,9 +192,12 @@ class SoundController(
 
     val maxPcmCacheBytes: Long get() = backend.maxPcmCacheBytes
     val maxBinauralSources: Int get() = backend.maxBinauralSourcesLimit
+    val maxSceneChannels: Int get() = scene.maxChannels
 
     fun updateMaxBinauralSources(maxSources: Int) {
-        backend.setMaxBinauralSources(maxSources)
+        val clamped = maxSources.coerceIn(1, AndroidSoundBackend.MAX_STREAMS)
+        scene.maxChannels = clamped
+        backend.setMaxBinauralSources(clamped)
     }
 
     fun updateCacheLimits(maxPcmCacheBytes: Long) {
@@ -369,6 +379,12 @@ class SoundController(
                         _playing.value = scene.activeChannels
                         _activeSources.value = activeSourcesSnapshot
                         val radarActive = isRadarActive(settings.value)
+                        val allowRadarCaptions = allowVoiceRadarCaptionsProvider()
+                        val speakerCaptions = if (radarActive && allowRadarCaptions) {
+                            voiceRadarCaptionsProvider()
+                        } else {
+                            emptyMap()
+                        }
                         _radarBlips.value = radarTracker.update(
                             nowMs = System.currentTimeMillis(),
                             listener = listener,
@@ -378,6 +394,10 @@ class SoundController(
                             selfId = session.selfId,
                             mutedIds = session.mutedIds.value,
                             enabled = radarActive,
+                            resolveSpeakerName = resolveVoiceSpeakerName,
+                            speakerCaptions = speakerCaptions,
+                            allowSpeakerNames = allowVoiceRadarNamesProvider(),
+                            allowVoiceCaptions = allowRadarCaptions,
                         )
                         if (!_logPaused.value) {
                             _soundHistory.value = scene.soundHistory
@@ -576,7 +596,17 @@ class SoundController(
         syncRadarTelemetryFlag(settings.value)
     }
 
-    private fun isRadarActive(cfg: AudioSettings): Boolean = cfg.isSoundRadarActive && !radarOverlaySuppressed
+    /**
+     * Keeps radar voice-blip projection active while spatial off-screen voice caption pills are
+     * enabled, even if the geometric radar ring itself is set to auto-when-muted.
+     */
+    fun setVoiceCaptionRadarActive(active: Boolean) {
+        if (voiceCaptionRadarActive == active) return
+        voiceCaptionRadarActive = active
+        syncRadarTelemetryFlag(settings.value)
+    }
+
+    private fun isRadarActive(cfg: AudioSettings): Boolean = (cfg.isSoundRadarActive || voiceCaptionRadarActive) && !radarOverlaySuppressed
 
     private fun syncRadarTelemetryFlag(cfg: AudioSettings) {
         val active = isRadarActive(cfg)

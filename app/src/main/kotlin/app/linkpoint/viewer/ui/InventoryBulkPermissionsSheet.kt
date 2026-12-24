@@ -44,7 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.util.UUID
@@ -159,7 +159,7 @@ internal fun InventoryBulkPermissionsSheet(
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
                     .padding(top = 4.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.inventory_bulk_permissions_title),
@@ -238,7 +238,7 @@ internal fun InventoryBulkPermissionsSheet(
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         val allSelected = selectedCategories.isEmpty()
                         ThemedChip(
@@ -296,7 +296,7 @@ internal fun InventoryBulkPermissionsSheet(
                 ThemedHorizontalDivider()
 
                 // Next Owner Section
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = stringResource(R.string.inventory_bulk_permissions_next_owner),
                         style = MaterialTheme.typography.labelMedium,
@@ -355,7 +355,7 @@ internal fun InventoryBulkPermissionsSheet(
                 ThemedHorizontalDivider()
 
                 // Group & Everyone Section
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = stringResource(R.string.inventory_bulk_permissions_group_everyone),
                         style = MaterialTheme.typography.labelMedium,
@@ -394,7 +394,7 @@ internal fun InventoryBulkPermissionsSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("inventory_bulk_permissions_progress"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         val (done, total) = applyProgress
                         Text(
@@ -407,20 +407,12 @@ internal fun InventoryBulkPermissionsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (total > 0) {
-                            ThemedLinearTrack(
-                                progress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f),
+                            ThemedLinearProgressIndicator(
+                                progress = { (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            LinkpointLoadingState(
-                                layout = LinkpointLoadingLayout.Inline,
-                                size = 16.dp,
-                                label = stringResource(
-                                    R.string.inventory_bulk_permissions_progress,
-                                    done,
-                                    total,
-                                ),
-                            )
+                            ThemedLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }

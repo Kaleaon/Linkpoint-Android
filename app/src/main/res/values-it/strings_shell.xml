@@ -34,13 +34,27 @@
     <string name="calendar_tab_events">Eventi</string>
     <string name="calendar_tab_land_watchdog">Monitoraggio terreni</string>
     <string name="calendar_tab_land_watchdog_short">Monitor</string>
+    <string name="custom_grid_accounts_intact_note">Gli account salvati e le cache rimangono intatti.</string>
     <string name="custom_grid_allow_cleartext_detail">Le grid OpenSim spesso forniscono URL di login e capacità tramite semplice http://. Attiva solo per una grid di cui ti fidi; Second Life resta sempre HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Consenti http:// in chiaro per questa grid</string>
     <string name="custom_grid_allow_insecure_tls_detail">Per server OpenSim https:// autofirmati: salta la verifica del certificato e del nome host solo per questa grid.</string>
     <string name="custom_grid_allow_insecure_tls_title">Consenti TLS non verificato per questa grid</string>
+    <string name="custom_grid_cache_namespace_notice">Gli account salvati restano collegati. La modifica di host o porta dell\'endpoint usa un nuovo spazio di cache.</string>
+    <string name="custom_grid_edit_subtitle">Aggiorna i dettagli di connessione o ricarica /get_grid_info senza perdere gli account salvati.</string>
+    <string name="custom_grid_edit_title">Modifica griglia personalizzata</string>
+    <string name="custom_grid_info_destinations_label">Destinazioni:</string>
+    <string name="custom_grid_info_help_label">Aiuto:</string>
+    <string name="custom_grid_info_password_label">Recupero password:</string>
+    <string name="custom_grid_info_register_label">Registrazione:</string>
+    <string name="custom_grid_info_splash_label">Schermata iniziale:</string>
     <string name="custom_grid_nearby_heading">Grid nelle vicinanze</string>
     <string name="custom_grid_nearby_item_cd">Seleziona grid vicino %1$s su %2$s</string>
     <string name="custom_grid_nearby_scanning">Ricerca sulla rete Wi-Fi…</string>
+    <string name="custom_grid_refresh_failed_error">Impossibile raggiungere /get_grid_info per questa griglia.</string>
+    <string name="custom_grid_refresh_info">Aggiorna info griglia</string>
+    <string name="custom_grid_refresh_success">Informazioni della griglia aggiornate.</string>
+    <string name="custom_grid_resolved_info_title">Informazioni griglia risolte</string>
+    <string name="custom_grid_save_changes">Salva modifiche</string>
     <string name="desktop_floater_close_cd">Chiudi %1$s</string>
     <string name="desktop_floater_geometry_cd">Sposta o ridimensiona %1$s</string>
     <string name="desktop_floater_geometry_done">Fine</string>
@@ -298,6 +312,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Disconnesso</string>
     <string name="mcp_bridge_relay_status_off">Spento</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Riconnessione (%1$s)… · nuovo tentativo tra %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Offline · in attesa della rete</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Il token di registrazione del relay deve essere separato dal token Bearer MCP locale.</string>
     <string name="mcp_bridge_relay_token_too_short">Il token di registrazione del relay deve contenere almeno 16 caratteri.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Host link-local o di metadati cloud bloccato.</string>
@@ -478,7 +493,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Seleziona tutto</string>
     <string name="offline_build_studio_subtitle">Area di lavoro prim locale · Nessun account o rete richiesta</string>
-    <string name="offline_build_studio_texture_label">Texture: %1$s</string>
+    <string name="offline_build_studio_texture_label">Trama: %1$s</string>
     <string name="offline_build_studio_title">Studio costruzione offline</string>
     <string name="offline_build_studio_viewport_cd">Vista 3D dello Studio di costruzione offline</string>
     <string name="offline_build_studio_viewport_fallback_body">L\'anteprima 3D è in pausa o non disponibile su questo dispositivo. I controlli numerici di Oggetto, Texture e Allinea restano pienamente attivi.</string>
@@ -800,6 +815,7 @@
     <string name="parcel_prim_usage_label">Prim %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Utilizzo prim della parcella</string>
     <string name="parcel_shared_media_title">Media condivisi</string>
+    <string name="persistent_map_mini_footer">Nord in alto · distanza %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Nascosto mentre lo Scudo privacy è attivo</string>
     <string name="privacy_shield_redacted_notification_title">Notifica privata</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Nuovo messaggio di gruppo</string>
@@ -1366,7 +1382,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_move">Sposta</string>
     <string name="shell_desktop_shortcut_build_rotate">Ruota</string>
     <string name="shell_desktop_shortcut_build_stretch">Allunga</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">Cambia pannello laterale</string>
+    <string name="shell_desktop_shortcut_command_palette">Palette comandi</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">Cambia finestre e pannelli</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cambia finestre e pannelli (indietro)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostica e statistiche</string>
     <string name="shell_desktop_shortcut_friends">Amici</string>
     <string name="shell_desktop_shortcut_group_build_mode">Modalità costruzione</string>
@@ -1415,6 +1433,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Importati %1$d prim (%2$d voci archivio) da %3$s.</item>
         <item quantity="other">Importati %1$d prim (%2$d voci archivio) da %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">L\'archivio supera il limite di %1$s voci di questo dispositivo.</string>
+    <string name="shell_dest_oar_limit_entry_size">Una voce dell\'archivio supera il limite di dimensione file di %1$s di questo dispositivo.</string>
+    <string name="shell_dest_oar_limit_prims">L\'archivio supera il limite di %1$s prim di questo dispositivo.</string>
+    <string name="shell_dest_oar_limit_total_size">L\'archivio supera il limite di dimensione decompressa di %1$s di questo dispositivo.</string>
     <string name="shell_dest_oar_open_failed">Impossibile aprire il file OAR di destinazione</string>
     <string name="shell_dest_password_reset_failed">Reimpostazione password non riuscita: %1$s</string>
     <string name="shell_dest_password_updated">Password aggiornata per %1$s.</string>
@@ -1575,6 +1597,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // AUTENTICAZIONE GRID</string>
     <string name="shell_login_delete_grid_cd">Elimina %1$s</string>
     <string name="shell_login_destination">Destinazione: %1$s</string>
+    <string name="shell_login_edit_grid_cd">Modifica %1$s</string>
     <string name="shell_login_enter_a_valid_region_name">Inserisci un nome regione valido, Regione/x/y/z o SLurl</string>
     <string name="shell_login_enter_an_opensim_login_uri">Inserisci un URI di accesso OpenSim. Linkpoint controlla automaticamente /get_grid_info e ripiega sull\'URI di accesso se non disponibile.</string>
     <string name="shell_login_expressive_viewer">VIEWER ESPRESSIVO</string>
@@ -1996,6 +2019,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Download incompleto: ricevuti %1$d di %2$d byte</item>
         <item quantity="other">Download incompleto: ricevuti %1$d di %2$d byte</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Spazio di archiviazione libero insufficiente (richiesti %1$s, disponibili %2$s)</string>
     <string name="shell_update_downloading_indeterminate">Download di Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% di Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download aggiornamento</string>
@@ -2055,6 +2079,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_distance">Distanza</string>
     <string name="split_detail_label_flags">Opzioni</string>
     <string name="split_detail_label_folders">Cartelle</string>
+    <string name="split_detail_label_heading">Direzione</string>
     <string name="split_detail_label_items">Elementi</string>
     <string name="split_detail_label_nearby_objects">Oggetti vicini</string>
     <string name="split_detail_label_position">Posizione</string>

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.view.SurfaceView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -91,7 +93,6 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
-import app.linkpoint.viewer.ui.components.consumeModalBackdropTaps
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -312,6 +313,7 @@ internal fun OfflineDressingRoomSheet(
 
     ThemedModalDialog(
         onDismissRequest = onDismiss,
+        paneTitle = displayTitle,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) { dismiss ->
         HingeSafeModalFrame(
@@ -344,7 +346,10 @@ internal fun OfflineDressingRoomSheet(
                         .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
                         .fillMaxWidth()
                         .heightIn(max = bounds.maxHeight)
-                        .consumeModalBackdropTaps()
+                        .semantics { isTraversalGroup = true }
+                        .pointerInput(Unit) {
+                            detectTapGestures {}
+                        }
                         .testTag("offline_dressing_room_sheet"),
                 ) {
                     Column(

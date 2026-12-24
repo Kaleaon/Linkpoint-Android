@@ -15,6 +15,8 @@ import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PIP_BOY_CROSSHAIR_ALPHA
+import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
 import java.util.Locale
 import java.util.UUID
@@ -361,14 +363,18 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
     specularHighlight: Color,
     radarSurfaceColor: Color,
     cyberpunkRadarColors: CyberpunkRadarColors? = null,
+    pipBoyTokens: PipBoyRuntimeContrastTokens? = null,
+    artDecoRadarColors: ArtDecoRadarColors? = null,
 ) {
     when (navChrome) {
         NavChrome.PIP_BOY -> {
             drawPipBoyRadarScope(
                 scopeCenter = scopeCenter,
                 outerRadius = shoutRadius,
-                primary = primary,
-                reticleStroke = reticleStroke,
+                primary = pipBoyTokens?.scopeCardinalTick ?: primary,
+                reticleStroke = pipBoyTokens?.scopeMinorTick ?: reticleStroke,
+                crosshairColor = pipBoyTokens?.scopeCrosshair ?: reticleStroke.copy(alpha = PIP_BOY_CROSSHAIR_ALPHA),
+                haloColor = pipBoyTokens?.scopeHalo ?: Color.Transparent,
             )
         }
 
@@ -481,6 +487,19 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             shoutRadius = shoutRadius,
             primary = primary,
             reticleStroke = reticleStroke,
+        )
+
+        NavChrome.LEFT_RAIL -> drawArtDecoRadarPerimeter(
+            scopeCenter = scopeCenter,
+            shoutRadius = shoutRadius,
+            colors = artDecoRadarColors ?: resolveArtDecoRadarColors(
+                metallic = null,
+                primary = primary,
+                secondary = secondary,
+                tertiary = primary,
+                okColor = primary,
+                radarSurfaceColor = radarSurfaceColor,
+            ),
         )
 
         else -> Unit

@@ -94,7 +94,27 @@ internal class CofSyncCoordinator(
         targetOrLinkIds: Set<UUID>,
     ): Boolean = withOptionalLock {
         if (targetOrLinkIds.isEmpty()) return@withOptionalLock true
-        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
+        removeLinksMatchingLocked(cofId, targetOrLinkIds)
+    }
+
+    /**
+     * Resolve `FT_CURRENT_OUTFIT` on demand and remove COF entries matching any ID in
+     * [targetOrLinkIds] (by entry `id` or `AT_LINK.assetId`).
+     * Fetches COF first if unloaded before scanning COF entries.
+     */
+    suspend fun removeLinksMatching(
+        targetOrLinkIds: Set<UUID>,
+    ): Boolean = withOptionalLock {
+        if (targetOrLinkIds.isEmpty()) return@withOptionalLock true
+        val cofId = resolveCofIdLocked() ?: return@withOptionalLock false
+        removeLinksMatchingLocked(cofId, targetOrLinkIds)
+    }
+
+    private suspend fun removeLinksMatchingLocked(
+        cofId: UUID,
+        targetOrLinkIds: Set<UUID>,
+    ): Boolean {
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return false
         val matchingIds =
             inventoryFlow.value.items[cofId]
                 .orEmpty()
@@ -102,7 +122,7 @@ internal class CofSyncCoordinator(
                     entry.id in targetOrLinkIds ||
                         (entry.assetType == ViewerSession.AT_LINK && entry.assetId in targetOrLinkIds)
                 }.map { it.id }
-        removeLinksByIdsLocked(cofId, matchingIds)
+        return removeLinksByIdsLocked(cofId, matchingIds)
     }
 
     /**
@@ -256,7 +276,7 @@ internal class CofSyncCoordinator(
         val repo = repositoryProvider()
         val beforeCofItemIds = inventoryFlow.value.items[cofId].orEmpty().mapTo(HashSet()) { it.id }
         val confirmedLinkIds = HashSet<UUID>()
-        val unconfirmedUdpLinks = mutableListOf<PendingCofLink>()
+        val unconfirmedLinks = mutableListOf<PendingCofLink>()
         val addedEntries = mutableListOf<InventoryItem>()
         var firstCreateError: Throwable? = null
         var anyCreateFailed = false
@@ -264,6 +284,7 @@ internal class CofSyncCoordinator(
 
         if (pendingLinks.isNotEmpty()) {
             var isPartialBatch = false
+            var partialWas2xx = false
             val batchResult =
                 try {
                     repo.createLinksWithVersions(cofId.toString(), pendingLinks.map { it.request })
@@ -273,6 +294,7 @@ internal class CofSyncCoordinator(
                     isPartialBatch = true
                     val cause = e.firstError
                     if (cause is AisHttpException && cause.statusCode in 200..299) {
+                        partialWas2xx = true
                         needsCofRefresh = true
                     } else {
                         if (firstCreateError == null) firstCreateError = cause
@@ -282,6 +304,7 @@ internal class CofSyncCoordinator(
                 } catch (e: AisHttpException) {
                     if (e.statusCode in 200..299) {
                         needsCofRefresh = true
+                        unconfirmedLinks += pendingLinks
                     } else {
                         if (firstCreateError == null) firstCreateError = e
                         anyCreateFailed = true
@@ -305,9 +328,7 @@ internal class CofSyncCoordinator(
                     val trimmed = batchResult.value.getOrNull(index)?.trim().orEmpty()
                     if (trimmed.isEmpty()) {
                         needsCofRefresh = true
-                        if (!batchResult.usedAis) {
-                            unconfirmedUdpLinks += pending
-                        }
+                        unconfirmedLinks += pending
                         continue
                     }
                     val parsed =
@@ -321,9 +342,7 @@ internal class CofSyncCoordinator(
                         }
                     if (parsed == Messages.NULL_UUID || parsed == pending.targetId || parsed == cofId) {
                         needsCofRefresh = true
-                        if (!batchResult.usedAis) {
-                            unconfirmedUdpLinks += pending
-                        }
+                        unconfirmedLinks += pending
                         continue
                     }
                     confirmedLinkIds += parsed
@@ -338,6 +357,9 @@ internal class CofSyncCoordinator(
                             assetId = pending.targetId,
                             flags = pending.flags,
                         )
+                }
+                if (partialWas2xx && limit < pendingLinks.size) {
+                    unconfirmedLinks += pendingLinks.subList(limit, pendingLinks.size)
                 }
             }
         }
@@ -374,11 +396,11 @@ internal class CofSyncCoordinator(
             }
         }
 
-        if (!refreshFailed && unconfirmedUdpLinks.isNotEmpty()) {
+        if (!refreshFailed && unconfirmedLinks.isNotEmpty()) {
             val refreshedItems = inventoryFlow.value.items[cofId].orEmpty()
             val matchedIds = HashSet<UUID>()
             var missingCount = 0
-            for (pending in unconfirmedUdpLinks) {
+            for (pending in unconfirmedLinks) {
                 val candidates = refreshedItems.filter { candidate ->
                     candidate.id != Messages.NULL_UUID &&
                         candidate.id != pending.targetId &&

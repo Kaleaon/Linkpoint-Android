@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,13 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +57,7 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -141,6 +138,7 @@ internal fun DeveloperSettingsScreen(
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
+            applyShellOverlayBottomPadding = true,
         ) {
             item(key = "dev_settings_overview_panel") {
                 ThemedToolPanel(
@@ -154,23 +152,43 @@ internal fun DeveloperSettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         SettingsAccentBadge(
-                            text = if (diagnosticHudEnabled) "3D HUD: ON" else "3D HUD: OFF",
+                            text = stringResource(
+                                if (diagnosticHudEnabled) {
+                                    R.string.settings_developer_badge_3d_hud_on
+                                } else {
+                                    R.string.settings_developer_badge_3d_hud_off
+                                },
+                            ),
                             accent = if (diagnosticHudEnabled) lp.ok else cs.outline,
                         )
                         SettingsAccentBadge(
-                            text = if (fileLogExportEnabled) "File Log Export: ON" else "File Log Export: OFF",
+                            text = stringResource(
+                                if (fileLogExportEnabled) {
+                                    R.string.settings_developer_badge_file_log_export_on
+                                } else {
+                                    R.string.settings_developer_badge_file_log_export_off
+                                },
+                            ),
                             accent = if (fileLogExportEnabled) lp.info else cs.outline,
                         )
                         SettingsAccentBadge(
-                            text = if (perfMonitorEnabled) "Perf Overlay: ON" else "Perf Overlay: OFF",
+                            text = stringResource(
+                                if (perfMonitorEnabled) {
+                                    R.string.settings_developer_badge_perf_overlay_on
+                                } else {
+                                    R.string.settings_developer_badge_perf_overlay_off
+                                },
+                            ),
                             accent = if (perfMonitorEnabled) cs.tertiary else cs.outline,
                         )
                         SettingsAccentBadge(
-                            text = when {
-                                keypadMode.hardwareDetected -> "Keypad Hardware: ON"
-                                keypadModeOverride -> "Keypad Preview: ON"
-                                else -> "Keypad Preview: OFF"
-                            },
+                            text = stringResource(
+                                when {
+                                    keypadMode.hardwareDetected -> R.string.settings_developer_badge_keypad_hardware_on
+                                    keypadModeOverride -> R.string.settings_developer_badge_keypad_preview_on
+                                    else -> R.string.settings_developer_badge_keypad_preview_off
+                                },
+                            ),
                             accent = if (keypadMode.isKeypadActive) lp.ok else cs.outline,
                         )
                     }
@@ -350,9 +368,9 @@ internal fun DeveloperSettingsScreen(
                         onCheckedChange = { host.setPerformanceMonitorEnabled(it) },
                         modifier = Modifier.testTag("dev_settings_perf_monitor_toggle"),
                     )
-                    Surface(
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+                    ThemedSurface(
+                        containerColor = cs.surfaceContainerLow,
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f)),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -461,7 +479,7 @@ internal fun DeveloperSettingsScreen(
                             .testTag("dev_settings_export_all_reports_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.settings_developer_settings_export_all_bug_reports_to, reports.size))
                     }
@@ -514,8 +532,8 @@ internal fun DeveloperSettingsScreen(
                     val statusMsg = exportFeedback ?: lastExport
                     if (!statusMsg.isNullOrBlank()) {
                         val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-                        Surface(
-                            color = statusColors.container,
+                        ThemedSurface(
+                            containerColor = statusColors.container,
                             contentColor = statusColors.content,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
@@ -534,9 +552,9 @@ internal fun DeveloperSettingsScreen(
             }
 
             item(key = "dev_settings_perf_hint_footer") {
-                Surface(
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(0.75.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                ThemedSurface(
+                    containerColor = cs.surfaceContainerLowest,
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f), width = 0.75.dp),
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -546,7 +564,7 @@ internal fun DeveloperSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Speed,
+                            imageVector = LinkpointIcons.System.PerformanceFps,
                             contentDescription = null,
                             tint = perfAccent,
                             modifier = Modifier.size(20.dp),

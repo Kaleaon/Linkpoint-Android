@@ -425,7 +425,10 @@ class AreaSearchPanelBehaviorTest {
         // Open filter sheet, enable For Sale, Copy, and Max Price 50, then Apply
         val _ = composeRule.onNodeWithTag("area_search_results_list")
             .performScrollToNode(hasTestTag("area_search_filter_row"))
-        val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        val _ = composeRule.onNodeWithTag("area_search_filter_button")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_search_filter_sheet").assertExists()
         val _ = composeRule.onNodeWithTag("area_filter_perm_copy").performScrollTo().assertHeightIsAtLeast(48.dp)

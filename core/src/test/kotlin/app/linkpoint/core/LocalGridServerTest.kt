@@ -14,12 +14,16 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectDecoder
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridOarCodec
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
@@ -53,8 +57,11 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ThreadPoolExecutor
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 class LocalGridServerTest {
     @Test
@@ -675,6 +682,264 @@ class LocalGridServerTest {
     }
 
     @Test
+    fun multiColliderXAxisPreservesTravelVelocityInBothOrders() {
+        val nearPrim = LocalSimPhysics.PrimCollider(
+            localId = 101L,
+            x = 130.0f,
+            y = 128.0f,
+            z = 25.5f,
+            sx = 1.0f,
+            sy = 2.0f,
+            sz = 3.0f,
+        )
+        val farPrim = LocalSimPhysics.PrimCollider(
+            localId = 102L,
+            x = 130.06f,
+            y = 128.0f,
+            z = 25.5f,
+            sx = 1.0f,
+            sy = 2.0f,
+            sz = 3.0f,
+        )
+        val orders = listOf(listOf(nearPrim, farPrim), listOf(farPrim, nearPrim))
+
+        // Walking +X into two overlapping prims stops at the earliest blocking minX face in both orders.
+        val walkPosX = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.AT_POS)
+        val expectedPosXStop = nearPrim.minX - LocalSimPhysics.AVATAR_RADIUS
+        for (colliders in orders) {
+            var state = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+            repeat(40) {
+                state = LocalSimPhysics.step(state, walkPosX, colliders, LocalGridServer.TERRAIN_HEIGHT)
+            }
+            assertEquals(expectedPosXStop, state.x, 1e-4f)
+            assertEquals(0f, state.vx, 1e-4f)
+            assertFalse(
+                "Avatar must stay outside both X colliders when walking +X",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+
+        // Walking -X into the same overlapping prims stops at the earliest blocking maxX face in both orders.
+        val walkNegX = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.AT_NEG)
+        val expectedNegXStop = farPrim.maxX + LocalSimPhysics.AVATAR_RADIUS
+        for (colliders in orders) {
+            var state = LocalSimPhysics.AvatarPhysicsState(x = 132.5f, y = 128.0f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+            repeat(40) {
+                state = LocalSimPhysics.step(state, walkNegX, colliders, LocalGridServer.TERRAIN_HEIGHT)
+            }
+            assertEquals(expectedNegXStop, state.x, 1e-4f)
+            assertEquals(0f, state.vx, 1e-4f)
+            assertFalse(
+                "Avatar must stay outside both X colliders when walking -X",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+
+        // Regression: when a first collider clamps X and a second collider overlaps with its center behind oldPos,
+        // preserving travelVx clamps to the entry face rather than snapping forward into the first collider.
+        val blockingAhead = LocalSimPhysics.PrimCollider(
+            localId = 103L,
+            x = 129.0f,
+            y = 128.0f,
+            z = 25.5f,
+            sx = 1.0f,
+            sy = 2.0f,
+            sz = 3.0f,
+        )
+        val overlappingBehindMidpoint = LocalSimPhysics.PrimCollider(
+            localId = 104L,
+            x = 127.85f,
+            y = 128.0f,
+            z = 25.5f,
+            sx = 0.5f,
+            sy = 2.0f,
+            sz = 3.0f,
+        )
+        for (colliders in listOf(listOf(blockingAhead, overlappingBehindMidpoint), listOf(overlappingBehindMidpoint, blockingAhead))) {
+            val start = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+            val next = LocalSimPhysics.step(start, walkPosX, colliders, LocalGridServer.TERRAIN_HEIGHT)
+            assertEquals(overlappingBehindMidpoint.minX - LocalSimPhysics.AVATAR_RADIUS, next.x, 1e-4f)
+            assertEquals(0f, next.vx, 1e-4f)
+            assertFalse(
+                "Avatar must not be snapped into the ahead X collider when travelVx is preserved",
+                LocalSimPhysics.intersectsAnyCollider(next.x, next.y, next.z, next.halfHeight, colliders),
+            )
+        }
+    }
+
+    @Test
+    fun multiColliderYAxisPreservesTravelVelocityInBothOrders() {
+        val nearPrim = LocalSimPhysics.PrimCollider(
+            localId = 201L,
+            x = 128.0f,
+            y = 130.0f,
+            z = 25.5f,
+            sx = 2.0f,
+            sy = 1.0f,
+            sz = 3.0f,
+        )
+        val farPrim = LocalSimPhysics.PrimCollider(
+            localId = 202L,
+            x = 128.0f,
+            y = 130.06f,
+            z = 25.5f,
+            sx = 2.0f,
+            sy = 1.0f,
+            sz = 3.0f,
+        )
+        val orders = listOf(listOf(nearPrim, farPrim), listOf(farPrim, nearPrim))
+
+        // Walking +Y (LEFT_POS with yaw = 0) into two overlapping prims stops at the earliest blocking minY face.
+        val walkPosY = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.LEFT_POS)
+        val expectedPosYStop = nearPrim.minY - LocalSimPhysics.AVATAR_RADIUS
+        for (colliders in orders) {
+            var state = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+            repeat(40) {
+                state = LocalSimPhysics.step(state, walkPosY, colliders, LocalGridServer.TERRAIN_HEIGHT)
+            }
+            assertEquals(expectedPosYStop, state.y, 1e-4f)
+            assertEquals(0f, state.vy, 1e-4f)
+            assertFalse(
+                "Avatar must stay outside both Y colliders when walking +Y",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+
+        // Walking -Y (LEFT_NEG with yaw = 0) into the same overlapping prims stops at the earliest blocking maxY face.
+        val walkNegY = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.LEFT_NEG)
+        val expectedNegYStop = farPrim.maxY + LocalSimPhysics.AVATAR_RADIUS
+        for (colliders in orders) {
+            var state = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 132.5f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+            repeat(40) {
+                state = LocalSimPhysics.step(state, walkNegY, colliders, LocalGridServer.TERRAIN_HEIGHT)
+            }
+            assertEquals(expectedNegYStop, state.y, 1e-4f)
+            assertEquals(0f, state.vy, 1e-4f)
+            assertFalse(
+                "Avatar must stay outside both Y colliders when walking -Y",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+
+        // Regression: when X resolution places the avatar into a corner alongside a second Y collider whose center is
+        // behind oldPos, preserving travelVy clamps to the entry face rather than snapping forward into blockingAhead.
+        val blockingAhead = LocalSimPhysics.PrimCollider(
+            localId = 203L,
+            x = 128.0f,
+            y = 128.9f,
+            z = 25.5f,
+            sx = 2.0f,
+            sy = 1.0f,
+            sz = 3.0f,
+        )
+        val overlappingBehindMidpoint = LocalSimPhysics.PrimCollider(
+            localId = 204L,
+            x = 127.3f,
+            y = 127.85f,
+            z = 25.5f,
+            sx = 0.6f,
+            sy = 0.5f,
+            sz = 3.0f,
+        )
+        val cornerWallX = LocalSimPhysics.PrimCollider(
+            localId = 205L,
+            x = 128.6f,
+            y = 128.0f,
+            z = 25.5f,
+            sx = 1.0f,
+            sy = 2.0f,
+            sz = 3.0f,
+        )
+        val diagPosXY = LocalSimPhysics.AvatarControlInput(
+            controlFlags = app.linkpoint.core.net.AgentControl.AT_POS or app.linkpoint.core.net.AgentControl.LEFT_POS,
+        )
+        val cornerColliders = listOf(blockingAhead, overlappingBehindMidpoint, cornerWallX)
+        val start = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = LocalGridServer.SPAWN_Z, yaw = 0f)
+        val next = LocalSimPhysics.step(start, diagPosXY, cornerColliders, LocalGridServer.TERRAIN_HEIGHT)
+        assertEquals(overlappingBehindMidpoint.minY - LocalSimPhysics.AVATAR_RADIUS, next.y, 1e-4f)
+        assertEquals(0f, next.vy, 1e-4f)
+        assertFalse(
+            "Avatar must not be snapped into the ahead Y collider when travelVy is preserved",
+            LocalSimPhysics.intersectsAnyCollider(next.x, next.y, next.z, next.halfHeight, cornerColliders),
+        )
+    }
+
+    @Test
+    fun multiColliderImmediateNegativeXImpactPreservesTravelVelocityInBothOrders() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT
+        val start = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = z, yaw = 0f)
+        // Mirror the existing positive-X overlap regression: the second collider's midpoint
+        // is ahead of the entry position, so zeroing vx mid-loop would snap into the wall.
+        val wall = LocalSimPhysics.PrimCollider(
+            localId = 203L,
+            x = 127.20f,
+            y = 128.0f,
+            z = terrain + 1.5f,
+            sx = 1.0f,
+            sy = 4.0f,
+            sz = 3.0f,
+        )
+        val trim = LocalSimPhysics.PrimCollider(
+            localId = 204L,
+            x = 128.025f,
+            y = 128.0f,
+            z = terrain + 1.5f,
+            sx = 0.45f,
+            sy = 4.0f,
+            sz = 3.0f,
+        )
+        val walkNegX = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.AT_NEG)
+        val expectedX = trim.maxX + LocalSimPhysics.AVATAR_RADIUS
+        for (colliders in listOf(listOf(wall, trim), listOf(trim, wall))) {
+            val stepped = LocalSimPhysics.step(start, walkNegX, colliders, terrain)
+            assertEquals(expectedX, stepped.x, 1e-4f)
+            assertEquals(start.y, stepped.y, 1e-4f)
+            assertEquals(0f, stepped.vx, 1e-4f)
+            assertFalse(LocalSimPhysics.intersectsAnyCollider(stepped.x, stepped.y, stepped.z, stepped.halfHeight, colliders))
+        }
+    }
+
+    @Test
+    fun multiColliderImmediateYImpactPreservesTravelVelocityAndOrthogonalPositionInBothOrders() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT
+        val start = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = z, yaw = 0f)
+        // Both faces are initially clear and intersect the next single-tick destination.
+        // Check this exact impact tick, not only the eventual stop after several ticks.
+        for (direction in listOf(1f, -1f)) {
+            val wall = LocalSimPhysics.PrimCollider(
+                localId = 211L,
+                x = 128.0f,
+                y = 128.0f + direction * 0.95f,
+                z = terrain + 1.5f,
+                sx = 4.0f,
+                sy = 1.0f,
+                sz = 3.0f,
+            )
+            val trim = LocalSimPhysics.PrimCollider(
+                localId = 212L,
+                x = 128.0f,
+                y = 128.0f + direction * 0.88f,
+                z = terrain + 1.5f,
+                sx = 4.0f,
+                sy = 1.0f,
+                sz = 3.0f,
+            )
+            val control = if (direction > 0f) app.linkpoint.core.net.AgentControl.LEFT_POS else app.linkpoint.core.net.AgentControl.LEFT_NEG
+            val walk = LocalSimPhysics.AvatarControlInput(controlFlags = control)
+            val expectedY = if (direction > 0f) trim.minY - LocalSimPhysics.AVATAR_RADIUS else trim.maxY + LocalSimPhysics.AVATAR_RADIUS
+            for (colliders in listOf(listOf(wall, trim), listOf(trim, wall))) {
+                val stepped = LocalSimPhysics.step(start, walk, colliders, terrain)
+                assertEquals(start.x, stepped.x, 1e-4f)
+                assertEquals(expectedY, stepped.y, 1e-4f)
+                assertEquals(0f, stepped.vy, 1e-4f)
+                assertFalse(LocalSimPhysics.intersectsAnyCollider(stepped.x, stepped.y, stepped.z, stepped.halfHeight, colliders))
+            }
+        }
+    }
+
+    @Test
     fun gravityDescendsSmoothlyWhenFlyTurnsOffMidAir() {
         val startZ = LocalGridServer.TERRAIN_HEIGHT + 11f
         var state = LocalSimPhysics.AvatarPhysicsState(
@@ -746,6 +1011,152 @@ class LocalGridServerTest {
             state = LocalSimPhysics.step(state, LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.YAW_NEG), colliders, LocalGridServer.TERRAIN_HEIGHT)
         }
         assertEquals(initialYaw, state.yaw, 1e-3f)
+    }
+
+    @Test
+    fun crouchTransitionsAnchorHorizontalCollisionToGroundedFeet() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val colliders = LocalGridServer.SCENE_COLLIDERS
+        val platform = colliders.first { it.localId == 3L }
+
+        // 1. Standing up from crouch on an elevated prim keeps the avatar on the prim without horizontal ejection.
+        val standingOnPlatform = LocalSimPhysics.AvatarPhysicsState(
+            x = platform.x,
+            y = platform.y,
+            z = platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            grounded = true,
+        )
+        val crouchedOnPlatform = LocalSimPhysics.step(
+            standingOnPlatform,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.UP_NEG),
+            colliders,
+            terrain,
+        )
+        assertTrue("Avatar should crouch on elevated prim", crouchedOnPlatform.crouching)
+        assertEquals(platform.x, crouchedOnPlatform.x, 1e-4f)
+        assertEquals(platform.y, crouchedOnPlatform.y, 1e-4f)
+        assertEquals(platform.maxZ + LocalSimPhysics.CROUCH_HALF_HEIGHT, crouchedOnPlatform.z, 1e-4f)
+
+        val stoodUpOnPlatform = LocalSimPhysics.step(
+            crouchedOnPlatform,
+            LocalSimPhysics.AvatarControlInput(0L),
+            colliders,
+            terrain,
+        )
+        org.junit.Assert.assertFalse("Releasing crouch on elevated prim should stand up", stoodUpOnPlatform.crouching)
+        assertTrue("Avatar should remain grounded on elevated prim", stoodUpOnPlatform.grounded)
+        assertEquals(platform.x, stoodUpOnPlatform.x, 1e-4f)
+        assertEquals(platform.y, stoodUpOnPlatform.y, 1e-4f)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, stoodUpOnPlatform.z, 1e-4f)
+        assertEquals(platform.maxZ, stoodUpOnPlatform.supportHeight, 1e-4f)
+        org.junit.Assert.assertFalse(
+            "Standing up on elevated prim must not intersect any collider",
+            LocalSimPhysics.intersectsAnyCollider(
+                stoodUpOnPlatform.x,
+                stoodUpOnPlatform.y,
+                stoodUpOnPlatform.z,
+                stoodUpOnPlatform.halfHeight,
+                colliders,
+            ),
+        )
+
+        // 2. Starting crouch while walking toward a low 0.4m obstacle must still collide with it.
+        val lowObstacle = LocalSimPhysics.PrimCollider(
+            localId = 201L,
+            x = 130.5f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 0.2f,
+            sx = 1.0f,
+            sy = 2.0f,
+            sz = 0.4f,
+        )
+        val expectedStopX = lowObstacle.minX - LocalSimPhysics.AVATAR_RADIUS
+        val nextToObstacle = LocalSimPhysics.AvatarPhysicsState(
+            x = expectedStopX - 0.02f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+        )
+        val crouchedIntoObstacle = LocalSimPhysics.step(
+            nextToObstacle,
+            LocalSimPhysics.AvatarControlInput(
+                app.linkpoint.core.net.AgentControl.UP_NEG or app.linkpoint.core.net.AgentControl.AT_POS,
+            ),
+            listOf(lowObstacle),
+            terrain,
+        )
+        assertTrue("Avatar should enter crouch", crouchedIntoObstacle.crouching)
+        assertEquals(expectedStopX, crouchedIntoObstacle.x, 1e-4f)
+        assertEquals(0f, crouchedIntoObstacle.vx, 1e-4f)
+        assertEquals(terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT, crouchedIntoObstacle.z, 1e-4f)
+
+        // 3. Jumping from crouch on an elevated prim must not eject the avatar horizontally off the prim.
+        val jumpedFromCrouch = LocalSimPhysics.step(
+            crouchedOnPlatform,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.UP_POS),
+            colliders,
+            terrain,
+        )
+        org.junit.Assert.assertFalse("Jumping from crouch should exit crouch", jumpedFromCrouch.crouching)
+        org.junit.Assert.assertFalse("Jumping from crouch should become airborne", jumpedFromCrouch.grounded)
+        assertEquals(LocalSimPhysics.JUMP_VELOCITY, jumpedFromCrouch.vz, 1e-4f)
+        assertEquals(platform.x, jumpedFromCrouch.x, 1e-4f)
+        assertEquals(platform.y, jumpedFromCrouch.y, 1e-4f)
+
+        // 4. Starting flight from crouch on an elevated prim must not eject the avatar horizontally off the prim.
+        val flewFromCrouch = LocalSimPhysics.step(
+            crouchedOnPlatform,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.FLY),
+            colliders,
+            terrain,
+        )
+        assertTrue("Toggling flight from crouch should enter flying state", flewFromCrouch.flying)
+        org.junit.Assert.assertFalse("Flying from crouch should exit crouch", flewFromCrouch.crouching)
+        org.junit.Assert.assertFalse("Flying from crouch should not be grounded", flewFromCrouch.grounded)
+        assertEquals(platform.x, flewFromCrouch.x, 1e-4f)
+        assertEquals(platform.y, flewFromCrouch.y, 1e-4f)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, flewFromCrouch.z, 1e-4f)
+        org.junit.Assert.assertFalse(
+            "Starting flight from crouch on elevated prim must not intersect any collider",
+            LocalSimPhysics.intersectsAnyCollider(
+                flewFromCrouch.x,
+                flewFromCrouch.y,
+                flewFromCrouch.z,
+                flewFromCrouch.halfHeight,
+                colliders,
+            ),
+        )
+
+        // 5. Standing up while walking into an overhang blocks at the overhang face using full standing height.
+        val overhang = LocalSimPhysics.PrimCollider(
+            localId = 202L,
+            x = 131.0f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 2.0f,
+            sx = 2.0f,
+            sy = 4.0f,
+            sz = 1.0f,
+        )
+        val expectedOverhangStopX = overhang.minX - LocalSimPhysics.AVATAR_RADIUS
+        val crouchedBeforeOverhang = LocalSimPhysics.AvatarPhysicsState(
+            x = expectedOverhangStopX - 0.02f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = true,
+        )
+        val stoodIntoOverhang = LocalSimPhysics.step(
+            crouchedBeforeOverhang,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS),
+            listOf(overhang),
+            terrain,
+        )
+        org.junit.Assert.assertFalse("Avatar outside overhang should stand up", stoodIntoOverhang.crouching)
+        assertEquals(expectedOverhangStopX, stoodIntoOverhang.x, 1e-4f)
+        assertEquals(0f, stoodIntoOverhang.vx, 1e-4f)
+        assertEquals(terrain + LocalSimPhysics.STANDING_HALF_HEIGHT, stoodIntoOverhang.z, 1e-4f)
     }
 
     @Test
@@ -4200,6 +4611,7 @@ class LocalGridServerTest {
             val port = server.endpoint.udpPort
 
             DatagramSocket().use { socket ->
+                socket.receiveBufferSize = 2 * 1024 * 1024
                 socket.soTimeout = 150
                 var seq = 1
                 fun sendMsg(msg: Outgoing) {
@@ -4211,13 +4623,24 @@ class LocalGridServerTest {
 
                 val buf = ByteArray(8192)
                 var sawHandshake = false
-                val initDeadline = System.currentTimeMillis() + 2_000
-                while (System.currentTimeMillis() < initDeadline && !sawHandshake) {
+                var initialObjectUpdates = 0
+                var initialTerrainPatches = 0
+                val expectedInitialObjectUpdates = initialPrims.size + 1 // 260 prims + self avatar
+                val expectedInitialTerrainPatches = 256 // 16x16 terrain patches
+                val initDeadline = System.currentTimeMillis() + 3_000
+                while (
+                    System.currentTimeMillis() < initDeadline &&
+                    (!sawHandshake || initialObjectUpdates < expectedInitialObjectUpdates || initialTerrainPatches < expectedInitialTerrainPatches)
+                ) {
                     val dp = DatagramPacket(buf, buf.size)
                     try {
                         socket.receive(dp)
                         val p = PacketCodec.decode(buf, dp.length)
-                        if (p.messageId == Msg.RegionHandshake) sawHandshake = true
+                        when (p.messageId) {
+                            Msg.RegionHandshake -> sawHandshake = true
+                            Msg.ObjectUpdate -> initialObjectUpdates++
+                            Msg.LayerData -> initialTerrainPatches++
+                        }
                     } catch (_: java.net.SocketTimeoutException) { }
                 }
                 assertTrue("Expected RegionHandshake", sawHandshake)
@@ -4260,6 +4683,913 @@ class LocalGridServerTest {
                 assertTrue("All KillObject packets must be reliable", allReliable)
                 assertEquals(listOf(255, 5), chunkSizes)
                 assertEquals((1001L..1260L).toSet(), killedIds)
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun localGridServerHonorsConfiguredWorkerQueueBodyAndUdpBudgets(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-config").toFile()
+        val customConfig = app.linkpoint.core.sim.LocalGridServerConfig(
+            maxHttpWorkers = 3,
+            maxHttpQueueCapacity = 6,
+            maxHttpBodyBytes = 128,
+            udpSocketBufferBytes = 128 * 1024,
+        )
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            config = customConfig,
+        ).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            assertEquals(3, server.httpWorkerMaxPoolSize)
+            assertEquals(6, server.httpQueueCapacity)
+            assertEquals(128, server.maxHttpBodyBytes)
+            assertEquals(128 * 1024, server.targetUdpBufferBytes)
+
+            val oversizedBody = ByteArray(256) { 'a'.code.toByte() }
+            val response = http.post(
+                url = server.endpoint.loginUrl,
+                body = oversizedBody,
+                contentType = "text/xml",
+            )
+            assertEquals("Bodies exceeding configured maxHttpBodyBytes must return 413", 413, response.status)
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun localGridServerTrimMemoryClearsMapTilePrunesStaleAuthTightensWorkersAndPreservesConnectedPeers(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-trim").toFile()
+        var nowMs = 100_000L
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            inviteCode = "secret123",
+            clock = { nowMs },
+        ).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+
+            // 1. Populate the cached map tile.
+            assertFalse(server.hasCachedMapTile)
+            val mapUrl = "http://127.0.0.1:${server.endpoint.httpPort}/map/map-1-1000-1000-objects.jpg"
+            val tileBefore = http.get(mapUrl)
+            assertEquals(200, tileBefore.status)
+            assertTrue("Expected map tile cache to be populated", server.hasCachedMapTile)
+
+            // 2. Connect a resident peer over UDP (UseCircuitCode) so we can verify trimMemory never disconnects active peers.
+            val login = LoginClient.login(http, LoginRequest(grid, "Trim Resident", "secret123", deviceId = "trim-peer"))
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val target = InetAddress.getByName(login.simIp)
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 3_000
+                val msg = Messages.useCircuitCode(login.circuitCode, sid, aid)
+                val bytes = PacketCodec.encode(1, PacketFlags.RELIABLE, msg.id, msg.body)
+                socket.send(DatagramPacket(bytes, bytes.size, target, login.simPort))
+                val buf = ByteArray(65_507)
+                val deadline = System.currentTimeMillis() + 3_000L
+                var acked = false
+                while (System.currentTimeMillis() < deadline && !acked) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    socket.receive(dp)
+                    val packet = PacketCodec.decode(buf, dp.length)
+                    if (packet.messageId == Msg.PacketAck) {
+                        acked = true
+                    }
+                }
+                assertTrue("Expected PacketAck for UseCircuitCode", acked)
+            }
+            assertEquals(1, server.connectedPeerCount)
+
+            // 3. Record a single failed login attempt (not locked out) and let it expire.
+            val _ = runCatching {
+                LoginClient.login(http, LoginRequest(grid, "Wrong Resident", "bad-code", deviceId = "bad-peer"))
+            }
+            assertEquals(1, server.trackedLoginFailureCount)
+
+            // Advance past lockout window so the stale auth failure bucket becomes expired.
+            nowMs += LocalGridServer.LOGIN_LOCKOUT_MS + 1_000L
+
+            // MODERATE trim clears cached map tile and expired auth failure without disconnecting peers.
+            server.trimMemory(MemoryTrimTier.MODERATE)
+            assertFalse("MODERATE trim must clear cached map tile", server.hasCachedMapTile)
+            assertEquals("MODERATE trim must prune expired auth failures", 0, server.trackedLoginFailureCount)
+            assertEquals("MODERATE trim must not disconnect active peers", 1, server.connectedPeerCount)
+
+            // Map tile regenerates cleanly after trim.
+            val tileAfter = http.get(mapUrl)
+            assertEquals(200, tileAfter.status)
+            assertTrue(server.hasCachedMapTile)
+
+            // NORMAL trim clears map tile and tightens HTTP worker keep-alive time.
+            server.trimMemory(MemoryTrimTier.NORMAL)
+            assertFalse(server.hasCachedMapTile)
+            assertEquals(1_000L, server.currentHttpKeepAliveMs)
+            assertEquals(1, server.connectedPeerCount)
+
+            // AGGRESSIVE trim clears non-locked-out failures, tightens keep-alive to 1ms, and still preserves active peer.
+            val _ = runCatching {
+                LoginClient.login(http, LoginRequest(grid, "Wrong Resident", "bad-code", deviceId = "bad-peer-2"))
+            }
+            assertEquals(1, server.trackedLoginFailureCount)
+            server.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals("AGGRESSIVE trim must shed non-locked-out auth buckets", 0, server.trackedLoginFailureCount)
+            assertEquals(1L, server.currentHttpKeepAliveMs)
+            assertEquals("LocalGridServer.trimMemory must not disconnect active peers", 1, server.connectedPeerCount)
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    private fun assertQuatRotationEquals(expected: Quat, actual: Quat, tol: Float = 1e-3f) {
+        val e = expected.normalized()
+        val a = actual.normalized()
+        val dot = abs(e.dot(a))
+        assertTrue("Expected rotation $e to match $a (|dot|=$dot)", dot >= 1f - tol)
+    }
+
+    @Test
+    fun sitOnPrimRotatesSitOffsetAndComputesParentLocalRotationForYawPitchAndRoll() {
+        val yaw90 = Quat.aroundZ((PI / 2.0).toFloat())
+        val yawPrim = LocalSimPhysics.PrimCollider(
+            localId = 101L,
+            x = 130f,
+            y = 120f,
+            z = 26f,
+            sx = 2f,
+            sy = 1f,
+            sz = 1f,
+            rotation = yaw90,
+        )
+        val avatarYaw = 0.4f
+        val start = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = LocalGridServer.SPAWN_Z,
+            yaw = avatarYaw,
+        )
+        val sitLocal = Vec3(1.5f, -0.5f, 0.8f)
+        val seatedYaw = LocalSimPhysics.sitOnPrim(start, yawPrim, sitLocal.x, sitLocal.y, sitLocal.z)
+        val expectedYawWorld = Vec3(yawPrim.x, yawPrim.y, yawPrim.z) + yaw90.rotate(sitLocal)
+        assertEquals(expectedYawWorld.x, seatedYaw.x, 1e-4f)
+        assertEquals(expectedYawWorld.y, seatedYaw.y, 1e-4f)
+        assertEquals(expectedYawWorld.z, seatedYaw.z, 1e-4f)
+        assertQuatRotationEquals(Quat.aroundZ(avatarYaw), yaw90 * seatedYaw.sitLocalRotation)
+
+        val pitchedRot = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), (PI / 4.0).toFloat())
+        val pitchedPrim = LocalSimPhysics.PrimCollider(
+            localId = 102L,
+            x = 140f,
+            y = 125f,
+            z = 28f,
+            sx = 2f,
+            sy = 2f,
+            sz = 1f,
+            rotation = pitchedRot,
+        )
+        val seatedPitch = LocalSimPhysics.sitOnPrim(start, pitchedPrim, sitLocal.x, sitLocal.y, sitLocal.z)
+        val expectedPitchWorld = Vec3(pitchedPrim.x, pitchedPrim.y, pitchedPrim.z) + pitchedRot.rotate(sitLocal)
+        assertEquals(expectedPitchWorld.x, seatedPitch.x, 1e-4f)
+        assertEquals(expectedPitchWorld.y, seatedPitch.y, 1e-4f)
+        assertEquals(expectedPitchWorld.z, seatedPitch.z, 1e-4f)
+        assertQuatRotationEquals(Quat.aroundZ(avatarYaw), pitchedRot * seatedPitch.sitLocalRotation)
+
+        val rolledRot = Quat.fromAxisAngle(Vec3(1f, 0f, 0f), (-PI / 3.0).toFloat())
+        val rolledPrim = LocalSimPhysics.PrimCollider(
+            localId = 103L,
+            x = 135f,
+            y = 135f,
+            z = 27f,
+            sx = 1f,
+            sy = 2f,
+            sz = 1f,
+            rotation = rolledRot,
+        )
+        val seatedRoll = LocalSimPhysics.sitOnPrim(start, rolledPrim, sitLocal.x, sitLocal.y, sitLocal.z)
+        val expectedRollWorld = Vec3(rolledPrim.x, rolledPrim.y, rolledPrim.z) + rolledRot.rotate(sitLocal)
+        assertEquals(expectedRollWorld.x, seatedRoll.x, 1e-4f)
+        assertEquals(expectedRollWorld.y, seatedRoll.y, 1e-4f)
+        assertEquals(expectedRollWorld.z, seatedRoll.z, 1e-4f)
+        assertQuatRotationEquals(Quat.aroundZ(avatarYaw), rolledRot * seatedRoll.sitLocalRotation)
+
+        // STAND_UP resets sitLocalRotation to IDENTITY.
+        val stood = LocalSimPhysics.step(
+            seatedRoll,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP),
+            listOf(rolledPrim),
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertEquals(0L, stood.seatedOnLocalId)
+        assertEquals(Quat.IDENTITY, stood.sitLocalRotation)
+
+        // SIT_ON_GROUND resets sitLocalRotation to IDENTITY.
+        val groundSat = LocalSimPhysics.step(
+            stood.copy(sitLocalRotation = seatedRoll.sitLocalRotation),
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.SIT_ON_GROUND),
+            listOf(rolledPrim),
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertTrue(groundSat.sittingOnGround)
+        assertEquals(Quat.IDENTITY, groundSat.sitLocalRotation)
+    }
+
+    @Test
+    fun sittingOnRotatedPrimEncodesParentLocalQuaternionMatchesWorldTransformChatMapAndStandUp() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-rotated-sit").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            val yawPrimRot = Quat.aroundZ((PI / 2.0).toFloat())
+            val yawPrimId = UUID(0x7777, 10L)
+            val yawPrim = LocalScenePrim(
+                localId = 10L,
+                name = "Rotated Chair",
+                x = 132f,
+                y = 124f,
+                z = LocalGridServer.TERRAIN_HEIGHT + 1f,
+                sx = 2f,
+                sy = 2f,
+                sz = 2f,
+                fullId = yawPrimId,
+                rotation = yawPrimRot,
+            )
+            val pitchedPrimRot = (
+                Quat.fromAxisAngle(Vec3(0f, 1f, 0f), (PI / 3.0).toFloat()) *
+                    Quat.fromAxisAngle(Vec3(1f, 0f, 0f), (PI / 6.0).toFloat())
+                ).normalized()
+            val pitchedPrimId = UUID(0x7777, 11L)
+            val pitchedPrim = LocalScenePrim(
+                localId = 11L,
+                name = "Tilted Bench",
+                x = 140f,
+                y = 132f,
+                z = LocalGridServer.TERRAIN_HEIGHT + 2f,
+                sx = 2f,
+                sy = 2f,
+                sz = 1f,
+                fullId = pitchedPrimId,
+                rotation = pitchedPrimRot,
+            )
+            server.replaceSceneObjects(listOf(yawPrim, pitchedPrim))
+
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "rot-sit"))
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val addr = InetAddress.getByName("127.0.0.1")
+            val port = server.endpoint.udpPort
+            val scene = SceneStore()
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 150
+                var seq = 1
+                fun sendMsg(msg: Outgoing) {
+                    val bytes = PacketCodec.encode(seq++, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, addr, port))
+                }
+                sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+
+                val buf = ByteArray(8192)
+                val initDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < initDeadline &&
+                    (scene.findByFullId(aid) == null || scene.findByFullId(yawPrimId) == null || scene.findByFullId(pitchedPrimId) == null)
+                ) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            val _ = scene.process(Received(p.messageId, p.body))
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertTrue("Expected initial scene objects and avatar", scene.findByFullId(yawPrimId) != null && scene.findByFullId(aid) != null)
+
+                // Set initial avatar world yaw to 0.6 rad before sitting.
+                val initialYaw = 0.6f
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = 25f,
+                        controlFlags = 0L,
+                        bodyYaw = initialYaw,
+                    ),
+                )
+                val yawDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < yawDeadline) {
+                    val me = scene.findByFullId(aid)
+                    if (me != null && abs(me.rotation.dot(Quat.aroundZ(initialYaw))) > 0.999f) break
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            val _ = scene.process(Received(p.messageId, p.body))
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+
+                // 1. Sit on the 90-degree yaw prim with custom non-zero offset (2.0, -1.0, 0.8).
+                val sitOffset = Vec3(2.0f, -1.0f, 0.8f)
+                sendMsg(Messages.agentRequestSit(aid, sid, yawPrimId, sitOffset.x, sitOffset.y, sitOffset.z))
+                sendMsg(Messages.agentSit(aid, sid))
+
+                var sitResponse: Incoming.AvatarSitResponse? = null
+                val sitDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < sitDeadline &&
+                    (sitResponse == null || scene.findByFullId(aid)?.parentId != 10L)
+                ) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        when (p.messageId) {
+                            Msg.AvatarSitResponse -> {
+                                val parsed = Messages.parse(p.messageId, p.body) as? Incoming.AvatarSitResponse
+                                if (parsed?.targetId == yawPrimId) sitResponse = parsed
+                            }
+
+                            Msg.ObjectUpdate -> {
+                                val _ = scene.process(Received(p.messageId, p.body))
+                            }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                val resp = requireNotNull(sitResponse) { "Expected AvatarSitResponse for rotated chair" }
+                val expectedLocalRot = LocalSimPhysics.sitLocalRotationFor(yawPrimRot, initialYaw)
+                assertQuatRotationEquals(expectedLocalRot, resp.sitRotation)
+
+                val seatedAvatar = requireNotNull(scene.findByFullId(aid))
+                assertEquals(10L, seatedAvatar.parentId)
+                assertQuatRotationEquals(expectedLocalRot, seatedAvatar.rotation)
+                val (worldPos, worldRot) = requireNotNull(scene.worldTransform(seatedAvatar))
+                val expectedWorldPos = Vec3(yawPrim.x, yawPrim.y, yawPrim.z) + yawPrimRot.rotate(sitOffset)
+                assertEquals(expectedWorldPos.x, worldPos.x, 0.01f)
+                assertEquals(expectedWorldPos.y, worldPos.y, 0.01f)
+                assertEquals(expectedWorldPos.z, worldPos.z, 0.01f)
+                assertQuatRotationEquals(Quat.aroundZ(initialYaw), worldRot)
+
+                // 2. ChatFromSimulator and MapItemReply must report rotated world coordinates.
+                sendMsg(Messages.chatFromViewer(aid, sid, "Rotated seat chat", 1, 0))
+                val regionHandle = ((LocalGridServer.REGION_X.toLong() * 256L) shl 32) or
+                    ((LocalGridServer.REGION_Y.toLong() * 256L) and 0xFFFFFFFFL)
+                sendMsg(Messages.mapItemRequest(aid, sid, app.linkpoint.core.net.MapItemType.AGENT_LOCATIONS, regionHandle))
+
+                var chatPos: FloatArray? = null
+                var mapItem: app.linkpoint.core.net.MapItemInfo? = null
+                val queryDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < queryDeadline && (chatPos == null || mapItem == null)) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        when (p.messageId) {
+                            Msg.ChatFromSimulator -> {
+                                val parsed = Messages.parse(p.messageId, p.body) as? Incoming.ChatFromSimulator
+                                if (parsed?.message == "Rotated seat chat") chatPos = parsed.position
+                            }
+
+                            Msg.MapItemReply -> {
+                                val parsed = Messages.parse(p.messageId, p.body) as? Incoming.MapItems
+                                if (parsed?.itemType == app.linkpoint.core.net.MapItemType.AGENT_LOCATIONS) {
+                                    mapItem = parsed.items.firstOrNull { it.id == aid }
+                                }
+                            }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                val reportedChat = requireNotNull(chatPos) { "Expected ChatFromSimulator while seated on rotated prim" }
+                assertEquals(expectedWorldPos.x, reportedChat[0], 0.01f)
+                assertEquals(expectedWorldPos.y, reportedChat[1], 0.01f)
+                assertEquals(expectedWorldPos.z, reportedChat[2], 0.01f)
+                val reportedMap = requireNotNull(mapItem) { "Expected MapItemReply for seated avatar" }
+                assertEquals(LocalGridServer.REGION_X.toLong() * 256L + expectedWorldPos.x.toLong(), reportedMap.globalX)
+                assertEquals(LocalGridServer.REGION_Y.toLong() * 256L + expectedWorldPos.y.toLong(), reportedMap.globalY)
+
+                // 3. Passive yaw update while seated must not spin the seated avatar on a prim.
+                val turnedYaw = -1.1f
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = 25f,
+                        controlFlags = 0L,
+                        bodyYaw = turnedYaw,
+                    ),
+                )
+                val turnDeadline = System.currentTimeMillis() + 300
+                var spunWhileSeated = false
+                while (System.currentTimeMillis() < turnDeadline) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            val _ = scene.process(Received(p.messageId, p.body))
+                            val cur = scene.findByFullId(aid)
+                            val wt = cur?.let { scene.worldTransform(it) }
+                            if (cur?.parentId == 10L && wt != null && abs(wt.second.dot(Quat.aroundZ(initialYaw))) < 0.998f) {
+                                spunWhileSeated = true
+                            }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertFalse("Passive AgentUpdate body rotation must not spin a seated avatar", spunWhileSeated)
+                val stillSeated = requireNotNull(scene.findByFullId(aid))
+                assertEquals(10L, stillSeated.parentId)
+                assertQuatRotationEquals(expectedLocalRot, stillSeated.rotation)
+                val (_, stillWorldRot) = requireNotNull(scene.worldTransform(stillSeated))
+                assertQuatRotationEquals(Quat.aroundZ(initialYaw), stillWorldRot)
+
+                // 4. Sit on the pitched+rolled prim and verify all 3 quaternion components round-trip through ObjectUpdate.
+                sendMsg(Messages.agentRequestSit(aid, sid, pitchedPrimId, 0.5f, 0.25f, 1.0f))
+                sendMsg(Messages.agentSit(aid, sid))
+                val pitchSitDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < pitchSitDeadline && scene.findByFullId(aid)?.parentId != 11L) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            val _ = scene.process(Received(p.messageId, p.body))
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                val pitchedAvatar = requireNotNull(scene.findByFullId(aid))
+                assertEquals(11L, pitchedAvatar.parentId)
+                assertTrue("Expected non-zero packed qx/qy on pitched+rolled prim", abs(pitchedAvatar.rotation.x) > 0.05f && abs(pitchedAvatar.rotation.y) > 0.05f)
+                val (pitchedWorldPos, pitchedWorldRot) = requireNotNull(scene.worldTransform(pitchedAvatar))
+                val expectedPitchedPos = Vec3(pitchedPrim.x, pitchedPrim.y, pitchedPrim.z) + pitchedPrimRot.rotate(Vec3(0.5f, 0.25f, 1.0f))
+                assertEquals(expectedPitchedPos.x, pitchedWorldPos.x, 0.01f)
+                assertEquals(expectedPitchedPos.y, pitchedWorldPos.y, 0.01f)
+                assertEquals(expectedPitchedPos.z, pitchedWorldPos.z, 0.01f)
+                assertQuatRotationEquals(Quat.aroundZ(initialYaw), pitchedWorldRot)
+
+                // 5. Stand up resets parentId to 0 and preserves initialYaw without a stale yaw jump from passive seated packets.
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = 25f,
+                        controlFlags = app.linkpoint.core.net.AgentControl.STAND_UP,
+                        bodyYaw = turnedYaw,
+                    ),
+                )
+                val standDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < standDeadline && scene.findByFullId(aid)?.parentId != 0L) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            val _ = scene.process(Received(p.messageId, p.body))
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                val stoodAvatar = requireNotNull(scene.findByFullId(aid))
+                assertEquals(0L, stoodAvatar.parentId)
+                assertEquals(0f, stoodAvatar.rotation.x, 1e-4f)
+                assertEquals(0f, stoodAvatar.rotation.y, 1e-4f)
+                assertQuatRotationEquals(Quat.aroundZ(initialYaw), stoodAvatar.rotation)
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun viewerSessionSittingOnRotatedLinkedPrimMatchesWorldTransform(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-linked-rot-sit").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val rootRot = Quat.aroundZ((PI / 2.0).toFloat())
+            val childRot = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), (PI / 6.0).toFloat())
+            val rootPrim = LocalScenePrim(
+                localId = 80L,
+                name = "Rotated Root",
+                x = 130f,
+                y = 130f,
+                z = LocalGridServer.TERRAIN_HEIGHT + 1f,
+                sx = 2f,
+                sy = 2f,
+                sz = 1f,
+                fullId = UUID(0x8888, 80L),
+                rotation = rootRot,
+            )
+            val childPrimId = UUID(0x8888, 81L)
+            val childPrim = LocalScenePrim(
+                localId = 81L,
+                name = "Rotated Child Seat",
+                x = 1.5f,
+                y = 0f,
+                z = 0.5f,
+                sx = 1f,
+                sy = 1f,
+                sz = 1f,
+                fullId = childPrimId,
+                parentId = 80L,
+                rotation = childRot,
+            )
+            server.replaceSceneObjects(listOf(rootPrim, childPrim))
+
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "linked-rot-sit"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            val _ = session.scene.awaitSceneValue(what = "avatar and linked rotated prims in scene") { scene ->
+                if (scene.findByFullId(agentId) != null && scene.findByFullId(rootPrim.fullId) != null && scene.findByFullId(childPrimId) != null) {
+                    true
+                } else {
+                    null
+                }
+            }
+
+            val sitOffset = Vec3(0.4f, -0.3f, 1.0f)
+            assertTrue(session.sitOn(childPrimId, sitOffset))
+            session.awaitSitAndScene(timeoutMs = 3_000L, what = "seated on rotated linked child prim") {
+                val me = session.scene.findByFullId(agentId)
+                session.isSeated.value && me?.parentId == 81L
+            }
+
+            val me = requireNotNull(session.scene.findByFullId(agentId))
+            val (worldPos, worldRot) = requireNotNull(session.scene.worldTransform(me))
+            val childWorldPos = Vec3(rootPrim.x, rootPrim.y, rootPrim.z) + rootRot.rotate(Vec3(childPrim.x, childPrim.y, childPrim.z))
+            val childWorldRot = (rootRot * childRot).normalized()
+            val expectedWorldPos = childWorldPos + childWorldRot.rotate(sitOffset)
+            assertEquals(expectedWorldPos.x, worldPos.x, 0.01f)
+            assertEquals(expectedWorldPos.y, worldPos.y, 0.01f)
+            assertEquals(expectedWorldPos.z, worldPos.z, 0.01f)
+            val forward = worldRot.rotate(Vec3(1f, 0f, 0f))
+            val up = worldRot.rotate(Vec3(0f, 0f, 1f))
+            assertEquals(1f, cos(atan2(forward.y, forward.x)) * forward.x + sin(atan2(forward.y, forward.x)) * forward.y, 1e-3f)
+            assertEquals(0f, forward.z, 1e-3f)
+            assertEquals(1f, up.z, 1e-3f)
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rotated90DegreeWallUpdatesBoundsAndBlocksRotatedExtent() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // Unrotated wall is 6m along X and 1m along Y; rotated 90 deg around Z it spans 1m on X and 6m on Y.
+        val wall = LocalSimPhysics.PrimCollider(
+            localId = 201L,
+            x = 132f,
+            y = 128f,
+            z = terrain + 1.5f,
+            sx = 6f,
+            sy = 1f,
+            sz = 3f,
+            rotation = Quat.aroundZ((PI / 2.0).toFloat()),
+        )
+        assertEquals(131.5f, wall.minX, 1e-3f)
+        assertEquals(132.5f, wall.maxX, 1e-3f)
+        assertEquals(125.0f, wall.minY, 1e-3f)
+        assertEquals(131.0f, wall.maxY, 1e-3f)
+        assertEquals(terrain, wall.minZ, 1e-3f)
+        assertEquals(terrain + 3f, wall.maxZ, 1e-3f)
+
+        val colliders = listOf(wall)
+        // Unrotated X extent (x = 134, y = 128) must be clear now that the wall is rotated 90 deg.
+        assertFalse(
+            "Point inside unrotated X extent must be clear after 90-degree rotation",
+            LocalSimPhysics.intersectsAnyCollider(134f, 128f, terrain + 1f, colliders = colliders),
+        )
+        // Rotated Y extent (x = 132, y = 130.5) must intersect.
+        assertTrue(
+            "Point inside rotated Y extent must intersect",
+            LocalSimPhysics.intersectsAnyCollider(132f, 130.5f, terrain + 1f, colliders = colliders),
+        )
+
+        // Walk East (+X) at y = 130.0 (outside unrotated Y=[127.5, 128.5], inside rotated Y=[125, 131]).
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = 129f,
+            y = 130f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+        )
+        val walkEast = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+        repeat(60) {
+            state = LocalSimPhysics.step(state, walkEast, colliders, terrain)
+            assertFalse(
+                "Avatar must not penetrate 90-degree rotated wall",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+        assertEquals(131.5f - LocalSimPhysics.AVATAR_RADIUS, state.x, 0.02f)
+        assertEquals(0f, state.vx, 1e-3f)
+    }
+
+    @Test
+    fun diagonal45DegreeWallRejectsEmptyAabbCornersAndSlidesSmoothly() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // 8m long, 1m thick wall rotated +45 deg around Z (long axis runs SW-NE, normal runs NW-SE).
+        val wall = LocalSimPhysics.PrimCollider(
+            localId = 202L,
+            x = 132f,
+            y = 128f,
+            z = terrain + 1.5f,
+            sx = 8f,
+            sy = 1f,
+            sz = 3f,
+            rotation = Quat.aroundZ((PI / 4.0).toFloat()),
+        )
+        val colliders = listOf(wall)
+
+        // Corner of world AABB (NW corner: x = minX + 0.5, y = maxY - 0.5) is inside world AABB but outside OBB.
+        val cornerX = wall.minX + 0.5f
+        val cornerY = wall.maxY - 0.5f
+        assertTrue("Corner should be inside rotated world AABB", wall.intersectsAabb(cornerX, cornerY, terrain + 1f))
+        assertFalse(
+            "Empty corner of rotated AABB must not intersect diagonal OBB",
+            LocalSimPhysics.intersectsAnyCollider(cornerX, cornerY, terrain + 1f, colliders = colliders),
+        )
+
+        // Walk straight East (+X) into the NW face of the 45-degree wall: avatar must stop penetrating and slide NE (+X, +Y).
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = 129.5f,
+            y = 128f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+        )
+        val walkEast = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+        repeat(40) {
+            state = LocalSimPhysics.step(state, walkEast, colliders, terrain)
+            assertFalse(
+                "Avatar must never intersect 45-degree diagonal wall while sliding",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+        assertTrue("Avatar walking East into 45-degree SW-NE wall should slide North (+Y), got y=${state.y}", state.y > 129.0f)
+        assertTrue("Avatar sliding along 45-degree wall should also advance East (+X), got x=${state.x}", state.x > 131.5f)
+        assertTrue("Sliding velocity should have positive vy, got vy=${state.vy}", state.vy > 0.5f)
+    }
+
+    @Test
+    fun tiltedRampIsWalkableWhileSteepTiltedWallBlocksHorizontally() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // 20-degree ramp rising toward +X: negative Y-axis rotation tilts +X upward (+Z).
+        val rampAngle = (-20.0 * PI / 180.0).toFloat()
+        val ramp = LocalSimPhysics.PrimCollider(
+            localId = 203L,
+            x = 132f,
+            y = 128f,
+            z = terrain + 1.0f,
+            sx = 6f,
+            sy = 4f,
+            sz = 0.2f,
+            rotation = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), rampAngle),
+        )
+        val rampColliders = listOf(ramp)
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = 128.5f,
+            y = 128f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+        )
+        val walkEast = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+        var peakZ = state.z
+        repeat(40) {
+            state = LocalSimPhysics.step(state, walkEast, rampColliders, terrain)
+            if (state.z > peakZ) peakZ = state.z
+            assertFalse(
+                "Avatar walking up tilted ramp must not intersect ramp OBB (x=${state.x}, z=${state.z})",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, rampColliders),
+            )
+        }
+        assertTrue("Avatar should climb tilted ramp well above terrain, peakZ=$peakZ", peakZ > terrain + LocalSimPhysics.STANDING_HALF_HEIGHT + 1.5f)
+        assertTrue("Avatar should advance horizontally up the ramp, x=${state.x}", state.x > 134f)
+
+        // Steeply tilted prim (75 deg around Y, near-horizontal surface normal) must NOT act as a walkable floor.
+        val steepAngle = (-75.0 * PI / 180.0).toFloat()
+        val steepWall = LocalSimPhysics.PrimCollider(
+            localId = 204L,
+            x = 132f,
+            y = 128f,
+            z = terrain + 1.5f,
+            sx = 3f,
+            sy = 4f,
+            sz = 0.2f,
+            rotation = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), steepAngle),
+        )
+        val steepColliders = listOf(steepWall)
+        val supportOnSteep = LocalSimPhysics.computeSupportHeight(
+            x = 132f,
+            y = 128f,
+            currentZ = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            currentHalfH = LocalSimPhysics.STANDING_HALF_HEIGHT,
+            terrainHeight = terrain,
+            colliders = steepColliders,
+        )
+        assertEquals(terrain, supportOnSteep, 1e-4f)
+
+        var blockedState = LocalSimPhysics.AvatarPhysicsState(
+            x = 129f,
+            y = 128f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+        )
+        repeat(40) {
+            blockedState = LocalSimPhysics.step(blockedState, walkEast, steepColliders, terrain)
+            assertFalse(
+                "Avatar must not penetrate steeply tilted prim",
+                LocalSimPhysics.intersectsAnyCollider(blockedState.x, blockedState.y, blockedState.z, blockedState.halfHeight, steepColliders),
+            )
+        }
+        assertTrue("Steeply tilted prim must block avatar instead of acting as ramp, x=${blockedState.x}", blockedState.x < 132f)
+        assertEquals(terrain + LocalSimPhysics.STANDING_HALF_HEIGHT, blockedState.z, 1e-3f)
+    }
+
+    @Test
+    fun sitOnRotatedPrimUsesRotatedTopSurfaceAndHandlesDegenerateQuaternions() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val tiltedRot = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), (PI / 6.0).toFloat())
+        val tiltedPrim = LocalSimPhysics.PrimCollider(
+            localId = 205L,
+            x = 134f,
+            y = 128f,
+            z = terrain + 2f,
+            sx = 4f,
+            sy = 2f,
+            sz = 1f,
+            rotation = tiltedRot,
+        )
+        val start = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = LocalGridServer.SPAWN_Z,
+        )
+        val seated = LocalSimPhysics.sitOnPrim(start, tiltedPrim)
+        val expectedTop = requireNotNull(tiltedPrim.verticalSurfaceAt(seated.x, seated.y)).topZ
+        assertEquals(expectedTop, seated.supportHeight, 1e-4f)
+        assertNotEquals("Rotated sit supportHeight should differ from unrotated z + sz*0.5", tiltedPrim.z + tiltedPrim.sz * 0.5f, seated.supportHeight, 1e-3f)
+
+        // Non-unit quaternion normalizes safely to match unit 90-degree rotation.
+        val nonUnit = LocalSimPhysics.PrimCollider(
+            localId = 206L,
+            x = 132f,
+            y = 128f,
+            z = terrain + 1f,
+            sx = 4f,
+            sy = 1f,
+            sz = 2f,
+            rotation = Quat(0f, 0f, 2f, 2f),
+        )
+        assertEquals(131.5f, nonUnit.minX, 1e-3f)
+        assertEquals(132.5f, nonUnit.maxX, 1e-3f)
+        assertEquals(126.0f, nonUnit.minY, 1e-3f)
+        assertEquals(130.0f, nonUnit.maxY, 1e-3f)
+
+        // Zero-length quaternion falls back safely to IDENTITY without NaN.
+        val zeroQuat = LocalSimPhysics.PrimCollider(
+            localId = 207L,
+            x = 132f,
+            y = 128f,
+            z = terrain + 1f,
+            sx = 4f,
+            sy = 1f,
+            sz = 2f,
+            rotation = Quat(0f, 0f, 0f, 0f),
+        )
+        assertEquals(Quat.IDENTITY, zeroQuat.normalizedRotation)
+        assertEquals(130.0f, zeroQuat.minX, 1e-4f)
+        assertEquals(134.0f, zeroQuat.maxX, 1e-4f)
+        assertFalse(zeroQuat.minX.isNaN())
+    }
+
+    @Test
+    fun rotatedLinksetChildCollidesAndNudgesTeleportLandingAtComposedWorldTransform() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-rotated-linkset-obb").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            val terrain = LocalGridServer.TERRAIN_HEIGHT
+            // Root at (130, 128) rotated +90 deg around Z; child at local (4, 0, 0) -> world (130, 132)
+            // with local rotation 0 -> world rotation +90 deg around Z (long 4m axis runs along world Y).
+            val rootRot = Quat.aroundZ((PI / 2.0).toFloat())
+            val rootPrim = LocalScenePrim(
+                localId = 90L,
+                name = "Linkset Root",
+                x = 130f,
+                y = 128f,
+                z = terrain + 0.5f,
+                sx = 1f,
+                sy = 1f,
+                sz = 1f,
+                fullId = UUID(0x9999, 90L),
+                rotation = rootRot,
+            )
+            val childPrim = LocalScenePrim(
+                localId = 91L,
+                name = "Rotated Child Wall",
+                x = 4f,
+                y = 0f,
+                z = 1f,
+                sx = 4f,
+                sy = 1f,
+                sz = 3f,
+                fullId = UUID(0x9999, 91L),
+                parentId = 90L,
+                rotation = Quat.IDENTITY,
+            )
+            server.replaceSceneObjects(listOf(rootPrim, childPrim))
+
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "rot-linkset-tp"))
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val addr = InetAddress.getByName("127.0.0.1")
+            val port = server.endpoint.udpPort
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 150
+                var seq = 1
+                fun sendMsg(msg: Outgoing) {
+                    val bytes = PacketCodec.encode(seq++, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, addr, port))
+                }
+                sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+
+                val buf = ByteArray(8192)
+                var ready = false
+                val initDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < initDeadline && !ready) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.RegionHandshake) ready = true
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertTrue("Expected RegionHandshake", ready)
+
+                // Teleport directly into the rotated child wall's rotated world extent at (130, 133.5, terrain + 1).
+                val regionHandle = ((LocalGridServer.REGION_X.toLong() * 256L) shl 32) or
+                    ((LocalGridServer.REGION_Y.toLong() * 256L) and 0xFFFFFFFFL)
+                sendMsg(Messages.teleportLocationRequest(aid, sid, regionHandle, 130f, 133.5f, terrain + 1f))
+
+                var landed: Incoming.TeleportLocal? = null
+                val tpDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < tpDeadline && landed == null) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.TeleportLocal) {
+                            landed = Messages.parse(p.messageId, p.body) as? Incoming.TeleportLocal
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                val tp = requireNotNull(landed) { "Expected TeleportLocal response" }
+                val expectedChildCollider = LocalSimPhysics.PrimCollider(
+                    localId = 91L,
+                    x = 130f,
+                    y = 132f,
+                    z = terrain + 1.5f,
+                    sx = 4f,
+                    sy = 1f,
+                    sz = 3f,
+                    rotation = rootRot,
+                )
+                assertFalse(
+                    "Teleport landing (${tp.position[0]}, ${tp.position[1]}, ${tp.position[2]}) must be nudged clear of rotated linkset child",
+                    expectedChildCollider.intersectsAvatar(tp.position[0], tp.position[1], tp.position[2]),
+                )
             }
         } finally {
             server.close()

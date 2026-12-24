@@ -3,12 +3,12 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -20,41 +20,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -134,6 +113,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 internal enum class MoreSection(
@@ -232,33 +212,33 @@ internal enum class MoreScreen(
     @param:StringRes val labelRes: Int,
     @param:StringRes val shortTitleRes: Int = labelRes,
     @param:StringRes val subtitleRes: Int = R.string.more_empty_subtitle,
-    val icon: ImageVector = Icons.Filled.Settings,
+    val icon: ImageVector = LinkpointIcons.Nav.Settings,
     val section: MoreSection? = null,
 ) {
     INVENTORY(
         labelRes = R.string.more_inventory_label,
         shortTitleRes = R.string.more_inventory_label,
         subtitleRes = R.string.more_inventory_subtitle,
-        icon = Icons.Filled.Inventory2,
+        icon = LinkpointIcons.Inventory.Object,
         section = null,
     ),
     OUTFITS(
         labelRes = R.string.more_outfits_label,
         shortTitleRes = R.string.more_outfits_short,
         subtitleRes = R.string.more_outfits_subtitle,
-        icon = Icons.Filled.Checkroom,
+        icon = LinkpointIcons.Avatar.Outfit,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     TELEPORT(
         labelRes = R.string.more_teleport_label,
         subtitleRes = R.string.more_teleport_subtitle,
-        icon = Icons.Filled.Explore,
+        icon = LinkpointIcons.World.Compass,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     AREA_SEARCH(
         labelRes = R.string.more_area_search_label,
         subtitleRes = R.string.more_area_search_subtitle,
-        icon = Icons.Filled.Radar,
+        icon = LinkpointIcons.Nav.Radar,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     PARCEL(
@@ -300,13 +280,13 @@ internal enum class MoreScreen(
     SOUND(
         labelRes = R.string.more_sound_label,
         subtitleRes = R.string.more_sound_subtitle,
-        icon = Icons.AutoMirrored.Filled.VolumeUp,
+        icon = LinkpointIcons.Media.VolumeOn,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     ASSET_BLACKLIST(
         labelRes = R.string.more_asset_blacklist_label,
         subtitleRes = R.string.more_asset_blacklist_subtitle,
-        icon = Icons.Filled.VisibilityOff,
+        icon = LinkpointIcons.Action.VisibilityOff,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     AVATAR_RENDER_SETTINGS(
@@ -318,7 +298,7 @@ internal enum class MoreScreen(
     PROFILE(
         labelRes = R.string.more_profile_label,
         subtitleRes = R.string.more_profile_subtitle,
-        icon = Icons.Filled.AccountCircle,
+        icon = LinkpointIcons.Avatar.AccountCircle,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     GROUPS(
@@ -330,26 +310,26 @@ internal enum class MoreScreen(
     NOTICES(
         labelRes = R.string.more_notices_label,
         subtitleRes = R.string.more_notices_subtitle,
-        icon = Icons.Filled.Notifications,
+        icon = LinkpointIcons.Comms.Notifications,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     TRANSACTIONS(
         labelRes = R.string.more_transactions_label,
         subtitleRes = R.string.more_transactions_subtitle,
-        icon = Icons.Filled.AccountBalanceWallet,
+        icon = LinkpointIcons.System.Wallet,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     BLOCKED(
         labelRes = R.string.more_blocked_label,
         subtitleRes = R.string.more_blocked_subtitle,
-        icon = Icons.Filled.Block,
+        icon = LinkpointIcons.Action.BlockBan,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     GRID_SEARCH(
         labelRes = R.string.more_grid_search_label,
         shortTitleRes = R.string.more_grid_search_short,
         subtitleRes = R.string.more_grid_search_subtitle,
-        icon = Icons.Filled.Search,
+        icon = LinkpointIcons.Action.Search,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     EXPERIENCES(
@@ -367,20 +347,20 @@ internal enum class MoreScreen(
     REPORT_ABUSE(
         labelRes = R.string.more_report_abuse_label,
         subtitleRes = R.string.more_report_abuse_subtitle,
-        icon = Icons.Filled.Flag,
+        icon = LinkpointIcons.Status.ReportAbuse,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     SETTINGS(
         labelRes = R.string.more_settings_label,
         shortTitleRes = R.string.shell_login_settings,
         subtitleRes = R.string.more_settings_subtitle,
-        icon = Icons.Filled.Settings,
+        icon = LinkpointIcons.Nav.Settings,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     CACHE(
         labelRes = R.string.more_cache_label,
         subtitleRes = R.string.more_cache_subtitle,
-        icon = Icons.Filled.Storage,
+        icon = LinkpointIcons.System.StorageCache,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     DIAGNOSTICS(
@@ -398,7 +378,7 @@ internal enum class MoreScreen(
     GRID_CONSOLE(
         labelRes = R.string.more_grid_console_label,
         subtitleRes = R.string.more_grid_console_subtitle,
-        icon = Icons.Filled.Terminal,
+        icon = LinkpointIcons.System.DebugConsole,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     MCP_AGENT(
@@ -415,7 +395,7 @@ internal enum class MoreScreen(
     ),
     DEVELOPER_SETTINGS(
         labelRes = R.string.more_developer_settings_label,
-        icon = Icons.Filled.Build,
+        icon = LinkpointIcons.Action.BuildTools,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
 }
@@ -618,7 +598,11 @@ fun MoreScreen(
         val cardBorder = hubChrome.sectionCardBorder
         val profileAndTileBorder = hubChrome.profileAndTileBorder
         val listMaxWidth = MORE_HUB_MAX_WIDTH
-        val effectiveListMaxWidth = effectiveResponsiveMaxWidth(maxWidth = listMaxWidth, lookMeasure = look.measure)
+        val effectiveListMaxWidth = effectiveResponsiveMaxWidth(
+            maxWidth = listMaxWidth,
+            lookMeasure = look.measure,
+            respectLookMeasure = false,
+        )
         val metroTileColors = metroMoreTileColorPairs(cs)
         val fontScale = currentEffectiveFontScale()
         val cacheBytesUsed =
@@ -638,7 +622,9 @@ fun MoreScreen(
                 modifier = Modifier.fillMaxSize(),
                 listModifier = Modifier.testTag("more_menu_list"),
                 maxWidth = listMaxWidth,
+                respectLookMeasure = false,
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+                applyShellOverlayBottomPadding = true,
             ) {
                 item(key = "my_profile") {
                     MoreProfileCard(
@@ -858,7 +844,7 @@ fun MoreScreen(
                         Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("more_back_button"),
-                    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.shell_more_back_cd)) }
+                    ) { Icon(LinkpointIcons.Nav.Back, stringResource(R.string.shell_more_back_cd)) }
                     Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
                     if (returnDestination != null && routeStack.size == 1) {
                         Spacer(Modifier.weight(1f))
@@ -1092,7 +1078,7 @@ private fun MoreHubTile(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = tile.title,
@@ -1138,7 +1124,23 @@ private fun MoreSubscreenContent(
 
         MoreScreen.GESTURES -> GesturesScreen(host)
 
-        MoreScreen.AREA_SEARCH -> ResponsiveScreenContainer { AreaSearchPanel(host = host) }
+        MoreScreen.AREA_SEARCH -> {
+            val densityTokens = LocalLinkpointLook.current.densityTokens
+            val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+            ResponsiveScreenContainer(
+                contentPadding = if (hasShellOverlayBottom) {
+                    PaddingValues(
+                        start = densityTokens.screenPadding,
+                        top = densityTokens.screenPadding,
+                        end = densityTokens.screenPadding,
+                    )
+                } else {
+                    null
+                },
+            ) {
+                AreaSearchPanel(host = host)
+            }
+        }
 
         MoreScreen.GROUPS -> GroupsScreen(host)
 
@@ -1316,14 +1318,14 @@ private fun MetroMoreTileGrid(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         tiles.chunked(columns).forEachIndexed { rowIdx, rowItems ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 rowItems.forEachIndexed { colIdx, tile ->
                     val tileIndex = colorOffset + rowIdx * columns + colIdx
@@ -1377,9 +1379,9 @@ private fun MetroMoreLiveTile(
             val badgeTag = tile.badgeTag
             if (tile.badgeCount > 0 && badgeTag != null) {
                 val badgeLabel = if (tile.badgeCount > 99) "99+" else tile.badgeCount.toString()
-                Surface(
+                ThemedSurface(
                     shape = RectangleShape,
-                    color = contentColor,
+                    containerColor = contentColor,
                     contentColor = backgroundColor,
                     modifier = Modifier.testTag(badgeTag),
                 ) {
@@ -1397,7 +1399,7 @@ private fun MetroMoreLiveTile(
         Spacer(modifier = Modifier.height(10.dp))
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = tile.title.lowercase(),
@@ -1464,7 +1466,7 @@ private fun MoreSectionToggleHeader(
             .audioClickable(role = Role.Button, onClick = onToggle)
             .testTag("more_section_toggle_${section.name.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Box(modifier = Modifier.weight(1f)) {
             ThemedSectionTitle(stringResource(section.titleRes))
@@ -1480,9 +1482,9 @@ private fun MoreSectionToggleHeader(
         )
         Icon(
             imageVector = if (expanded) {
-                Icons.Filled.KeyboardArrowUp
+                LinkpointIcons.Nav.ChevronUp
             } else {
-                Icons.Filled.KeyboardArrowDown
+                LinkpointIcons.Nav.ChevronDown
             },
             contentDescription = stringResource(
                 if (expanded) {
@@ -1505,7 +1507,9 @@ private fun ReportAbuseMoreRoute(host: ViewerHost) {
         contentModifier = Modifier.testTag("report_abuse_screen_content"),
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .shellOverlayBottomPadding(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Text(
@@ -1516,7 +1520,7 @@ private fun ReportAbuseMoreRoute(host: ViewerHost) {
                 onClick = { host.openAbuseReport() },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
             ) {
-                Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.report_abuse_title))
             }
@@ -1555,6 +1559,7 @@ fun CacheScreen(
         modifier = modifier.fillMaxSize(),
         listModifier = Modifier.testTag("cache_screen"),
         state = listState,
+        applyShellOverlayBottomPadding = true,
     ) {
         item(key = "cache_subview_marker") {
             Box(
@@ -1574,7 +1579,7 @@ fun CacheScreen(
 }
 
 @Composable
-private fun MoreProfileCard(
+internal fun MoreProfileCard(
     accountLabel: String,
     presenceStatus: PresenceStatus,
     layout: LayoutPack,
@@ -1603,7 +1608,7 @@ private fun MoreProfileCard(
             PreviewCardChrome.LIQUID_GLASS -> {
                 if (glassEnabled) {
                     Modifier.themedLiquidGlass(
-                        cornerRadius = layout.cornerLarge,
+                        cornerRadius = layout.cornerMedium,
                         alpha = 0.80f,
                         refractionStrength = 0.9f,
                     )
@@ -1725,10 +1730,12 @@ private fun MoreProfileCard(
     val avatarBorder = resolveMoreProfileAvatarBorder(look = look, colorScheme = cs)
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
-    Surface(
+    ThemedSurface(
         shape = profileShape,
-        color = hubChrome.profileSurfaceColor,
+        containerColor = hubChrome.profileSurfaceColor,
         border = profileCardBorder,
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
         tonalElevation = profileElevation,
         shadowElevation = profileElevation,
         modifier =
@@ -1749,7 +1756,7 @@ private fun MoreProfileCard(
                     )
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier =
@@ -1758,7 +1765,7 @@ private fun MoreProfileCard(
                         .clip(look.avatarClipShape)
                         .then(
                             if (avatarBorder != null) {
-                                Modifier.border(avatarBorder, look.avatarClipShape)
+                                Modifier.themedBorder(border = avatarBorder, shape = look.avatarClipShape)
                             } else {
                                 Modifier
                             },
@@ -1767,7 +1774,7 @@ private fun MoreProfileCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.AccountCircle,
+                        imageVector = LinkpointIcons.Avatar.AccountCircle,
                         contentDescription = null,
                         tint = cs.onPrimaryContainer,
                         modifier = Modifier.size(28.dp),
@@ -1776,7 +1783,7 @@ private fun MoreProfileCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = residentTitle,
@@ -1790,7 +1797,7 @@ private fun MoreProfileCard(
                             modifier =
                             Modifier
                                 .size(8.dp)
-                                .clip(CircleShape)
+                                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                                 .background(dotColor),
                         )
                         Text(
@@ -1808,7 +1815,7 @@ private fun MoreProfileCard(
                     )
                 }
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    imageVector = LinkpointIcons.Nav.ChevronRight,
                     contentDescription = null,
                     tint =
                     if (navChrome == NavChrome.PIP_BOY ||
@@ -1899,15 +1906,15 @@ internal fun resolveMoreProfileAvatarBorder(
     PreviewCardChrome.CYBERPUNK_CHAMFER,
     PreviewCardChrome.STARGATE_COMMAND,
     PreviewCardChrome.CRT_TERMINAL,
-    -> look.borderStroke(look.controlBorder, look.controlBorderWidth)
+    -> look.borderStroke(color = look.controlBorder, width = look.controlBorderWidth)
 
-    PreviewCardChrome.LCARS_CAP -> look.borderStroke(look.cardAccentBarColor, look.lcars.hudSurfaceBorderWidth)
+    PreviewCardChrome.LCARS_CAP -> look.borderStroke(color = look.cardAccentBarColor, width = look.lcars.hudSurfaceBorderWidth)
 
     PreviewCardChrome.SKEUOMORPH_TACTILE,
     PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-    -> look.borderStroke(colorScheme.outlineVariant)
+    -> look.borderStroke(color = colorScheme.outlineVariant, width = 1.dp)
 
-    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: look.borderStroke(look.liquidGlassRimBorder)
+    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: look.borderStroke(color = look.liquidGlassRimBorder, width = 1.dp)
 
     PreviewCardChrome.LIQUID_GLASS,
     PreviewCardChrome.BEVEL_3D,

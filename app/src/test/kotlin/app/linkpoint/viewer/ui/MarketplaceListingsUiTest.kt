@@ -180,7 +180,7 @@ class MarketplaceListingsUiTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val inv = sampleInventoryState()
-        val requests = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+        val requests = mutableListOf<Pair<String, String>>()
 
         setSessionField(host.session, "_inventory", inv)
         setSessionField(

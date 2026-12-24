@@ -1,25 +1,50 @@
 package app.linkpoint.viewer.ui
 
+import android.net.Uri
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -34,8 +59,16 @@ import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughBackend
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
+import app.linkpoint.viewer.world.SavedVideoClip
+import app.linkpoint.viewer.world.VideoRecordingSnapshot
+import app.linkpoint.viewer.world.VideoRecordingState
+import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.VideoStopReason
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -410,15 +443,15 @@ class WorldCameraPassthroughOverlayRobolectricTest {
         composeRule.waitForIdle()
         capturedSounds.clear()
 
-        // Reset Anchor, pill button, and shutter emit BUTTON_TAP
-        composeRule.onNodeWithTag("ar_passthrough_reset_anchor").performClick()
-        composeRule.onNodeWithTag("ar_passthrough_live_light_match").performClick()
-        composeRule.onNodeWithTag("ar_passthrough_shutter").performClick()
+        // Reset Anchor and shutter emit BUTTON_TAP; Live Light Match switch emits TOGGLE_OFF
+        val _ = composeRule.onNodeWithTag("ar_passthrough_reset_anchor").performClick()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_live_light_match").performClick()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_shutter").performClick()
         composeRule.waitForIdle()
         assertEquals(
             listOf(
                 UiInteractionSound.BUTTON_TAP,
-                UiInteractionSound.BUTTON_TAP,
+                UiInteractionSound.TOGGLE_OFF,
                 UiInteractionSound.BUTTON_TAP,
             ),
             capturedSounds,
@@ -426,19 +459,562 @@ class WorldCameraPassthroughOverlayRobolectricTest {
 
         // Tapping already-selected Photo mode stays quiet
         capturedSounds.clear()
-        composeRule.onNodeWithTag("ar_passthrough_mode_photo").performClick()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_mode_photo").performClick()
         composeRule.waitForIdle()
         assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
 
         // Switching to Video mode emits SELECTION_TICK once
-        composeRule.onNodeWithTag("ar_passthrough_mode_video").performClick()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_mode_video").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
 
         // Re-tapping now-selected Video mode stays quiet
         capturedSounds.clear()
-        composeRule.onNodeWithTag("ar_passthrough_mode_video").performClick()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_mode_video").performClick()
         composeRule.waitForIdle()
         assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
+    }
+
+    @Test
+    fun passthroughOverlayExposesPaneLiveRegionSelectableGroupAndSwitchSemantics() {
+        var liveLightMatchEnabled by mutableStateOf(true)
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    WorldCameraPassthroughOverlay(
+                        state = CameraPassthroughState(
+                            requested = true,
+                            active = true,
+                            lens = CameraPassthroughLens.REAR,
+                            backend = CameraPassthroughBackend.ARCORE_6DOF,
+                            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+                            arCoreTrackingStatus = ArCoreTrackingStatus.ANCHORED,
+                            liveLightMatchEnabled = liveLightMatchEnabled,
+                        ),
+                        notice = "Move slowly to refine anchor.",
+                        captureMode = PhototoolsCaptureMode.PHOTO,
+                        videoRecordingSupported = true,
+                        isVideoRecording = false,
+                        isCapturingPhoto = false,
+                        onExitPassthrough = {},
+                        onResetAnchor = {},
+                        onRecenter = {},
+                        onToggleLiveLightMatch = { liveLightMatchEnabled = !liveLightMatchEnabled },
+                        onToggleLens = {},
+                        onOpenPhototools = {},
+                        onSelectCaptureMode = {},
+                        onShutterClick = {},
+                    )
+                }
+            }
+        }
+
+        // Root overlay exposes localized PaneTitle and IsTraversalGroup
+        val _ = composeRule.onNodeWithTag("world_ar_passthrough_overlay")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Camera Passthrough"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.IsTraversalGroup, true))
+
+        // Dynamic tracking status title and transient notice expose Polite LiveRegion
+        val _ = composeRule.onNodeWithTag("ar_passthrough_status_title")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithTag("ar_passthrough_notice")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        // Photo/Video capture mode toggle exposes SelectableGroup on its Row container
+        val modeSwitchNode = composeRule.onNodeWithTag("ar_passthrough_mode_switch").fetchSemanticsNode()
+        val hasSelectableGroup = modeSwitchNode.config.contains(SemanticsProperties.SelectableGroup) ||
+            modeSwitchNode.children.any { it.config.contains(SemanticsProperties.SelectableGroup) }
+        assertTrue("Expected SelectableGroup semantics on ar_passthrough_mode_switch", hasSelectableGroup)
+
+        // Live Light Match exposes Role.Switch + ToggleableState and toggles On/Off with TOGGLE_OFF/TOGGLE_ON cues
+        val lightMatchNode = composeRule.onNodeWithTag("ar_passthrough_live_light_match")
+        val _ = lightMatchNode
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+        assertFalse(
+            "Switch toggle should not expose Selected semantics",
+            lightMatchNode.fetchSemanticsNode().config.contains(SemanticsProperties.Selected),
+        )
+
+        val _ = lightMatchNode.performClick()
+        composeRule.waitForIdle()
+        val _ = lightMatchNode.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off),
+        )
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), capturedSounds)
+
+        capturedSounds.clear()
+        val _ = lightMatchNode.performClick()
+        composeRule.waitForIdle()
+        val _ = lightMatchNode.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On),
+        )
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), capturedSounds)
+
+        // Stateless action pills expose Role.Button without Selected or ToggleableState
+        for (tag in listOf("ar_passthrough_switch_camera", "ar_passthrough_phototools")) {
+            val config = composeRule.onNodeWithTag(tag).fetchSemanticsNode().config
+            assertEquals("Expected Role.Button on $tag", Role.Button, config.getOrNull(SemanticsProperties.Role))
+            assertFalse("Stateless pill $tag should not expose Selected", config.contains(SemanticsProperties.Selected))
+            assertFalse(
+                "Stateless pill $tag should not expose ToggleableState",
+                config.contains(SemanticsProperties.ToggleableState),
+            )
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun hardwareEscapeDismissesPassthroughOverlay() {
+        var exitCount = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldCameraPassthroughOverlay(
+                    state = CameraPassthroughState(
+                        requested = true,
+                        active = true,
+                        lens = CameraPassthroughLens.REAR,
+                        backend = CameraPassthroughBackend.ARCORE_6DOF,
+                        arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+                        arCoreTrackingStatus = ArCoreTrackingStatus.ANCHORED,
+                        liveLightMatchEnabled = false,
+                    ),
+                    notice = null,
+                    captureMode = PhototoolsCaptureMode.PHOTO,
+                    videoRecordingSupported = true,
+                    isVideoRecording = false,
+                    isCapturingPhoto = false,
+                    onExitPassthrough = { exitCount++ },
+                    onResetAnchor = {},
+                    onRecenter = {},
+                    onToggleLiveLightMatch = {},
+                    onToggleLens = {},
+                    onOpenPhototools = {},
+                    onSelectCaptureMode = {},
+                    onShutterClick = {},
+                )
+            }
+        }
+
+        val focusedControl = composeRule.onNodeWithTag("ar_passthrough_exit")
+        val _ = focusedControl.requestFocus()
+        composeRule.waitForIdle()
+
+        // Non-Escape key does not dismiss
+        val _ = focusedControl.performKeyInput { pressKey(Key.A) }
+        composeRule.waitForIdle()
+        assertEquals(0, exitCount)
+
+        // Hardware Escape invokes onExitPassthrough
+        val _ = focusedControl.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, exitCount)
+    }
+
+    @Test
+    fun passthroughOverlayAdaptsToCyberpunkMetroAndPolishedLookShapes() {
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var observedLook: ResolvedLook? = null
+        val anchoredState = CameraPassthroughState(
+            requested = true,
+            active = true,
+            lens = CameraPassthroughLens.REAR,
+            backend = CameraPassthroughBackend.ARCORE_6DOF,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreTrackingStatus = ArCoreTrackingStatus.ANCHORED,
+            liveLightMatchEnabled = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                observedLook = LocalLinkpointLook.current
+                WorldCameraPassthroughOverlay(
+                    state = anchoredState,
+                    notice = "Anchor calibrated.",
+                    captureMode = PhototoolsCaptureMode.PHOTO,
+                    videoRecordingSupported = true,
+                    isVideoRecording = false,
+                    isCapturingPhoto = false,
+                    onExitPassthrough = {},
+                    onResetAnchor = {},
+                    onRecenter = {},
+                    onToggleLiveLightMatch = {},
+                    onToggleLens = {},
+                    onOpenPhototools = {},
+                    onSelectCaptureMode = {},
+                    onShutterClick = {},
+                )
+            }
+        }
+
+        val interactiveTags = listOf(
+            "ar_passthrough_reset_anchor",
+            "ar_passthrough_live_light_match",
+            "ar_passthrough_switch_camera",
+            "ar_passthrough_phototools",
+            "ar_passthrough_mode_photo",
+            "ar_passthrough_mode_video",
+            "ar_passthrough_shutter",
+        )
+
+        fun assertOverlayHealthy() {
+            val _ = composeRule.onNodeWithTag("world_ar_passthrough_overlay").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("ar_passthrough_notice").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("ar_passthrough_mode_switch").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("ar_passthrough_live_light_match").assertIsOn()
+            val _ = composeRule.onNodeWithTag("ar_passthrough_mode_photo").assertIsSelected()
+            for (tag in interactiveTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
+        }
+
+        // CYBERPUNK -> chamfered CutCornerShape for button/badge/chip/seg shapes.
+        assertOverlayHealthy()
+        assertTrue(observedLook?.buttonShape is CutCornerShape)
+        assertTrue(observedLook?.badgeShape is CutCornerShape)
+        assertTrue(observedLook?.chipShape is CutCornerShape)
+        assertTrue(observedLook?.segShape is CutCornerShape)
+
+        // METRO -> sharp RectangleShape.
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
+        composeRule.waitForIdle()
+        assertOverlayHealthy()
+        assertEquals(RectangleShape, observedLook?.buttonShape)
+        assertEquals(RectangleShape, observedLook?.badgeShape)
+        assertEquals(RectangleShape, observedLook?.chipShape)
+        assertEquals(RectangleShape, observedLook?.segShape)
+
+        // POLISHED -> rounded shapes.
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        assertOverlayHealthy()
+        assertTrue(observedLook?.buttonShape is RoundedCornerShape)
+        assertTrue(observedLook?.badgeShape is RoundedCornerShape)
+        assertTrue(observedLook?.chipShape is RoundedCornerShape)
+        assertTrue(observedLook?.segShape is RoundedCornerShape)
+    }
+
+    @Test
+    fun activeRecordingLocksModeSegmentsShowsLiveDurationBadgeAndKeepsStopShutter() {
+        var selectedMode by mutableStateOf(PhototoolsCaptureMode.VIDEO)
+        var isRecording by mutableStateOf(true)
+        var isBusy by mutableStateOf(false)
+        var elapsedMs by mutableLongStateOf(65_000L)
+        var shutterClicks = 0
+        var modeSelectCalls = 0
+
+        val anchoredState = CameraPassthroughState(
+            requested = true,
+            active = true,
+            lens = CameraPassthroughLens.REAR,
+            backend = CameraPassthroughBackend.ARCORE_6DOF,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreTrackingStatus = ArCoreTrackingStatus.ANCHORED,
+            liveLightMatchEnabled = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldCameraPassthroughOverlay(
+                    state = anchoredState,
+                    notice = null,
+                    captureMode = selectedMode,
+                    videoRecordingSupported = true,
+                    isVideoRecording = isRecording,
+                    isCapturingPhoto = false,
+                    onExitPassthrough = {},
+                    onResetAnchor = {},
+                    onRecenter = {},
+                    onToggleLiveLightMatch = {},
+                    onToggleLens = {},
+                    onOpenPhototools = {},
+                    onSelectCaptureMode = {
+                        modeSelectCalls++
+                        selectedMode = it
+                    },
+                    onShutterClick = { shutterClicks++ },
+                    isVideoBusy = isBusy,
+                    videoElapsedMs = elapsedMs,
+                )
+            }
+        }
+
+        // Recording duration badge is visible with formatted time and mode segments are locked.
+        composeRule.onNodeWithTag("ar_passthrough_recording_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("ar_passthrough_recording_duration").assertTextContains("01:05")
+        composeRule.onNodeWithTag("ar_passthrough_mode_photo").assertIsNotEnabled()
+        composeRule.onNodeWithTag("ar_passthrough_mode_video").assertIsNotEnabled()
+        composeRule.onNodeWithTag("ar_passthrough_shutter")
+            .assertIsEnabled()
+            .assertContentDescriptionEquals("Stop video recording")
+        composeRule.onNodeWithTag("ar_passthrough_shutter_stop_indicator", useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        // Tapping Photo while recording does not change captureMode.
+        composeRule.onNodeWithTag("ar_passthrough_mode_photo").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, modeSelectCalls)
+        assertEquals(PhototoolsCaptureMode.VIDEO, selectedMode)
+
+        // Even if captureMode is PHOTO while recording is active, shutter remains Stop.
+        composeRule.runOnIdle {
+            selectedMode = PhototoolsCaptureMode.PHOTO
+            elapsedMs = 72_000L
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ar_passthrough_recording_duration").assertTextContains("01:12")
+        composeRule.onNodeWithTag("ar_passthrough_shutter")
+            .assertContentDescriptionEquals("Stop video recording")
+        composeRule.onNodeWithTag("ar_passthrough_shutter_stop_indicator", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("ar_passthrough_shutter").performClick()
+        assertEquals(1, shutterClicks)
+
+        // While busy (starting/stopping), both mode segments and shutter are disabled.
+        composeRule.runOnIdle {
+            isRecording = false
+            isBusy = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ar_passthrough_recording_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("ar_passthrough_mode_photo").assertIsNotEnabled()
+        composeRule.onNodeWithTag("ar_passthrough_mode_video").assertIsNotEnabled()
+        composeRule.onNodeWithTag("ar_passthrough_shutter").assertIsNotEnabled()
+        composeRule.onNodeWithTag("ar_passthrough_shutter").performClick()
+        assertEquals(1, shutterClicks)
+
+        // Once idle, mode segments and shutter re-enable.
+        composeRule.runOnIdle { isBusy = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ar_passthrough_mode_photo").assertIsEnabled()
+        composeRule.onNodeWithTag("ar_passthrough_mode_video").assertIsEnabled()
+        composeRule.onNodeWithTag("ar_passthrough_shutter").assertIsEnabled()
+    }
+
+    @Test
+    fun captureStatusRendersInOverlayNoticeWithPriorityOverFallbackNotice() {
+        var captureStatus by mutableStateOf<String?>("Not enough free storage to record video.")
+        val fallbackNotice = "Using 2D passthrough on front camera."
+        val fallbackState = CameraPassthroughState(
+            requested = true,
+            active = true,
+            lens = CameraPassthroughLens.FRONT,
+            backend = CameraPassthroughBackend.CAMERAX_2D,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreFallbackReason = ArCoreFallbackReason.FRONT_CAMERA,
+            liveLightMatchEnabled = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldCameraPassthroughOverlay(
+                    state = fallbackState,
+                    notice = fallbackNotice,
+                    captureMode = PhototoolsCaptureMode.VIDEO,
+                    videoRecordingSupported = true,
+                    isVideoRecording = false,
+                    isCapturingPhoto = false,
+                    onExitPassthrough = {},
+                    onResetAnchor = {},
+                    onRecenter = {},
+                    onToggleLiveLightMatch = {},
+                    onToggleLens = {},
+                    onOpenPhototools = {},
+                    onSelectCaptureMode = {},
+                    onShutterClick = {},
+                    captureStatus = captureStatus,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("ar_passthrough_notice").assertIsDisplayed()
+        composeRule.onNodeWithText("Not enough free storage to record video.").assertIsDisplayed()
+        composeRule.onNodeWithText(fallbackNotice).assertDoesNotExist()
+
+        // Once captureStatus clears, the ambient fallback notice resumes.
+        composeRule.runOnIdle { captureStatus = null }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ar_passthrough_notice").assertIsDisplayed()
+        composeRule.onNodeWithText(fallbackNotice).assertIsDisplayed()
+    }
+
+    @Test
+    fun videoRecordingSideEffectsSurfacePolicyErrorAndSavedClipInOverlay() {
+        val videoStateFlow = MutableStateFlow(VideoRecordingSnapshot())
+        var captureStatus by mutableStateOf<String?>(null)
+        val anchoredState = CameraPassthroughState(
+            requested = true,
+            active = true,
+            lens = CameraPassthroughLens.REAR,
+            backend = CameraPassthroughBackend.ARCORE_6DOF,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreTrackingStatus = ArCoreTrackingStatus.ANCHORED,
+            liveLightMatchEnabled = true,
+        )
+
+        composeRule.setContent {
+            val ctx = LocalContext.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldVideoRecordingSideEffects(
+                    videoRecordingStateFlow = videoStateFlow,
+                    context = ctx,
+                    isFreezeFrameEnabled = { false },
+                    onDisableFreezeFrame = {},
+                    getCaptureStatus = { captureStatus },
+                    onCaptureStatusChange = { captureStatus = it },
+                    onHaptic = {},
+                )
+                val videoState by videoStateFlow.collectAsState()
+                WorldCameraPassthroughOverlay(
+                    state = anchoredState,
+                    notice = null,
+                    captureMode = PhototoolsCaptureMode.VIDEO,
+                    videoRecordingSupported = true,
+                    isVideoRecording = videoState.isRecording,
+                    isCapturingPhoto = false,
+                    onExitPassthrough = {},
+                    onResetAnchor = {},
+                    onRecenter = {},
+                    onToggleLiveLightMatch = {},
+                    onToggleLens = {},
+                    onOpenPhototools = {},
+                    onSelectCaptureMode = {},
+                    onShutterClick = {},
+                    captureStatus = captureStatus,
+                    isVideoBusy = videoState.isBusy,
+                    videoElapsedMs = videoState.elapsedMs,
+                )
+            }
+        }
+
+        // Policy failure sets captureStatus and renders visibly inside the overlay.
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(
+                state = VideoRecordingState.ERROR,
+                lastBlockReason = VideoPolicyBlockReason.INSUFFICIENT_STORAGE,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ar_passthrough_notice").assertIsDisplayed()
+        val errorStatus = requireNotNull(captureStatus)
+        assertTrue(errorStatus.isNotBlank())
+        composeRule.onNodeWithText(errorStatus).assertIsDisplayed()
+
+        // Active recording updates captureStatus and displays the live duration badge.
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(
+                state = VideoRecordingState.RECORDING,
+                resolution = VideoResolution.HD_720P,
+                elapsedMs = 5_000L,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ar_passthrough_recording_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("ar_passthrough_recording_duration").assertTextContains("00:05")
+        composeRule.onNodeWithTag("ar_passthrough_notice").assertIsDisplayed()
+
+        // Stopping with a saved clip hides the duration badge and shows the saved clip confirmation.
+        composeRule.runOnIdle {
+            videoStateFlow.value = VideoRecordingSnapshot(
+                state = VideoRecordingState.IDLE,
+                lastStopReason = VideoStopReason.USER_STOPPED,
+                lastSavedClip = SavedVideoClip(
+                    uri = Uri.parse("content://media/external/video/media/42"),
+                    displayName = "Linkpoint_AR_Clip.mp4",
+                    durationMs = 5_000L,
+                    resolution = VideoResolution.HD_720P,
+                    shareCaption = null,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ar_passthrough_recording_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("ar_passthrough_notice").assertIsDisplayed()
+        composeRule.onNodeWithText("Linkpoint_AR_Clip.mp4", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun transitionResolversPrioritizeStopRecordingAndGuardModeChanges() {
+        val recording = VideoRecordingSnapshot(state = VideoRecordingState.RECORDING)
+        val starting = VideoRecordingSnapshot(state = VideoRecordingState.STARTING)
+        val stopping = VideoRecordingSnapshot(state = VideoRecordingState.STOPPING)
+        val idle = VideoRecordingSnapshot(state = VideoRecordingState.IDLE)
+
+        // Shutter prioritizes STOP_RECORDING even when captureMode is PHOTO or video is unsupported.
+        assertEquals(
+            ArPassthroughShutterAction.STOP_RECORDING,
+            resolveArPassthroughShutterAction(
+                supportsViewportVideoRecording = true,
+                captureMode = PhototoolsCaptureMode.PHOTO,
+                videoState = recording,
+            ),
+        )
+        assertEquals(
+            ArPassthroughShutterAction.STOP_RECORDING,
+            resolveArPassthroughShutterAction(
+                supportsViewportVideoRecording = false,
+                captureMode = PhototoolsCaptureMode.PHOTO,
+                videoState = recording,
+            ),
+        )
+        assertEquals(
+            ArPassthroughShutterAction.IGNORE,
+            resolveArPassthroughShutterAction(
+                supportsViewportVideoRecording = true,
+                captureMode = PhototoolsCaptureMode.VIDEO,
+                videoState = starting,
+            ),
+        )
+        assertEquals(
+            ArPassthroughShutterAction.START_RECORDING,
+            resolveArPassthroughShutterAction(
+                supportsViewportVideoRecording = true,
+                captureMode = PhototoolsCaptureMode.VIDEO,
+                videoState = idle,
+            ),
+        )
+        assertEquals(
+            ArPassthroughShutterAction.CAPTURE_PHOTO,
+            resolveArPassthroughShutterAction(
+                supportsViewportVideoRecording = true,
+                captureMode = PhototoolsCaptureMode.PHOTO,
+                videoState = idle,
+            ),
+        )
+
+        // Mode changes are blocked while recording or busy, and allowed when idle.
+        assertEquals(
+            PhototoolsCaptureMode.VIDEO,
+            resolveArPassthroughCaptureMode(
+                currentMode = PhototoolsCaptureMode.VIDEO,
+                requestedMode = PhototoolsCaptureMode.PHOTO,
+                videoState = recording,
+            ),
+        )
+        assertEquals(
+            PhototoolsCaptureMode.VIDEO,
+            resolveArPassthroughCaptureMode(
+                currentMode = PhototoolsCaptureMode.VIDEO,
+                requestedMode = PhototoolsCaptureMode.PHOTO,
+                videoState = stopping,
+            ),
+        )
+        assertEquals(
+            PhototoolsCaptureMode.PHOTO,
+            resolveArPassthroughCaptureMode(
+                currentMode = PhototoolsCaptureMode.VIDEO,
+                requestedMode = PhototoolsCaptureMode.PHOTO,
+                videoState = idle,
+            ),
+        )
+
+        // Top notice prioritizes non-blank captureStatus over fallbackNotice.
+        assertEquals("Saved clip", resolveArPassthroughTopNotice("Saved clip", "2D fallback"))
+        assertEquals("2D fallback", resolveArPassthroughTopNotice("   ", "2D fallback"))
+        assertNull(resolveArPassthroughTopNotice(null, ""))
     }
 }

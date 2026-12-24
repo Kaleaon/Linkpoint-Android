@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -31,16 +30,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -55,7 +58,15 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudTapMacro
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
@@ -114,25 +125,185 @@ internal fun reconcileDetachedSessionHuds(
 /** Per-item re-attach eligibility for a detached HUD entry. */
 internal enum class HudReattachAvailability {
     Available,
+    Loading,
     NotInInventory,
     InTrash,
 }
 
+/** Snapshot of per-sheet on-demand detached HUD inventory hydration state. */
+internal data class DetachedHudHydrationState(
+    val hydratingItemIds: Set<UUID> = emptySet(),
+    val attemptedItemIds: Set<UUID> = emptySet(),
+)
+
+/**
+ * Coordinates per-sheet on-demand hydration of detached HUD inventory items via
+ * `ViewerSession.fetchInventoryItems`, deduplicating in-flight requests per `attachItemId`
+ * and resetting cleanly when disconnected.
+ */
+internal class DetachedHudInventoryHydrator(
+    private val scope: CoroutineScope,
+    private val isConnected: () -> Boolean,
+    private val inventoryProvider: () -> InventoryState,
+    private val fetchInventoryItems: suspend (Collection<UUID>) -> List<InventoryItem>,
+) {
+    private val lock = Any()
+    private val inFlightByItemId = LinkedHashMap<UUID, Deferred<Unit>>()
+    private var generation = 0L
+
+    private val _state = MutableStateFlow(DetachedHudHydrationState())
+    val state: StateFlow<DetachedHudHydrationState> = _state.asStateFlow()
+
+    /**
+     * Triggers on-demand hydration for any [options] with a non-null, non-zero `attachItemId`
+     * that is missing from [InventoryState], not already in flight, and not yet attempted.
+     */
+    fun hydrateMissing(options: Collection<HudOption>) {
+        if (!isConnected()) return
+        val inv = inventoryProvider()
+        val candidateIds = options.asSequence()
+            .mapNotNull { it.attachItemId }
+            .filter { it != ZERO_UUID && inv.findItem(it) == null }
+            .distinct()
+            .toList()
+        if (candidateIds.isEmpty()) return
+        val _ = startHydrationIfNeeded(candidateIds)
+    }
+
+    /**
+     * Awaits any in-flight hydration for [option] (or starts one if not yet attempted while
+     * connected) and returns the latest [InventoryState] once hydration finishes.
+     */
+    suspend fun ensureHydrated(option: HudOption): InventoryState {
+        val itemId = option.attachItemId ?: return inventoryProvider()
+        if (itemId == ZERO_UUID) return inventoryProvider()
+        val current = inventoryProvider()
+        if (current.findItem(itemId) != null) return current
+        if (!isConnected()) return current
+
+        val deferred = synchronized(lock) { inFlightByItemId[itemId] }
+            ?: startHydrationIfNeeded(listOf(itemId))
+        deferred?.await()
+        return inventoryProvider()
+    }
+
+    /** Cancels in-flight hydration jobs and clears per-sheet tracking (e.g. on disconnect). */
+    fun clear() {
+        val jobsToCancel = synchronized(lock) {
+            generation++
+            val active = inFlightByItemId.values.distinct()
+            inFlightByItemId.clear()
+            _state.value = DetachedHudHydrationState()
+            active
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    private fun startHydrationIfNeeded(candidateIds: List<UUID>): Deferred<Unit>? {
+        val toFetch: List<UUID>
+        val requestGeneration: Long
+        synchronized(lock) {
+            val currentState = _state.value
+            toFetch = candidateIds.filter { id ->
+                id !in inFlightByItemId && id !in currentState.attemptedItemIds
+            }
+            if (toFetch.isEmpty()) return null
+            requestGeneration = generation
+            _state.value = currentState.copy(
+                hydratingItemIds = currentState.hydratingItemIds + toFetch,
+            )
+        }
+
+        val deferred = scope.async {
+            try {
+                val fetched = fetchInventoryItems(toFetch)
+                // Also hydrate unresolved AT_LINK (assetType == 24) targets so Trash checks stay accurate.
+                val latestInv = inventoryProvider()
+                val missingLinkTargets = fetched.asSequence()
+                    .filter { it.assetType == ASSET_TYPE_LINK }
+                    .mapNotNull { it.assetId }
+                    .filter { it != ZERO_UUID && latestInv.findItem(it) == null }
+                    .distinct()
+                    .toList()
+                if (missingLinkTargets.isNotEmpty() && isConnected()) {
+                    val _ = fetchInventoryItems(missingLinkTargets)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Leave item unresolved so availability transitions from Loading to NotInInventory.
+            } finally {
+                synchronized(lock) {
+                    if (generation == requestGeneration) {
+                        for (id in toFetch) {
+                            val _ = inFlightByItemId.remove(id)
+                        }
+                        val currentState = _state.value
+                        _state.value = currentState.copy(
+                            hydratingItemIds = currentState.hydratingItemIds - toFetch.toSet(),
+                            attemptedItemIds = currentState.attemptedItemIds + toFetch,
+                        )
+                    }
+                }
+            }
+        }
+
+        val shouldCancel = synchronized(lock) {
+            if (generation != requestGeneration) {
+                true
+            } else {
+                for (id in toFetch) {
+                    inFlightByItemId[id] = deferred
+                }
+                false
+            }
+        }
+        if (shouldCancel) {
+            deferred.cancel()
+            return null
+        }
+        return deferred
+    }
+
+    private companion object {
+        private const val ASSET_TYPE_LINK = 24
+        private val ZERO_UUID = UUID(0L, 0L)
+    }
+}
+
+private val ZERO_HUD_ITEM_UUID = UUID(0L, 0L)
+
 /**
  * Evaluates whether a detached [HudOption] can be re-attached from [inventoryState],
- * distinguishing missing inventory items from items (or `AT_LINK` targets) in Trash.
+ * distinguishing active on-demand hydration, missing inventory items, and items
+ * (or `AT_LINK` targets) in Trash.
  */
 internal fun resolveHudReattachAvailability(
     option: HudOption,
     inventoryState: InventoryState,
+    hydratingItemIds: Set<UUID> = emptySet(),
+    hydrationAttemptedItemIds: Set<UUID> = emptySet(),
+    canHydrateUnloaded: Boolean = false,
 ): HudReattachAvailability {
     val itemId = option.attachItemId ?: return HudReattachAvailability.NotInInventory
-    val item = inventoryState.findItem(itemId) ?: return HudReattachAvailability.NotInInventory
-    return if (inventoryState.isItemOrTargetInTrash(item)) {
-        HudReattachAvailability.InTrash
-    } else {
-        HudReattachAvailability.Available
+    if (itemId == ZERO_HUD_ITEM_UUID) return HudReattachAvailability.NotInInventory
+    val item = inventoryState.findItem(itemId)
+    if (item != null) {
+        return if (inventoryState.isItemOrTargetInTrash(item)) {
+            HudReattachAvailability.InTrash
+        } else {
+            HudReattachAvailability.Available
+        }
     }
+    if (itemId in hydratingItemIds) {
+        return HudReattachAvailability.Loading
+    }
+    if (canHydrateUnloaded && itemId !in hydrationAttemptedItemIds) {
+        return HudReattachAvailability.Loading
+    }
+    return HudReattachAvailability.NotInInventory
 }
 
 /**
@@ -200,9 +371,12 @@ internal fun WornHudPanel(
     onRenameMacro: (String, String) -> Unit = { _, _ -> },
     onMoveMacro: (String, Int) -> Unit = { _, _ -> },
     onDeleteMacro: (String) -> Unit = {},
+    onDetachAllHuds: () -> Unit = {},
+    macroNameFieldModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     var pendingDropHud by remember { mutableStateOf<HudOption?>(null) }
+    var pendingDetachAllHuds by remember { mutableStateOf(false) }
     var renamingMacro by remember { mutableStateOf<HudTapMacro?>(null) }
     ThemedToolPanel(
         title = stringResource(R.string.world_hud_panel_title),
@@ -252,8 +426,8 @@ internal fun WornHudPanel(
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 onClick = onShowAll,
@@ -294,9 +468,9 @@ internal fun WornHudPanel(
                 onClick = onToggleLoupeMode,
                 enabled = canShowHuds && wornHuds.isNotEmpty(),
                 variant = if (loupeModeEnabled) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                checked = loupeModeEnabled,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { selected = loupeModeEnabled }
                     .testTag("world_hud_loupe_toggle"),
             ) {
                 Icon(LinkpointIcons.Action.Search, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -307,14 +481,28 @@ internal fun WornHudPanel(
                 onClick = onToggleMacroRecordMode,
                 enabled = canShowHuds && wornHuds.isNotEmpty(),
                 variant = if (macroRecordModeEnabled) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                checked = macroRecordModeEnabled,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { selected = macroRecordModeEnabled }
                     .testTag("world_hud_macro_record_toggle"),
             ) {
                 Icon(LinkpointIcons.Action.Pin, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_hud_loupe_pin_macro))
+            }
+            ThemedButton(
+                onClick = { pendingDetachAllHuds = true },
+                enabled = canMutateAttachments && wornHuds.isNotEmpty(),
+                variant = ThemedButtonVariant.OUTLINED,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                border = LocalLinkpointLook.current.borderStroke(cs.error.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_hud_detach_all"),
+            ) {
+                Icon(LinkpointIcons.Action.Decrease, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.world_hud_detach_all))
             }
         }
 
@@ -354,7 +542,7 @@ internal fun WornHudPanel(
             val frontBadgeLabel = stringResource(R.string.world_hud_front_badge)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (option in wornHuds) {
                     val isShown = canShowHuds && option.localId in visibleHudIds
@@ -384,12 +572,12 @@ internal fun WornHudPanel(
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedSwitch(
                                     checked = isShown,
@@ -404,7 +592,7 @@ internal fun WornHudPanel(
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
                                     Text(
                                         text = option.label,
@@ -426,8 +614,8 @@ internal fun WornHudPanel(
                             }
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 if (showBringToFront) {
                                     ThemedButton(
@@ -507,7 +695,7 @@ internal fun WornHudPanel(
                                     enabled = canMutateAttachments,
                                     variant = ThemedButtonVariant.OUTLINED,
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+                                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.55f)),
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("world_hud_detach_${option.localId}"),
@@ -543,7 +731,7 @@ internal fun WornHudPanel(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.world_hud_macro_strip_toggle_label),
@@ -575,7 +763,7 @@ internal fun WornHudPanel(
             val deleteCd = stringResource(R.string.world_hud_macro_delete_cd)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 hudTapMacros.forEachIndexed { idx, macro ->
                     ThemedCard(
@@ -584,77 +772,78 @@ internal fun WornHudPanel(
                             .testTag("world_hud_macro_row_${macro.id}"),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            ThemedChip(
-                                onClick = { onTriggerMacro(macro) },
-                                enabled = canShowHuds,
-                                label = {
-                                    Text(
-                                        text = macro.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                        AdaptiveContentActionRow(
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                            content = {
+                                ThemedChip(
+                                    onClick = { onTriggerMacro(macro) },
+                                    enabled = canShowHuds,
+                                    label = {
+                                        Text(
+                                            text = macro.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_hud_panel_macro_trigger_${macro.id}"),
+                                )
+                            },
+                            actions = {
+                                ThemedIconButton(
+                                    onClick = { onMoveMacro(macro.id, -1) },
+                                    enabled = idx > 0,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_panel_macro_up_${macro.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.ChevronUp,
+                                        contentDescription = moveUpCd,
+                                        modifier = Modifier.size(18.dp),
                                     )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_hud_panel_macro_trigger_${macro.id}"),
-                            )
-                            ThemedIconButton(
-                                onClick = { onMoveMacro(macro.id, -1) },
-                                enabled = idx > 0,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_panel_macro_up_${macro.id}"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Nav.ChevronUp,
-                                    contentDescription = moveUpCd,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { onMoveMacro(macro.id, 1) },
-                                enabled = idx < hudTapMacros.lastIndex,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_panel_macro_down_${macro.id}"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Nav.ChevronDown,
-                                    contentDescription = moveDownCd,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { renamingMacro = macro },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_panel_macro_rename_${macro.id}"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Edit,
-                                    contentDescription = renameCd,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { onDeleteMacro(macro.id) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_panel_macro_delete_${macro.id}"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Trash,
-                                    contentDescription = deleteCd,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
+                                }
+                                ThemedIconButton(
+                                    onClick = { onMoveMacro(macro.id, 1) },
+                                    enabled = idx < hudTapMacros.lastIndex,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_panel_macro_down_${macro.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.ChevronDown,
+                                        contentDescription = moveDownCd,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = { renamingMacro = macro },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_panel_macro_rename_${macro.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Edit,
+                                        contentDescription = renameCd,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = { onDeleteMacro(macro.id) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_panel_macro_delete_${macro.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Trash,
+                                        contentDescription = deleteCd,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -671,14 +860,18 @@ internal fun WornHudPanel(
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (option in detachedHuds) {
                     val availability = reattachAvailability(option)
                     val reattachEnabled = canMutateAttachments && availability == HudReattachAvailability.Available
                     val unavailableReason = when (availability) {
-                        HudReattachAvailability.Available -> null
+                        HudReattachAvailability.Available,
+                        HudReattachAvailability.Loading,
+                        -> null
+
                         HudReattachAvailability.NotInInventory -> stringResource(R.string.world_hud_reattach_unavailable)
+
                         HudReattachAvailability.InTrash -> stringResource(R.string.core_notice_item_in_trash_attach, option.label)
                     }
                     ThemedCard(
@@ -689,11 +882,11 @@ internal fun WornHudPanel(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Text(
                                     text = option.label,
@@ -710,7 +903,14 @@ internal fun WornHudPanel(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (unavailableReason != null) {
+                                if (availability == HudReattachAvailability.Loading) {
+                                    LinkpointLoadingState(
+                                        layout = LinkpointLoadingLayout.Inline,
+                                        label = stringResource(R.string.world_hud_reattach_loading),
+                                        labelStyle = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.testTag("world_hud_reattach_loading_${option.localId}"),
+                                    )
+                                } else if (unavailableReason != null) {
                                     Text(
                                         text = unavailableReason,
                                         style = MaterialTheme.typography.labelSmall,
@@ -742,6 +942,19 @@ internal fun WornHudPanel(
         }
     }
 
+    if (pendingDetachAllHuds) {
+        DetachAllHudsConfirmDialog(
+            confirmEnabled = canMutateAttachments && wornHuds.isNotEmpty(),
+            confirmTestTag = "world_hud_detach_all_confirm",
+            cancelTestTag = "world_hud_detach_all_cancel",
+            onConfirm = {
+                pendingDetachAllHuds = false
+                onDetachAllHuds()
+            },
+            onDismiss = { pendingDetachAllHuds = false },
+        )
+    }
+
     pendingDropHud?.let { target ->
         DropHudConfirmDialog(
             hudName = target.label,
@@ -766,6 +979,7 @@ internal fun WornHudPanel(
                 onRenameMacro(target.id, nextLabel)
             },
             onDismiss = { renamingMacro = null },
+            textFieldModifier = macroNameFieldModifier,
         )
     }
 }
@@ -798,6 +1012,44 @@ internal fun DropHudConfirmDialog(
                     .testTag(confirmTestTag),
             ) {
                 Text(stringResource(R.string.world_hud_drop_confirm_action))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag(cancelTestTag),
+            ) {
+                Text(stringResource(R.string.settings_cache_settings_cancel))
+            }
+        },
+    )
+}
+
+/** Confirmation dialog shown before detaching all worn HUDs in one batch. */
+@Composable
+internal fun DetachAllHudsConfirmDialog(
+    confirmEnabled: Boolean = true,
+    confirmTestTag: String,
+    cancelTestTag: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.world_hud_detach_all_confirm_title)) },
+        text = { Text(stringResource(R.string.world_hud_detach_all_confirm_body)) },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                enabled = confirmEnabled,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag(confirmTestTag),
+            ) {
+                Text(stringResource(R.string.world_hud_detach_all))
             }
         },
         dismissButton = {

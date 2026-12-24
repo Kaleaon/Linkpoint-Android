@@ -124,8 +124,7 @@ class PhototoolsExportTest {
     @Test
     fun worldScreenWiresAllPhototoolsCallbacksEepDialogAndFullResSnapshots() {
         val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val drawerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/EepCameraLightingCaptureDialog.kt")
+        val drawerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
 
         // All six previously-omitted PhototoolsDrawer arguments are wired
         assertTrue(worldSrc.contains("selectedFormat = selectedSnapshotFormat"))

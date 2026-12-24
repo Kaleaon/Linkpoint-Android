@@ -179,6 +179,7 @@ class FriendsSearchAndSortComposeRobolectricTest {
         // Clear search and verify both Alice and Bob remain selected
         val _ = composeRule.onNodeWithTag("friends_search_clear_button").performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("friends_list").performScrollToNode(hasTestTag("friend_row_$aliceId"))
         val _ = composeRule.onNodeWithTag("friend_row_$aliceId").assertIsSelected()
         val _ = composeRule.onNodeWithTag("friends_list").performScrollToNode(hasTestTag("friend_row_$bobId"))
         val _ = composeRule.onNodeWithTag("friend_row_$bobId").assertIsSelected()

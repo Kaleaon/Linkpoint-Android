@@ -18,6 +18,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ChipColors
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
@@ -61,16 +63,20 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.LinkMatch
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.ChangeThumbnailActionRow
 import app.linkpoint.viewer.ui.ReplaceAffectedRow
 import org.junit.Assert.assertEquals
@@ -163,7 +169,11 @@ class ThemedControlStatesComposeRobolectricTest {
 
             assertEquals("$ctx disabledContainerColor", tokens.disabledContainerColor, colors.disabledContainerColor)
             assertNotEquals("$ctx disabledContainerColor must not be transparent", Color.Transparent, colors.disabledContainerColor)
-            assertEquals("$ctx disabledBorderColor", tokens.disabledBorderColor, colors.disabledIndicatorColor)
+            if (look.look.card == CardStyle.TONAL) {
+                assertEquals("$ctx disabledBorderColor must be transparent for TONAL", Color.Transparent, colors.disabledIndicatorColor)
+            } else {
+                assertEquals("$ctx disabledBorderColor", tokens.disabledBorderColor, colors.disabledIndicatorColor)
+            }
             assertEquals("$ctx disabledTextColor", tokens.disabledTextColor, colors.disabledTextColor)
             assertEquals("$ctx disabledPlaceholderColor", tokens.disabledPlaceholderColor, colors.disabledPlaceholderColor)
             assertEquals("$ctx disabledLabelColor", tokens.disabledLabelColor, colors.disabledLabelColor)
@@ -504,6 +514,7 @@ class ThemedControlStatesComposeRobolectricTest {
             "aero" to "liquid_glass",
         )
         var activePair by mutableStateOf(themePairs.first())
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
         var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
         var capturedInactiveFilter by mutableStateOf<SelectableChipColors?>(null)
         var capturedSelectedFilter by mutableStateOf<SelectableChipColors?>(null)
@@ -524,6 +535,7 @@ class ThemedControlStatesComposeRobolectricTest {
                 val look = LocalLinkpointLook.current
                 val cs = MaterialTheme.colorScheme
                 val tokens = ThemedControlStateTokens.resolve(look, cs)
+                capturedLook = look
                 capturedTokens = tokens
                 capturedInactiveFilter = resolveThemedFilterChipColors(false, look, cs, tokens)
                 capturedSelectedFilter = resolveThemedFilterChipColors(true, look, cs, tokens)
@@ -604,12 +616,19 @@ class ThemedControlStatesComposeRobolectricTest {
             assertEquals("$ctx assist disabledLabel", tokens.chipDisabledContentColor, assist.disabledLabelColor)
             assertEquals("$ctx assist disabledLeadingIcon", tokens.chipDisabledContentColor, assist.disabledLeadingIconContentColor)
 
-            val inactiveBorderColor = (capturedInactiveFilterBorder?.brush as? SolidColor)?.value
-            val selectedBorderColor = (capturedSelectedFilterBorder?.brush as? SolidColor)?.value
-            val assistBorderColor = (capturedAssistBorder?.brush as? SolidColor)?.value
-            assertEquals("$ctx inactive filter disabledBorder", tokens.chipDisabledBorderColor, inactiveBorderColor)
-            assertEquals("$ctx selected filter disabledSelectedBorder", tokens.chipDisabledSelectedBorderColor, selectedBorderColor)
-            assertEquals("$ctx assist disabledBorder", tokens.chipDisabledBorderColor, assistBorderColor)
+            val look = requireNotNull(capturedLook)
+            if (look.look.card == CardStyle.TONAL) {
+                assertNull("$ctx inactive filter disabledBorder must be null for TONAL", capturedInactiveFilterBorder)
+                assertNull("$ctx selected filter disabledSelectedBorder must be null for TONAL", capturedSelectedFilterBorder)
+                assertNull("$ctx assist disabledBorder must be null for TONAL", capturedAssistBorder)
+            } else {
+                val inactiveBorderColor = (capturedInactiveFilterBorder?.brush as? SolidColor)?.value
+                val selectedBorderColor = (capturedSelectedFilterBorder?.brush as? SolidColor)?.value
+                val assistBorderColor = (capturedAssistBorder?.brush as? SolidColor)?.value
+                assertEquals("$ctx inactive filter disabledBorder", tokens.chipDisabledBorderColor, inactiveBorderColor)
+                assertEquals("$ctx selected filter disabledSelectedBorder", tokens.chipDisabledSelectedBorderColor, selectedBorderColor)
+                assertEquals("$ctx assist disabledBorder", tokens.chipDisabledBorderColor, assistBorderColor)
+            }
 
             val _ = composeRule.onNodeWithTag("chip_filter_inactive_disabled").assertIsDisplayed().assertIsNotEnabled().assertIsNotSelected()
             val _ = composeRule.onNodeWithTag("chip_filter_selected_disabled").assertIsDisplayed().assertIsNotEnabled().assertIsSelected()
@@ -1277,5 +1296,324 @@ class ThemedControlStatesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("skeuo_checkbox_row_enabled").assertIsOn()
         val _ = composeRule.onNodeWithTag("skeuo_radio_row_enabled").assertIsSelected()
         assertEquals("Disabled Skeuomorph controls must never emit interactions", 0, disabledInteractions)
+    }
+
+    @Test
+    fun m3ExpressiveTextFieldAndChipsAreBorderlessTonalWhileNonTonalPacksPreserveBorders() {
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
+        var capturedTextFieldColors by mutableStateOf<TextFieldColors?>(null)
+        var capturedFilterUnselectedBorder by mutableStateOf<BorderStroke?>(null)
+        var capturedFilterSelectedBorder by mutableStateOf<BorderStroke?>(null)
+        var capturedAssistBorder by mutableStateOf<BorderStroke?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val tokens = ThemedControlStateTokens.resolve(look, cs)
+                capturedLook = look
+                capturedTokens = tokens
+                capturedTextFieldColors = resolveThemedTextFieldColors(look, cs)
+                capturedFilterUnselectedBorder = resolveThemedFilterChipBorder(
+                    enabled = true,
+                    selected = false,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+                capturedFilterSelectedBorder = resolveThemedFilterChipBorder(
+                    enabled = true,
+                    selected = true,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+                capturedAssistBorder = resolveThemedAssistChipBorder(
+                    enabled = true,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                )
+
+                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedTextField(
+                        value = "Hello M3",
+                        onValueChange = {},
+                        label = { Text("Chat") },
+                        modifier = Modifier.fillMaxWidth().testTag("tonal_string_field"),
+                    )
+                    ThemedTextField(
+                        value = TextFieldValue("Editable"),
+                        onValueChange = {},
+                        label = { Text("Bio") },
+                        modifier = Modifier.fillMaxWidth().testTag("tonal_tfv_field"),
+                    )
+                    ThemedChip(
+                        onClick = {},
+                        label = { Text("Filter") },
+                        selected = false,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("tonal_filter_chip"),
+                    )
+                    ThemedChip(
+                        onClick = {},
+                        label = { Text("Assist") },
+                        selected = null,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("tonal_assist_chip"),
+                    )
+                }
+            }
+        }
+
+        for (pack in LayoutPacks.ALL) {
+            activePack = pack
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val tokens = requireNotNull(capturedTokens)
+            val tfColors = requireNotNull(capturedTextFieldColors)
+            val ctx = pack.key
+
+            assertEquals("$ctx focusedBorderColor must remain visible", look.inputFocusedBorder, tfColors.focusedIndicatorColor)
+            assertEquals("$ctx errorBorderColor must remain visible", tokens.errorBorderColor, tfColors.errorIndicatorColor)
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertEquals("$ctx unfocusedBorderColor must be transparent for TONAL", Color.Transparent, tfColors.unfocusedIndicatorColor)
+                assertEquals("$ctx disabledBorderColor must be transparent for TONAL", Color.Transparent, tfColors.disabledIndicatorColor)
+                assertNull("$ctx unselected FilterChip border must be null for TONAL", capturedFilterUnselectedBorder)
+                assertNull("$ctx selected FilterChip border must be null for TONAL", capturedFilterSelectedBorder)
+                assertNull("$ctx AssistChip border must be null for TONAL", capturedAssistBorder)
+            } else if (!look.retroControlBevel.enabled) {
+                assertEquals("$ctx unfocusedBorderColor must be preserved", look.inputUnfocusedBorder, tfColors.unfocusedIndicatorColor)
+                assertEquals("$ctx disabledBorderColor must be preserved", tokens.disabledBorderColor, tfColors.disabledIndicatorColor)
+                assertNotNull("$ctx unselected FilterChip border must be preserved", capturedFilterUnselectedBorder)
+                assertNotNull("$ctx selected FilterChip border must be preserved", capturedFilterSelectedBorder)
+                assertNotNull("$ctx AssistChip border must be preserved", capturedAssistBorder)
+            }
+        }
+    }
+
+    @Test
+    fun themedButtonAndIconButtonsCalibrateCustomOverridesAndGlossAcrossLightDarkWin95AndGlossPacks() {
+        val glossPack = LayoutPacks.ALL.first { LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.GLOSS }
+        val themePairs = listOf(
+            "paper" to "editorial",
+            "cyber_ice" to "cyberpunk",
+            "paper" to "win95",
+            "aero" to glossPack.key,
+        )
+        var activePair by mutableStateOf(themePairs.first())
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedSurface by mutableStateOf(Color.Transparent)
+        var capturedSurfaceLowest by mutableStateOf(Color.Transparent)
+        var capturedOnSurface by mutableStateOf(Color.Transparent)
+        var capturedError by mutableStateOf(Color.Transparent)
+        var capturedOnError by mutableStateOf(Color.Transparent)
+        var capturedCalibratedPrimary by mutableStateOf<ButtonColors?>(null)
+        var capturedCalibratedOutlined by mutableStateOf<ButtonColors?>(null)
+        var capturedDefaultIcon by mutableStateOf<IconButtonColors?>(null)
+        var capturedCalibratedIcon by mutableStateOf<IconButtonColors?>(null)
+        var capturedDefaultTonalIcon by mutableStateOf<IconButtonColors?>(null)
+        var capturedCalibratedTonalIcon by mutableStateOf<IconButtonColors?>(null)
+        var enabledClicks = 0
+        var disabledClicks = 0
+
+        composeRule.setContent {
+            val (paletteKey, packKey) = activePair
+            LinkpointTheme(
+                palette = Palettes.requireByKey(paletteKey),
+                layout = LayoutPacks.byKey(packKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+                val customPrimary = ButtonDefaults.buttonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                )
+                val customOutlined = ButtonDefaults.outlinedButtonColors(
+                    contentColor = cs.error,
+                )
+                val customIcon = IconButtonDefaults.iconButtonColors(
+                    contentColor = cs.error,
+                )
+                val customTonalIcon = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = cs.errorContainer,
+                    contentColor = cs.onErrorContainer,
+                )
+
+                capturedLook = look
+                capturedSurface = cs.surface
+                capturedSurfaceLowest = cs.surfaceContainerLowest
+                capturedOnSurface = cs.onSurface
+                capturedError = cs.error
+                capturedOnError = cs.onError
+                capturedCalibratedPrimary = calibrateThemedButtonColors(
+                    colors = customPrimary,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                )
+                capturedCalibratedOutlined = calibrateThemedButtonColors(
+                    colors = customOutlined,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                )
+                capturedDefaultIcon = resolveThemedIconButtonColors(look, cs, stateTokens)
+                capturedCalibratedIcon = calibrateThemedIconButtonColors(
+                    colors = customIcon,
+                    isFilledTonal = false,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                )
+                capturedDefaultTonalIcon = resolveThemedFilledTonalIconButtonColors(look, cs, stateTokens)
+                capturedCalibratedTonalIcon = calibrateThemedIconButtonColors(
+                    colors = customTonalIcon,
+                    isFilledTonal = true,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                )
+
+                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedButton(
+                        onClick = { enabledClicks++ },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        colors = customPrimary,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("custom_primary_enabled"),
+                    ) { Text("Delete") }
+                    ThemedButton(
+                        onClick = { disabledClicks++ },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        enabled = false,
+                        colors = customPrimary,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("custom_primary_disabled"),
+                    ) { Text("Delete Disabled") }
+                    ThemedButton(
+                        onClick = { disabledClicks++ },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        enabled = false,
+                        colors = customOutlined,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("custom_outlined_disabled"),
+                    ) { Text("Kick Disabled") }
+                    ThemedIconButton(
+                        onClick = { enabledClicks++ },
+                        colors = customIcon,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("custom_icon_enabled"),
+                    ) { Icon(Icons.Filled.Search, contentDescription = "Enabled icon") }
+                    ThemedIconButton(
+                        onClick = { disabledClicks++ },
+                        enabled = false,
+                        colors = customIcon,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("custom_icon_disabled"),
+                    ) { Icon(Icons.Filled.Search, contentDescription = "Disabled icon") }
+                    ThemedFilledTonalIconButton(
+                        onClick = { enabledClicks++ },
+                        colors = customTonalIcon,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("custom_tonal_icon_enabled"),
+                    ) { Icon(Icons.Filled.Search, contentDescription = "Enabled tonal icon") }
+                    ThemedFilledTonalIconButton(
+                        onClick = { disabledClicks++ },
+                        enabled = false,
+                        colors = customTonalIcon,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("custom_tonal_icon_disabled"),
+                    ) { Icon(Icons.Filled.Search, contentDescription = "Disabled tonal icon") }
+                }
+            }
+        }
+
+        for (pair in themePairs) {
+            activePair = pair
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val surfaceOpaque = capturedSurface.copy(alpha = 1f)
+            val cardSurfaceOpaque = if (look.cardSurface.alpha < 1f) {
+                ColorContrast.blend(surfaceOpaque, look.cardSurface, look.cardSurface.alpha)
+            } else {
+                look.cardSurface.copy(alpha = 1f)
+            }
+            val calibratedPrimary = requireNotNull(capturedCalibratedPrimary)
+            val calibratedOutlined = requireNotNull(capturedCalibratedOutlined)
+            val defaultIcon = requireNotNull(capturedDefaultIcon)
+            val calibratedIcon = requireNotNull(capturedCalibratedIcon)
+            val defaultTonalIcon = requireNotNull(capturedDefaultTonalIcon)
+            val calibratedTonalIcon = requireNotNull(capturedCalibratedTonalIcon)
+            val ctx = "${pair.first}/${pair.second}"
+
+            assertEquals("$ctx primary enabled containerColor preserved", capturedError, calibratedPrimary.containerColor)
+            if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                val glossHighlight = if (ColorContrast.relativeLuminance(surfaceOpaque) > 0.35) {
+                    capturedSurfaceLowest
+                } else {
+                    capturedOnSurface
+                }
+                val glossed = ColorContrast.aeroGlossCompositedSurface(capturedError, glossHighlight)
+                assertTrue(
+                    "$ctx GLOSS custom button content must meet WCAG_AA_TEXT against glossed surface",
+                    ColorContrast.contrastRatio(calibratedPrimary.contentColor, glossed) >= ColorContrast.WCAG_AA_TEXT,
+                )
+            } else {
+                assertEquals("$ctx non-gloss primary enabled contentColor preserved", capturedOnError, calibratedPrimary.contentColor)
+            }
+
+            assertTrue(
+                "$ctx custom primary disabled contrast < 3.0",
+                ColorContrast.contrastRatio(calibratedPrimary.disabledContentColor, calibratedPrimary.disabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$ctx custom outlined disabled contrast vs surface < 3.0",
+                ColorContrast.contrastRatio(calibratedOutlined.disabledContentColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$ctx default icon disabled contrast vs surface < 3.0",
+                ColorContrast.contrastRatio(defaultIcon.disabledContentColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$ctx custom icon disabled contrast vs cardSurface < 3.0",
+                ColorContrast.contrastRatio(calibratedIcon.disabledContentColor, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$ctx default tonal icon disabled contrast < 3.0",
+                ColorContrast.contrastRatio(defaultTonalIcon.disabledContentColor, defaultTonalIcon.disabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$ctx custom tonal icon disabled contrast < 3.0",
+                ColorContrast.contrastRatio(calibratedTonalIcon.disabledContentColor, calibratedTonalIcon.disabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val _ = composeRule.onNodeWithTag("custom_primary_enabled").assertIsDisplayed().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("custom_primary_disabled").assertIsDisplayed().assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("custom_outlined_disabled").assertIsDisplayed().assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("custom_icon_enabled").assertIsDisplayed().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("custom_icon_disabled").assertIsDisplayed().assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("custom_tonal_icon_enabled").assertIsDisplayed().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("custom_tonal_icon_disabled").assertIsDisplayed().assertIsNotEnabled()
+        }
+
+        val _ = composeRule.onNodeWithTag("custom_primary_enabled").performClick()
+        val _ = composeRule.onNodeWithTag("custom_icon_enabled").performClick()
+        val _ = composeRule.onNodeWithTag("custom_tonal_icon_enabled").performClick()
+        composeRule.waitForIdle()
+        assertEquals(3, enabledClicks)
+        assertEquals(0, disabledClicks)
     }
 }

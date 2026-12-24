@@ -1229,6 +1229,78 @@ class OutfitsSearchSaveAndQuickStripTest {
                 val cofNewJacketLink = testItem(parentId = cofId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
                 val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
 
+                var idLessLinkCreated = false
+                val createdJacketLink = testItem(parentId = activeOutfitId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val baseHttp = testHttp(
+                    calls = calls,
+                    folderItemsProvider = { fid ->
+                        when (fid) {
+                            cofId -> listOf(cofShapeLink, cofNewJacketLink, cofFolderLink)
+
+                            activeOutfitId -> if (idLessLinkCreated) {
+                                listOf(existingShapeLink, existingOldShirtLink, createdJacketLink)
+                            } else {
+                                listOf(existingShapeLink, existingOldShirtLink)
+                            }
+
+                            else -> emptyList()
+                        }
+                    },
+                    idLessCreateLinkResponse = true,
+                )
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        val resp = baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                        if (method == "POST" && url.startsWith("https://sim.test/ais/category/$activeOutfitId")) {
+                            idLessLinkCreated = true
+                        }
+                        return resp
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected Success on ID-less 2xx AIS response once verified by refresh, got $res", res is OutfitActionResult.Success)
+                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
+                assertTrue("Target outfit folder must remain loaded after in-place save refresh", activeOutfitId in session.inventory.value.loaded)
+                val deletes = calls.filter { it.method == "DELETE" }
+                assertEquals(1, deletes.size)
+                assertTrue(deletes.single().url.contains(existingOldShirtLink.id.toString()))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceFailsAndPreservesStaleLinksWhenOmittedAisLinkMissingAfterRefresh(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val shapeTarget = UUID.randomUUID()
+                val oldShirtTarget = UUID.randomUUID()
+                val newJacketTarget = UUID.randomUUID()
+
+                val existingShapeLink = testItem(parentId = activeOutfitId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val existingOldShirtLink = testItem(parentId = activeOutfitId, name = "Old Shirt", assetType = 24, assetId = oldShirtTarget)
+                val cofShapeLink = testItem(parentId = cofId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val cofNewJacketLink = testItem(parentId = cofId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
+
                 val http = testHttp(
                     calls = calls,
                     folderItems = mapOf(
@@ -1243,12 +1315,8 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 val res = session.updateCurrentOutfitInPlace(activeOutfitId)
 
-                assertTrue("Expected Success on ID-less 2xx AIS response, got $res", res is OutfitActionResult.Success)
-                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
-                assertTrue("Target outfit folder must remain loaded after in-place save refresh", activeOutfitId in session.inventory.value.loaded)
-                val deletes = calls.filter { it.method == "DELETE" }
-                assertEquals(1, deletes.size)
-                assertTrue(deletes.single().url.contains(existingOldShirtLink.id.toString()))
+                assertTrue("Expected Failed when omitted AISv3 link is still missing after refresh, got $res", res is OutfitActionResult.Failed)
+                assertTrue("Must send zero HTTP DELETE requests when omitted AISv3 link is unverified", calls.none { it.method == "DELETE" })
             } finally {
                 scope.cancel()
             }
@@ -2493,6 +2561,200 @@ class OutfitsSearchSaveAndQuickStripTest {
                 val reason = errorNotice.typedReason as SessionNoticeReason.RemoveStaleOutfitLinksFailed
                 assertEquals(failed.reason, reason.detail)
                 noticeCollector.cancel()
+            } finally {
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+
+    @Test
+    fun detachAllHudsResultDetachesSceneTempCofAndReconcilerHudsWhileKeepingBodyAndLockedHuds(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val cofHudTargetId = UUID.randomUUID()
+                val cofHudLink = testItem(
+                    parentId = cofId,
+                    name = "Unresolved COF HUD",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = cofHudTargetId,
+                )
+                val cofBodyTargetId = UUID.randomUUID()
+                val cofBodyLink = testItem(
+                    parentId = cofId,
+                    name = "Unresolved COF Hat",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = cofBodyTargetId,
+                )
+                val http = testHttp(calls, folderItems = mapOf(cofId to listOf(cofHudLink, cofBodyLink)))
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                session.fetchInventoryFolders(listOf(cofId))
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+
+                val hud1ItemId = UUID.randomUUID()
+                val hud2ItemId = UUID.randomUUID()
+                val tempHudItemId = UUID.randomUUID()
+                val lockedHudFullId = UUID.randomUUID()
+                val lockedHudItemId = UUID.randomUUID()
+                val bodyItemId = UUID.randomUUID()
+
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3001L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_CENTER,
+                        attachItemId = hud1ItemId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3002L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+                        attachItemId = hud2ItemId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3003L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                        attachItemId = tempHudItemId,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3004L,
+                        fullId = lockedHudFullId,
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                        attachItemId = lockedHudItemId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 4001L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 2, // Skull (body)
+                        attachItemId = bodyItemId,
+                    ),
+                )
+
+                session.attachmentStateReconciler.recordAttach(listOf(cofHudTargetId), attachmentPt = AttachmentPoint.HUD_BOTTOM_LEFT)
+                session.attachmentStateReconciler.recordAttach(listOf(cofBodyTargetId), attachmentPt = 6) // Right Hand
+                session.attachmentStateReconciler.recordAttach(listOf(bodyItemId), attachmentPt = 2)
+                session.attachmentStateReconciler.recordAttach(listOf(lockedHudItemId), attachmentPt = AttachmentPoint.HUD_TOP_RIGHT)
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(lockedHudFullId, "Locked HUD", "@detach=n")
+
+                val res = session.detachAllHudsResult()
+
+                assertTrue("Expected Success, got $res", res is OutfitActionResult.Success)
+                val ok = res as OutfitActionResult.Success
+                assertEquals(4, ok.itemCount) // 2 scene HUDs + 1 temp HUD + 1 COF HUD
+                assertTrue("Expected HUD wording and RLVa lock count in detail: ${ok.detail}", ok.detail?.contains("HUDs") == true)
+                assertTrue("Expected locked RLVa count in detail: ${ok.detail}", ok.detail?.contains("1 locked by RLVa") == true)
+
+                val detachPackets = sim.awaitState(what = "1 ObjectDetach packet") {
+                    it.packets.filter { p -> p.first == Msg.ObjectDetach }.takeIf { list -> list.isNotEmpty() }
+                }
+                assertEquals(1, detachPackets.size)
+                val sentLocalIds = decodeObjectDetachLocalIds(detachPackets.single().second).toSet()
+                assertEquals(setOf(3001L, 3002L, 3003L), sentLocalIds)
+                assertFalse("RLVa-locked HUD must not be detached", 3004L in sentLocalIds)
+                assertFalse("Body attachment must not be detached", 4001L in sentLocalIds)
+
+                val fallbackPackets = sim.awaitState(what = "1 DetachAttachmentIntoInv packet") {
+                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.isNotEmpty() }
+                }
+                assertEquals(1, fallbackPackets.size)
+                val fbReader = WireReader(fallbackPackets.single().second)
+                assertEquals(sim.agent, fbReader.uuid())
+                assertEquals(cofHudTargetId, fbReader.uuid())
+
+                assertFalse("Detached COF HUD must be removed from wornAttachmentIds", cofHudTargetId in session.wornAttachmentIds.value)
+                assertTrue("Body COF attachment must remain worn", cofBodyTargetId in session.wornAttachmentIds.value)
+                assertTrue("Scene body attachment must remain worn", bodyItemId in session.wornAttachmentIds.value)
+                assertTrue("RLVa-locked HUD must remain worn", lockedHudItemId in session.wornAttachmentIds.value)
+            } finally {
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+
+    @Test
+    fun detachAllHudsResultReturnsBlockedByRlvaWhenAllHudsLockedAndNotWornWhenOnlyBodyWorn(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+
+                // 0) Nothing worn -> HUD-specific NotWorn.
+                assertEquals(OutfitActionResult.NotWorn("No HUDs are currently worn."), session.detachAllHudsResult())
+
+                // 1) Only body attachment worn -> still NotWorn and zero packets sent.
+                val selfLocalId = 100L
+                val bodyItemId = UUID.randomUUID()
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 4100L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 2, // Skull
+                        attachItemId = bodyItemId,
+                    ),
+                )
+                assertEquals(OutfitActionResult.NotWorn("No HUDs are currently worn."), session.detachAllHudsResult())
+                assertTrue("Must not send ObjectDetach when only body is worn", sim.packets.none { it.first == Msg.ObjectDetach })
+
+                // 2) Add one RLVa-locked HUD -> BlockedByRlva and zero packets sent.
+                val lockedHudFullId = UUID.randomUUID()
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3200L,
+                        fullId = lockedHudFullId,
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_CENTER,
+                        attachItemId = UUID.randomUUID(),
+                    ),
+                )
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(lockedHudFullId, "Locked HUD", "@detach=n")
+
+                val lockedRes = session.detachAllHudsResult()
+                assertTrue("Expected BlockedByRlva, got $lockedRes", lockedRes is OutfitActionResult.BlockedByRlva)
+                assertTrue(
+                    "Expected HUD-specific RLVa message, got ${(lockedRes as OutfitActionResult.BlockedByRlva).reason}",
+                    lockedRes.reason?.contains("HUDs") == true,
+                )
+                assertTrue("Must not send ObjectDetach for locked HUD", sim.packets.none { it.first == Msg.ObjectDetach })
             } finally {
                 scope.cancel()
                 dispatcher.close()

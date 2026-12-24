@@ -145,10 +145,10 @@ class NotificationsAndConnectionSettingsTest {
         val drawerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
         assertTrue(drawerSrc.contains("onOpenNotificationSettings"))
         assertTrue(drawerSrc.contains("notification_drawer_settings"))
-        assertTrue(drawerSrc.contains("Icons.Filled.Settings"))
+        assertTrue(drawerSrc.contains("LinkpointIcons.Nav.Settings"))
 
         val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
-        assertTrue(rootSrc.contains("onOpenNotificationSettings = onOpenSettings"))
+        assertTrue(rootSrc.contains("onOpenNotificationSettings = {"))
         assertTrue(rootSrc.contains("host.closeNotificationDrawer()"))
         assertTrue(rootSrc.contains("host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY"))
         assertTrue(rootSrc.contains("host.openSettingsRequested.value = true"))
