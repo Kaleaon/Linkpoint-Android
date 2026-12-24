@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -59,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavIndicatorRadius
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -1679,6 +1682,234 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
         assertWideTabletTopBarPreservesTitleWidth(
             qualifiers = "w1280dp-h800dp-land",
             viewportLabel = "1280x800",
+        )
+    }
+
+    private fun assertPortraitOverflowingCapsuleDockInsetsChevrons(
+        layoutDirection: LayoutDirection,
+        directionLabel: String,
+    ) {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port")
+        RuntimeEnvironment.setFontScale(1.6f)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selectedDestination by mutableStateOf(NavDestination.COMPACT_ITEMS.first())
+        val minInsetDp = LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET.value - 0.5f
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                        val look = LocalLinkpointLook.current
+                        LiquidGlassShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = { selectedDestination = it },
+                                layout = LayoutPacks.LIQUID_GLASS,
+                                look = look,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_liquid_glass_dock")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+                .assertIsDisplayed()
+            val overflowEndBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+
+            if (layoutDirection == LayoutDirection.Ltr) {
+                val endInset = dockBounds.right.value - overflowEndBounds.right.value
+                assertTrue(
+                    "[$directionLabel] End overflow chevron ($overflowEndBounds) must be inset >= ${LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET} from capsule right edge ($dockBounds), got ${endInset}dp",
+                    endInset >= minInsetDp,
+                )
+            } else {
+                val endInset = overflowEndBounds.left.value - dockBounds.left.value
+                assertTrue(
+                    "[$directionLabel] End overflow chevron ($overflowEndBounds) must be inset >= ${LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET} from capsule left edge ($dockBounds), got ${endInset}dp",
+                    endInset >= minInsetDp,
+                )
+            }
+
+            composeRule.runOnIdle {
+                selectedDestination = NavDestination.COMPACT_ITEMS.last()
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_start")
+                .assertIsDisplayed()
+            val overflowStartBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_start_chevron")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            if (layoutDirection == LayoutDirection.Ltr) {
+                val startInset = overflowStartBounds.left.value - dockBounds.left.value
+                assertTrue(
+                    "[$directionLabel] Start overflow chevron ($overflowStartBounds) must be inset >= ${LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET} from capsule left edge ($dockBounds), got ${startInset}dp",
+                    startInset >= minInsetDp,
+                )
+            } else {
+                val startInset = dockBounds.right.value - overflowStartBounds.right.value
+                assertTrue(
+                    "[$directionLabel] Start overflow chevron ($overflowStartBounds) must be inset >= ${LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET} from capsule right edge ($dockBounds), got ${startInset}dp",
+                    startInset >= minInsetDp,
+                )
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    @Test
+    fun portraitOverflowingCapsuleDockInsetsChevronsInLtr() {
+        assertPortraitOverflowingCapsuleDockInsetsChevrons(
+            layoutDirection = LayoutDirection.Ltr,
+            directionLabel = "LTR",
+        )
+    }
+
+    @Test
+    fun portraitOverflowingCapsuleDockInsetsChevronsInRtl() {
+        assertPortraitOverflowingCapsuleDockInsetsChevrons(
+            layoutDirection = LayoutDirection.Rtl,
+            directionLabel = "RTL",
+        )
+    }
+
+    @Test
+    fun containerFormAdaptiveCompactNavBarInsetsFrostedChevronsInLtrAndRtl() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port")
+        var activeDirection by mutableStateOf(LayoutDirection.Ltr)
+        val inset = LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides activeDirection) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    Box(
+                        modifier = Modifier
+                            .width(240.dp)
+                            .testTag("frosted_container_nav_host"),
+                    ) {
+                        AdaptiveCompactNavBar(
+                            forceScroll = true,
+                            surfaceTreatment = SurfaceTreatment.FROSTED,
+                            overflowChevronInset = inset,
+                        ) {
+                            repeat(6) { idx ->
+                                Box(
+                                    modifier = Modifier
+                                        .adaptiveItemModifier(selected = idx == 0, minScrollItemWidth = 84.dp)
+                                        .testTag("container_nav_item_$idx"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("Tab $idx")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            composeRule.runOnIdle { activeDirection = direction }
+            composeRule.waitForIdle()
+
+            val hostBounds = composeRule.onNodeWithTag("frosted_container_nav_host").getUnclippedBoundsInRoot()
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+                .assertIsDisplayed()
+            val endBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val actualInset = if (direction == LayoutDirection.Ltr) {
+                hostBounds.right.value - endBounds.right.value
+            } else {
+                endBounds.left.value - hostBounds.left.value
+            }
+            assertTrue(
+                "[$direction] Container-form frosted chevron must be inset >= $inset (got ${actualInset}dp)",
+                actualInset >= inset.value - 0.5f,
+            )
+        }
+    }
+
+    @Test
+    fun landscapeMergedRailHeaderBudgetsHeightAndSeparatesDividerFromTabs() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        isCompactHeight = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val headerBounds = composeRule.onNodeWithTag("shell_compact_rail_header")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val dividerBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail_header_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val firstTabBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.ALL_ITEMS.first().testTagKey}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Merged rail header height (${headerBounds.height}) must preserve 48.dp touch target",
+            headerBounds.height.value >= 47.5f,
+        )
+        assertTrue(
+            "Merged rail header ($headerBounds) must sit inside floating rail ($railBounds)",
+            headerBounds.top.value >= railBounds.top.value - 0.5f,
+        )
+        assertTrue(
+            "Rail header divider (${dividerBounds.top}) must sit below merged rail header (${headerBounds.bottom})",
+            dividerBounds.top.value >= headerBounds.bottom.value - 0.5f,
+        )
+        assertTrue(
+            "First rail destination tab (${firstTabBounds.top}) must clear header divider (${dividerBounds.bottom})",
+            firstTabBounds.top.value >= dividerBounds.bottom.value - 0.5f,
         )
     }
 }
