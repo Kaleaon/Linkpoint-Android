@@ -1231,6 +1231,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCaptureTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCameraTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
@@ -2869,6 +2872,26 @@ class AccessibleControlsTest {
             }
         assertTrue(
             "Interactive pointerInput controls must support keyboard focus and key events:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun modalDialogsDoNotHideSoftKeyBarWithoutReplacement() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        val hideSoftKeyBarRegex = Regex("""showSoftKeyBar\s*=\s*false""")
+        val replacementSoftKeyBarRegex = Regex("""(?:Modal)?SoftKeyBar\s*\(""")
+        val violations = mutableListOf<String>()
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { file ->
+                val src = file.readText()
+                if (hideSoftKeyBarRegex.find(src) != null && replacementSoftKeyBarRegex.find(src) == null) {
+                    violations += "${file.name} sets showSoftKeyBar = false without rendering a replacement SoftKeyBar"
+                }
+            }
+        assertTrue(
+            "Modal dialogs must not hide ModalSoftKeyBar without rendering a replacement:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
     }

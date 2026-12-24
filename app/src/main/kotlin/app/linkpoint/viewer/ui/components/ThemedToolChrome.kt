@@ -115,6 +115,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -132,6 +133,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 private fun preferredAccentForeground(
@@ -2517,7 +2519,7 @@ fun ThemedTerminalBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
@@ -3300,7 +3302,7 @@ internal fun resolveHudIconButtonTokens(
     val containerColor = when {
         active -> colorScheme.primaryContainer
         look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled -> colorScheme.surface.copy(alpha = 1f)
-        else -> colorScheme.surface.copy(alpha = look.hudOverlaySurfaceAlpha)
+        else -> colorScheme.hudOverlaySurface(look, colorScheme.surface)
     }
     val contentColor = if (active) colorScheme.onPrimaryContainer else colorScheme.onSurface
     val baseBorder = resolveHudFloatingButtonBorderColor(
@@ -4068,7 +4070,7 @@ fun ThemedArtDecoRuleHeader(
                 stepInnerLength = 4.dp,
                 stepInset = 2.5.dp,
             )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         ArtDecoRuleHeaderDivider(

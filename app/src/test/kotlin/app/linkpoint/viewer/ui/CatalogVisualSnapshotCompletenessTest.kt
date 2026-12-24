@@ -29,10 +29,10 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun all23CanonicalScreensHaveCommittedGoldenPngsAcrossAllFormFactors() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 23 canonical screens in CatalogScreenRegistry.ENTRIES",
-            23,
+            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            44,
             registeredIds.size,
         )
 
@@ -53,10 +53,10 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun all23CanonicalScreensHaveCommittedLightThemeGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 23 canonical screens in CatalogScreenRegistry.ENTRIES",
-            23,
+            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            44,
             registeredIds.size,
         )
         assertTrue(
@@ -160,6 +160,84 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun all22CanonicalOverlaysAndCommerceShellHaveCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        assertEquals(
+            "Expected 22 canonical overlays in OverlayRegistry.CATALOG_ENTRIES",
+            22,
+            OverlayRegistry.CATALOG_ENTRIES.size,
+        )
+        assertEquals(
+            "Expected 23 overlay snapshot entries (22 catalog overlays + ThemedCommerceConfirmationDialog shell)",
+            23,
+            OverlayRegistry.SNAPSHOT_ENTRIES.size,
+        )
+
+        val expectedFiles = CatalogOverlayVisualSnapshotSpec.ALL_EXPECTED_SNAPSHOTS.map { fileName ->
+            "catalogOverlay=$fileName" to fileName
+        }
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid catalog overlay Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*CatalogOverlayVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun distinctCatalogOverlayBucketsAndOverlaysProduceDistinctPngHashes() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val representativeSet = CatalogOverlayVisualSnapshotSpec.REPRESENTATIVE_STRESS_SURFACE_IDS.toSet()
+        val duplicateIssues = mutableListOf<String>()
+
+        for (entry in OverlayRegistry.SNAPSHOT_ENTRIES) {
+            val bucketsForOverlay = if (entry.surfaceId in representativeSet) {
+                CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS +
+                    CatalogOverlayVisualSnapshotSpec.STRESS_BUCKETS
+            } else {
+                CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS
+            }
+            val bucketFiles = bucketsForOverlay.map { bucket ->
+                bucket to File(
+                    snapshotsDir,
+                    CatalogOverlayVisualSnapshotSpec.snapshotFileName(
+                        surfaceId = entry.surfaceId,
+                        bucket = bucket,
+                    ),
+                )
+            }
+            duplicateIssues += findDuplicatePngHashes(
+                scopeLabel = "catalogOverlay=${entry.surfaceId}",
+                labeledFiles = bucketFiles,
+            )
+        }
+
+        for (bucket in CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS) {
+            val overlayFiles = OverlayRegistry.SNAPSHOT_ENTRIES.map { entry ->
+                entry.surfaceId to File(
+                    snapshotsDir,
+                    CatalogOverlayVisualSnapshotSpec.snapshotFileName(
+                        surfaceId = entry.surfaceId,
+                        bucket = bucket,
+                    ),
+                )
+            }
+            duplicateIssues += findDuplicatePngHashes(
+                scopeLabel = "catalogOverlayBucket=$bucket",
+                labeledFiles = overlayFiles,
+            )
+        }
+
+        assertTrue(
+            "Detected byte-identical PNGs across catalog overlays or buckets (${duplicateIssues.size}):\n" +
+                duplicateIssues.joinToString("\n"),
+            duplicateIssues.isEmpty(),
+        )
+    }
+
+    @Test
     fun lcarsSuiteHasCommittedGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val expectedFiles = LcarsVisualSnapshotSpec.REQUIRED_SNAPSHOTS.map { fileName ->
@@ -237,7 +315,7 @@ class CatalogVisualSnapshotCompletenessTest {
         val representativeSet = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
         val duplicateIssues = mutableListOf<String>()
 
-        for (entry in CatalogScreenRegistry.ENTRIES) {
+        for (entry in CatalogScreenRegistry.ALL_ENTRIES) {
             val bucketsForScreen = if (entry.id in representativeSet) {
                 CatalogVisualSnapshotSpec.ALL_FULL_CATALOG_BUCKETS +
                     CatalogVisualSnapshotSpec.ACCESSIBILITY_AND_DENSITY_BUCKETS
@@ -266,7 +344,7 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun distinctScreensWithinSameBucketProduceDistinctPngHashes() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val screenIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val screenIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         val duplicateIssues = mutableListOf<String>()
 
         for (bucket in PhoneCatalogVisualSnapshotSpec.REQUIRED_BUCKETS) {
@@ -307,7 +385,7 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val expectedCatalog = buildSet {
             val representativeSet = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
-            for (entry in CatalogScreenRegistry.ENTRIES) {
+            for (entry in CatalogScreenRegistry.ALL_ENTRIES) {
                 for (bucket in CatalogVisualSnapshotSpec.ALL_FULL_CATALOG_BUCKETS) {
                     add(CatalogVisualSnapshotSpec.snapshotFileName(screenId = entry.id, bucket = bucket))
                 }
@@ -325,7 +403,8 @@ class CatalogVisualSnapshotCompletenessTest {
                 }
             }
         }
-        val expectedOverlay = OverlayAndDesktopVisualSnapshotSpec.REQUIRED_SNAPSHOTS.toSet()
+        val expectedOverlay = OverlayAndDesktopVisualSnapshotSpec.REQUIRED_SNAPSHOTS.toSet() +
+            CatalogOverlayVisualSnapshotSpec.ALL_EXPECTED_SNAPSHOTS.toSet()
         val expectedPhoneCatalog = buildSet {
             for (bucket in PhoneCatalogVisualSnapshotSpec.REQUIRED_BUCKETS) {
                 for (screenId in PhoneCatalogVisualSnapshotSpec.expectedScreenIdsForBucket(bucket)) {
@@ -612,6 +691,8 @@ class CatalogVisualSnapshotCompletenessTest {
         fileName.startsWith("catalog_") -> "CatalogFormFactorVisualSnapshotTest"
 
         fileName.startsWith("layout_pack_") -> "LayoutPackMatrixVisualSnapshotTest"
+
+        fileName.startsWith(CatalogOverlayVisualSnapshotSpec.SNAPSHOT_PREFIX) -> "CatalogOverlayVisualSnapshotTest"
 
         fileName.startsWith("overlay_") -> "OverlayAndDesktopVisualSnapshotTest"
 

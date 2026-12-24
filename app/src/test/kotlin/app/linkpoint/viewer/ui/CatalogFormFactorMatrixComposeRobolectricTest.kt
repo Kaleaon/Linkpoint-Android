@@ -130,8 +130,11 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
 
     private fun runMatrixAcrossAll23CanonicalScreens(config: FormFactorMatrixConfig) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val entries = CatalogScreenRegistry.ENTRIES
-        assertTrue("Expected 23 canonical screens in registry, got ${entries.size}", entries.size == 23)
+        val entries = CatalogScreenRegistry.ALL_ENTRIES
+        assertTrue(
+            "Expected 44 catalog screens (23 canonical + 21 extended) in registry, got ${entries.size}",
+            entries.size == 44,
+        )
 
         composeRule.mainClock.autoAdvance = false
         var activeEntry by mutableStateOf(entries.first())
@@ -1905,6 +1908,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "compact_phone_360dp_rtl",
             "tablet_1024dp_wide_split_rtl",
         ) + LayoutPackVisualSnapshotSpec.INVARIANT_CONFIG_NAMES +
-            OverlayAndDesktopVisualSnapshotSpec.INVARIANT_CONFIG_NAMES
+            OverlayAndDesktopVisualSnapshotSpec.INVARIANT_CONFIG_NAMES +
+            CatalogOverlayVisualSnapshotSpec.INVARIANT_CONFIG_NAMES +
+            OverlayFormFactorMatrixSpec.INVARIANT_CONFIG_NAMES
     }
 }

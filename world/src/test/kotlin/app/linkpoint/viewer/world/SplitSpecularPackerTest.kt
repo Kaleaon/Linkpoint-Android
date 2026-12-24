@@ -21,6 +21,7 @@ import app.linkpoint.viewer.world.shared.packSplitSpecularRgba
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -982,7 +983,9 @@ class SplitSpecularPackerTest {
         )
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun splitSpecularRefusesNullBomAndInvisibleSourceIdsInEitherSlot() = runTest {
         val ordinary = UUID.randomUUID()
         val sentinels = listOf(
