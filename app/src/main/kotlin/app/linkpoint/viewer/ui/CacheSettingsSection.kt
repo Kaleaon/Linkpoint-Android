@@ -91,6 +91,7 @@ import app.linkpoint.viewer.ui.components.TrackSegment
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.Locale
@@ -1405,12 +1406,16 @@ private fun CacheSavedPasswordsCard(
             .testTag("settings_saved_passwords_panel"),
     ) {
         val look = LocalLinkpointLook.current
+        val stateTokens = rememberThemedControlStateTokens()
         ThemedButton(
             enabled = savedPwdCount > 0,
             onClick = onRequestClearPasswords,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = cs.error,
+                disabledContentColor = stateTokens.destructiveDisabledContentColor,
+            ),
             border = look.borderStroke(
-                color = if (savedPwdCount > 0) cs.error else cs.error.copy(alpha = 0.38f),
+                color = if (savedPwdCount > 0) cs.error else stateTokens.destructiveDisabledBorderColor,
                 width = 1.dp,
             ),
             modifier =
