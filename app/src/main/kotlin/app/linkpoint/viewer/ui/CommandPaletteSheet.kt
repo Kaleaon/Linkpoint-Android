@@ -11,13 +11,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -86,6 +88,7 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -97,6 +100,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFieldLabel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -125,6 +130,7 @@ internal data class CommandPaletteFeedback(
 internal fun WorldCommandPaletteSheet(
     host: ViewerHost,
     startVoiceOnOpen: Boolean = false,
+    playTransitionSound: Boolean = true,
     onDismiss: () -> Unit,
     onDispatchShortcutAction: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -179,6 +185,7 @@ internal fun WorldCommandPaletteSheet(
         },
         paneTitleText = stringResource(R.string.world_command_palette_title),
         sheetState = sheetState,
+        playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
     ) {
@@ -455,338 +462,349 @@ internal fun CommandPaletteSheetContent(
         stringResource(R.string.world_command_palette_matches_announcement, matches.size, matches.first().entry.title)
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 620.dp)
-            .padding(horizontal = 16.dp)
-            .testTag("command_palette_content"),
-    ) {
-        // Polite TalkBack live region announcing match count and top match
-        Box(
-            modifier = Modifier
-                .size(1.dp)
-                .alpha(0f)
-                .linkpointPoliteStatus(announcementText)
-                .testTag("command_palette_polite_status"),
-        )
-
-        // Search & Voice Input Bar
-        CommandPaletteSearchBar(
-            query = query,
-            onQueryChange = { next ->
-                query = next
-                selectedEntryId = null
-            },
-            onClear = {
-                query = ""
-                selectedEntryId = null
-            },
-            onSubmit = {
-                bestMatch?.let(::executeMatch)
-            },
-            isListening = isListening,
-            speechRecognitionAvailable = speechRecognitionAvailable && dictationController != null,
-            reducedMotion = reducedMotion,
-            onVoiceClick = ::startVoiceInput,
-        )
-
-        // Active listening subtitle
-        val listeningState = dictationState as? DictationState.Listening
-        if (listeningState != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = if (listeningState.voiceMicTemporarilyMuted) {
-                    stringResource(R.string.world_command_palette_listening_muted_voice)
-                } else {
-                    stringResource(R.string.world_command_palette_listening)
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .linkpointPoliteStatus(
-                        if (listeningState.voiceMicTemporarilyMuted) {
-                            stringResource(R.string.world_command_palette_listening_muted_voice)
-                        } else {
-                            stringResource(R.string.world_command_palette_listening)
-                        },
-                    )
-                    .testTag("command_palette_listening_status"),
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Horizontal Scrollable Category Filter Chips
-        CommandPaletteCategoryRow(
-            selected = selectedCategory,
-            onSelect = { cat ->
-                performHaptic(HapticEffect.CHIP_TAP)
-                selectedCategory = cat
-                selectedEntryId = null
-            },
-        )
-
-        // Emergency Kill Switch status banner
-        if (killSwitchEngaged) {
-            Spacer(Modifier.height(10.dp))
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.errorContainer,
-                contentColor = cs.onErrorContainer,
-                shape = look.cardShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus(stringResource(R.string.world_command_palette_kill_switch_banner))
-                    .testTag("command_palette_kill_switch_banner"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.Warning,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.world_command_palette_kill_switch_banner),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        }
-
-        // Inline McpPolicyController confirmation prompt (for WORLD_BUILD tools)
-        val activeApproval = pendingApprovals.firstOrNull()
-        if (activeApproval != null) {
-            Spacer(Modifier.height(10.dp))
-            CommandPaletteApprovalCard(
-                approval = activeApproval,
-                onApprove = { onResolveApproval(activeApproval.id, McpApprovalChoice.APPROVE_ONCE) },
-                onDeny = { onResolveApproval(activeApproval.id, McpApprovalChoice.DENY) },
-            )
-        }
-
-        // Inline execution feedback banner with optional Undo
-        feedback?.let { fb ->
-            Spacer(Modifier.height(10.dp))
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                containerColor = if (fb.isError) cs.errorContainer else cs.secondaryContainer,
-                contentColor = if (fb.isError) cs.onErrorContainer else cs.onSecondaryContainer,
-                shape = look.cardShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus(fb.message)
-                    .testTag("command_palette_feedback_banner"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = if (fb.isError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Confirm,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = fb.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (fb.canUndo || (!fb.isError && canUndo)) {
-                        ThemedButton(
-                            onClick = {
-                                performHaptic(HapticEffect.CONFIRM)
-                                onUndo()
-                                feedback = CommandPaletteFeedback(
-                                    message = context.getString(R.string.world_command_palette_undone),
-                                    isError = false,
-                                    canUndo = false,
-                                )
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("command_palette_undo_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Undo,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.world_command_palette_undo),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // Scrollable Command Results
-        if (matches.isEmpty()) {
+    ViewportBoundedSheetBody(
+        modifier = modifier.testTag("command_palette_content"),
+        maxHeight = 620.dp,
+        horizontalPadding = density.sectionSpacing,
+        header = {
+            // Polite TalkBack live region announcing match count and top match
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 32.dp)
-                    .testTag("command_palette_empty_state"),
-                contentAlignment = Alignment.Center,
-            ) {
+                    .size(1.dp)
+                    .alpha(0f)
+                    .linkpointPoliteStatus(announcementText)
+                    .testTag("command_palette_polite_status"),
+            )
+
+            // Search & Voice Input Bar
+            CommandPaletteSearchBar(
+                query = query,
+                onQueryChange = { next ->
+                    query = next
+                    selectedEntryId = null
+                },
+                onClear = {
+                    query = ""
+                    selectedEntryId = null
+                },
+                onSubmit = {
+                    bestMatch?.let(::executeMatch)
+                },
+                isListening = isListening,
+                speechRecognitionAvailable = speechRecognitionAvailable && dictationController != null,
+                reducedMotion = reducedMotion,
+                onVoiceClick = ::startVoiceInput,
+            )
+
+            // Active listening subtitle
+            val listeningState = dictationState as? DictationState.Listening
+            if (listeningState != null) {
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = stringResource(R.string.world_command_palette_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    text = if (listeningState.voiceMicTemporarilyMuted) {
+                        stringResource(R.string.world_command_palette_listening_muted_voice)
+                    } else {
+                        stringResource(R.string.world_command_palette_listening)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .linkpointPoliteStatus(
+                            if (listeningState.voiceMicTemporarilyMuted) {
+                                stringResource(R.string.world_command_palette_listening_muted_voice)
+                            } else {
+                                stringResource(R.string.world_command_palette_listening)
+                            },
+                        )
+                        .testTag("command_palette_listening_status"),
                 )
             }
-        } else {
-            val listState = rememberLazyListState()
-            LaunchedEffect(query, selectedCategory, bestMatch?.entry?.id) {
-                listState.scrollToItem(0)
-            }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-            ) {
-                // Best Match section
-                if (bestMatch != null) {
-                    item(key = "best_match_${bestMatch.entry.id}") {
-                        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
-                            SectionHeading(
-                                text = stringResource(R.string.world_command_palette_section_best_match),
-                                color = cs.primary,
-                            )
-                            BestMatchCard(
-                                match = bestMatch,
-                                slotValues = resolvedSlotsFor(bestMatch),
-                                permission = effectivePermission(bestMatch.entry),
-                                disabled = isEntryDisabled(bestMatch.entry),
-                                isExecuting = executingEntryId == bestMatch.entry.id,
-                                onSlotValueChange = { key, value ->
-                                    val existing = slotOverrides[bestMatch.entry.id].orEmpty()
-                                    slotOverrides[bestMatch.entry.id] = existing + (key to value)
-                                },
-                                onRun = { executeMatch(bestMatch) },
-                            )
-                        }
+
+            Spacer(Modifier.height(density.listSpacing))
+
+            // Horizontal Scrollable Category Filter Chips
+            CommandPaletteCategoryRow(
+                selected = selectedCategory,
+                onSelect = { cat ->
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    selectedCategory = cat
+                    selectedEntryId = null
+                },
+            )
+
+            // Emergency Kill Switch status banner
+            if (killSwitchEngaged) {
+                Spacer(Modifier.height(density.listSpacing))
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.errorContainer,
+                    contentColor = cs.onErrorContainer,
+                    shape = look.cardShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointAssertiveAlert(stringResource(R.string.world_command_palette_kill_switch_banner))
+                        .testTag("command_palette_kill_switch_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Warning,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.world_command_palette_kill_switch_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
+            }
 
-                // Recent section (up to 5 recent commands)
-                if (recentMatches.isNotEmpty()) {
-                    item(key = "recent_section") {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            modifier = Modifier.testTag("command_palette_recent_section"),
+            // Inline McpPolicyController confirmation prompt (for WORLD_BUILD tools)
+            val activeApproval = pendingApprovals.firstOrNull()
+            if (activeApproval != null) {
+                Spacer(Modifier.height(density.listSpacing))
+                CommandPaletteApprovalCard(
+                    approval = activeApproval,
+                    onApprove = { onResolveApproval(activeApproval.id, McpApprovalChoice.APPROVE_ONCE) },
+                    onDeny = { onResolveApproval(activeApproval.id, McpApprovalChoice.DENY) },
+                )
+            }
+
+            // Inline execution feedback banner with optional Undo
+            feedback?.let { fb ->
+                Spacer(Modifier.height(density.listSpacing))
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = if (fb.isError) cs.errorContainer else cs.secondaryContainer,
+                    contentColor = if (fb.isError) cs.onErrorContainer else cs.onSecondaryContainer,
+                    shape = look.cardShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("command_palette_feedback_banner"),
+                ) {
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(1.dp)
+                                .alpha(0f)
+                                .then(
+                                    if (fb.isError) {
+                                        Modifier.linkpointAssertiveAlert(fb.message)
+                                    } else {
+                                        Modifier.linkpointPoliteStatus(fb.message)
+                                    },
+                                )
+                                .testTag("command_palette_feedback_live_region"),
+                        )
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = density.screenPadding,
+                                vertical = density.menuItemVerticalPadding,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
-                            SectionHeading(
-                                text = stringResource(R.string.world_command_palette_section_recent),
-                                color = cs.onSurfaceVariant,
+                            Icon(
+                                imageVector = if (fb.isError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Confirm,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
                             )
-                            GroupedCommandContainer {
-                                recentMatches.forEachIndexed { idx, match ->
-                                    if (idx > 0) {
-                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                    }
-                                    CommandActionRow(
-                                        match = match,
-                                        permission = effectivePermission(match.entry),
-                                        disabled = isEntryDisabled(match.entry),
-                                        leadingIconOverride = LinkpointIcons.Nav.History,
-                                        onSelectOrRun = {
-                                            if (match.entry.slots.isNotEmpty()) {
-                                                selectedEntryId = match.entry.id
-                                            } else {
-                                                executeMatch(match)
-                                            }
-                                        },
-                                        onRunDirect = { executeMatch(match) },
+                            Text(
+                                text = fb.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (fb.canUndo || (!fb.isError && canUndo)) {
+                                ThemedButton(
+                                    onClick = {
+                                        performHaptic(HapticEffect.CONFIRM)
+                                        onUndo()
+                                        feedback = CommandPaletteFeedback(
+                                            message = context.getString(R.string.world_command_palette_undone),
+                                            isError = false,
+                                            canUndo = false,
+                                        )
+                                    },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("command_palette_undo_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Undo,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.world_command_palette_undo),
+                                        style = MaterialTheme.typography.labelMedium,
                                     )
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                // Quick Routines section
-                if (routineMatches.isNotEmpty()) {
-                    item(key = "routines_heading") {
-                        SectionHeading(
-                            text = stringResource(R.string.world_command_palette_section_quick_routines),
-                            color = cs.onSurfaceVariant,
-                        )
+            Spacer(Modifier.height(density.listSpacing))
+        },
+        body = { listModifier ->
+            // Scrollable Command Results
+            if (matches.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = density.sectionSpacing * 2)
+                        .testTag("command_palette_empty_state"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_command_palette_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            } else {
+                val listState = rememberLazyListState()
+                LaunchedEffect(query, selectedCategory, bestMatch?.entry?.id) {
+                    listState.scrollToItem(0)
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = listModifier.testTag("command_palette_results_list"),
+                    contentPadding = PaddingValues(bottom = density.sectionSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                ) {
+                    // Best Match section
+                    if (bestMatch != null) {
+                        item(key = "best_match_${bestMatch.entry.id}") {
+                            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+                                SectionHeading(
+                                    text = stringResource(R.string.world_command_palette_section_best_match),
+                                    color = cs.primary,
+                                )
+                                BestMatchCard(
+                                    match = bestMatch,
+                                    slotValues = resolvedSlotsFor(bestMatch),
+                                    permission = effectivePermission(bestMatch.entry),
+                                    disabled = isEntryDisabled(bestMatch.entry),
+                                    isExecuting = executingEntryId == bestMatch.entry.id,
+                                    onSlotValueChange = { key, value ->
+                                        val existing = slotOverrides[bestMatch.entry.id].orEmpty()
+                                        slotOverrides[bestMatch.entry.id] = existing + (key to value)
+                                    },
+                                    onRun = { executeMatch(bestMatch) },
+                                )
+                            }
+                        }
                     }
-                    item(key = "routines_group") {
-                        GroupedCommandContainer(
-                            modifier = Modifier.testTag("command_palette_routines_section"),
-                        ) {
-                            routineMatches.forEachIndexed { idx, match ->
-                                if (idx > 0) {
-                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    // Recent section (up to 5 recent commands)
+                    if (recentMatches.isNotEmpty()) {
+                        item(key = "recent_section") {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                modifier = Modifier.testTag("command_palette_recent_section"),
+                            ) {
+                                SectionHeading(
+                                    text = stringResource(R.string.world_command_palette_section_recent),
+                                    color = cs.onSurfaceVariant,
+                                )
+                                GroupedCommandContainer {
+                                    recentMatches.forEachIndexed { idx, match ->
+                                        if (idx > 0) {
+                                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                        }
+                                        CommandActionRow(
+                                            match = match,
+                                            permission = effectivePermission(match.entry),
+                                            disabled = isEntryDisabled(match.entry),
+                                            leadingIconOverride = LinkpointIcons.Nav.History,
+                                            onSelectOrRun = {
+                                                if (match.entry.slots.isNotEmpty()) {
+                                                    selectedEntryId = match.entry.id
+                                                } else {
+                                                    executeMatch(match)
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
-                                CommandRoutineRow(
+                            }
+                        }
+                    }
+
+                    // Quick Routines section
+                    if (routineMatches.isNotEmpty()) {
+                        item(key = "routines_heading") {
+                            SectionHeading(
+                                text = stringResource(R.string.world_command_palette_section_quick_routines),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        item(key = "routines_group") {
+                            GroupedCommandContainer(
+                                modifier = Modifier.testTag("command_palette_routines_section"),
+                            ) {
+                                routineMatches.forEachIndexed { idx, match ->
+                                    if (idx > 0) {
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                    }
+                                    CommandRoutineRow(
+                                        match = match,
+                                        disabled = killSwitchEngaged,
+                                        onRun = { executeMatch(match) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // More Actions section
+                    if (actionMatches.isNotEmpty()) {
+                        item(key = "actions_heading") {
+                            SectionHeading(
+                                text = stringResource(R.string.world_command_palette_section_more_actions),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        items(
+                            items = actionMatches,
+                            key = { "action_${it.entry.id}" },
+                        ) { match ->
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.CARD,
+                                containerColor = cs.surfaceContainer,
+                                shape = look.cardShape,
+                                border = look.borderStroke(cs.outlineVariant),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                CommandActionRow(
                                     match = match,
-                                    disabled = killSwitchEngaged,
-                                    onRun = { executeMatch(match) },
+                                    permission = effectivePermission(match.entry),
+                                    disabled = isEntryDisabled(match.entry),
+                                    onSelectOrRun = {
+                                        if (match.entry.slots.isNotEmpty()) {
+                                            selectedEntryId = match.entry.id
+                                        } else {
+                                            executeMatch(match)
+                                        }
+                                    },
                                 )
                             }
                         }
                     }
                 }
-
-                // More Actions section
-                if (actionMatches.isNotEmpty()) {
-                    item(key = "actions_heading") {
-                        SectionHeading(
-                            text = stringResource(R.string.world_command_palette_section_more_actions),
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    items(
-                        items = actionMatches,
-                        key = { "action_${it.entry.id}" },
-                    ) { match ->
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.surfaceContainer,
-                            shape = look.cardShape,
-                            border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            CommandActionRow(
-                                match = match,
-                                permission = effectivePermission(match.entry),
-                                disabled = isEntryDisabled(match.entry),
-                                onSelectOrRun = {
-                                    if (match.entry.slots.isNotEmpty()) {
-                                        selectedEntryId = match.entry.id
-                                    } else {
-                                        executeMatch(match)
-                                    }
-                                },
-                                onRunDirect = { executeMatch(match) },
-                            )
-                        }
-                    }
-                }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -836,7 +854,7 @@ private fun CommandPaletteSearchBar(
         shape = look.inputShape,
         containerColor = cs.surfaceContainerLow,
         border = look.borderStroke(
-            color = if (isListening) cs.primary else cs.outlineVariant.copy(alpha = 0.55f),
+            color = if (isListening) cs.primary else cs.outlineVariant,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -845,7 +863,7 @@ private fun CommandPaletteSearchBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp),
+                .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -855,34 +873,41 @@ private fun CommandPaletteSearchBar(
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.world_command_palette_search_placeholder),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
-                    cursorBrush = SolidColor(cs.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { onSubmit() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .padding(vertical = 12.dp)
-                        .testTag("command_palette_search_input"),
-                )
-            }
+            val searchPlaceholder = stringResource(R.string.world_command_palette_search_placeholder)
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
+                cursorBrush = SolidColor(cs.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .padding(vertical = LocalLinkpointDensity.current.cardPadding),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = searchPlaceholder,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .linkpointFieldLabel(searchPlaceholder)
+                    .testTag("command_palette_search_input"),
+            )
             if (query.isNotEmpty()) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -978,14 +1003,14 @@ private fun CommandPaletteCategoryRow(
                     shape = look.chipShape,
                     containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
                     border = look.borderStroke(
-                        color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
+                        color = if (isSelected) cs.primary else cs.outlineVariant,
                     ),
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             }
@@ -1012,23 +1037,27 @@ private fun BestMatchCard(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+        border = look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("command_palette_best_match"),
     ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+        ) {
             // Leading primary accent bar matching approved Stitch design
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .height(if (entry.slots.isNotEmpty()) 128.dp else 78.dp)
+                    .fillMaxHeight()
                     .background(cs.primary),
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(14.dp),
+                    .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1057,15 +1086,11 @@ private fun BestMatchCard(
                             text = entry.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = entry.description,
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
                         )
                         if (permission == McpToolPermission.OFF || entry.requireConfirmationFloor) {
                             Spacer(Modifier.height(4.dp))
@@ -1084,7 +1109,7 @@ private fun BestMatchCard(
                             containerColor = cs.primaryContainer,
                             contentColor = cs.onPrimaryContainer,
                         ),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                        contentPadding = LocalLinkpointDensity.current.buttonContentPadding,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
                             .testTag("command_palette_run_${entry.id}"),
@@ -1099,9 +1124,9 @@ private fun BestMatchCard(
 
                 // Inline editable parameter chips
                 if (entry.slots.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                     Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                         for (slot in entry.slots) {
                             SlotEditorRow(
@@ -1133,20 +1158,26 @@ private fun SlotEditorRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup()
+                    .testTag("command_palette_slot_group_${entryId}_${slot.key}"),
                 horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 for (opt in slot.options) {
                     val isSelected = currentValue.equals(opt.value, ignoreCase = true)
                     val chipText = if (isSelected) "${slot.label}: ${opt.label}" else opt.label
+                    val chipCd = "${slot.label}: ${opt.label}"
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
                             .clickable(role = Role.RadioButton) { onValueChange(opt.value) }
-                            .semantics { selected = isSelected }
+                            .semantics {
+                                selected = isSelected
+                                contentDescription = chipCd
+                            }
                             .testTag("command_palette_slot_${entryId}_${slot.key}_${opt.value}"),
                     ) {
                         ThemedSurface(
@@ -1154,14 +1185,14 @@ private fun SlotEditorRow(
                             shape = look.chipShape,
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
                             border = look.borderStroke(
-                                color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
+                                color = if (isSelected) cs.primary else cs.outlineVariant,
                             ),
                         ) {
                             Text(
                                 text = chipText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 7.dp),
                             )
                         }
                     }
@@ -1177,13 +1208,13 @@ private fun SlotEditorRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.inputShape,
                 containerColor = cs.surfaceContainerLow,
-                border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+                border = look.borderStroke(cs.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
@@ -1192,26 +1223,39 @@ private fun SlotEditorRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
                     )
-                    Box(modifier = Modifier.weight(1f)) {
-                        val placeholder = slot.placeholder
-                        if (currentValue.isEmpty() && !placeholder.isNullOrBlank()) {
-                            Text(
-                                text = placeholder,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        BasicTextField(
-                            value = currentValue,
-                            onValueChange = onValueChange,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall.copy(color = cs.onSurface),
-                            cursorBrush = SolidColor(cs.primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("command_palette_slot_input_${entryId}_${slot.key}"),
-                        )
-                    }
+                    BasicTextField(
+                        value = currentValue,
+                        onValueChange = onValueChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = cs.onSurface),
+                        cursorBrush = SolidColor(cs.primary),
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .padding(vertical = LocalLinkpointDensity.current.cardPadding),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                val placeholder = slot.placeholder
+                                if (currentValue.isEmpty() && !placeholder.isNullOrBlank()) {
+                                    Text(
+                                        text = placeholder,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .linkpointFieldLabel(slot.label)
+                            .testTag("command_palette_slot_input_${entryId}_${slot.key}"),
+                    )
                 }
             }
         }
@@ -1234,7 +1278,13 @@ private fun CommandRoutineRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
             .clickable(enabled = !disabled, role = Role.Button, onClick = onRun)
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .semantics(mergeDescendants = true) { contentDescription = runCd }
+            .padding(
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = 6.dp,
+                top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+            )
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
@@ -1259,15 +1309,11 @@ private fun CommandRoutineRow(
                 text = entry.title,
                 style = MaterialTheme.typography.labelLarge,
                 color = if (disabled) stateTokens.listRowDisabledTitleColor else cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = entry.description,
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         Box(
@@ -1275,8 +1321,6 @@ private fun CommandRoutineRow(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(look.buttonShape)
-                .clickable(enabled = !disabled, role = Role.Button, onClick = onRun)
-                .semantics { contentDescription = runCd }
                 .testTag("command_palette_run_${entry.id}"),
         ) {
             val stateTokens = rememberThemedControlStateTokens()
@@ -1297,7 +1341,6 @@ private fun CommandActionRow(
     disabled: Boolean,
     leadingIconOverride: ImageVector? = null,
     onSelectOrRun: () -> Unit,
-    onRunDirect: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1309,7 +1352,7 @@ private fun CommandActionRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
             .clickable(enabled = !disabled, role = Role.Button, onClick = onSelectOrRun)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
@@ -1334,15 +1377,11 @@ private fun CommandActionRow(
                 text = entry.title,
                 style = MaterialTheme.typography.labelLarge,
                 color = if (disabled) stateTokens.listRowDisabledTitleColor else cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = entry.description,
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         val shortcutLabel = entry.shortcutLabel
@@ -1360,7 +1399,7 @@ private fun CommandActionRow(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = cs.surfaceContainerHigh,
-                    border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
+                    border = look.borderStroke(cs.outlineVariant),
                 ) {
                     Text(
                         text = shortcutLabel,
@@ -1376,9 +1415,7 @@ private fun CommandActionRow(
                     imageVector = LinkpointIcons.Nav.ChevronRight,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clickable(enabled = !disabled, onClick = onRunDirect),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -1402,7 +1439,7 @@ private fun GuardBadge(
             modifier = Modifier.testTag("command_palette_badge_off_$entryId"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
             ) {
@@ -1429,7 +1466,7 @@ private fun GuardBadge(
             modifier = Modifier.testTag("command_palette_badge_confirm_$entryId"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
             ) {
@@ -1473,56 +1510,64 @@ private fun CommandPaletteApprovalCard(
         border = look.borderStroke(cs.tertiary),
         modifier = Modifier
             .fillMaxWidth()
-            .linkpointPoliteStatus(title)
             .testTag("command_palette_approval_prompt"),
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .alpha(0f)
+                    .linkpointAssertiveAlert(title)
+                    .testTag("command_palette_approval_live_alert"),
+            )
+            Column(
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.System.Locked,
-                    contentDescription = null,
-                    tint = cs.onTertiaryContainer,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = cs.onTertiaryContainer,
-                )
-            }
-            if (approval.argumentsSummary.isNotBlank()) {
-                Text(
-                    text = approval.argumentsSummary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onTertiaryContainer,
-                )
-            }
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
-                verticalSpacing = density.listSpacing,
-            ) {
-                ThemedButton(
-                    onClick = onDeny,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("command_palette_approval_deny"),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    Text(stringResource(R.string.world_command_palette_deny))
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        tint = cs.onTertiaryContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onTertiaryContainer,
+                    )
                 }
-                ThemedButton(
-                    onClick = onApprove,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("command_palette_approval_approve"),
+                if (approval.argumentsSummary.isNotBlank()) {
+                    Text(
+                        text = approval.argumentsSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onTertiaryContainer,
+                    )
+                }
+                ThemedFlowActionRow(
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                    verticalSpacing = density.listSpacing,
                 ) {
-                    Text(stringResource(R.string.world_command_palette_approve_once))
+                    ThemedButton(
+                        onClick = onDeny,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("command_palette_approval_deny"),
+                    ) {
+                        Text(stringResource(R.string.world_command_palette_deny))
+                    }
+                    ThemedButton(
+                        onClick = onApprove,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("command_palette_approval_approve"),
+                    ) {
+                        Text(stringResource(R.string.world_command_palette_approve_once))
+                    }
                 }
             }
         }
@@ -1540,7 +1585,7 @@ private fun GroupedCommandContainer(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
+        border = look.borderStroke(cs.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1616,7 +1661,18 @@ internal fun dispatchCommandPaletteShortcut(
 
         "open_appearance" -> onOpenMoreDestination("THEME_STUDIO")
 
-        "teleport_home" -> host.session.teleportHome()
+        "teleport_home" -> {
+            val disconnectedMsg = host.cacheOperationMessage(R.string.shell_reconnecting_action_unavailable)
+            val _ = runConnectedSessionAction(
+                session = host.session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { message ->
+                    host.session.postErrorNotice(message)
+                },
+            ) {
+                host.session.teleportHome()
+            }
+        }
 
         "toggle_world_map" -> onOpenWorldMap()
 

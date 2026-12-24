@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -468,8 +469,20 @@ internal fun TeleportScreen(
                         accountMaturity = accountMaturity,
                         hideLocation = hideLocation,
                         canSkipAndRetryLater = canSkipAndRetryLater,
+                        isConnected = isConnected,
                         onRetry = { host.session.retryTeleport() },
-                        onTeleportHome = { host.session.teleportHome() },
+                        onTeleportHome = {
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = {
+                                    statusIsError = true
+                                    statusMessage = it
+                                },
+                            ) {
+                                host.session.teleportHome()
+                            }
+                        },
                         onDismiss = { host.session.cancelTeleportSession() },
                         onCancelAutoRetry = { host.session.cancelTeleportAutoRetry() },
                         onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
@@ -1165,7 +1178,7 @@ internal fun TeleportMetadataBadgesRow(
                     text = stringResource(regionRatingLabelRes(rating)),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 )
             }
         }
@@ -1202,7 +1215,7 @@ internal fun TeleportMetadataBadgesRow(
                         FontWeight.Normal
                     },
                     color = badgeTextColor,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 )
             }
             if (crowdLevel == CrowdReadinessLevel.CROWDED || crowdLevel == CrowdReadinessLevel.BUSY) {
@@ -1223,7 +1236,7 @@ internal fun TeleportMetadataBadgesRow(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = badgeTextColor,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     )
                 }
             }

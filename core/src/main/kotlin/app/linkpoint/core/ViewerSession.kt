@@ -4153,6 +4153,7 @@ class ViewerSession(
         voice.localAgentId = null
         materialWriter.clear()
         materialEditInFlight = false
+        legacyMaterialEditInFlight = false
         inFlightLibraryItemCopies.clear()
         inFlightLibraryFolderCopies.clear()
         inFlightLinkTargetFetches.clear()
@@ -5383,6 +5384,8 @@ class ViewerSession(
      */
     @Volatile private var materialEditInFlight = false
 
+    @Volatile private var legacyMaterialEditInFlight = false
+
     /** Queued material updates not yet flushed. */
     val materialUpdatesPending: Int get() = materialWriter.pendingCount
 
@@ -5687,6 +5690,7 @@ class ViewerSession(
         cancelProfileWaits()
         materialWriter.clear()
         materialEditInFlight = false
+        legacyMaterialEditInFlight = false
         resetPresenceState()
         val baselineProfile = if (grid != null) {
             resetVoiceForGrid(grid.key)
@@ -12255,6 +12259,22 @@ class ViewerSession(
         (region?.simOwner != null && region.simOwner == selfId)
 
     /**
+     * Returns true when the current agent is authorized to freeze, unfreeze, eject, or
+     * eject-and-ban residents on [parcel] (parcel owner, estate owner, estate manager,
+     * or owning-group member with `GP_LAND_ADMIN`).
+     */
+    fun canModerateParcelAvatars(
+        parcel: ParcelInfo? = _parcel.value,
+        region: RegionInfo? = _region.value,
+    ): Boolean = app.linkpoint.core.model.canModerateParcelAvatars(
+        parcel = parcel,
+        selfId = selfId,
+        groups = _groups.value,
+        estateOwnerId = _estateCovenant.value?.estateOwnerId,
+        isEstateManager = canManageEstate(region),
+    )
+
+    /**
      * Returns true when the current agent is authorized to list, edit, or cancel a sale on [parcel]
      * (direct owner or owning-group member with `GP_LAND_SET_SALE_INFO`).
      */
@@ -16275,8 +16295,19 @@ class ViewerSession(
         }
     }
 
+    // The null UUID and the blank/invisible/BoM texture sentinels can never
+    // name a notecard, landmark, or LSL text asset: a slot carrying one
+    // (corrupt or hand-edited data) has no asset to fetch, so never serve a
+    // poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
+    // for it. Same sentinel set the mesh/material/anim/settings/sound
+    // fetchers refuse.
+    private fun isSentinelTextAssetId(assetId: UUID): Boolean = assetId == Messages.NULL_UUID ||
+        assetId == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        AvatarTextureSlots.isBomSentinel(assetId)
+
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
@@ -16460,7 +16491,7 @@ class ViewerSession(
 
             !preserveExistingEmbeddedItems -> null
 
-            resolved.assetId != null && resolved.assetId != Messages.NULL_UUID -> {
+            resolved.assetId != null && !isSentinelTextAssetId(resolved.assetId) -> {
                 try {
                     NotecardParser.parse(fetchNotecardBytesByAssetId(resolved.assetId)).embeddedItemsBlock
                 } catch (e: CancellationException) {
@@ -16508,7 +16539,7 @@ class ViewerSession(
             val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Notecard save failed ($state)."
             throw java.io.IOException(err)
         }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
@@ -20766,6 +20797,15 @@ class ViewerSession(
         }
     }
 
+    // A script/notecard save whose new_asset comes back as a blank/invisible/
+    // BoM texture sentinel is masked exactly like the null UUID: it names no
+    // readable text asset, so it must never be cached under a sentinel
+    // script/notecard key, stamped onto the inventory/task item, or handed
+    // back as the new asset id. (Texture uploads keep parseNonNilLlsdUuid:
+    // blank/invisible are real texture assets there.)
+    private fun parseReadableTextAssetId(raw: Any?): UUID? =
+        parseNonNilLlsdUuid(raw)?.takeUnless { isSentinelTextAssetId(it) }
+
     private fun parseNonNilLlsdUuid(raw: Any?): UUID? = when (raw) {
         is UUID -> raw
 
@@ -20816,7 +20856,17 @@ class ViewerSession(
                             null
                         } else {
                             val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-                            parseNonNilLlsdUuid(m2?.get("new_asset")) ?: parseNonNilLlsdUuid(m2?.get("asset_id"))
+                            // A BoM sentinel (IMG_USE_BAKED_*) in the completion
+                            // reply names no minted bake: mask it like the null
+                            // UUID so the asset_id fallback (or UDP upload) runs
+                            // instead of committing the sentinel as the baked
+                            // layer id and caching its hash. Blank/invisible
+                            // stay real texture assets, as on texture uploads.
+                            parseNonNilLlsdUuid(m2?.get("new_asset"))?.takeUnless {
+                                AvatarTextureSlots.isBomSentinel(it)
+                            } ?: parseNonNilLlsdUuid(m2?.get("asset_id"))?.takeUnless {
+                                AvatarTextureSlots.isBomSentinel(it)
+                            }
                         }
                     }
                 }
@@ -20845,7 +20895,9 @@ class ViewerSession(
             } catch (_: Exception) {
                 null
             }
-            if (uploaded != null && uploaded != Messages.NULL_UUID) return uploaded
+            if (uploaded != null && uploaded != Messages.NULL_UUID &&
+                !AvatarTextureSlots.isBomSentinel(uploaded)
+            ) return uploaded
         }
         return null
     }
@@ -26280,7 +26332,7 @@ class ViewerSession(
 
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> {
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
@@ -28016,6 +28068,196 @@ class ViewerSession(
             rayStart = rayStart,
             rayTargetId = rayTargetId,
             rayEndIsIntersection = rayEndIsIntersection,
+        )
+    }
+
+    /**
+     * Mirrors Firestorm's `AllowNoCopyRezRestoreToWorld` safety guard. Disabled by default so
+     * Second Life grids never risk permanent no-copy item loss when `RezRestoreToWorld` is rejected
+     * by a region; OpenSim and local grids allow no-copy restore unconditionally.
+     */
+    @Volatile
+    var allowNoCopyRezRestoreToWorld: Boolean = false
+
+    /**
+     * Returns true when restoring [resolved] via `RezRestoreToWorld` must be blocked due to the
+     * Second Life no-copy item-loss safety guard.
+     */
+    fun isNoCopyRestoreToWorldBlocked(
+        resolved: InventoryItem,
+        allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld,
+    ): Boolean {
+        if (resolved.canOwnerCopy || allowNoCopyOverride) return false
+        val platform = _gridCapabilityProfile.value.platform
+        return platform != GridPlatform.OPENSIM && platform != GridPlatform.LOCAL
+    }
+
+    private fun sendRezRestoreToWorldPacket(resolved: InventoryItem) {
+        circuit!!.send(
+            Messages.rezRestoreToWorld(
+                agentId = agentId,
+                sessionId = sessionId,
+                itemId = resolved.id,
+                folderId = resolved.parentId,
+                assetId = resolved.assetId ?: UUID(0, 0),
+                invType = resolved.invType,
+                assetType = resolved.assetType,
+                name = resolved.name,
+                description = resolved.description,
+                itemGroupId = resolved.groupId,
+                creatorId = resolved.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                lastOwnerId = resolved.lastOwnerId,
+                baseMask = resolved.baseMask,
+                ownerMask = resolved.ownerMask,
+                groupMask = resolved.groupMask,
+                everyoneMask = resolved.everyoneMask,
+                nextOwnerMask = resolved.nextOwnerMask,
+                groupOwned = resolved.groupOwned,
+                flags = resolved.flags,
+                saleType = resolved.saleType,
+                salePrice = resolved.salePrice,
+                creationDate = resolved.creationDate,
+            ),
+        )
+        if (!resolved.canOwnerCopy) {
+            scheduleNoCopyRezReconcile(resolved)
+        }
+        system("Restoring ${resolved.name} to last position…")
+    }
+
+    /**
+     * Restore a single inventory object/mesh to its last recorded in-world position and rotation
+     * using `RezRestoreToWorld` (Low 425 Unencoded).
+     *
+     * Reuses [resolveAndValidateRezItem] for RLVa `@rez=n`, Trash, asset-type, link, and in-flight
+     * no-copy checks, and enforces the Second Life no-copy safety guard unless [allowNoCopyOverride]
+     * is explicitly enabled or the connected grid is OpenSim/local.
+     */
+    fun restoreInventoryItemToWorldResult(
+        item: InventoryItem,
+        allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        val resolved = when (val validation = resolveAndValidateRezItem(item)) {
+            is RezItemValidation.Valid -> validation.resolved
+
+            is RezItemValidation.Invalid -> {
+                if (validation.emitNoticeInResult) {
+                    val _ = _notices.tryEmit(ViewerNotice.Error(validation.errorMessage, typedReason = validation.typedReason))
+                }
+                return validation.result
+            }
+        }
+        if (isNoCopyRestoreToWorldBlocked(resolved, allowNoCopyOverride = allowNoCopyOverride)) {
+            val msg = "Restoring no-copy item \"${resolved.name}\" to its last position is blocked on Second Life to prevent permanent item loss. Use Rez in World instead."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    msg,
+                    typedReason = SessionNoticeReason.RestoreToWorldNoCopyBlocked(resolved.name),
+                ),
+            )
+            return OutfitActionResult.Failed(msg)
+        }
+        sendRezRestoreToWorldPacket(resolved)
+        return OutfitActionResult.Success(
+            itemCount = 1,
+            detail = "Restored ${resolved.name} to last position",
+        )
+    }
+
+    /**
+     * Batch-restore multiple inventory objects/meshes to their last recorded in-world positions
+     * using paced `RezRestoreToWorld` UDP packets ([UDP_BULK_THROTTLE_MS] between sends).
+     *
+     * Reports progress via [onProgress] and returns a [BulkInventoryResult] summarizing restored
+     * and skipped/failed items.
+     */
+    suspend fun restoreInventoryItemsToWorldResult(
+        items: List<InventoryItem>,
+        allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return BulkInventoryResult(
+                succeeded = 0,
+                failed = items.size,
+                failedIds = items.mapTo(LinkedHashSet()) { it.id },
+                errors = listOf("Not connected to Second Life"),
+                outfitFailures = listOf(OutfitActionResult.NotConnected),
+            )
+        }
+        val uniqueItems = items.distinctBy { it.id }
+        val total = uniqueItems.size
+        if (total == 0) {
+            return BulkInventoryResult(succeeded = 0, failed = 0)
+        }
+        var succeeded = 0
+        var failed = 0
+        val errors = ArrayList<String>()
+        val outfitFailures = ArrayList<OutfitActionResult>()
+        val failedIds = LinkedHashSet<UUID>()
+        var sentPackets = 0
+
+        uniqueItems.forEachIndexed { index, item ->
+            if (sentPackets > 0) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+            when (val res = restoreInventoryItemToWorldResult(item, allowNoCopyOverride = allowNoCopyOverride)) {
+                is OutfitActionResult.Success -> {
+                    succeeded++
+                    sentPackets++
+                }
+
+                is OutfitActionResult.Failed -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    val _ = errors.add(res.reason)
+                    val _ = outfitFailures.add(res)
+                }
+
+                is OutfitActionResult.BlockedByRlva -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    res.reason?.let { val _ = errors.add(it) }
+                    val _ = outfitFailures.add(res)
+                }
+
+                is OutfitActionResult.UnsupportedItem -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    res.detail?.let { val _ = errors.add(it) }
+                    val _ = outfitFailures.add(res)
+                }
+
+                OutfitActionResult.NotConnected -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    val _ = errors.add("Not connected to Second Life")
+                    val _ = outfitFailures.add(res)
+                }
+
+                is OutfitActionResult.MandatoryBodyPart,
+                is OutfitActionResult.NotWorn,
+                -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    val _ = outfitFailures.add(res)
+                }
+            }
+            onProgress(index + 1, total)
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+            outfitFailures = outfitFailures,
         )
     }
 
@@ -31665,8 +31907,17 @@ class ViewerSession(
             }
             throw java.io.IOException(err)
         }
-        val rawAssetId = parseNonNilLlsdUuid(m2["new_asset"])
-        val rawItemId = parseNonNilLlsdUuid(m2["new_inventory_item"])
+        // A sentinel id in the completion reply names no minted asset/item:
+        // a blank/invisible/BoM new_asset on a non-texture upload (or a BoM
+        // sentinel on any upload) and any sentinel new_inventory_item are
+        // masked like the null UUID, so the surviving real id is used and a
+        // sentinel is never inserted into inventory or handed back as the
+        // upload result. Blank/invisible stay real on texture uploads.
+        val rawAssetId = parseNonNilLlsdUuid(m2["new_asset"])?.takeUnless {
+            AvatarTextureSlots.isBomSentinel(it) ||
+                (quote.assetType != "texture" && isSentinelTextAssetId(it))
+        }
+        val rawItemId = parseReadableTextAssetId(m2["new_inventory_item"])
         if (rawAssetId == null && rawItemId == null) {
             val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
                 ?: "Asset upload completed without returning an asset or inventory item ID"
@@ -33398,10 +33649,10 @@ class ViewerSession(
      * via the region's `ViewerAsset` capability (with disk cache support).
      */
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
-        if (assetType == 7) return readNotecard(assetId).first
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This asset has no readable asset ID.")
         }
+        if (assetType == 7) return readNotecard(assetId).first
         if (assetType == FT_LANDMARK) {
             return String(fetchLandmarkAssetBytes(assetId, timeoutMs = 20_000), Charsets.UTF_8)
         }
@@ -33434,7 +33685,12 @@ class ViewerSession(
      * then HTTP `GetTexture` / `ViewerAsset`, and finally UDP `RequestImage` fallback.
      */
     suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray? {
+        // The null UUID and Bakes on Mesh sentinels name no texture asset:
+        // never serve a poisoned disk entry or download ?texture_id= for
+        // one. The blank and built-in invisible textures stay fetchable --
+        // they are real texture assets a face can legitimately carry.
         if (textureId.mostSignificantBits == 0L && textureId.leastSignificantBits == 0L) return null
+        if (AvatarTextureSlots.isBomSentinel(textureId)) return null
         val cacheKey = textureAssetCacheKey(textureId)
         val rawTextureCache = textureDiskCache ?: assetDiskCache
         val cached = withContext(Dispatchers.IO) { rawTextureCache?.get(cacheKey) }
@@ -33472,10 +33728,15 @@ class ViewerSession(
      * backup export via `ViewerAsset` HTTP capability with UDP `TransferRequest` fallback.
      */
     suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray? {
-        if (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) return null
         if (assetType == 0 || assetType == 12 || assetType == 15 || assetType == 18 || assetType == 19) {
             return fetchRawTextureBytesForExport(assetId)
         }
+        // Non-texture export (sound/notecard/script/animation/material):
+        // the null UUID and the blank/invisible/BoM texture sentinels can
+        // never name such an asset, so refuse the full sentinel set before
+        // any disk-cache serve or ViewerAsset/UDP fetch, matching the
+        // notecard/landmark/LSL paths.
+        if (isSentinelTextAssetId(assetId)) return null
         val paramName = when (assetType) {
             1, 17 -> "sound_id"
             7 -> "notecard_id"
@@ -33529,6 +33790,19 @@ class ViewerSession(
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): ByteArray {
+        // The null UUID and the blank/invisible/BoM texture sentinels can
+        // never name a task prim or a task-inventory item: refuse before
+        // sending a TransferRequest the simulator can only reject (or, for
+        // a poisoned record, misroute). A sentinel owner falls back to the
+        // agent like a null/masked owner, and a sentinel asset id is
+        // treated as masked -- the transfer is identified by task + item,
+        // exactly as when the simulator masks the asset UUID to UUID(0, 0).
+        if (isSentinelTextAssetId(taskId)) {
+            throw java.io.IOException("This task item has no readable task ID.")
+        }
+        if (isSentinelTextAssetId(itemId)) {
+            throw java.io.IOException("This task item has no readable item ID.")
+        }
         requireConnected()
         val c = circuit ?: throw java.io.IOException("Not connected to simulator")
         val transferId = UUID.randomUUID()
@@ -33537,8 +33811,9 @@ class ViewerSession(
         var completed = false
         try {
             val effectiveOwner =
-                ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L } ?: agentId
-            val effectiveAsset = assetId ?: UUID(0L, 0L)
+                ownerId?.takeUnless { isSentinelTextAssetId(it) } ?: agentId
+            val effectiveAsset =
+                assetId?.takeUnless { isSentinelTextAssetId(it) } ?: UUID(0L, 0L)
             c.send(
                 Messages.transferSimInvItemRequest(
                     transferId = transferId,
@@ -33631,7 +33906,9 @@ class ViewerSession(
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): ParsedNotecard {
-        val readableAssetId = assetId?.takeIf { it != Messages.NULL_UUID }
+        // A sentinel asset id is masked, not readable: fall back to the
+        // task transfer instead of failing the ViewerAsset fetch.
+        val readableAssetId = assetId?.takeUnless { isSentinelTextAssetId(it) }
         if (readableAssetId != null) {
             return fetchNotecardByAssetId(readableAssetId)
         }
@@ -33651,6 +33928,9 @@ class ViewerSession(
      * and in-flight request deduplication across Favorites and World Map resolution.
      */
     private suspend fun fetchLandmarkAssetBytes(assetId: UUID, timeoutMs: Int): ByteArray {
+        if (isSentinelTextAssetId(assetId)) {
+            throw java.io.IOException("This landmark has no readable asset ID.")
+        }
         val canonicalKey = "landmark_id_$assetId"
         val legacyKey = "landmark_$assetId"
         val cached = withContext(Dispatchers.IO) {
@@ -33852,7 +34132,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         val success = m2["state"]?.toString() == "complete" || compiled
         val finalControlledRunning = compiled && running
         synchronized(scriptRunningStatesLock) {
@@ -34012,7 +34292,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
@@ -35495,6 +35775,34 @@ class ViewerSession(
         system("Sent estate command: $method")
     }
 
+    /**
+     * Sends a reliable `FreezeUser` (Low 168) UDP packet to freeze (`unfreeze = false`, `Flags = 0`)
+     * or unfreeze (`unfreeze = true`, `Flags = 1`) [targetId] on the current parcel.
+     * Returns `false` if [targetId] is self/nil or the current agent lacks parcel moderation rights.
+     */
+    fun freezeParcelUser(targetId: UUID, unfreeze: Boolean = false): Boolean {
+        if (targetId == selfId || (targetId.mostSignificantBits == 0L && targetId.leastSignificantBits == 0L)) return false
+        if (!canModerateParcelAvatars()) return false
+        requireConnected()
+        circuit!!.send(Messages.freezeUser(agentId, sessionId, targetId, unfreeze = unfreeze))
+        system(if (unfreeze) "Sent parcel unfreeze for $targetId" else "Sent parcel freeze for $targetId")
+        return true
+    }
+
+    /**
+     * Sends a reliable `EjectUser` (Low 167) UDP packet to eject (`banFromParcel = false`, `Flags = 0`)
+     * or eject and ban (`banFromParcel = true`, `Flags = 1`) [targetId] from the current parcel.
+     * Returns `false` if [targetId] is self/nil or the current agent lacks parcel moderation rights.
+     */
+    fun ejectParcelUser(targetId: UUID, banFromParcel: Boolean = false): Boolean {
+        if (targetId == selfId || (targetId.mostSignificantBits == 0L && targetId.leastSignificantBits == 0L)) return false
+        if (!canModerateParcelAvatars()) return false
+        requireConnected()
+        circuit!!.send(Messages.ejectUser(agentId, sessionId, targetId, banFromParcel = banFromParcel))
+        system(if (banFromParcel) "Sent parcel eject and ban for $targetId" else "Sent parcel eject for $targetId")
+        return true
+    }
+
     /** Request live `RegionInfo` (Low 142) metadata from the current simulator. */
     fun requestRegionInfo() {
         requireConnected()
@@ -36449,6 +36757,76 @@ class ViewerSession(
             return flushMaterialUpdates()
         } finally {
             materialEditInFlight = false
+        }
+    }
+
+    /**
+     * Commit a legacy Blinn-Phong material update for [faceIndices] on [localId] via HTTP `PUT`
+     * to the region's `RenderMaterials` capability URL (preserved verbatim with its original
+     * `http://` or `https://` scheme).
+     *
+     * Rejects synthetic local-only texture UUIDs via
+     * [app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid], prevents concurrent
+     * overlapping commits via [legacyMaterialEditInFlight], and updates or invalidates
+     * [legacyMaterialFetcher] cache entries on success.
+     */
+    suspend fun commitLegacyFaceMaterials(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: app.linkpoint.core.scene.LegacyMaterial?,
+        legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null,
+    ): Boolean {
+        if (material != null && app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+            return false
+        }
+        requireConnected()
+        val capUrl = _capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() } ?: return false
+        val validFaces = faceIndices.asSequence().filter { it >= 0 }.distinct().toList()
+        if (validFaces.isEmpty()) return false
+        if (legacyMaterialEditInFlight) return false
+        legacyMaterialEditInFlight = true
+        return try {
+            val previousMaterialIds = scene.get(localId)?.textures?.let { te ->
+                validFaces.map { face -> te.face(face).materialId }
+                    .filter { it != app.linkpoint.core.scene.FaceAppearance.NULL_ID }
+                    .distinct()
+            }.orEmpty()
+            val body = app.linkpoint.core.scene.LegacyMaterialCodec.encodePutRequest(
+                validFaces.map { face ->
+                    app.linkpoint.core.scene.LegacyMaterialPutEntry(
+                        localId = localId,
+                        face = face,
+                        material = material,
+                    )
+                },
+            )
+            val resp = http.put(
+                capUrl,
+                body,
+                "application/llsd+xml",
+                mapOf("Accept" to "application/llsd+xml"),
+                30_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+            if (!resp.ok) return false
+            if (legacyMaterialFetcher != null) {
+                for (prevId in previousMaterialIds) {
+                    legacyMaterialFetcher.invalidate(prevId)
+                }
+                val decoded = runCatching {
+                    app.linkpoint.core.scene.LegacyMaterialCodec.decodeResponse(resp.body)
+                }.getOrDefault(emptyMap())
+                for ((id, mat) in decoded) {
+                    legacyMaterialFetcher.put(id, mat)
+                }
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        } finally {
+            legacyMaterialEditInFlight = false
         }
     }
 
@@ -39333,7 +39711,10 @@ class ViewerSession(
 
     /** Navigate one step backward in the session's [teleportHistory]. */
     fun teleportBack(): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         val st = _teleportHistory.value
         val target = st.backStack.lastOrNull() ?: return false
         if (!checkManualTeleportAllowedWhileSeated()) return false
@@ -39358,7 +39739,10 @@ class ViewerSession(
 
     /** Navigate one step forward in the session's [teleportHistory]. */
     fun teleportForward(): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         val st = _teleportHistory.value
         val target = st.forwardStack.lastOrNull() ?: return false
         if (!checkManualTeleportAllowedWhileSeated()) return false
@@ -39383,7 +39767,10 @@ class ViewerSession(
 
     /** Teleport to a saved recent [TeleportHistoryEntry], using region handle when known. */
     fun teleportToHistoryEntry(entry: TeleportHistoryEntry): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
@@ -39467,7 +39854,10 @@ class ViewerSession(
     }
 
     fun teleportHome() {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return
+        }
         if (!checkManualTeleportAllowedWhileSeated()) return
         if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted))

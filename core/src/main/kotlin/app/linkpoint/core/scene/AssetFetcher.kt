@@ -161,20 +161,20 @@ class MeshFetcher(
      * Non-blocking, allocation-free lookup of the cached decoded triangle count for mesh asset [id],
      * or `null` while no LOD of the asset has finished decoding. Never triggers synchronous decoding.
      */
-    fun peekTriangleCount(id: UUID): Int? = metadata[id]?.triangleCount
+    fun peekTriangleCount(id: UUID): Int? = if (isNullUuid(id)) null else metadata[id]?.triangleCount
 
     /**
      * Non-blocking, allocation-free lookup of the cached decoded face count for mesh asset [id],
      * or `null` while no LOD of the asset has finished decoding. Never triggers synchronous decoding.
      */
-    fun peekFaceCount(id: UUID): Int? = metadata[id]?.faceCount
+    fun peekFaceCount(id: UUID): Int? = if (isNullUuid(id)) null else metadata[id]?.faceCount
 
     /**
      * Non-blocking, allocation-free lookup of whether decoded mesh asset [id] is a rigged
      * head-region mesh (`LlMesh.Decoded.isRiggedHeadRegion`), or `false` while undecoded.
      * Never triggers synchronous decoding.
      */
-    fun peekIsHeadRigged(id: UUID): Boolean = metadata[id]?.isHeadRigged == true
+    fun peekIsHeadRigged(id: UUID): Boolean = !isNullUuid(id) && metadata[id]?.isHeadRigged == true
 
     internal val decodedCacheBytes: Long get() = synchronized(decodedLruLock) { decodedLruBytes }
     internal val decodedCacheEntryCount: Int get() = synchronized(decodedLruLock) { decodedLru.size }
@@ -185,6 +185,17 @@ class MeshFetcher(
     internal val metadataEntryCount: Int get() = metadata.size
 
     private fun normalizeLod(preferredLod: String?): String = preferredLod ?: DEFAULT_LOD
+
+    // The null UUID names no mesh (CapabilityAssetCache and SoundFetcher
+    // already fail closed on it), and neither do the blank/invisible/BoM
+    // texture sentinels MaterialFetcher refuses: a mesh slot carrying one
+    // (corrupt or hand-edited prim data) has no mesh asset to fetch. Never
+    // fetch ?mesh_id=<sentinel>, cache a decode/failure/metadata entry for
+    // it, or serve a poisoned one.
+    private fun isNullUuid(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
+        id == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(id) ||
+        AvatarTextureSlots.isBomSentinel(id)
 
     private fun isCustomDecoder(): Boolean = meshDecoder !== defaultMeshDecoder
 
@@ -221,6 +232,7 @@ class MeshFetcher(
      * to [DEFAULT_LOD]) without triggering decoding or mutating [decodedLru].
      */
     fun peekCached(id: UUID, preferredLod: String? = null): LlMesh.Decoded? {
+        if (isNullUuid(id)) return null
         val reqGen = generation.get()
         val key = id to normalizeLod(preferredLod)
         val done = decoded[key] ?: return null
@@ -238,6 +250,7 @@ class MeshFetcher(
      * render, UI, picking, and diagnostics paths should use [peekNonBlocking] or [peekCached].
      */
     fun peek(id: UUID, preferredLod: String? = null): LlMesh.Decoded? {
+        if (isNullUuid(id)) return null
         val normalizedLod = normalizeLod(preferredLod)
         val key = id to normalizedLod
         val done = decoded[key]
@@ -416,6 +429,7 @@ class MeshFetcher(
         preferredLod: String? = null,
         highPriority: Boolean = false,
     ): LlMesh.Decoded? {
+        if (isNullUuid(id)) return null
         val normalizedLod = normalizeLod(preferredLod)
         val key = id to normalizedLod
         val done = decoded[key]
@@ -459,6 +473,7 @@ class MeshFetcher(
         highPriority: Boolean = false,
         forceRetry: Boolean = false,
     ): Deferred<Result<LlMesh.Decoded>>? {
+        if (isNullUuid(id)) return null
         val reqGen = generation.get()
         val downloadGen = downloads.currentGeneration()
         val expectedDirGen = diskCache?.dirGeneration()
@@ -523,9 +538,12 @@ class MeshFetcher(
         return registration.deferred
     }
 
-    fun failure(id: UUID): Throwable? = decoded.entries.firstNotNullOfOrNull { if (it.key.first == id) it.value.completedFailureOrNull() else null }
-        ?: decodeFailures.firstMatching { it.first == id }
-        ?: downloads.failure(id)
+    fun failure(id: UUID): Throwable? {
+        if (isNullUuid(id)) return null
+        return decoded.entries.firstNotNullOfOrNull { if (it.key.first == id) it.value.completedFailureOrNull() else null }
+            ?: decodeFailures.firstMatching { it.first == id }
+            ?: downloads.failure(id)
+    }
 
     /** Snapshot of all currently decoded LLMesh assets in memory, keyed by mesh asset UUID. */
     fun loadedMeshes(): Map<UUID, LlMesh.Decoded> {
@@ -943,8 +961,23 @@ class MaterialFetcher(
     /** Snapshot of material cache hits, misses, HTTP errors, active HTTP requests, and decode latency. */
     fun telemetrySnapshot(): AssetFetcherTelemetry = cache.telemetrySnapshot()
 
+    /**
+     * True for ids that can never name a glTF material asset: the null/blank
+     * UUIDs, built-in invisible textures, and Bakes on Mesh sentinels. A face
+     * or terrain layer carrying one in its material slot has no material to
+     * fetch; requesting it would enqueue a doomed capability download (and a
+     * failure tombstone) for a sentinel. Extended-PBR and transmission/
+     * thickness texture ids ride the same material, so refusing the sentinel
+     * material id here covers every slot at once.
+     */
+    private fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+        id == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(id) ||
+        AvatarTextureSlots.isBomSentinel(id)
+
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID): GltfMaterial? {
+        if (isSentinelMaterialId(id)) return null
         if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) {
             return localMaterialResolver?.invoke(id)
         }
@@ -953,13 +986,14 @@ class MaterialFetcher(
 
     /** Start (or join) the download. Call every frame for visible material faces; it is cheap once started. */
     fun request(id: UUID, forceRetry: Boolean = false): Deferred<Result<GltfMaterial>>? {
+        if (isSentinelMaterialId(id)) return null
         if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) {
             return null
         }
         return cache.request(id, forceRetry = forceRetry)
     }
 
-    fun failure(id: UUID): Throwable? = cache.failure(id)
+    fun failure(id: UUID): Throwable? = if (isSentinelMaterialId(id)) null else cache.failure(id)
 
     /** Current in-memory material cache ceiling in bytes. */
     val maxCachedBytes: Long get() = cache.maxCachedBytes
@@ -1086,11 +1120,18 @@ class SculptFetcher(
     /** Snapshot of sculpt cache hits, misses, HTTP errors, active HTTP requests, and decode latency. */
     fun telemetrySnapshot(): AssetFetcherTelemetry = cache.telemetrySnapshot()
 
-    fun peek(id: UUID): J2kImage? = cache.peek(id)
+    // Built-in invisible textures and Bakes on Mesh sentinels can never be
+    // a sculpt map: fetching one would decode an alpha/bake texture into
+    // garbage geometry and tombstone the failure. The null UUID is already
+    // refused by CapabilityAssetCache; the blank texture stays fetchable
+    // because it is a real texture asset.
+    private fun isSentinelSculptId(id: UUID): Boolean = AvatarTextureSlots.isInvisibleTexture(id) || AvatarTextureSlots.isBomSentinel(id)
 
-    fun failure(id: UUID): Throwable? = cache.failure(id)
+    fun peek(id: UUID): J2kImage? = if (isSentinelSculptId(id)) null else cache.peek(id)
 
-    fun request(id: UUID, forceRetry: Boolean = false): Boolean = cache.request(id, forceRetry = forceRetry) != null
+    fun failure(id: UUID): Throwable? = if (isSentinelSculptId(id)) null else cache.failure(id)
+
+    fun request(id: UUID, forceRetry: Boolean = false): Boolean = !isSentinelSculptId(id) && cache.request(id, forceRetry = forceRetry) != null
 
     /** Snapshot of all currently decoded sculpt map images in memory, keyed by sculpt texture UUID. */
     fun loadedSculpts(): Map<UUID, J2kImage> = cache.completedEntries()

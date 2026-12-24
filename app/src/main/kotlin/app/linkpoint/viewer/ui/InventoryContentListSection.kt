@@ -32,9 +32,9 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -143,7 +143,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 32.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.sectionSpacing * 2),
                         )
                     }
                 }
@@ -193,7 +193,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 32.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.sectionSpacing * 2),
                         )
                     }
                 }
@@ -211,7 +211,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         contentDescription = loadingDescription,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             } else {
@@ -233,7 +233,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             contentDescription = loadingDescription,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         )
                     }
                 }
@@ -279,8 +279,11 @@ internal fun ColumnScope.InventoryContentListSection(
                                     onLibraryPathChange(libraryPath + f.id)
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
-                                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                                onPathChange(inv.navigationPathTo(f.id))
+                                val targetPath = inv.navigationPathTo(f.id)
+                                host.inventoryNavigation.navigateToLocation(
+                                    InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
+                                )
+                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
@@ -359,8 +362,11 @@ internal fun ColumnScope.InventoryContentListSection(
                                     onLibraryPathChange(libraryPath + f.id)
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
-                                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                                onPathChange(inv.navigationPathTo(f.id))
+                                val targetPath = inv.navigationPathTo(f.id)
+                                host.inventoryNavigation.navigateToLocation(
+                                    InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
+                                )
+                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
@@ -449,6 +455,20 @@ internal fun ColumnScope.InventoryContentListSection(
                         )
                     }
                 },
+                onRestoreToWorld = {
+                    val restoreItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
+                    if (restoreItems.isEmpty()) return@InventoryBulkActionBar
+                    if (bulkCaps.requiresNoCopyRestoreGuard) {
+                        pendingNoCopyRestoreItems = restoreItems
+                    } else {
+                        runBulkOperation(bulkVerbRestoring, bulkPastRestored) { onProgress ->
+                            host.session.restoreInventoryItemsToWorldResult(
+                                items = restoreItems,
+                                onProgress = onProgress,
+                            )
+                        }
+                    }
+                },
                 onDeletePermanently = { confirmBulkPermanentDelete = true },
                 onWearOrAdd = {
                     if (isOutfitMutationBusy) return@InventoryBulkActionBar
@@ -510,7 +530,7 @@ private fun InventoryTargetFolderBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalArrangement = Arrangement.spacedBy(itemSpacing),
         ) {
             Icon(
@@ -541,6 +561,7 @@ internal fun InventoryBulkActionBar(
     onMove: () -> Unit,
     onDeleteToTrash: () -> Unit,
     onRestoreFromTrash: () -> Unit,
+    onRestoreToWorld: () -> Unit = {},
     onDeletePermanently: () -> Unit,
     onWearOrAdd: () -> Unit,
     onDetach: () -> Unit,
@@ -566,7 +587,7 @@ internal fun InventoryBulkActionBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (busy && progress != null && progressVerb != null) {
@@ -649,6 +670,24 @@ internal fun InventoryBulkActionBar(
                                 Spacer(Modifier.width(4.dp))
                                 Text(stringResource(R.string.inventory_action_link_to_pane, targetLabel))
                             }
+                        }
+                    }
+                    if (capabilities.canRestoreToLastPosition) {
+                        ThemedButton(
+                            onClick = onRestoreToWorld,
+                            enabled = !busy,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_restore_to_world"),
+                        ) {
+                            Icon(
+                                LinkpointIcons.Action.ResetUndo,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.world_inventory_restore_to_world))
                         }
                     }
                     ThemedButton(

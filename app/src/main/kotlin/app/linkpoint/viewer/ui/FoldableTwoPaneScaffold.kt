@@ -36,11 +36,53 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
  */
 internal val LocalFoldableLeadingPaneSpanDp = compositionLocalOf<Dp?> { null }
 
-/** Structural primary and secondary pane heights in dp for a vertically split `TABLETOP` scaffold. */
+/** Structural primary and secondary pane heights in dp for a vertically split `TABLETOP` or `PORTRAIT_STACKED` scaffold. */
 internal data class SplitPaneHeightsDp(
     val primaryHeightDp: Float,
     val secondaryHeightDp: Float,
 )
+
+internal const val TRAILING_TABLETOP_BAR_HEIGHT_DP = 49f
+
+/**
+ * Computes structural primary and secondary pane heights in dp for a `PORTRAIT_STACKED` split from
+ * the top-level [windowHeightDp], optional static [bottomChromeHeightDp], and configured pane
+ * weights.
+ *
+ * Uses top-level window height and static bottom chrome rather than live
+ * `BoxWithConstraints.maxHeight` or transient IME insets so soft-keyboard (IME) inset changes
+ * never alter structural pane classification mid-edit.
+ */
+internal fun resolvePortraitStackedPaneHeightsDp(
+    windowHeightDp: Float,
+    containerOriginInWindowYDp: Float = 0f,
+    primaryWeight: Float = 0.5f,
+    secondaryWeight: Float = 0.5f,
+    dividerHeightDp: Float = 1f,
+    bottomChromeHeightDp: Float = 0f,
+): SplitPaneHeightsDp {
+    val safeWindowHeightDp = if (windowHeightDp.isFinite()) windowHeightDp.coerceAtLeast(0f) else 0f
+    val safeOriginYDp = if (containerOriginInWindowYDp.isFinite()) {
+        containerOriginInWindowYDp.coerceIn(0f, safeWindowHeightDp)
+    } else {
+        0f
+    }
+    val maxBottomChromeDp = (safeWindowHeightDp - safeOriginYDp).coerceAtLeast(0f)
+    val safeBottomChromeDp = if (bottomChromeHeightDp.isFinite()) {
+        bottomChromeHeightDp.coerceIn(0f, maxBottomChromeDp)
+    } else {
+        0f
+    }
+    val safeDividerDp = if (dividerHeightDp.isFinite()) dividerHeightDp.coerceAtLeast(0f) else 0f
+    val availableDp = (safeWindowHeightDp - safeOriginYDp - safeBottomChromeDp - safeDividerDp).coerceAtLeast(0f)
+    val safePrimaryWeight = if (primaryWeight.isFinite()) primaryWeight.coerceAtLeast(0f) else 0f
+    val safeSecondaryWeight = if (secondaryWeight.isFinite()) secondaryWeight.coerceAtLeast(0f) else 0f
+    val totalWeight = (safePrimaryWeight + safeSecondaryWeight).takeIf { it > 0f } ?: 1f
+    return SplitPaneHeightsDp(
+        primaryHeightDp = availableDp * (safePrimaryWeight / totalWeight),
+        secondaryHeightDp = availableDp * (safeSecondaryWeight / totalWeight),
+    )
+}
 
 /**
  * Computes structural primary and secondary pane heights in dp for a `TABLETOP` split from the
@@ -132,6 +174,8 @@ internal fun FoldableTwoPaneScaffold(
     showSecondary: Boolean = true,
     primaryWeight: Float = 0.5f,
     secondaryWeight: Float = 0.5f,
+    structuralPrimaryWeight: Float = primaryWeight,
+    structuralSecondaryWeight: Float = secondaryWeight,
     tabletopFallbackPrimaryWeight: Float = primaryWeight,
     tabletopFallbackSecondaryWeight: Float = secondaryWeight,
     bookFallbackPrimaryWeight: Float = primaryWeight,
@@ -386,6 +430,38 @@ internal fun FoldableTwoPaneScaffold(
         }
 
         SplitCockpitMode.PORTRAIT_STACKED -> {
+            val parentLayoutClass = LocalWindowLayoutClass.current
+            val structuralWindowHeightDp =
+                if (parentLayoutClass == WindowLayoutClass.DEFAULT && containerHeightPx > 0f) {
+                    with(density) { containerHeightPx.toDp().value }
+                } else {
+                    parentLayoutClass.heightDp
+                }
+            val containerOriginYDp = with(density) { containerOriginInWindow.y.toDp().value }
+            val effectiveBottomChromeDp =
+                bottomChromeHeightDp.value.coerceAtLeast(0f) +
+                    if (trailingTabletopBar != null) TRAILING_TABLETOP_BAR_HEIGHT_DP else 0f
+            val paneHeights = if (showSecondary) {
+                resolvePortraitStackedPaneHeightsDp(
+                    windowHeightDp = structuralWindowHeightDp,
+                    containerOriginInWindowYDp = containerOriginYDp,
+                    primaryWeight = structuralPrimaryWeight,
+                    secondaryWeight = structuralSecondaryWeight,
+                    bottomChromeHeightDp = effectiveBottomChromeDp,
+                )
+            } else {
+                null
+            }
+            val topLayoutClass = if (paneHeights != null) {
+                parentLayoutClass.copy(heightDp = paneHeights.primaryHeightDp)
+            } else {
+                parentLayoutClass
+            }
+            val bottomLayoutClass = if (paneHeights != null) {
+                parentLayoutClass.copy(heightDp = paneHeights.secondaryHeightDp)
+            } else {
+                parentLayoutClass
+            }
             Column(modifier = modifier.fillMaxSize()) {
                 val topModifier = if (!showSecondary) {
                     Modifier
@@ -396,16 +472,21 @@ internal fun FoldableTwoPaneScaffold(
                         .fillMaxWidth()
                         .weight(primaryWeight)
                 }
-                CompositionLocalProvider(LocalFoldableLeadingPaneSpanDp provides null) {
+                CompositionLocalProvider(
+                    LocalFoldableLeadingPaneSpanDp provides null,
+                    LocalWindowLayoutClass provides topLayoutClass,
+                ) {
                     movablePrimary(topModifier)
                 }
                 if (showSecondary) {
                     ThemedHorizontalDivider()
-                    movableSecondary(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(secondaryWeight),
-                    )
+                    CompositionLocalProvider(LocalWindowLayoutClass provides bottomLayoutClass) {
+                        movableSecondary(
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(secondaryWeight),
+                        )
+                    }
                 }
                 if (trailingTabletopBar != null) {
                     ThemedHorizontalDivider()

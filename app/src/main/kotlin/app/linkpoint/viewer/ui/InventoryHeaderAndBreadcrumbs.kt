@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +39,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
@@ -145,7 +147,7 @@ internal fun InventoryHeaderAndBreadcrumbs(
                         }
                         Column(
                             modifier = Modifier
-                                .padding(start = 8.dp, end = 4.dp)
+                                .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = 4.dp)
                                 .weight(1f),
                         ) {
                             Text(
@@ -272,7 +274,7 @@ internal fun InventoryHeaderAndBreadcrumbs(
                     .fillMaxWidth()
                     .semantics { contentDescription = breadcrumbCd }
                     .testTag("inventory_breadcrumb_row"),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(
                     (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceIn(2.dp, 6.dp),
@@ -823,7 +825,7 @@ internal fun InventoryInlineTabStrip(
         modifier = modifier
             .fillMaxWidth()
             .testTag("inventory_inline_tabs"),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(itemSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -902,8 +904,14 @@ internal fun ClassicInventoryStickyToolbar(
                 .fillMaxWidth()
                 .testTag("inventory_sticky_toolbar"),
         ) {
-            val isCompactToolbar = maxWidth < 460.dp
-            val stackToolbarActions = !isCompactToolbar && maxWidth < 680.dp
+            val toolbarMaxWidth = maxWidth
+            val isCompactToolbar = toolbarMaxWidth < 460.dp
+            val inventoryHostContext = LocalInventoryHostContext.current
+            val stackCompactToolbarActions = isCompactToolbar &&
+                inventoryHostContext.canToggleDualPane &&
+                inventoryHostContext.onToggleDualPane != null &&
+                toolbarMaxWidth < 340.dp
+            val stackToolbarActions = !isCompactToolbar && toolbarMaxWidth < 680.dp
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -966,7 +974,7 @@ internal fun ClassicInventoryStickyToolbar(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .padding(start = 10.dp, end = 2.dp),
+                                .padding(start = LocalLinkpointDensity.current.listSpacing, end = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -1031,7 +1039,7 @@ internal fun ClassicInventoryStickyToolbar(
                             }
                         }
                     }
-                    if (isCompactToolbar) {
+                    if (isCompactToolbar && !stackCompactToolbarActions) {
                         CompactStickyToolbarActions(
                             uiState = uiState,
                             isLibraryTab = isLibraryTab,
@@ -1049,8 +1057,44 @@ internal fun ClassicInventoryStickyToolbar(
                             items = items,
                             triggerManualRefresh = triggerManualRefresh,
                         )
-                    } else if (!stackToolbarActions) {
-                        InventoryHeaderToolbarActions(
+                    } else if (!isCompactToolbar && !stackToolbarActions) {
+                        val maxActionsWidth = (
+                            toolbarMaxWidth - 160.dp - (if (showBackOrClear) 48.dp else 0.dp) - 16.dp
+                            ).coerceAtLeast(144.dp)
+                        Row(
+                            modifier = Modifier
+                                .widthIn(max = maxActionsWidth)
+                                .horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            InventoryHeaderToolbarActions(
+                                uiState = uiState,
+                                isLibraryTab = isLibraryTab,
+                                isConnected = isConnected,
+                                canGoBack = canGoBack,
+                                canGoForward = canGoForward,
+                                onNavigateBack = onNavigateBack,
+                                onNavigateForward = onNavigateForward,
+                                canUndo = canUndo,
+                                canRedo = canRedo,
+                                onUndo = onUndo,
+                                onRedo = onRedo,
+                                tabContext = tabContext,
+                                folders = folders,
+                                items = items,
+                                triggerManualRefresh = triggerManualRefresh,
+                            )
+                        }
+                    }
+                }
+                if (stackCompactToolbarActions) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        CompactStickyToolbarActions(
                             uiState = uiState,
                             isLibraryTab = isLibraryTab,
                             isConnected = isConnected,
@@ -1068,8 +1112,7 @@ internal fun ClassicInventoryStickyToolbar(
                             triggerManualRefresh = triggerManualRefresh,
                         )
                     }
-                }
-                if (stackToolbarActions) {
+                } else if (stackToolbarActions) {
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()

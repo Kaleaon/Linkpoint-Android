@@ -35,6 +35,7 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -674,11 +675,17 @@ fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (
     TextureSlot.BASE_COLOR,
     TextureSlot.EMISSIVE,
     TextureSlot.SPECULAR,
+    TextureSlot.SHEEN_COLOR,
     -> TextureColorSpace.SRGB
 
     TextureSlot.NORMAL,
     TextureSlot.METALLIC_ROUGHNESS,
     TextureSlot.OCCLUSION,
+    TextureSlot.CLEARCOAT,
+    TextureSlot.CLEARCOAT_ROUGHNESS,
+    TextureSlot.CLEARCOAT_NORMAL,
+    TextureSlot.SHEEN_ROUGHNESS,
+    TextureSlot.ANISOTROPY,
     -> TextureColorSpace.LINEAR
 }
 
@@ -1240,6 +1247,7 @@ fun resolveOfflineAttachmentFace(
     allowLit: Boolean = true,
     bakedSlotTextures: Map<Int, UUID> = emptyMap(),
     legacyMaterial: LegacyMaterial? = null,
+    allowLitRefraction: Boolean = false,
 ): OfflineAttachmentFaceDecision {
     val localBomOverride: ((Int) -> UUID?)? = if (bakedSlotTextures.isEmpty()) {
         null
@@ -1280,6 +1288,8 @@ fun resolveOfflineAttachmentFace(
         allowLitBlend = true,
         allowLit = allowLit,
         isUnlit = pbr?.unlit == true,
+        transmissionFactor = pbr?.transmissionFactor ?: 0f,
+        allowLitRefraction = allowLitRefraction,
     )
     val rawNormalId = resolveEffectiveNormalTextureId(
         pbr = pbr,
@@ -1479,6 +1489,11 @@ class OfflineDressingRoomRenderer(
     private var materials: Materials? = null
     private var colorGrading: ColorGrading? = null
     private val lightingRig = OfflineStudioLightingRig()
+    private val shadowCatcherFloor = OfflineStudioShadowCatcherFloor(
+        context = context,
+        sizeMeters = OfflineStudioShadowCatcherFloor.DRESSING_ROOM_FLOOR_SIZE_METERS,
+        initialFloorZ = resolveDressingRoomShadowFloorZ(DEFAULT_AVATAR_HEIGHT),
+    )
 
     private val supportsSrgbTextureUpload: Boolean = runCatching {
         Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
@@ -1545,6 +1560,7 @@ class OfflineDressingRoomRenderer(
             this.scene = this@OfflineDressingRoomRenderer.scene
             this.camera = this@OfflineDressingRoomRenderer.camera
             isPostProcessingEnabled = postProcessingSupported
+            isScreenSpaceRefractionEnabled = postProcessingSupported
             if (postProcessingSupported) {
                 colorGrading = ColorGrading.Builder()
                     .toneMapper(ToneMapper.ACES())
@@ -1743,6 +1759,24 @@ class OfflineDressingRoomRenderer(
         dynResOptions.maxScale = resProfile.maxScale
         dynResOptions.quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
         v.dynamicResolutionOptions = dynResOptions
+        applyStudioViewShadowAndSsao(
+            view = v,
+            shadowsEnabled = nextProfile.shadowsEnabled,
+            ssaoEnabled = nextProfile.ssaoEnabled,
+            ssaoResolution = nextProfile.ssaoResolution,
+            ssaoQuality = nextProfile.ssaoQuality,
+        )
+        lightingRig.setKeyLightShadows(
+            engine = engine,
+            enabled = nextProfile.shadowsEnabled,
+            shadowMapSize = nextProfile.shadowMapSize,
+            shadowFarMeters = DRESSING_ROOM_SHADOW_FAR_METERS,
+        )
+        shadowCatcherFloor.setVisible(
+            engine = engine,
+            scene = scene,
+            visible = nextProfile.shadowsEnabled,
+        )
         val _ = materials?.setAnisotropy(nextProfile.anisotropyLevel)
         return profileChanged
     }
@@ -2062,6 +2096,9 @@ class OfflineDressingRoomRenderer(
             scene = scene,
             materials = materials,
             preset = preset,
+            castKeyShadows = renderProfile.shadowsEnabled,
+            shadowMapSize = renderProfile.shadowMapSize,
+            shadowFarMeters = DRESSING_ROOM_SHADOW_FAR_METERS,
         )
     }
 
@@ -2186,6 +2223,7 @@ class OfflineDressingRoomRenderer(
         }
         val appearance = offlineScene.avatarAppearance(hydrated.avatarFullId)
         val fallbackScaleZ = avatarObj.scale.z.takeIf { it > 0.2f } ?: DEFAULT_AVATAR_HEIGHT
+        shadowCatcherFloor.setFloorZ(engine, resolveDressingRoomShadowFloorZ(fallbackScaleZ))
         val decodedTextures = decodedTextureMetadata.ifEmpty { loaded?.textures.orEmpty() }
         val lighting = Lighting(
             lightDir = floatArrayOf(
@@ -2236,7 +2274,14 @@ class OfflineDressingRoomRenderer(
                 cutoff = decision.cutoff,
                 baseTextureRequiresShaderSrgbDecode = uploadedTextures.colorRequiresShaderSrgbDecode,
             )
-            addRenderableFace(sc, gpuFace, mi, bodyTransform)
+            addRenderableFace(
+                sc = sc,
+                gpuFace = gpuFace,
+                mi = mi,
+                transform = bodyTransform,
+                castShadows = true,
+                receiveShadows = true,
+            )
         }
 
         // 2. Worn rigged and static mesh / prim attachments.
@@ -2303,6 +2348,9 @@ class OfflineDressingRoomRenderer(
                     allowLit = litMaterialSupported,
                     bakedSlotTextures = snapshot.bakedSlotTextures,
                     legacyMaterial = legacyMat,
+                    allowLitRefraction = postProcessingSupported &&
+                        RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
+                        mats.primLitRefract != null,
                 )
                 if (decision.isHidden) {
                     gpuFace.destroy(engine)
@@ -2363,6 +2411,26 @@ class OfflineDressingRoomRenderer(
 
                     WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
                         mats.faceLitBlend(
+                            app = faceApp,
+                            texture = baseTex,
+                            pbr = effectivePbr,
+                            khr = baseKhr,
+                            normalTexture = normalTex,
+                            normalKhr = normalKhr,
+                            mrTexture = mrTex,
+                            mrKhr = mrKhr,
+                            emissiveTexture = emissiveTex,
+                            emissiveKhr = emissiveKhr,
+                            emissiveMask = emissiveMask,
+                            legacyNormalUv = legacyNormalUv,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                            occlusionTexture = occlusionTex,
+                            occlusionKhr = occlusionKhr,
+                        )
+
+                    WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
+                        mats.faceLitRefract(
                             app = faceApp,
                             texture = baseTex,
                             pbr = effectivePbr,
@@ -2451,7 +2519,15 @@ class OfflineDressingRoomRenderer(
                             emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
                         )
                 }
-                addRenderableFace(sc, gpuFace, mi, transform)
+                val shadowFlags = resolveStudioFaceShadowFlags(decision.shader)
+                addRenderableFace(
+                    sc = sc,
+                    gpuFace = gpuFace,
+                    mi = mi,
+                    transform = transform,
+                    castShadows = shadowFlags.castShadows,
+                    receiveShadows = shadowFlags.receiveShadows,
+                )
             }
         }
         reclaimUnusedRetiredMaterials()
@@ -2476,6 +2552,8 @@ class OfflineDressingRoomRenderer(
         gpuFace: GpuFace,
         mi: com.google.android.filament.MaterialInstance,
         transform: FloatArray,
+        castShadows: Boolean = false,
+        receiveShadows: Boolean = false,
     ) {
         val entity = EntityManager.get().create()
         val bounds = Box(0f, 0f, 0f, 2f, 2f, 2f)
@@ -2491,8 +2569,8 @@ class OfflineDressingRoomRenderer(
             )
             .material(0, mi)
             .culling(false)
-            .castShadows(false)
-            .receiveShadows(false)
+            .castShadows(castShadows)
+            .receiveShadows(receiveShadows)
             .build(engine, entity)
         val tm = engine.transformManager
         val ti = tm.getInstance(entity)
@@ -2534,6 +2612,7 @@ class OfflineDressingRoomRenderer(
             },
             destroySceneResources = {
                 clearDrawnScene()
+                shadowCatcherFloor.destroy(engine, scene)
                 avatarRenderer.clear()
                 decodedAssets = null
                 lightingRig.destroy(engine, scene)
@@ -2591,6 +2670,7 @@ class OfflineDressingRoomRenderer(
         uploadedTextures.clear()
         decodedAssets = null
         avatarRenderer.clear()
+        shadowCatcherFloor.abandonCpuOnly()
         lightingRig.abandonCpuOnly()
         colorGrading = null
         materials = null

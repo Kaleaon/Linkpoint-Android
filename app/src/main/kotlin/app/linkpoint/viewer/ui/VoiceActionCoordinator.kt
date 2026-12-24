@@ -76,7 +76,9 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -664,7 +666,7 @@ private fun VoiceCaptionModelDownloadBanner(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Text(
@@ -1050,7 +1052,8 @@ internal fun VoiceLiveCaptionOverlayContent(
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val density = LocalDensity.current
     val minOffsetPx = with(density) { verticalBounds.safeMinOffsetDp.dp.toPx() }
     val maxOffsetPx = with(density) { verticalBounds.safeMaxOffsetDp.dp.toPx() }
@@ -1206,7 +1209,7 @@ internal fun VoiceLiveCaptionOverlayContent(
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.92f),
+        containerColor = cs.hudOverlaySurface(look),
         shape = MaterialTheme.shapes.small,
         borderColor = cs.primary.copy(alpha = 0.45f),
         modifier = modifier
@@ -1254,7 +1257,7 @@ internal fun VoiceLiveCaptionOverlayContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4),
         ) {
             val headerSpacing = densityTokens.listSpacing / 2

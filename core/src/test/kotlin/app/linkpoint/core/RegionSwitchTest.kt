@@ -7,6 +7,8 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptControlState
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.Caps
@@ -425,10 +427,45 @@ class RegionSwitchTest {
                 CoroutineScope(Dispatchers.Default),
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
-        assertThrows(IllegalStateException::class.java) { s.teleportHome() }
+        s.teleportHome()
+        val failed = s.teleportSession.value
+        assertNotNull("disconnected teleportHome must record a failed teleport session", failed)
+        assertEquals(TeleportPhase.FAILED, failed?.phase)
+        assertEquals("Not connected to Second Life", failed?.error)
         assertThrows(
             IllegalStateException::class.java,
         ) { s.acceptOffer(PendingOffer.Lure(UUID.randomUUID(), "x", "y")) }
+    }
+
+    @Test fun disconnectedTeleportHistoryMethodsFailCleanlyWithoutThrowing() {
+        val s =
+            ViewerSession(
+                Caps().http(),
+                CoroutineScope(SupervisorJob() + kotlinx.coroutines.test.StandardTestDispatcher()),
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+
+        assertFalse("teleportBack must return false when disconnected", s.teleportBack())
+        assertEquals(TeleportPhase.FAILED, s.teleportSession.value?.phase)
+        assertEquals("Not connected to Second Life", s.teleportSession.value?.error)
+
+        s.cancelTeleportSession()
+        assertFalse("teleportForward must return false when disconnected", s.teleportForward())
+        assertEquals(TeleportPhase.FAILED, s.teleportSession.value?.phase)
+        assertEquals("Not connected to Second Life", s.teleportSession.value?.error)
+
+        s.cancelTeleportSession()
+        val entry = TeleportHistoryEntry(
+            regionName = "Ahern",
+            regionHandle = 0L,
+            x = 128f,
+            y = 128f,
+            z = 30f,
+            timestampMs = 1_000L,
+        )
+        assertFalse("teleportToHistoryEntry must return false when disconnected", s.teleportToHistoryEntry(entry))
+        assertEquals(TeleportPhase.FAILED, s.teleportSession.value?.phase)
+        assertEquals("Not connected to Second Life", s.teleportSession.value?.error)
     }
 
     private fun enableSimulator(sim: FakeSim) = mapOf(

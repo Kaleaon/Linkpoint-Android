@@ -81,7 +81,6 @@ import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.toLocalScenePrim
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
@@ -113,6 +112,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
@@ -146,6 +146,11 @@ private data class OfflineAssetPickerRequest(
     val title: String,
     val onPicked: (UUID, String) -> Unit,
 )
+
+private enum class PendingPfsOverwriteAction {
+    OPEN,
+    RECOVER,
+}
 
 internal data class OfflineBuildUndoRedoUiState(
     val canUndo: Boolean,
@@ -376,6 +381,7 @@ internal fun OfflineBuildStudioScreen(
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
     var pfsWorking by remember { mutableStateOf(false) }
+    var pendingPfsOverwriteAction by rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
     var showOutboxQueueDialog by rememberSaveable { mutableStateOf(false) }
     var isQueueingToOutbox by remember { mutableStateOf(false) }
     val normalizedAccountScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
@@ -389,66 +395,69 @@ internal fun OfflineBuildStudioScreen(
         pfsWorking = true
         statusBanner = null
         val _ = scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    val fileName = resolveDocumentDisplayName(ctx, uri)
-                    val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                        if (controller != null) {
-                            controller.importPfs(input)
-                        } else {
-                            val parsed = PrimforgeProjectCodec.read(
-                                input = input,
-                                limits = tierDefaults.pfsReadLimits,
-                            )
-                            val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
-                                project = parsed.project,
-                                assetStore = effectiveLocalAssetStore,
-                            )
-                            val restored = LocalScenePrimMapper.restoreSceneSnapshot(parsed.project.prims)
-                            withContext(Dispatchers.Main.immediate) {
-                                state.replaceSceneObjects(
-                                    prims = restored.objects,
-                                    clearHistory = true,
-                                    notifyMutation = false,
-                                    inspectInfoByLocalId = restored.inspectInfoByLocalId,
-                                    taskInventoryByLocalId = restored.taskInventoryByLocalId,
-                                    faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    try {
+                        val fileName = resolveDocumentDisplayName(ctx, uri)
+                        val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
+                            if (controller != null) {
+                                controller.importPfs(input)
+                            } else {
+                                val parsed = PrimforgeProjectCodec.read(
+                                    input = input,
+                                    limits = tierDefaults.pfsReadLimits,
                                 )
+                                val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
+                                    project = parsed.project,
+                                    assetStore = effectiveLocalAssetStore,
+                                )
+                                val restored = LocalScenePrimMapper.restoreSceneSnapshot(parsed.project.prims)
+                                withContext(Dispatchers.Main.immediate) {
+                                    state.replaceSceneObjects(
+                                        prims = restored.objects,
+                                        clearHistory = true,
+                                        notifyMutation = false,
+                                        inspectInfoByLocalId = restored.inspectInfoByLocalId,
+                                        taskInventoryByLocalId = restored.taskInventoryByLocalId,
+                                        faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+                                    )
+                                }
+                                parsed
                             }
-                            parsed
-                        }
-                    } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
-                    Result.success(fileName to imported)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Result.failure(e)
+                        } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
+                        Result.success(fileName to imported)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
                 }
+                result.fold(
+                    onSuccess = { (fileName, imported) ->
+                        val label = fileName ?: imported.project.manifest.projectName
+                        statusBanner = BuildStudioStatus(
+                            message = ctx.getString(
+                                R.string.shell_dest_pfs_opened,
+                                label,
+                                imported.project.prims.size,
+                                imported.project.assets.size,
+                            ),
+                            isError = false,
+                        )
+                    },
+                    onFailure = { err ->
+                        statusBanner = BuildStudioStatus(
+                            message = ctx.getString(
+                                R.string.shell_dest_pfs_failed,
+                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                            ),
+                            isError = true,
+                        )
+                    },
+                )
+            } finally {
+                pfsWorking = false
             }
-            pfsWorking = false
-            result.fold(
-                onSuccess = { (fileName, imported) ->
-                    val label = fileName ?: imported.project.manifest.projectName
-                    statusBanner = BuildStudioStatus(
-                        message = ctx.getString(
-                            R.string.shell_dest_pfs_opened,
-                            label,
-                            imported.project.prims.size,
-                            imported.project.assets.size,
-                        ),
-                        isError = false,
-                    )
-                },
-                onFailure = { err ->
-                    statusBanner = BuildStudioStatus(
-                        message = ctx.getString(
-                            R.string.shell_dest_pfs_failed,
-                            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
-                        ),
-                        isError = true,
-                    )
-                },
-            )
         }
     }
 
@@ -459,54 +468,110 @@ internal fun OfflineBuildStudioScreen(
         pfsWorking = true
         statusBanner = null
         val _ = scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                SafDocumentWriter.writeStream(
-                    context = ctx,
-                    uri = uri,
-                    openErrorMessage = ctx.getString(R.string.shell_dest_oar_open_failed),
-                ) { output ->
-                    if (controller != null) {
-                        controller.exportPfs(output)
-                    } else {
-                        val prims = state.buildLocalScenePrims()
-                        val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
-                            prims = prims,
-                            textureStore = effectiveTextureStore,
-                        )
-                        PrimforgeProjectCodec.write(
-                            project = PrimforgeProject(
-                                manifest = PfsManifest(projectName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME),
-                                regionName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME,
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    SafDocumentWriter.writeStream(
+                        context = ctx,
+                        uri = uri,
+                        openErrorMessage = ctx.getString(R.string.shell_dest_oar_open_failed),
+                    ) { output ->
+                        if (controller != null) {
+                            controller.exportPfs(output)
+                        } else {
+                            val prims = state.buildLocalScenePrims()
+                            val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
                                 prims = prims,
-                                assets = assets,
-                            ),
-                            output = output,
-                        )
+                                textureStore = effectiveTextureStore,
+                            )
+                            PrimforgeProjectCodec.write(
+                                project = PrimforgeProject(
+                                    manifest = PfsManifest(projectName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME),
+                                    regionName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME,
+                                    prims = prims,
+                                    assets = assets,
+                                ),
+                                output = output,
+                            )
+                        }
                     }
                 }
+                result.fold(
+                    onSuccess = { exported ->
+                        statusBanner = BuildStudioStatus(
+                            message = ctx.getString(
+                                R.string.shell_dest_pfs_saved,
+                                exported.primCount,
+                                AssetCacheManager.formatBytes(exported.bytesWritten),
+                            ),
+                            isError = false,
+                        )
+                    },
+                    onFailure = { err ->
+                        statusBanner = BuildStudioStatus(
+                            message = ctx.getString(
+                                R.string.shell_dest_pfs_failed,
+                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                            ),
+                            isError = true,
+                        )
+                    },
+                )
+            } finally {
+                pfsWorking = false
             }
-            pfsWorking = false
-            result.fold(
-                onSuccess = { exported ->
-                    statusBanner = BuildStudioStatus(
-                        message = ctx.getString(
-                            R.string.shell_dest_pfs_saved,
-                            exported.primCount,
-                            AssetCacheManager.formatBytes(exported.bytesWritten),
-                        ),
-                        isError = false,
-                    )
-                },
-                onFailure = { err ->
-                    statusBanner = BuildStudioStatus(
-                        message = ctx.getString(
-                            R.string.shell_dest_pfs_failed,
-                            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
-                        ),
-                        isError = true,
-                    )
-                },
+        }
+    }
+
+    val launchOpenPfsPicker: () -> Unit = {
+        val _ = openPfsLauncher.safeLaunch(
+            arrayOf("application/zip", "application/octet-stream", "*/*"),
+        ) {
+            statusBanner = BuildStudioStatus(
+                message = ctx.getString(R.string.picker_file_unavailable),
+                isError = true,
             )
+        }
+    }
+
+    val launchRecoverPfs: () -> Unit = launchRecover@{
+        val activeController = controller ?: return@launchRecover
+        pfsWorking = true
+        statusBanner = null
+        val _ = scope.launch {
+            try {
+                val result = try {
+                    Result.success(activeController.recoverFromStore())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+                result.fold(
+                    onSuccess = { recovered ->
+                        val primCount = recovered.project?.prims?.size ?: 0
+                        statusBanner = BuildStudioStatus(
+                            message = ctx.getString(
+                                R.string.shell_dest_pfs_recovered,
+                                primCount,
+                                recovered.replayedJournalEntries.size,
+                            ),
+                            isError = false,
+                        )
+                    },
+                    onFailure = { err ->
+                        statusBanner = BuildStudioStatus(
+                            message = ctx.getString(
+                                R.string.shell_dest_pfs_failed,
+                                err.message?.takeIf { it.isNotBlank() }
+                                    ?: ctx.getString(R.string.shell_dest_unknown_error),
+                            ),
+                            isError = true,
+                        )
+                    },
+                )
+            } finally {
+                pfsWorking = false
+            }
         }
     }
 
@@ -736,9 +801,7 @@ internal fun OfflineBuildStudioScreen(
                                 if (controller != null) {
                                     controller.snapshotProject(request.projectName)
                                 } else {
-                                    val snapshotPrims = state.scene.snapshot()
-                                        .sortedBy { it.localId }
-                                        .map { it.toLocalScenePrim() }
+                                    val snapshotPrims = state.buildLocalScenePrims()
                                     val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
                                         prims = snapshotPrims,
                                         textureStore = effectiveTextureStore,
@@ -835,6 +898,72 @@ internal fun OfflineBuildStudioScreen(
 
     if (showLinearArray) {
         OfflineLinearArrayDialog(state, onDismiss = { showLinearArray = false })
+    }
+
+    val activeOverwriteAction = pendingPfsOverwriteAction
+    if (activeOverwriteAction != null) {
+        val isRecover = activeOverwriteAction == PendingPfsOverwriteAction.RECOVER
+        ThemedDialog(
+            title = stringResource(
+                if (isRecover) {
+                    R.string.offline_grid_pfs_overwrite_recover_title
+                } else {
+                    R.string.offline_grid_pfs_overwrite_open_title
+                },
+            ),
+            onDismissRequest = { pendingPfsOverwriteAction = null },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { pendingPfsOverwriteAction = null },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_pfs_overwrite_cancel"),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        pendingPfsOverwriteAction = null
+                        if (isRecover) {
+                            launchRecoverPfs()
+                        } else {
+                            launchOpenPfsPicker()
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_pfs_overwrite_confirm"),
+                ) {
+                    Text(
+                        stringResource(
+                            if (isRecover) {
+                                R.string.offline_grid_pfs_overwrite_confirm_recover
+                            } else {
+                                R.string.offline_grid_pfs_overwrite_confirm_open
+                            },
+                        ),
+                    )
+                }
+            },
+        ) {
+            Text(
+                text = stringResource(
+                    if (isRecover) {
+                        R.string.offline_grid_pfs_overwrite_recover_message
+                    } else {
+                        R.string.offline_grid_pfs_overwrite_open_message
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("offline_build_pfs_overwrite_dialog"),
+            )
+        }
     }
 
     if (showColladaExportDialog) {
@@ -1436,6 +1565,7 @@ internal fun OfflineBuildStudioScreen(
 
                     // Project .pfs persistence toolbar (Open / Save / Queue / Recover)
                     val canQueueToOutbox = !isProjectBusy && hasSelectedAccount
+                    val hasPfsOverwriteRisk = prims.isNotEmpty() || state.canUndo || persistenceState.hasUnsavedChanges
                     val showRecoverAction = controller != null && (
                         persistenceState.showRecoveryBanner ||
                             persistenceState.recoveryStatus.hasRecoveryData
@@ -1448,6 +1578,31 @@ internal fun OfflineBuildStudioScreen(
                                 .fillMaxWidth()
                                 .testTag("offline_build_pfs_recovery_banner"),
                         )
+                    }
+                    if (isProjectBusy || isExportingCollada) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("offline_build_toolbar_busy_indicator"),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (isExportingCollada) {
+                                        R.string.offline_build_collada_exporting_status
+                                    } else {
+                                        R.string.offline_grid_pfs_working_status
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            ThemedLinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("offline_build_toolbar_progress_bar"),
+                            )
+                        }
                     }
                     if (outboxStore != null && normalizedAccountScope == null) {
                         Text(
@@ -1485,13 +1640,10 @@ internal fun OfflineBuildStudioScreen(
                         ThemedButton(
                             enabled = !isProjectBusy,
                             onClick = {
-                                val _ = openPfsLauncher.safeLaunch(
-                                    arrayOf("application/zip", "application/octet-stream", "*/*"),
-                                ) {
-                                    statusBanner = BuildStudioStatus(
-                                        message = ctx.getString(R.string.picker_file_unavailable),
-                                        isError = true,
-                                    )
+                                if (hasPfsOverwriteRisk) {
+                                    pendingPfsOverwriteAction = PendingPfsOverwriteAction.OPEN
+                                } else {
+                                    launchOpenPfsPicker()
                                 }
                             },
                             variant = ThemedButtonVariant.OUTLINED,
@@ -1536,34 +1688,10 @@ internal fun OfflineBuildStudioScreen(
                             ThemedButton(
                                 enabled = !isProjectBusy,
                                 onClick = {
-                                    pfsWorking = true
-                                    statusBanner = null
-                                    val _ = scope.launch {
-                                        val result = runCatching { controller.recoverFromStore() }
-                                        pfsWorking = false
-                                        result.fold(
-                                            onSuccess = { recovered ->
-                                                val primCount = recovered.project?.prims?.size ?: 0
-                                                statusBanner = BuildStudioStatus(
-                                                    message = ctx.getString(
-                                                        R.string.shell_dest_pfs_recovered,
-                                                        primCount,
-                                                        recovered.replayedJournalEntries.size,
-                                                    ),
-                                                    isError = false,
-                                                )
-                                            },
-                                            onFailure = { err ->
-                                                statusBanner = BuildStudioStatus(
-                                                    message = ctx.getString(
-                                                        R.string.shell_dest_pfs_failed,
-                                                        err.message?.takeIf { it.isNotBlank() }
-                                                            ?: ctx.getString(R.string.shell_dest_unknown_error),
-                                                    ),
-                                                    isError = true,
-                                                )
-                                            },
-                                        )
+                                    if (hasPfsOverwriteRisk) {
+                                        pendingPfsOverwriteAction = PendingPfsOverwriteAction.RECOVER
+                                    } else {
+                                        launchRecoverPfs()
                                     }
                                 },
                                 variant = ThemedButtonVariant.TONAL,
@@ -1820,12 +1948,21 @@ internal fun OfflineBuildStudioScreen(
                     var offlineShapeParams by remember(selectedPrim.localId, state.revision) {
                         mutableStateOf(selectedPrim.params)
                     }
+                    var offlineSculptInfo by remember(selectedPrim.localId, state.revision) {
+                        mutableStateOf(selectedPrim.sculpt)
+                    }
                     BuildStudioShapeTab(
                         backend = backend,
                         selectedObject = selectedPrim,
                         shapeParams = offlineShapeParams,
                         onShapeParamsChange = { offlineShapeParams = it },
-                        onRecordShapeEdit = {},
+                        sculptInfo = offlineSculptInfo,
+                        onSculptInfoChange = { offlineSculptInfo = it },
+                        canModifyObject = true,
+                        assetDisplayNames = assetDisplayNames,
+                        historyRevision = state.revision.toInt(),
+                        onOpenAssetPicker = openOfflineAssetPicker,
+                        onRecordShapeEdit = { _, _ -> },
                         onStatus = setStatus,
                     )
                 }
@@ -2054,10 +2191,15 @@ internal fun resolveOfflineBuildStudioSplitMode(
     windowLayoutClass: WindowLayoutClass = WindowLayoutClass.DEFAULT,
     splitSelection: NonWorldSplitSelectionState? = null,
 ): SplitCockpitMode = when {
-    splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+    splitSelection?.isSplitSecondaryPaneVisible == true ||
+        splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+
     posture.isTabletop -> SplitCockpitMode.TABLETOP
+
     posture.isBook -> SplitCockpitMode.BOOK
+
     windowLayoutClass.canUseInternalTwoPaneSplit(maxWidthDp.dp, splitSelection) -> SplitCockpitMode.WIDE_HORIZONTAL
+
     else -> SplitCockpitMode.NONE
 }
 
@@ -2308,8 +2450,24 @@ private fun OfflineColladaExportDialog(
             scope = exportScope,
         )
     }
-    val faceLimitWarnings = remember(targetPrims) {
-        OfflineColladaExportHelper.inspectFaceLimitWarnings(targetPrims)
+    var isInspectingFaces by remember(targetPrims) { mutableStateOf(targetPrims.isNotEmpty()) }
+    var faceLimitWarnings by remember(targetPrims) { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(targetPrims) {
+        if (targetPrims.isEmpty()) {
+            faceLimitWarnings = emptyList()
+            isInspectingFaces = false
+            return@LaunchedEffect
+        }
+        isInspectingFaces = true
+        faceLimitWarnings = emptyList()
+        val warnings = try {
+            withContext(Dispatchers.Default) {
+                OfflineColladaExportHelper.inspectFaceLimitWarnings(targetPrims)
+            }
+        } finally {
+            isInspectingFaces = false
+        }
+        faceLimitWarnings = warnings
     }
 
     ThemedDialog(
@@ -2433,7 +2591,23 @@ private fun OfflineColladaExportDialog(
                 )
             }
 
-            if (faceLimitWarnings.isNotEmpty()) {
+            if (isInspectingFaces) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("offline_build_collada_face_inspecting"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.offline_build_collada_inspecting_faces),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ThemedLinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else if (faceLimitWarnings.isNotEmpty()) {
                 ThemedInlineStatusBanner(
                     message = faceLimitWarnings.joinToString("\n"),
                     tone = StatusBadgeTone.WARNING,

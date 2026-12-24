@@ -52,6 +52,7 @@ import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -447,7 +448,7 @@ fun TranscriptJumpToBottomPill(
         ThemedButton(
             onClick = onClick,
             variant = ThemedButtonVariant.PRIMARY,
-            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics(mergeDescendants = true) {
@@ -515,7 +516,7 @@ fun BoxScope.TranscriptJumpToBottomOverlay(
             testTag = testTag,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 12.dp),
+                .padding(end = LocalLinkpointDensity.current.sectionSpacing, bottom = LocalLinkpointDensity.current.cardPadding),
         )
     }
 }
@@ -563,18 +564,34 @@ class ChatAnnouncementCoalescer(
         mutedIds: Set<UUID> = emptySet(),
         suppress: Boolean = false,
         senderDisplay: ((ChatEntry) -> String)? = null,
+        entryFilter: ((ChatEntry) -> Boolean)? = null,
     ): Boolean {
         if (!initialized) {
             initialized = true
-            lastSeenId = entries.filterNot { it.isHistorical }.maxOfOrNull { it.id } ?: Long.MIN_VALUE
+            var maxId = Long.MIN_VALUE
+            for (idx in entries.lastIndex downTo 0) {
+                val entry = entries[idx]
+                if (entry.isHistorical) continue
+                if (entry.id > maxId) maxId = entry.id
+            }
+            lastSeenId = maxId
             return false
         }
+        var firstNewIndex = entries.size
+        for (idx in entries.lastIndex downTo 0) {
+            val entry = entries[idx]
+            if (entry.isHistorical) continue
+            if (entry.id <= lastSeenId) break
+            firstNewIndex = idx
+        }
         var added = false
-        for (entry in entries) {
+        for (idx in firstNewIndex until entries.size) {
+            val entry = entries[idx]
             if (entry.isHistorical) continue
             if (entry.id <= lastSeenId) continue
             lastSeenId = entry.id
             if (suppress) continue
+            if (entryFilter != null && !entryFilter(entry)) continue
             if (entry.outgoing) continue
             if (entry.fromId != null && entry.fromId in mutedIds) continue
             if (entry.text.isBlank()) continue

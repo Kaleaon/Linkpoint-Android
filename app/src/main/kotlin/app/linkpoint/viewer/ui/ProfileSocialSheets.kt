@@ -47,6 +47,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -420,7 +421,7 @@ internal fun InviteResidentToGroupDialog(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.small,
                             containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                            border = LocalLinkpointLook.current.borderStroke(color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.6f)),
+                            border = LocalLinkpointLook.current.borderStroke(color = if (isSelected) cs.primary else cs.outlineVariant),
                             useDefaultBorder = false,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -442,7 +443,7 @@ internal fun InviteResidentToGroupDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

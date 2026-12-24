@@ -22,8 +22,11 @@ class LightSyncGate {
     private var lastAllowProjectorPrefetch = false
     private var lastEffectiveSpotShadowDetail = -1
     private var lastSpotShadowMapSize = -1
+    private var lastMaxPointShadows = -1
+    private var lastPointShadowMapSize = -1
     private var lastEffectiveBatterySaver = false
     private var lastGpuOverloaded = false
+    private var lastThermalThrottling = false
 
     /** True when the last sync observed at least one textured spotlight awaiting texture decode. */
     var hasPendingProjectorTextures: Boolean = false
@@ -49,6 +52,9 @@ class LightSyncGate {
         hasActiveFades: Boolean,
         allowPendingProjectorRetry: Boolean,
         spotShadowMapSize: Int = SPOT_SHADOW_MAP_SIZE_DEFAULT,
+        maxPointShadows: Int = 0,
+        pointShadowMapSize: Int = POINT_SHADOW_MAP_SIZE_MIN,
+        thermalThrottling: Boolean = false,
     ): Boolean {
         if (!synced || hasActiveFades) return true
         if (hasPendingProjectorTextures && allowPendingProjectorRetry) return true
@@ -64,8 +70,11 @@ class LightSyncGate {
             allowProjectorPrefetch != lastAllowProjectorPrefetch ||
             effectiveSpotShadowDetail != lastEffectiveSpotShadowDetail ||
             spotShadowMapSize != lastSpotShadowMapSize ||
+            maxPointShadows != lastMaxPointShadows ||
+            pointShadowMapSize != lastPointShadowMapSize ||
             effectiveBatterySaver != lastEffectiveBatterySaver ||
-            gpuOverloaded != lastGpuOverloaded
+            gpuOverloaded != lastGpuOverloaded ||
+            thermalThrottling != lastThermalThrottling
     }
 
     /** Records the inputs from a completed light sync pass. */
@@ -85,6 +94,9 @@ class LightSyncGate {
         gpuOverloaded: Boolean,
         hasPendingProjectorTextures: Boolean,
         spotShadowMapSize: Int = SPOT_SHADOW_MAP_SIZE_DEFAULT,
+        maxPointShadows: Int = 0,
+        pointShadowMapSize: Int = POINT_SHADOW_MAP_SIZE_MIN,
+        thermalThrottling: Boolean = false,
     ) {
         synced = true
         lastSceneVersion = sceneVersion
@@ -99,8 +111,11 @@ class LightSyncGate {
         lastAllowProjectorPrefetch = allowProjectorPrefetch
         lastEffectiveSpotShadowDetail = effectiveSpotShadowDetail
         lastSpotShadowMapSize = spotShadowMapSize
+        lastMaxPointShadows = maxPointShadows
+        lastPointShadowMapSize = pointShadowMapSize
         lastEffectiveBatterySaver = effectiveBatterySaver
         lastGpuOverloaded = gpuOverloaded
+        lastThermalThrottling = thermalThrottling
         this.hasPendingProjectorTextures = hasPendingProjectorTextures
     }
 

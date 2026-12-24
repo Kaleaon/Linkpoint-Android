@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -205,10 +206,12 @@ internal fun DesktopCameraHud(
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val isChamfer = look.look.card == CardStyle.CHAMFER
     val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
         desktopAdaptation = look.desktopAdaptation,
         isBevel = isBevel,
         flatOverlayChrome = look.flatOverlayChrome,
+        isChamfer = isChamfer,
     )
     val buttonShape: Shape = if (isBevel) {
         hudChrome.buttonShape
@@ -265,9 +268,9 @@ internal fun DesktopCameraHud(
                     .fillMaxWidth()
                     .then(if (isMacAqua) Modifier.macAquaPinstripe() else Modifier)
                     .padding(
-                        start = if (isMacAqua) 4.dp else 8.dp,
-                        top = if (isMacAqua) 4.dp else 8.dp,
-                        end = 8.dp,
+                        start = if (isMacAqua) 4.dp else LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                        top = if (isMacAqua) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
                         bottom = if (isMacAqua) 4.dp else 0.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
@@ -330,7 +333,7 @@ internal fun DesktopCameraHud(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 8.dp, top = 6.dp, end = 8.dp, bottom = 8.dp),
+                    .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = 6.dp, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 // Row 1: Orbit Up | ORB/LOOK Mode Toggle | Orbit Down
@@ -479,10 +482,12 @@ internal fun DesktopCameraHudTaskbarToggle(
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val isChamfer = look.look.card == CardStyle.CHAMFER
     val buttonShape = if (isBevel) {
         LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = look.desktopAdaptation,
             isBevel = true,
+            isChamfer = isChamfer,
         ).buttonShape
     } else {
         resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)

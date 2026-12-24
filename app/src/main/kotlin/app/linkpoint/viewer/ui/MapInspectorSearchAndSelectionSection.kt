@@ -31,6 +31,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
@@ -82,7 +83,7 @@ internal fun MapInspectorSearchAndSelectionSection(
                 role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainer,
-                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("map_search_results_list"),
@@ -323,7 +324,7 @@ internal fun MapCoordinateJumpSuggestionRow(
             .defaultMinSize(minHeight = 56.dp)
             .background(cs.subtleContainerTint(ContainerTone.PRIMARY))
             .audioClickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = look.densityTokens.screenPadding, vertical = look.densityTokens.rowVerticalPadding)
             .testTag("map_coord_jump_suggestion"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -369,10 +370,7 @@ internal fun MapCoordinateJumpSuggestionRow(
         }
     }
     if (showDivider) {
-        ThemedHorizontalDivider(
-            style = ThemedDividerStyle.SUBTLE,
-            color = cs.outlineVariant.copy(alpha = 0.6f),
-        )
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     }
 }
 
@@ -398,7 +396,7 @@ internal fun MapSearchResultRow(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("map_search_result_${block.x}_${block.y}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,

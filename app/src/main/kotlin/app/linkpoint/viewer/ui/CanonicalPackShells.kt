@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
@@ -202,7 +204,7 @@ internal fun SwissGridShell(
                                     destination = dest,
                                     badgeCount = badgeCount,
                                     tint = tabColors.content,
-                                    modifier = if (badgeCount > 0) Modifier.padding(end = 8.dp) else Modifier,
+                                    modifier = if (badgeCount > 0) Modifier.padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding) else Modifier,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -222,7 +224,7 @@ internal fun SwissGridShell(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
@@ -315,7 +317,7 @@ internal fun SwissGridShell(
                             Column(
                                 modifier = Modifier.padding(
                                     vertical = 5.dp,
-                                    horizontal = if (isScrollable) 10.dp else 2.dp,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -527,7 +529,7 @@ internal fun BrutalistShell(
                                 Column(
                                     modifier = Modifier.padding(
                                         vertical = 6.dp,
-                                        horizontal = if (scrollableBar) 10.dp else 2.dp,
+                                        horizontal = if (scrollableBar) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                     ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
@@ -612,6 +614,7 @@ internal fun SkeuomorphShell(
                 applySystemBarPadding = true,
                 applySurfaceTreatment = true,
                 modifier = Modifier.testTag("shell_skeuomorph_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)),
                 baseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp),
                 baseItemHeight = 66.dp,
@@ -708,13 +711,13 @@ internal fun SkeuomorphShell(
                     shape = topBarShape,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
-                    border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), chromeRuleWidth),
+                    border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant, chromeRuleWidth),
                 ) {
                     ShellHeaderRow(
                         state = state,
                         modifier = Modifier.padding(
-                            horizontal = 12.dp,
-                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 8.dp,
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                         ),
                         titleStyle = MaterialTheme.typography.titleMedium,
                         titleColor = cs.onSurface,
@@ -734,6 +737,7 @@ internal fun SkeuomorphShell(
                     modifier = Modifier.testTag("shell_skeuomorph_dock"),
                 ) {
                     AdaptiveCompactNavBar(
+                        // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 8.dp),
                             vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
@@ -769,7 +773,7 @@ internal fun SkeuomorphShell(
                                 Column(
                                     modifier = Modifier.padding(
                                         vertical = 6.dp,
-                                        horizontal = if (scrollableBar) 10.dp else 2.dp,
+                                        horizontal = if (scrollableBar) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                     ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
@@ -892,8 +896,9 @@ private val CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT = 68.dp
 
 /**
  * Fixed vertical chrome budget passed from [CyberpunkShell] to [ScrollableShellRail] so
- * [computeFitRailMetrics] accounts for the 3dp top accent bar, 68dp [CyberpunkRailTelemetryStrip],
- * extra `Column` gaps, and conditional 48dp [ShellCompactRailHeaderSection] + divider.
+ * [computeFitRailMetrics] accounts for the 3dp top accent bar, font-scaled 68dp
+ * [CyberpunkRailTelemetryStrip], extra `Column` gaps, and conditional 48dp
+ * [ShellCompactRailHeaderSection] + divider.
  */
 @Immutable
 internal data class CyberpunkRailChromeBudget(
@@ -906,11 +911,14 @@ internal fun resolveCyberpunkRailChromeBudget(
     baseGap: Dp,
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
+    fontScale: Float = 1f,
 ): CyberpunkRailChromeBudget {
     val safeGap = baseGap.coerceAtLeast(0.dp)
     val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val telemetryStripHeight = CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT * safeFontScale
     val baseExtraFixed = CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT +
-        CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT +
+        telemetryStripHeight +
         safeGap * 2
     return if (mergeHeaderIntoRail) {
         // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
@@ -955,6 +963,7 @@ internal fun CyberpunkShell(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
+        fontScale = currentEffectiveFontScale(),
     )
 
     Row(
@@ -971,6 +980,7 @@ internal fun CyberpunkShell(
                     .background(cs.surfaceContainerLowest)
                     .shadow(chromeElevation, state.look.panelShape)
                     .testTag("shell_cyberpunk_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
                     vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
@@ -1017,16 +1027,16 @@ internal fun CyberpunkShell(
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
                         if (isCompressed) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 2.dp, horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
+                            Column(
+                                modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
                                     tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
-                                    iconSize = 18.dp,
+                                    iconSize = 16.dp,
                                     active = active,
                                 )
                                 Text(
@@ -1034,10 +1044,10 @@ internal fun CyberpunkShell(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
+                                    softWrap = false,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         } else {
@@ -1086,8 +1096,8 @@ internal fun CyberpunkShell(
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
-                                horizontal = 12.dp,
-                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 8.dp,
+                                horizontal = LocalLinkpointDensity.current.screenPadding,
+                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                             ),
                             titleText = state.title.uppercase(),
                             subtitleText = state.subtitle.uppercase(),
@@ -1116,6 +1126,7 @@ internal fun CyberpunkShell(
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        overflowFadeColor = cs.surfaceContainerLowest,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         ShellTabSurface(
@@ -1136,7 +1147,7 @@ internal fun CyberpunkShell(
                             Column(
                                 modifier = Modifier.padding(
                                     vertical = 5.dp,
-                                    horizontal = if (isScrollable) 10.dp else 2.dp,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,

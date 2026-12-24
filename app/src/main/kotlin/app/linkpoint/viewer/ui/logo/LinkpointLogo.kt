@@ -55,6 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlin.math.cos
@@ -614,7 +615,7 @@ fun LinkpointLogo(
             }
 
             Column(
-                modifier = columnModifier.then(if (plate) Modifier.padding(bottom = 8.dp) else Modifier),
+                modifier = columnModifier.then(if (plate) Modifier.padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding) else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
