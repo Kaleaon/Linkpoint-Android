@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -25,11 +29,15 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
@@ -1259,5 +1267,124 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         val minimapBounds = composeRule.onNodeWithTag("upper_left_custom_minimap").getUnclippedBoundsInRoot()
         assertEquals("Custom MINIMAP left must stay at requested upper-left slot", expectedCustomBounds.left, minimapBounds.left.value, 1.5f)
         assertEquals("Custom MINIMAP top must stay at requested upper-left slot", expectedCustomBounds.top, minimapBounds.top.value, 1.5f)
+    }
+
+    @Test
+    fun snapGridOverlayConsumesBackgroundTapsAndDragsWithoutLeakingToUnderlyingLayer() {
+        var underlyingClicks = 0
+        var underlyingDrags = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 600.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { underlyingClicks++ }
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDrag = { _, _ -> underlyingDrags++ },
+                                )
+                            }
+                            .testTag("underlying_viewport_target"),
+                    )
+                    Hud2dSnapGridOverlay(
+                        layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+                        activeDragGuide = null,
+                    )
+                }
+            }
+        }
+
+        val gridNode = composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide")
+        val _ = gridNode.assertIsDisplayed()
+        val _ = gridNode.performTouchInput { click() }
+        val _ = gridNode.performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+
+        assertEquals("Snap grid scrim must block background clicks", 0, underlyingClicks)
+        assertEquals("Snap grid scrim must block background drags", 0, underlyingDrags)
+    }
+
+    @Test
+    fun clusterSlotBoxSuppressesInnerClicksAndSupportsWholeClusterBodyDragInEditMode() {
+        var editMode by mutableStateOf(true)
+        var innerButtonClicks = 0
+        var committedPosition by mutableStateOf<Hud2dClusterPosition?>(null)
+        val dragGuideEvents = mutableListOf<Hud2dActiveDragGuide?>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                        editMode = editMode,
+                        viewportWidthDp = 400.dp,
+                        viewportHeightDp = 800.dp,
+                        layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        onCommitPosition = { _, pos -> committedPosition = pos },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = { guide -> dragGuideEvents += guide },
+                    ) {
+                        Box(modifier = Modifier.size(width = 200.dp, height = 140.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(width = 64.dp, height = 48.dp)
+                                    .clickable { innerButtonClicks++ }
+                                    .testTag("inner_cluster_button"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // 1. Tapping a live control inside the cluster body must NOT fire in edit mode.
+        val _ = composeRule.onNodeWithTag("inner_cluster_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Inner HUD control clicks must be suppressed during 2D edit mode", 0, innerButtonClicks)
+
+        // 2. Dragging from the cluster body (bottom-right, well away from the TopStart handle) moves & snaps it.
+        val dragSurface = composeRule.onNodeWithTag("world_hud_2d_drag_surface_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+        val _ = dragSurface.performTouchInput {
+            swipe(
+                start = Offset(width * 0.85f, height * 0.85f),
+                end = Offset(width * 0.85f + 220f, height * 0.85f + 240f),
+                durationMillis = 200L,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Body drag must emit live snap guide updates", dragGuideEvents.any { it != null })
+        assertEquals("Body drag must clear active drag guide on release", null, dragGuideEvents.lastOrNull())
+        assertNotNull("Body drag must commit a snapped cluster position", committedPosition)
+        val (col, row) = committedPosition!!.cellIndices()
+        assertTrue(
+            "Body drag must move cluster away from initial (0,0) cell (got $col,$row)",
+            col > 0 || row > 0,
+        )
+        assertEquals("Body drag must not trigger inner HUD control clicks", 0, innerButtonClicks)
+
+        // 3. Corner drag handle retains >= 48dp touch target and TalkBack nudge actions.
+        val handle = composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+        val _ = handle
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val customActions = handle.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertTrue("Handle must preserve TalkBack custom actions", customActions.isNotEmpty())
+
+        // 4. Exiting edit mode restores normal inner control interaction.
+        composeRule.runOnUiThread { editMode = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inner_cluster_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Inner HUD control clicks must work normally after exiting 2D edit mode", 1, innerButtonClicks)
     }
 }
