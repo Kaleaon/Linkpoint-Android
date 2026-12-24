@@ -300,8 +300,8 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "unit": "ms",
                 "direction": "lower_is_better",
                 "sampleCount": 15,
-                "median": 0.03,
-                "p95": 0.04,
+                "median": 0.018,
+                "p95": 0.035,
             }
         }
         baseline = {
@@ -1881,8 +1881,8 @@ class ReportBenchmarksTest(unittest.TestCase):
             ),
             5.0,
         )
-        # Opt-out is still bounded by MAX_UNCAPPED_NOISE_FLOOR_REL_CAP (300% of baseline)
-        # so small-median metrics cannot hide 400% regressions
+        # Opt-out is still bounded by MAX_UNCAPPED_NOISE_FLOOR_REL_CAP (100% of baseline)
+        # so small-median metrics cannot hide 100%+ regressions
         self.assertAlmostEqual(
             report_benchmarks.resolve_noise_floor(
                 2.0,
@@ -1891,7 +1891,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 min_delta_rel_cap=0.15,
                 allow_uncapped=True,
             ),
-            6.0,
+            2.0,
         )
         # min_delta_rel_cap == 0 disables relative capping
         self.assertAlmostEqual(
@@ -2180,39 +2180,17 @@ class ReportBenchmarksTest(unittest.TestCase):
                 min_delta_rel_cap=default_rel_cap,
                 allow_uncapped=allow_uncapped,
             )
-            if allow_uncapped:
-                uncapped_keys.append(key)
-                self.assertEqual(
-                    entry["metric"],
-                    "heapDeltaMb",
-                    f"Only heapDeltaMb entries may opt into allowUncappedNoiseFloor (found {key})",
-                )
-                expected_floor = min(
-                    unit_floors["MiB"],
-                    abs(med) * report_benchmarks.MAX_UNCAPPED_NOISE_FLOOR_REL_CAP,
-                )
-                self.assertAlmostEqual(eff_floor, expected_floor, places=6)
-                self.assertAlmostEqual(eff_floor, 8.0, places=4)
-            else:
-                self.assertNotEqual(
-                    entry["metric"],
-                    "heapDeltaMb",
-                    f"heapDeltaMb entry {key} must opt into allowUncappedNoiseFloor",
-                )
-                self.assertLess(
-                    eff_floor,
-                    soft_abs,
-                    f"Non-zero entry {key} effectiveNoiseFloor ({eff_floor}) blinds softThreshold ({soft_abs})",
-                )
-        self.assertEqual(
-            sorted(uncapped_keys),
-            [
-                "crowded-avatars::heapDeltaMb",
-                "dense-pbr::heapDeltaMb",
-                "sparse-baseline::heapDeltaMb",
-                "teleport-churn::heapDeltaMb",
-            ],
-        )
+            self.assertFalse(
+                allow_uncapped,
+                f"OpenSim workload baseline entry {key} must not opt into allowUncappedNoiseFloor",
+            )
+            self.assertLess(
+                eff_floor,
+                soft_abs,
+                f"Non-zero entry {key} effectiveNoiseFloor ({eff_floor}) blinds softThreshold ({soft_abs})",
+            )
+        self.assertEqual(uncapped_keys, [])
+        self.assertAlmostEqual(unit_floors["MiB"], 2.0, places=4)
         self.assertEqual(non_zero_count, 30)
         self.assertEqual(zero_count, 0)
         self.assertIn(("bomBakeDurationMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
@@ -2299,11 +2277,11 @@ class ReportBenchmarksTest(unittest.TestCase):
             self.assertIn("`PASSED`", summary)
             self.assertNotIn("Insufficient sample count", summary)
 
-        # 3-sample run with minor GC jitter within the 8.0 MiB uncapped noise floor passes cleanly
+        # 3-sample run with minor GC jitter within the bounded MiB noise floor passes cleanly
         with tempfile.TemporaryDirectory() as tmp:
             reports_dir = os.path.join(tmp, "reports-noisy")
             summary_path = os.path.join(tmp, "summary-noisy.md")
-            for idx, heap_val in enumerate((base_heap, base_heap + 2.0, base_heap + 7.5), start=1):
+            for idx, heap_val in enumerate((base_heap, base_heap + 0.4, base_heap + 0.8), start=1):
                 _write_json(
                     os.path.join(reports_dir, f"sample-{idx}.json"),
                     _sparse_payload(heap_val),
@@ -2397,7 +2375,8 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertNotIn("bomBakeDurationMs", dense_metrics)
         self.assertNotIn("teleportAvgDurationMs", dense_metrics)
 
-        # sparse-baseline::heapDeltaMb respects the uncapped 8.0 MiB unit floor (not 0.8975 MiB).
+        # sparse-baseline::heapDeltaMb uses the bounded MiB floor (min(2.0, 3.59 * 0.25) = 0.8975 MiB),
+        # so a 150% heap increase over the 3.59 MiB baseline fails comparison.
         sparse_heap = baseline["benchmarks"]["sparse-baseline::heapDeltaMb"]
         defaults = baseline["defaults"]
         unit_floors = report_benchmarks._merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
@@ -2409,7 +2388,50 @@ class ReportBenchmarksTest(unittest.TestCase):
             min_delta_rel_cap=float(defaults["minDeltaRelCap"]),
             allow_uncapped=bool(sparse_heap.get("allowUncappedNoiseFloor", False)),
         )
-        self.assertAlmostEqual(resolved, 8.0, places=4)
+        self.assertAlmostEqual(
+            resolved,
+            min(2.0, float(sparse_heap["median"]) * float(defaults["minDeltaRelCap"])),
+            places=4,
+        )
+
+        # Verify a 150% heap increase over 3.59 MiB (8.975 MiB) fails under both the bounded
+        # MiB floor and under MAX_UNCAPPED_NOISE_FLOOR_REL_CAP = 1.0 even if opted out.
+        regressed_records = {
+            "sparse-baseline::heapDeltaMb": {
+                "key": "sparse-baseline::heapDeltaMb",
+                "suite": "sparse-baseline",
+                "metric": "heapDeltaMb",
+                "unit": "MiB",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 3.59 * 2.5,
+                "p95": 3.878 * 2.5,
+            }
+        }
+        single_metric_baseline = {
+            "schemaVersion": 1,
+            "commit": baseline["commit"],
+            "defaults": dict(defaults),
+            "benchmarks": {"sparse-baseline::heapDeltaMb": dict(sparse_heap)},
+        }
+        comp = report_benchmarks.compare_against_baseline(regressed_records, single_metric_baseline)
+        self.assertTrue(
+            any(f["key"] == "sparse-baseline::heapDeltaMb" and f["kind"] == "regression" for f in comp["failures"]),
+            f"Expected 150% heap regression to fail comparison, got {comp['failures']}",
+        )
+        opted_out_baseline = {
+            "schemaVersion": 1,
+            "commit": baseline["commit"],
+            "defaults": {**defaults, "minDeltaAbsByUnit": {**unit_floors, "MiB": 8.0}},
+            "benchmarks": {
+                "sparse-baseline::heapDeltaMb": {**sparse_heap, "allowUncappedNoiseFloor": True}
+            },
+        }
+        comp_opted_out = report_benchmarks.compare_against_baseline(regressed_records, opted_out_baseline)
+        self.assertTrue(
+            any(f["key"] == "sparse-baseline::heapDeltaMb" and f["kind"] == "regression" for f in comp_opted_out["failures"]),
+            f"Expected 150% heap regression to fail even with allowUncappedNoiseFloor under MAX_UNCAPPED_NOISE_FLOOR_REL_CAP=1.0, got {comp_opted_out['failures']}",
+        )
 
     def test_step_outcome_failure_with_zero_files_exits_zero_without_annotations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2829,7 +2851,7 @@ jobs:
         self.assertEqual(baseline["defaults"]["hardThresholdPct"], 100.0)
         self.assertEqual(baseline["defaults"]["p95SoftThresholdPct"], 50.0)
         self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 125.0)
-        self.assertEqual(baseline["defaults"]["minDeltaAbsByUnit"]["MiB"], 8.0)
+        self.assertEqual(baseline["defaults"]["minDeltaAbsByUnit"]["MiB"], 2.0)
         self.assertEqual(baseline["defaults"]["minSamples"], 5)
         self.assertEqual(baseline["defaults"]["maxP95ToMedianRatio"], 4.0)
 

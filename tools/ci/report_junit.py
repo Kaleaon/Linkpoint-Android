@@ -1274,6 +1274,42 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                 })
                 continue
 
+            if op_status and op_status not in ("OK", "PASS"):
+                seen_keys.add(key)
+                op_note = op.get("note") if isinstance(op.get("note"), str) and op.get("note").strip() else None
+                soft_pct = float(base_entry.get("softThresholdPct", default_soft)) if has_base else default_soft
+                hard_pct = float(base_entry.get("hardThresholdPct", default_hard)) if has_base else default_hard
+                effective_min_delta = (
+                    resolve_latency_noise_floor(
+                        base_ms,
+                        metric_override=base_entry.get("minDeltaMs"),
+                        default_min_delta=default_min_delta,
+                        min_delta_rel_cap=default_min_rel_cap,
+                        allow_uncapped=bool(base_entry.get("allowUncappedNoiseFloor", False)),
+                    )
+                    if has_base
+                    else default_min_delta
+                )
+                row = {
+                    "key": key,
+                    "label": label,
+                    "operation": op_name,
+                    "unit": "ms",
+                    "currentMs": None,
+                    "baselineMs": float(base_ms) if has_base else None,
+                    "deltaMs": None,
+                    "deltaPct": None,
+                    "softThresholdPct": soft_pct,
+                    "hardThresholdPct": hard_pct,
+                    "minDeltaMs": effective_min_delta,
+                    "status": "MISSING" if has_base else op_status,
+                    "operationStatus": op_status,
+                }
+                if op_note:
+                    row["note"] = op_note
+                rows.append(row)
+                continue
+
             elapsed = op.get("elapsedMs")
             if not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool):
                 continue
@@ -1581,11 +1617,21 @@ def emit_latency_baseline_annotations(latency_comparison, stream=None, *, fail_o
         if status not in ("WARN", "FAIL", "MISSING"):
             continue
         if status == "MISSING":
-            title = escape_annotation_property(f"Missing Live Latency Metric: {row['key']}")
-            body = escape_annotation_value(
-                f"Expected baselined latency metric {row['key']} "
-                f"(baseline {row['baselineMs']:.0f}ms) did not run."
-            )
+            op_status = row.get("operationStatus")
+            if op_status:
+                title = escape_annotation_property(f"Missing Live Latency Telemetry: {row['key']}")
+                note_suffix = f" ({row['note']})" if row.get("note") else ""
+                body = escape_annotation_value(
+                    f"Expected baselined latency metric {row['key']} "
+                    f"(baseline {row['baselineMs']:.0f}ms) reported missing-telemetry status "
+                    f"{op_status}{note_suffix}."
+                )
+            else:
+                title = escape_annotation_property(f"Missing Live Latency Metric: {row['key']}")
+                body = escape_annotation_value(
+                    f"Expected baselined latency metric {row['key']} "
+                    f"(baseline {row['baselineMs']:.0f}ms) did not run."
+                )
             print(f"::error title={title}::{body}", file=out)
             continue
         level = "error" if status == "FAIL" else "warning"
@@ -1820,9 +1866,14 @@ def render_markdown(
                     delta_str = f"{row['deltaMs']:+.0f}ms ({pct_str})"
                 else:
                     delta_str = "—"
+            status_label = (
+                f"{row['status']} ({row['operationStatus']})"
+                if row.get("status") == "MISSING" and row.get("operationStatus")
+                else row["status"]
+            )
             lines.append(
                 f"| `{_escape_md_cell(row['key'])}` | {current_str} | "
-                f"{base_str} | {delta_str} | `{row['status']}` |"
+                f"{base_str} | {delta_str} | `{status_label}` |"
             )
         lines.append("")
 
