@@ -75,6 +75,12 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     val initialRecentsStripCollapsed = remember(host) {
         host.prefs.inventoryRecentsStripCollapsed
     }
+    val initialSortSystemFoldersToTop = remember(host) {
+        host.prefs.inventorySortSystemFoldersToTop
+    }
+    val initialAlwaysSortFoldersByName = remember(host) {
+        host.prefs.inventoryAlwaysSortFoldersByName
+    }
     var lastFailedRefreshFolderId by remember { mutableStateOf<UUID?>(null) }
     val notecardEditorModeSaver = remember(host) {
         notecardEditModeSaver { itemId -> host.session.inventory.value.findItem(itemId) }
@@ -97,6 +103,10 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
             setNotecardEditorMode = { notecardEditorMode = it },
             getLinkManagerRequest = { linkManagerRequest },
             setLinkManagerRequest = { linkManagerRequest = it },
+            initialSortSystemFoldersToTop = initialSortSystemFoldersToTop,
+            onPersistSortSystemFoldersToTop = { host.prefs.inventorySortSystemFoldersToTop = it },
+            initialAlwaysSortFoldersByName = initialAlwaysSortFoldersByName,
+            onPersistAlwaysSortFoldersByName = { host.prefs.inventoryAlwaysSortFoldersByName = it },
         )
     }
     SyncUnsetInventoryLayoutMode(host, defaultLayoutMode, state::applyPackDefaultLayoutMode)
@@ -514,6 +524,7 @@ fun InventoryScreen(
             if (mutationBusy || !isConnected || inventoryLocked) return
             uiScope.launch {
                 mutationBusy = true
+                bulkFailureDetails = emptyList()
                 error = null
                 canRetryInventoryLoad = false
                 lastFailedRefreshFolderId = null
@@ -528,11 +539,15 @@ fun InventoryScreen(
                 }
                 when (outcome) {
                     is InventoryUndoOutcome.Applied -> {
+                        val failureDetails = outcome.failureDetails
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                        if (failureDetails.isNotEmpty()) {
+                            bulkFailureDetails = failureDetails
+                        }
                         val actionLabel = describeUndoCommandAction(outcome.command)
-                        val msg = ctx.getString(
-                            if (isRedo) R.string.inventory_redo_applied else R.string.inventory_undo_applied,
-                            actionLabel,
-                        )
+                        val msg = formatUndoAppliedMessage(ctx, outcome, actionLabel)
                         snack.currentSnackbarData?.dismiss()
                         val _ = snack.showSnackbar(
                             message = msg,
@@ -549,15 +564,15 @@ fun InventoryScreen(
                     }
 
                     is InventoryUndoOutcome.Failed -> {
-                        val fallbackLabel = if (isRedo) "redo" else "undo"
-                        val msg = outcome.cause.toUserFacingError(
-                            ctx,
-                            fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, fallbackLabel),
-                        )
-                        error = msg
+                        val feedback = resolveUndoFailureFeedback(ctx, outcome)
+                        if (feedback.failureDetails.isNotEmpty()) {
+                            bulkFailureDetails = feedback.failureDetails
+                        } else {
+                            error = feedback.message
+                        }
                         snack.currentSnackbarData?.dismiss()
                         val _ = snack.showSnackbar(
-                            message = msg,
+                            message = feedback.message,
                             duration = SnackbarDuration.Short,
                         )
                     }
@@ -927,9 +942,29 @@ fun InventoryScreen(
         val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
         val defaultLocale = Locale.getDefault()
         val currentFolderItems = if (libraryMissing) null else inv.items[current]
-        val browseFolders = remember(inv.folders, current, isBrowseMode, libraryMissing, activeLocaleTags, defaultLocale) {
+        val folderSortItemsKey =
+            if (!alwaysSortFoldersByName && sortOrder == InventorySortOrder.NEWEST_FIRST) inv.items else null
+        val browseFolders = remember(
+            inv.folders,
+            folderSortItemsKey,
+            current,
+            sortOrder,
+            sortSystemFoldersToTop,
+            alwaysSortFoldersByName,
+            isBrowseMode,
+            libraryMissing,
+            activeLocaleTags,
+            defaultLocale,
+        ) {
             if (isBrowseMode && !libraryMissing) {
-                InventoryActionLogic.directChildren(inv, current)
+                InventoryActionLogic.directChildren(
+                    state = inv,
+                    folderId = current,
+                    locale = defaultLocale,
+                    sortOrder = sortOrder,
+                    systemFoldersToTop = sortSystemFoldersToTop,
+                    alwaysSortFoldersByName = alwaysSortFoldersByName,
+                )
             } else {
                 emptyList()
             }
@@ -1797,6 +1832,79 @@ private fun handleInventoryPrimaryItemTap(
     }
 }
 
+internal data class InventoryUndoFailureFeedback(
+    val message: String,
+    val failureDetails: List<String>,
+)
+
+internal fun formatUndoAppliedMessage(
+    context: android.content.Context,
+    outcome: InventoryUndoOutcome.Applied,
+    actionLabel: String,
+): String = when {
+    outcome.failedCount > 0 && outcome.skippedMissingCount > 0 -> context.resources.getQuantityString(
+        if (outcome.isRedo) {
+            R.plurals.inventory_redo_applied_partial_failed_and_missing
+        } else {
+            R.plurals.inventory_undo_applied_partial_failed_and_missing
+        },
+        outcome.appliedCount,
+        actionLabel,
+        outcome.appliedCount,
+        outcome.failedCount,
+        outcome.skippedMissingCount,
+    )
+
+    outcome.failedCount > 0 -> context.resources.getQuantityString(
+        if (outcome.isRedo) {
+            R.plurals.inventory_redo_applied_partial_failed
+        } else {
+            R.plurals.inventory_undo_applied_partial_failed
+        },
+        outcome.appliedCount,
+        actionLabel,
+        outcome.appliedCount,
+        outcome.failedCount,
+    )
+
+    outcome.skippedMissingCount > 0 -> context.resources.getQuantityString(
+        if (outcome.isRedo) {
+            R.plurals.inventory_redo_applied_partial_missing
+        } else {
+            R.plurals.inventory_undo_applied_partial_missing
+        },
+        outcome.appliedCount,
+        actionLabel,
+        outcome.appliedCount,
+        outcome.skippedMissingCount,
+    )
+
+    else -> context.getString(
+        if (outcome.isRedo) R.string.inventory_redo_applied else R.string.inventory_undo_applied,
+        actionLabel,
+    )
+}
+
+internal fun resolveUndoFailureFeedback(
+    context: android.content.Context,
+    outcome: InventoryUndoOutcome.Failed,
+): InventoryUndoFailureFeedback {
+    val failureDetails = outcome.failureDetails
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+    val fallbackLabel = if (outcome.isRedo) "redo" else "undo"
+    val message = failureDetails.firstOrNull()
+        ?: outcome.cause.toUserFacingError(
+            context,
+            fallbackMessage = context.getString(R.string.social_inventory_action_failed, fallbackLabel),
+        )
+    return InventoryUndoFailureFeedback(
+        message = message,
+        failureDetails = failureDetails,
+    )
+}
+
 private fun launchBulkInventoryOperation(
     ctx: android.content.Context,
     uiScope: CoroutineScope,
@@ -1973,6 +2081,8 @@ private fun InventoryLoadingEffects(
             lastLogoffEpochSec,
             loginEpochSec,
             sortOrder,
+            sortSystemFoldersToTop,
+            alwaysSortFoldersByName,
             knownNames,
             activeLocaleTags,
             defaultLocale,
@@ -2008,6 +2118,8 @@ private fun InventoryLoadingEffects(
                 nowEpochSec = nowEpochSec,
                 lastLogoffEpochSec = lastLogoffEpochSec,
                 loginEpochSec = loginEpochSec,
+                systemFoldersToTop = sortSystemFoldersToTop,
+                alwaysSortFoldersByName = alwaysSortFoldersByName,
             )
         }
 

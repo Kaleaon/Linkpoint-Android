@@ -59,6 +59,10 @@ internal fun InventoryContextualActionSheetHost(
                 selectedAssetTypes = selectedAssetTypes,
                 enabled = !mutationBusy,
                 hasPersistedLastLogoff = hasPersistedLastLogoff,
+                sortSystemFoldersToTop = sortSystemFoldersToTop,
+                alwaysSortFoldersByName = alwaysSortFoldersByName,
+                onToggleSortSystemFoldersToTop = { checked -> sortSystemFoldersToTop = checked },
+                onToggleAlwaysSortFoldersByName = { checked -> alwaysSortFoldersByName = checked },
                 onSelectAssetFilter = { assetFilter ->
                     clearActiveSelection()
                     val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
@@ -276,6 +280,9 @@ internal fun InventoryContextualActionSheetHost(
                     val isLibraryFolder = inv.isLibraryFolder(folder.id)
                     uiScope.launch {
                         val result = host.session.wearOutfitFolderResult(folder.id, replace = replace)
+                        if (result.isSuccess) {
+                            host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                        }
                         val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                             val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                             if (libraryDetail != null) {
