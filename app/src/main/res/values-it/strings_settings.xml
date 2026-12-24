@@ -704,6 +704,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniature del diario di viaggio</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s condivisi tra tutte le griglie</string>
     <string name="settings_cache_shared_storage_title">Archiviazione condivisa dell\'app</string>
+    <string name="settings_cache_shared_studio_build_sync_label">Manifesti di sincronizzazione di Build Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Texture locali di Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Registro delle tracce</string>
     <string name="settings_cache_shared_translation_models_label">Pacchetti lingua di traduzione offline (ML Kit)</string>

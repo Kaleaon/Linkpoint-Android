@@ -761,6 +761,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">صور سجل السفر المصغرة</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s مشتركة عبر جميع الشبكات</string>
     <string name="settings_cache_shared_storage_title">تخزين التطبيق المشترك</string>
+    <string name="settings_cache_shared_studio_build_sync_label">بيانات مزامنة استوديو البناء</string>
     <string name="settings_cache_shared_studio_local_textures_label">خامات استوديو البناء المحلية</string>
     <string name="settings_cache_shared_track_journal_label">سجل المقاطع الصوتية</string>
     <string name="settings_cache_shared_translation_models_label">حزم لغات الترجمة دون اتصال (ML Kit)</string>
