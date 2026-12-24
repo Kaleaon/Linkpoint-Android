@@ -370,6 +370,11 @@
     <string name="block_keypad_bounds_min_error">Der Wert muss mindestens %1$s sein</string>
     <string name="block_keypad_bounds_range_error">Gib einen Wert zwischen %1$s und %2$s ein</string>
     <string name="block_keypad_clear_value_cd">Wert löschen</string>
+    <string name="block_keypad_decimal_cd">Dezimaltrennzeichen</string>
+    <string name="block_keypad_hardware_hint">Ziffern über Tastatur eingeben • Eingabe zum Bestätigen</string>
+    <string name="block_keypad_hide_onscreen_pad">Bildschirmtastatur ausblenden</string>
+    <string name="block_keypad_next_axis">Nächste Achse</string>
+    <string name="block_keypad_show_onscreen_pad">Bildschirmtastatur anzeigen</string>
     <string name="bom_layer_action_layer">Ebene</string>
     <string name="bom_layer_action_swap">Tauschen</string>
     <string name="bom_layer_active_stacks">Aktive Kleidungsstapel (%1$d)</string>

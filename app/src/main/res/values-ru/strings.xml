@@ -388,6 +388,11 @@
     <string name="block_keypad_bounds_min_error">Значение должно быть не меньше %1$s</string>
     <string name="block_keypad_bounds_range_error">Введите значение от %1$s до %2$s</string>
     <string name="block_keypad_clear_value_cd">Очистить значение</string>
+    <string name="block_keypad_decimal_cd">Десятичная точка</string>
+    <string name="block_keypad_hardware_hint">Вводите цифры с клавиатуры • Enter для подтверждения</string>
+    <string name="block_keypad_hide_onscreen_pad">Скрыть экранную клавиатуру</string>
+    <string name="block_keypad_next_axis">Следующая ось</string>
+    <string name="block_keypad_show_onscreen_pad">Показать экранную клавиатуру</string>
     <string name="bom_layer_action_layer">Слой</string>
     <string name="bom_layer_action_swap">Заменить</string>
     <string name="bom_layer_active_stacks">Активные стеки слоёв (%1$d)</string>

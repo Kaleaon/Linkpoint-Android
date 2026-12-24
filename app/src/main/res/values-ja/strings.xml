@@ -361,6 +361,11 @@
     <string name="block_keypad_bounds_min_error">%1$s以上の値を入力してください</string>
     <string name="block_keypad_bounds_range_error">%1$s〜%2$sの値を入力してください</string>
     <string name="block_keypad_clear_value_cd">値をクリア</string>
+    <string name="block_keypad_decimal_cd">小数点</string>
+    <string name="block_keypad_hardware_hint">テンキーで数字を入力 • Enter で確定</string>
+    <string name="block_keypad_hide_onscreen_pad">画面キーパッドを隠す</string>
+    <string name="block_keypad_next_axis">次の軸</string>
+    <string name="block_keypad_show_onscreen_pad">画面キーパッドを表示</string>
     <string name="bom_layer_action_layer">重ね着</string>
     <string name="bom_layer_action_swap">入替</string>
     <string name="bom_layer_active_stacks">装着中のウェアラブルスタック (%1$d)</string>

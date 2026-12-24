@@ -379,6 +379,11 @@
     <string name="block_keypad_bounds_min_error">El valor debe ser al menos %1$s</string>
     <string name="block_keypad_bounds_range_error">Introduce un valor entre %1$s y %2$s</string>
     <string name="block_keypad_clear_value_cd">Borrar valor</string>
+    <string name="block_keypad_decimal_cd">Punto decimal</string>
+    <string name="block_keypad_hardware_hint">Escribe dígitos con el teclado • Intro para confirmar</string>
+    <string name="block_keypad_hide_onscreen_pad">Ocultar teclado en pantalla</string>
+    <string name="block_keypad_next_axis">Siguiente eje</string>
+    <string name="block_keypad_show_onscreen_pad">Mostrar teclado en pantalla</string>
     <string name="bom_layer_action_layer">Capa</string>
     <string name="bom_layer_action_swap">Cambiar</string>
     <string name="bom_layer_active_stacks">Pilas de prendas activas (%1$d)</string>

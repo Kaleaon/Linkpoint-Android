@@ -361,6 +361,11 @@
     <string name="block_keypad_bounds_min_error">값은 최소 %1$s 이상이어야 합니다</string>
     <string name="block_keypad_bounds_range_error">%1$s에서 %2$s 사이의 값을 입력하세요</string>
     <string name="block_keypad_clear_value_cd">값 지우기</string>
+    <string name="block_keypad_decimal_cd">소수점</string>
+    <string name="block_keypad_hardware_hint">키패드로 숫자 입력 • Enter로 확인</string>
+    <string name="block_keypad_hide_onscreen_pad">화면 키패드 숨기기</string>
+    <string name="block_keypad_next_axis">다음 축</string>
+    <string name="block_keypad_show_onscreen_pad">화면 키패드 표시</string>
     <string name="bom_layer_action_layer">레이어</string>
     <string name="bom_layer_action_swap">교체</string>
     <string name="bom_layer_active_stacks">활성 착용 스택 (%1$d)</string>
