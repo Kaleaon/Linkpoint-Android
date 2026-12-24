@@ -110,6 +110,12 @@ data class TryOnBlockedSlot(
     val wearableType: WearableType? = null,
 )
 
+/** Describes a single baseline attachment or wearable item that could not be resolved from inventory during revert. */
+data class TryOnUnresolvedItem(
+    val itemId: UUID,
+    val label: String,
+)
+
 /** Typed failure classification for [TryOnRevertResult] so UI layers can render localized notices. */
 enum class TryOnRevertFailureReason {
     NOT_CONNECTED,
@@ -122,14 +128,15 @@ data class TryOnRevertResult(
     val detachedAttachmentCount: Int = 0,
     val restoredWearableSlotCount: Int = 0,
     val blockedSlots: List<TryOnBlockedSlot> = emptyList(),
+    val unresolvedItems: List<TryOnUnresolvedItem> = emptyList(),
     val failureMessage: String? = null,
     val failureReason: TryOnRevertFailureReason? = null,
 ) {
     val isFullRevert: Boolean
-        get() = failureReason == null && failureMessage == null && blockedSlots.isEmpty()
+        get() = failureReason == null && failureMessage == null && blockedSlots.isEmpty() && unresolvedItems.isEmpty()
 
     val isPartialRevert: Boolean
-        get() = failureReason == null && failureMessage == null && blockedSlots.isNotEmpty()
+        get() = failureReason == null && failureMessage == null && (blockedSlots.isNotEmpty() || unresolvedItems.isNotEmpty())
 }
 
 /**

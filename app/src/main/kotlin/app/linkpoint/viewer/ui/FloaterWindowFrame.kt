@@ -828,11 +828,7 @@ internal fun FloaterWindowFrame(
                                         text = { Text(text = shadeCd) },
                                         leadingIcon = {
                                             Icon(
-                                                imageVector = if (shaded) {
-                                                    LinkpointIcons.Nav.ChevronDown
-                                                } else {
-                                                    LinkpointIcons.Nav.ChevronUp
-                                                },
+                                                imageVector = if (shaded) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronUp,
                                                 contentDescription = null,
                                             )
                                         },

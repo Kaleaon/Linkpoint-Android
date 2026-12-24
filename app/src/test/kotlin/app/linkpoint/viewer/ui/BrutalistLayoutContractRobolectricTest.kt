@@ -771,7 +771,7 @@ class BrutalistLayoutContractRobolectricTest {
 
         val brutalistCallout = resolveMinimapResidentCalloutChrome(brutalistPack, brutalistLook, brutalistScheme)
         assertEquals(1.0f, brutalistCallout.containerColor.alpha, 0.0001f)
-        val brutalistCalloutBorderColor = (brutalistCallout.border.brush as? SolidColor)?.value
+        val brutalistCalloutBorderColor = (brutalistCallout.border?.brush as? SolidColor)?.value
         assertNotNull(brutalistCalloutBorderColor)
         assertEquals(1.0f, brutalistCalloutBorderColor!!.alpha, 0.0001f)
 
@@ -1031,7 +1031,7 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(0.dp, brutalistTooltip.cornerSizeDp)
         val brutalistCallout = resolveMinimapResidentCalloutChrome(brutalistPack, brutalistLook, brutalistCs)
         assertEquals(1.0f, brutalistCallout.containerColor.alpha, 0.005f)
-        assertEquals(1.0f, (brutalistCallout.border.brush as? SolidColor)?.value?.alpha ?: 0f, 0.005f)
+        assertEquals(1.0f, (requireNotNull(brutalistCallout.border).brush as? SolidColor)?.value?.alpha ?: 0f, 0.005f)
 
         // WorldRadialPieMenu button borders
         val brutalistPieBorder = requireNotNull(

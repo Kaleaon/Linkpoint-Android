@@ -673,9 +673,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     color = cs.primary,
                 )
                 if (activeCapture is CaptureTarget.KeyboardSlot) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalSpacing = density.listSpacing,
+                        verticalSpacing = density.listSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(
                             onClick = {

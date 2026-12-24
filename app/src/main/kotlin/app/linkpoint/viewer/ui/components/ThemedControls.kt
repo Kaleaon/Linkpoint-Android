@@ -138,6 +138,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -2639,16 +2640,21 @@ internal fun Modifier.drawTopHairlineRule(
 internal fun resolveThemedCardContentPadding(
     look: ResolvedLook,
     contentPadding: PaddingValues?,
+    containerColor: Color = look.cardSurface,
 ): PaddingValues {
     if (contentPadding != null) return contentPadding
     val defaultPadding = look.densityTokens.cardContentPadding
     return when (look.look.card) {
-        CardStyle.RULE -> PaddingValues(
-            start = 2.dp,
-            top = defaultPadding.calculateTopPadding(),
-            end = 2.dp,
-            bottom = defaultPadding.calculateBottomPadding(),
-        )
+        CardStyle.RULE -> if (containerColor == Color.Transparent || containerColor.alpha == 0f) {
+            PaddingValues(
+                start = 2.dp,
+                top = defaultPadding.calculateTopPadding(),
+                end = 2.dp,
+                bottom = defaultPadding.calculateBottomPadding(),
+            )
+        } else {
+            defaultPadding
+        }
 
         CardStyle.QUIET -> PaddingValues(
             start = 0.dp,
@@ -2888,6 +2894,7 @@ fun ThemedSurface(
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     ThemedClickableSurface(
@@ -2906,6 +2913,7 @@ fun ThemedSurface(
         contentPadding = contentPadding,
         interactionSource = interactionSource,
         playInteractionSound = playInteractionSound,
+        allowRuleBorderRouting = allowRuleBorderRouting,
         content = content,
     )
 }
@@ -3074,13 +3082,13 @@ fun ThemedCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
-    val resolvedContentPadding = resolveThemedCardContentPadding(look, contentPadding)
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val resolvedShape = shape ?: look.cardShape
     val resolvedContainer = containerColor ?: look.cardSurface
+    val resolvedContentPadding = resolveThemedCardContentPadding(look, contentPadding, resolvedContainer)
     val resolvedContent = contentColor ?: look.cardContentColor
     val surfacePolicy = resolveThemedCardSurfacePolicy(
         look = look,
@@ -3771,15 +3779,23 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         cornerRadii = asymmetricCornerRadii,
         doubleBevel = look.retroControlBevel.doubleBevel,
     )
-    val decorated = if (style.showCrtBrackets) {
-        treatmentModifier.pipBoyCornerBrackets(
+    val decorated = when {
+        style.showCrtBrackets -> treatmentModifier.pipBoyCornerBrackets(
             color = resolvePipBoyTacticalAccentColor(
                 accentColor = cs.primary,
                 surfaceBackground = containerColor,
             ),
         )
-    } else {
-        treatmentModifier
+
+        LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
+            treatmentModifier.cyberpunkTacticalFrameForSurface(
+                accentColor = cs.primary,
+                containerColor = containerColor,
+                colorScheme = cs,
+            )
+        }
+
+        else -> treatmentModifier
     }
     return this.then(decorated)
 }
@@ -4042,6 +4058,7 @@ fun ThemedClickableSurface(
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -4064,7 +4081,41 @@ fun ThemedClickableSurface(
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
+        allowRuleBorderRouting = allowRuleBorderRouting,
     )
+    val ruleStyle = resolveThemedSurfaceRuleStyle(
+        look = look,
+        role = role,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        borderColor = borderColor,
+        containerColor = style.containerColor,
+        colorScheme = cs,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    val ruleDecorationModifier = if (ruleStyle.topRuleWidth > 0.dp || ruleStyle.bottomRuleWidth > 0.dp) {
+        Modifier.drawWithContent {
+            drawContent()
+            if (ruleStyle.topRuleWidth > 0.dp) {
+                val rulePx = ruleStyle.topRuleWidth.toPx()
+                drawRect(
+                    color = ruleStyle.ruleColor,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, rulePx),
+                )
+            }
+            if (ruleStyle.bottomRuleWidth > 0.dp) {
+                val rulePx = ruleStyle.bottomRuleWidth.toPx()
+                drawRect(
+                    color = ruleStyle.ruleColor,
+                    topLeft = Offset(0f, size.height - rulePx),
+                    size = Size(size.width, rulePx),
+                )
+            }
+        }
+    } else {
+        Modifier
+    }
     val resolvedTreatmentContainer = resolveThemedClickableSurfaceColors(
         enabled = enabled,
         color = style.containerColor,
@@ -4147,6 +4198,7 @@ fun ThemedClickableSurface(
                             drawRim = resolvedSurfaceColors.border == null,
                             doubleBevel = look.retroControlBevel.doubleBevel,
                         )
+                        .then(ruleDecorationModifier)
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
                     propagateMinConstraints = true,
                 ) {

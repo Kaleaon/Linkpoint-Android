@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -189,9 +190,9 @@ internal fun WorldMapLandmarksPanel(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             ) {
                 ThemedChip(
                     selected = !favoritesOnly,
@@ -307,9 +308,10 @@ internal fun WorldMapLandmarksPanel(
                                         testTag = "world_map_landmark_health_${lm.itemId}",
                                     )
                                 }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ThemedFlowActionRow(
+                                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                    itemVerticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     ThemedButton(
                                         enabled = lm.status == ResolvedLandmark.Status.RESOLVED && lm.gridX != null && lm.gridY != null,
