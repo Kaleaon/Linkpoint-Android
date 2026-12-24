@@ -33,6 +33,7 @@ import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -103,7 +104,7 @@ internal fun BuildStudioGridFrameBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
@@ -201,7 +202,7 @@ internal fun BuildStudioGridFrameBar(
                 }
             }
 
-            if (currentEffectiveFontScale() >= 1.75f) {
+            if (currentEffectiveFontScale() >= 1.5f) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(gridControlSpacing),

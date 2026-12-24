@@ -31,6 +31,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -169,8 +170,8 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                         .padding(
                             start = startPadding,
                             end = endPadding,
-                            top = 12.dp,
-                            bottom = if (pick != null || dockedBottomSheetActive) 12.dp else bottomCenterBandBottomPadding,
+                            top = LocalLinkpointDensity.current.cardPadding,
+                            bottom = if (pick != null || dockedBottomSheetActive) LocalLinkpointDensity.current.cardPadding else bottomCenterBandBottomPadding,
                         )
                         .widthIn(max = effectiveMaxWidth)
                         .fillMaxWidth()

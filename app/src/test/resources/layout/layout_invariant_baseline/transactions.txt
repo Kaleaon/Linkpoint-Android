@@ -1,0 +1,1 @@
+transactions|font_scale_2.0x_360dp|text_visual_overflow|text='Insights & Guardrails'

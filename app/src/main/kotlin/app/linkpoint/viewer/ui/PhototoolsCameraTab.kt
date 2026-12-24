@@ -124,7 +124,7 @@ internal fun PhototoolsCameraTabContent(
 
         ThemedHudChip(
             label = stringResource(R.string.phototools_gyro_viewfinder),
-            icon = LinkpointIcons.Media.Camera,
+            icon = LinkpointIcons.World.Compass,
             checked = gyroViewfinderState.enabled,
             enabled = gyroViewfinderState.hasSensor,
             accent = cs.secondary,
@@ -178,7 +178,7 @@ internal fun PhototoolsCameraTabContent(
                             R.string.phototools_gyro_lock_framing
                         },
                     ),
-                    icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else LinkpointIcons.Action.Unlink,
+                    icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else LinkpointIcons.Action.Pin,
                     checked = gyroViewfinderState.locked,
                     accent = cs.tertiary,
                     onClick = onToggleGyroLock,
