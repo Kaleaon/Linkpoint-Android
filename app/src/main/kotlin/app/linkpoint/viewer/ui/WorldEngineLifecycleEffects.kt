@@ -41,6 +41,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         windowHasFocus,
         anyOverlayOpen,
         dockedPanelOpen,
+        desktopFloaterOpen,
         textInputFocused,
         imeVisible,
         isInPip,
@@ -55,6 +56,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             isInPip = isInPip,
             dockedPanelOpen = dockedPanelOpen,
             theaterCockpitActive = theaterCockpitActive,
+            desktopFloaterOpen = desktopFloaterOpen,
         )
         pointerCaptureTracker.onPolicyUpdated(shouldCapture)
         mouselookRecapturePromptVisible = pointerCaptureTracker.shouldShowRecaptureHint(

@@ -75,6 +75,7 @@ internal fun WorldScreenActiveContent(
     desktopCameraHudVisible: Boolean,
     onToggleDesktopCameraHud: (() -> Unit)?,
     onDismissDesktopCameraHud: (() -> Unit)?,
+    isDesktopFloatersActive: Boolean = false,
 ) {
     val renderer = selection.first
     val initialDeviceTier by host.deviceTierState.collectAsStateWithLifecycle()
@@ -168,6 +169,7 @@ internal fun WorldScreenActiveContent(
     state.onOpenMoreDestination = onOpenMoreDestination
     state.onOpenWorldMap = onOpenWorldMap
     state.isSplitCockpitDocked = isSplitCockpitDocked
+    state.isDesktopFloatersActive = isDesktopFloatersActive
     state.onOpenDockedPane = onOpenDockedPane
     state.viewportFocusReturnNonce = viewportFocusReturnNonce
     state.onFirstViewportFrameReady = onFirstViewportFrameReady

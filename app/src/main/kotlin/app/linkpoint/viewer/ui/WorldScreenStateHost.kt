@@ -241,6 +241,7 @@ internal class WorldScreenState(
     var onOpenMoreDestination: (String) -> Unit = {}
     var onOpenWorldMap: () -> Unit = {}
     var isSplitCockpitDocked by mutableStateOf(false)
+    var isDesktopFloatersActive by mutableStateOf(false)
     var onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null
     var viewportFocusReturnNonce by mutableIntStateOf(0)
     var onFirstViewportFrameReady: () -> Unit = {}
@@ -616,6 +617,7 @@ internal class WorldScreenState(
     var gyroViewfinderState by mutableStateOf(gyroViewfinder.state.value)
     var handheldGyroEnabled by mutableStateOf(host.handheldGyroEnabled.value)
     var layout by mutableStateOf(host.activeLayoutPack.value)
+    var layoutState by mutableStateOf(host.layoutState.value)
     var lastDispatchedAvatarYaw: Float = host.session.bodyYawRadians
     var cameraTurnPulseActive: Boolean = false
 
@@ -628,6 +630,10 @@ internal class WorldScreenState(
         isInPip = isInPip,
         dockedPanelOpen = dockedPanelOpen,
         theaterCockpitActive = theaterCockpitActive,
+        desktopFloaterOpen = hasVisibleDesktopFloaters(
+            layoutState = host.layoutState.value,
+            desktopFloatersActive = isDesktopFloatersActive,
+        ),
     )
 
     fun handlePointerCaptureChanged(hasCapture: Boolean) {
@@ -697,6 +703,10 @@ internal class WorldScreenState(
         imeVisible = imeVisible,
     )
     val dockedPanelOpen: Boolean get() = isDockedViewportPanelOpen(activeTool, camControlsExpanded)
+    val desktopFloaterOpen: Boolean get() = hasVisibleDesktopFloaters(
+        layoutState = layoutState,
+        desktopFloatersActive = isDesktopFloatersActive,
+    )
     val isWorldResumed: Boolean get() = isActive && isLifecycleResumed
     val isWorldInputActive: Boolean get() = shouldDispatchWorldInput(
         isWorldResumed = isWorldResumed,
@@ -2205,6 +2215,7 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
     val textInputFocusedVal by host.worldInput.textInputFocusedState.collectAsStateWithLifecycle()
     val handheldGyroEnabledVal by host.handheldGyroEnabled.collectAsStateWithLifecycle()
     val layoutVal by host.activeLayoutPack.collectAsStateWithLifecycle()
+    val layoutStateVal by host.layoutState.collectAsStateWithLifecycle()
 
     currentSplitCockpitDocked = currentSplitCockpitDockedState
     currentOnOpenDockedPane = currentOnOpenDockedPaneState
@@ -2234,6 +2245,7 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
     textInputFocused = textInputFocusedVal
     handheldGyroEnabled = handheldGyroEnabledVal
     layout = layoutVal
+    layoutState = layoutStateVal
 
     val syncWorldRenderState = remember(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
         { resumed: Boolean, started: Boolean, inPip: Boolean ->

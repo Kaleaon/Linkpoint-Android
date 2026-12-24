@@ -32,6 +32,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpPanelDef
 import app.linkpoint.viewer.layout.LpPanelState
 import app.linkpoint.viewer.layout.LpRect
@@ -148,6 +149,22 @@ internal fun resolveDesktopFloaterRect(
         }
     }
     return LayoutPackStateController.enforceFloaterRect(raw, viewport)
+}
+
+/**
+ * Returns true when desktop floaters mode is active, Zen mode is off, and at least one
+ * non-`world_3d` panel registered in [LpLayoutModel.REGISTRY] is open and not minimised.
+ */
+internal fun hasVisibleDesktopFloaters(
+    layoutState: LpLayoutState,
+    desktopFloatersActive: Boolean,
+): Boolean {
+    if (!desktopFloatersActive || layoutState.zen) return false
+    return LpLayoutModel.REGISTRY.any { panelDef ->
+        if (panelDef.id == "world_3d") return@any false
+        val panelState = layoutState.panels[panelDef.id] ?: return@any false
+        panelState.open && !panelState.minimised
+    }
 }
 
 /**
