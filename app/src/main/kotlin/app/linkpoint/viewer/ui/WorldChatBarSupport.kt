@@ -20,7 +20,10 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.NearbyChatToastBorderPolicy
+import app.linkpoint.viewer.theme.NearbyChatToastSurfacePolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 
@@ -192,18 +195,18 @@ internal fun resolveNearbyChatToastSurfaceAlpha(
         1 -> 0.80f
         else -> 0.72f
     }
-    return when (pack.navChrome) {
-        NavChrome.BRUTALIST -> look.hudOverlaySurfaceAlpha
+    return when (LookResolver.worldChatChromeFor(pack.navChrome).toastSurfacePolicy) {
+        NearbyChatToastSurfacePolicy.HUD_OVERLAY_ALPHA -> look.hudOverlaySurfaceAlpha
 
-        NavChrome.CYBERPUNK -> when (ageFromNewest) {
+        NearbyChatToastSurfacePolicy.CYBERPUNK_HIGH_OPACITY -> when (ageFromNewest) {
             0 -> 0.98f
             1 -> 0.96f
             else -> HUD_OVERLAY_SURFACE_ALPHA
         }
 
-        NavChrome.SKEUOMORPH -> (baseAlpha + 0.08f).coerceAtMost(0.96f)
+        NearbyChatToastSurfacePolicy.ELEVATED_TACTILE -> (baseAlpha + 0.08f).coerceAtMost(0.96f)
 
-        else -> baseAlpha
+        NearbyChatToastSurfacePolicy.STANDARD -> baseAlpha
     }
 }
 
@@ -212,16 +215,16 @@ internal fun resolveNearbyChatToastBorder(
     look: ResolvedLook,
     borderAlpha: Float,
     surfaceBackground: Color = look.panelSurface.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
-): BorderStroke? = when (pack.navChrome) {
-    NavChrome.M3_EXPRESSIVE, NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL -> null
+): BorderStroke? = when (LookResolver.worldChatChromeFor(pack.navChrome).toastBorderPolicy) {
+    NearbyChatToastBorderPolicy.NONE -> null
 
-    NavChrome.BRUTALIST ->
+    NearbyChatToastBorderPolicy.BRUTALIST_HUD ->
         look.borderStroke(
             color = look.controlBorder.copy(alpha = look.hudOverlayBorderAlpha),
             width = look.controlBorderWidth,
         )
 
-    NavChrome.CYBERPUNK -> {
+    NearbyChatToastBorderPolicy.CYBERPUNK_CONTRAST_CLAMPED -> {
         val backgrounds = if (surfaceBackground.alpha >= 1f) {
             listOf(surfaceBackground.copy(alpha = 1f))
         } else {
@@ -241,16 +244,16 @@ internal fun resolveNearbyChatToastBorder(
         )
     }
 
-    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+    NearbyChatToastBorderPolicy.BEVEL_TRANSPARENT ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)
 
-    NavChrome.SKEUOMORPH ->
+    NearbyChatToastBorderPolicy.SKEUOMORPH_CONTROL ->
         look.borderStroke(
             color = look.controlBorder.copy(alpha = (borderAlpha + 0.25f).coerceAtMost(1f)),
             width = look.controlBorderWidth.coerceAtLeast(1.dp),
         )
 
-    else ->
+    NearbyChatToastBorderPolicy.STANDARD_UNFOCUSED ->
         look.borderStroke(
             color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
         )
