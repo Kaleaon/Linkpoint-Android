@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import java.util.Locale
 import java.util.UUID
 
@@ -396,18 +397,19 @@ internal fun WorldMapLandmarksPanel(
                                                     )
                                                 }
                                                 if (onDeleteLandmark != null) {
+                                                    val stateTokens = rememberThemedControlStateTokens()
                                                     ThemedDropdownMenuItem(
                                                         text = {
                                                             Text(
                                                                 text = stringResource(R.string.world_places_action_delete),
-                                                                color = if (canMutate) cs.error else cs.onSurface.copy(alpha = 0.38f),
+                                                                color = if (canMutate) cs.error else stateTokens.destructiveDisabledContentColor,
                                                             )
                                                         },
                                                         leadingIcon = {
                                                             Icon(
                                                                 imageVector = LinkpointIcons.Action.Trash,
                                                                 contentDescription = null,
-                                                                tint = if (canMutate) cs.error else cs.onSurface.copy(alpha = 0.38f),
+                                                                tint = if (canMutate) cs.error else stateTokens.destructiveDisabledContentColor,
                                                                 modifier = Modifier.size(18.dp),
                                                             )
                                                         },

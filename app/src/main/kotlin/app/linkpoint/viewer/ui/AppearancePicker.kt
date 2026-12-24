@@ -1223,7 +1223,7 @@ internal fun LiveDesignPreviewCardForTest(
 
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @Composable
-private fun LiveDesignPreviewCard(
+internal fun LiveDesignPreviewCard(
     activeLayout: LayoutPack,
     activePalette: PaletteDef,
     crtEffectsEnabled: Boolean,

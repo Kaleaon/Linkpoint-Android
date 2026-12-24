@@ -1001,6 +1001,8 @@ class LocalizedContextAndStringsTest {
             "ui/ConferenceConversation.kt",
             "ui/GroupsChat.kt",
             "ui/components/AccessibleControls.kt",
+            "ui/components/AccessibleModalOverlayHost.kt",
+            "ui/components/ThemedInlineStatusBanner.kt",
             "ui/WorldActionSheet.kt",
             "ui/OutfitsAppearanceScreen.kt",
             "ui/WornAttachmentRowCard.kt",

@@ -91,6 +91,7 @@ import app.linkpoint.viewer.ui.components.TrackSegment
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.Locale
@@ -666,6 +667,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
 
     AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES ->
         stringResource(R.string.settings_cache_shared_studio_local_textures_label)
+
+    AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC ->
+        stringResource(R.string.settings_cache_shared_studio_build_sync_label)
 
     AssetCacheManager.CONTRIBUTOR_UPDATE_APKS ->
         stringResource(R.string.settings_cache_shared_update_apks_label)
@@ -1402,12 +1406,16 @@ private fun CacheSavedPasswordsCard(
             .testTag("settings_saved_passwords_panel"),
     ) {
         val look = LocalLinkpointLook.current
+        val stateTokens = rememberThemedControlStateTokens()
         ThemedButton(
             enabled = savedPwdCount > 0,
             onClick = onRequestClearPasswords,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = cs.error,
+                disabledContentColor = stateTokens.destructiveDisabledContentColor,
+            ),
             border = look.borderStroke(
-                color = if (savedPwdCount > 0) cs.error else cs.error.copy(alpha = 0.38f),
+                color = if (savedPwdCount > 0) cs.error else stateTokens.destructiveDisabledBorderColor,
                 width = 1.dp,
             ),
             modifier =

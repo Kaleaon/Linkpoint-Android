@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -626,7 +625,7 @@ internal fun WorldComplexityXRayHudChip(
     val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
     ThemedHudChip(
         label = stringResource(R.string.world_hud_complexity_xray_chip),
-        icon = Icons.Filled.Speed,
+        icon = LinkpointIcons.System.PerformanceFps,
         checked = checked,
         accent = cs.tertiary,
         playInteractionSound = false,
