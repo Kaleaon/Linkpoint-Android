@@ -301,12 +301,14 @@ internal fun WorldInlineSubViewOverlay(
         ThemedHudSurface(
             modifier = Modifier.testTag("world_inline_subview_pill"),
         ) {
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier
                     .padding(4.dp)
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.shell_subview_world_camera_short),
