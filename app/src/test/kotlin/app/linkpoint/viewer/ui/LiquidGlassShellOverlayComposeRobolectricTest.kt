@@ -1728,7 +1728,9 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             val dockBounds = composeRule.onNodeWithTag("shell_liquid_glass_dock")
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
-            val overflowEndBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+                .assertIsDisplayed()
+            val overflowEndBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron")
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
             composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
@@ -1752,7 +1754,9 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val overflowStartBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_start")
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_start")
+                .assertIsDisplayed()
+            val overflowStartBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_start_chevron")
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
 
@@ -1830,7 +1834,9 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val hostBounds = composeRule.onNodeWithTag("frosted_container_nav_host").getUnclippedBoundsInRoot()
-            val endBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+                .assertIsDisplayed()
+            val endBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron")
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
             val actualInset = if (direction == LayoutDirection.Ltr) {
