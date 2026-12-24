@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.OpenWith
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -1799,7 +1798,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Filled.Person,
+                                imageVector = LinkpointIcons.Avatar.ResidentRound,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
