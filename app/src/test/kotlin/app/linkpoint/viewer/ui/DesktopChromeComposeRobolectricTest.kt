@@ -2456,14 +2456,14 @@ class DesktopChromeComposeRobolectricTest {
                         1f,
                     )
                     assertEquals(
-                        "FRUTIGER_AERO desktop Start orb width must measure 32dp at ${width}x$height (glass=$glass)",
-                        32f,
+                        "FRUTIGER_AERO desktop Start orb width must measure 48dp at ${width}x$height (glass=$glass)",
+                        48f,
                         startOrbBounds.width.value,
                         0.5f,
                     )
                     assertEquals(
-                        "FRUTIGER_AERO desktop Start orb height must measure 32dp at ${width}x$height (glass=$glass)",
-                        32f,
+                        "FRUTIGER_AERO desktop Start orb height must measure 48dp at ${width}x$height (glass=$glass)",
+                        48f,
                         startOrbBounds.height.value,
                         0.5f,
                     )
