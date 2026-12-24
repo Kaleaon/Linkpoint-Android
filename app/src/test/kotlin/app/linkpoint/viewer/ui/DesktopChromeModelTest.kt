@@ -21,6 +21,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1533,6 +1534,32 @@ class DesktopChromeModelTest {
                     isShiftPressed = shift,
                     isAltPressed = false,
                 ),
+            )
+        }
+    }
+
+    @Test
+    fun metroTaskbarControlsKeepControlBorderWidthAndRectangleFocusIndicatorAcrossPalettes() {
+        val metro = LayoutPacks.METRO
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, metro)
+            val lp = buildLinkpointExtraColors(palette, metro, cs)
+            val look = LookResolver.resolve(metro, cs, lp, palette.effects, palette.desktopAdaptation)
+
+            assertEquals(
+                "METRO/${palette.key} active taskbar border width must equal controlBorderWidth",
+                look.controlBorderWidth,
+                resolveDesktopTaskbarControlBorderWidth(look, isActive = true),
+            )
+            assertEquals(
+                "METRO/${palette.key} inactive taskbar border width must equal controlBorderWidth",
+                look.controlBorderWidth,
+                resolveDesktopTaskbarControlBorderWidth(look, isActive = false),
+            )
+            assertEquals(
+                "METRO/${palette.key} taskbar focus indicator must be RectangleShape",
+                RectangleShape,
+                resolveDesktopTaskbarFocusIndicatorShape(look),
             )
         }
     }

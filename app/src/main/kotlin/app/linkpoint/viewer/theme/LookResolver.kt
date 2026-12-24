@@ -2281,24 +2281,27 @@ object LookResolver {
     }
 
     /**
-     * Returns true when [layout] uses a flat wireframe `CardStyle.BOX` surface that resolves to
-     * `0.dp` card elevation (e.g. `TERMINAL`, `BRUTALIST`), so overlays suppress tonal elevation
-     * and drop shadows while preserving their 1dp wireframe border.
+     * Returns true when [layout] uses a flat `CardStyle.BOX` or `CardStyle.FLAT` surface that
+     * resolves to `0.dp` card elevation (e.g. `TERMINAL`, `BRUTALIST`, `METRO`), so overlays
+     * suppress tonal elevation and drop shadows while preserving their 1dp contrast border.
      */
-    fun isFlatWireframeOverlay(layout: LayoutPack): Boolean = layout.look.card == CardStyle.BOX && cardShadowElevationFor(layout) == 0.dp
+    fun isFlatWireframeOverlay(layout: LayoutPack): Boolean = (layout.look.card == CardStyle.BOX || layout.look.card == CardStyle.FLAT) &&
+        cardShadowElevationFor(layout) == 0.dp
 
     /**
      * Effective [ShadowPolicy] for modal and floating overlays, suppressing elevation to
-     * [ShadowPolicy.NONE] for flat wireframe packs while preserving canonical [LayoutPack.shadowPolicy].
+     * [ShadowPolicy.NONE] for flat wireframe/flat-tile packs while preserving canonical
+     * [LayoutPack.shadowPolicy].
      */
     fun overlayShadowPolicyFor(layout: LayoutPack): ShadowPolicy = if (isFlatWireframeOverlay(layout)) ShadowPolicy.NONE else layout.shadowPolicy
 
     /**
      * Returns true when [layout] uses flat 1dp wireframe HUD borders and angular status indicator
-     * shapes (`TERMINAL` and `BRUTALIST`), backed by [isFlatWireframeOverlay] so CRT packs like
-     * `PIP_BOY` (`CardStyle.CRT`, `1.5.dp` border) keep their existing HUD token policy.
+     * shapes (`TERMINAL` and `BRUTALIST`), scoped strictly to `CardStyle.BOX` so CRT packs like
+     * `PIP_BOY` (`CardStyle.CRT`, `1.5.dp` border) and flat tile packs like `METRO`
+     * (`CardStyle.FLAT`, `NavChrome.TOP_PIVOT`) keep their existing HUD token policy.
      */
-    fun usesWireframeHudChrome(layout: LayoutPack): Boolean = isFlatWireframeOverlay(layout)
+    fun usesWireframeHudChrome(layout: LayoutPack): Boolean = layout.look.card == CardStyle.BOX && cardShadowElevationFor(layout) == 0.dp
 
     /**
      * Shared active visual cue thickness policy for stateful HUD chips under [navChrome]:
@@ -2477,6 +2480,7 @@ object LookResolver {
         val cornerStyle = if (isEditorialPress) DesktopCornerStyle.QUIET else wc.cornerStyle
         val surfaceTreatment = surfaceTreatmentFor(layout)
         val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
+        val isFrostedTreatment = surfaceTreatment == SurfaceTreatment.FROSTED
         val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
         val isSweepDesk = !isEditorialPress &&
             (
@@ -2523,7 +2527,7 @@ object LookResolver {
             !isTitlebarChrome &&
             !isGeometricStepped &&
             !isMacAquaChrome &&
-            (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
+            (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment || isFrostedTreatment)
 
         val shape: Shape = when {
             isBevelFrame || isSharpFlatWireframe -> RectangleShape
@@ -2541,7 +2545,7 @@ object LookResolver {
                 },
             )
 
-            isGlossTreatment && isGlassChrome -> {
+            (isGlossTreatment || layout.navChrome == NavChrome.LIQUID_GLASS) && isGlassChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
                 if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
             }
@@ -2724,7 +2728,34 @@ object LookResolver {
                 minRatio = ColorContrast.WCAG_AA_TEXT,
             )
             val glossedComposited = ColorContrast.aeroGlossCompositedSurface(opaqueTitleBarBackground, glossHighlight)
-            if (ColorContrast.contrastRatio(candidate, opaqueTint) >= ColorContrast.WCAG_AA_TEXT &&
+            if (isFrostedTreatment) {
+                val isLight = ColorContrast.relativeLuminance(colorScheme.surface) >= 0.45
+                val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = opaqueTint,
+                    alpha = titleBarBackground.alpha,
+                    highlight = glossHighlight,
+                    isLight = isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                )
+                val envelope = buildList {
+                    add(opaqueTint)
+                    add(opaqueTitleBarBackground)
+                    add(glossedComposited)
+                    addAll(
+                        ColorContrast.liquidGlassCompositeEnvelope(
+                            tint = frostedTint,
+                            highlight = glossHighlight,
+                            isLight = isLight,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                        ),
+                    )
+                }
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = candidate,
+                    backgrounds = envelope,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            } else if (ColorContrast.contrastRatio(candidate, opaqueTint) >= ColorContrast.WCAG_AA_TEXT &&
                 ColorContrast.contrastRatio(candidate, glossedComposited) >= ColorContrast.WCAG_AA_TEXT
             ) {
                 candidate
@@ -3214,7 +3245,7 @@ object LookResolver {
         val shadowPolicy = layout.shadowPolicy
         val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
         val cardShadowElevation = cardShadowElevationFor(layout)
-        val flatOverlayChrome = look.card == CardStyle.BOX && cardShadowElevation == 0.dp
+        val flatOverlayChrome = (look.card == CardStyle.BOX || look.card == CardStyle.FLAT) && cardShadowElevation == 0.dp
         // Tonal containers already encode depth through surfaceContainer roles;
         // applying tonalElevation on top double-tints surfaceContainerHigh.
         val cardTonalElevation = if (look.card == CardStyle.TONAL) {
