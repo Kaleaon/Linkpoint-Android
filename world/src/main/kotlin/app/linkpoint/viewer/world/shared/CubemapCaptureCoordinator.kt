@@ -206,50 +206,6 @@ class CubemapCaptureCoordinator {
         )
 
         /**
-         * Build the active [FrustumCuller] for a frame:
-         * - When [cubemapOverride] is non-null, builds a 90° vertical FOV 1:1 square frustum from
-         *   the active cubemap face pose.
-         * - Otherwise preserves existing stereo or mono frustum construction.
-         */
-        fun buildFrustumCuller(
-            cubemapOverride: CameraPose?,
-            monoPose: CameraPose,
-            stereoEyes: Pair<CameraPose, CameraPose>?,
-            viewportWidth: Int,
-            viewportHeight: Int,
-            monoFovDegrees: Float,
-            stereoFovDegrees: Float,
-            monoAspect: Float,
-            near: Float,
-            far: Float,
-        ): FrustumCuller = when {
-            cubemapOverride != null -> buildCubemapFrustumCuller(
-                cubemapPose = cubemapOverride,
-                near = near,
-                far = far,
-            )
-
-            stereoEyes != null -> {
-                val halfW = viewportWidth / 2
-                val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
-                FrustumCuller.fromStereoEyes(
-                    leftEye = stereoEyes.first.copy(fovYDegrees = stereoFovDegrees),
-                    rightEye = stereoEyes.second.copy(fovYDegrees = stereoFovDegrees),
-                    stereoAspect = stereoAspect,
-                    near = near,
-                    far = far,
-                )
-            }
-
-            else -> FrustumCuller.fromCamera(
-                pose = monoPose.copy(fovYDegrees = monoFovDegrees),
-                aspect = monoAspect,
-                near = near,
-                far = far,
-            )
-        }
-
-        /**
          * Resolve the active culling pose, eye position, forward vector, viewport height, vertical
          * FOV, and whether to bypass [BackgroundFramePrepWorker]'s mono-camera cache.
          */

@@ -152,13 +152,16 @@ jobs:
           if-no-files-found: ignore
 
       - name: Generate candidate PSS soak baseline JSON
+        if: ${{ !cancelled() && steps.pss-soak-tests.outcome != 'skipped' }}
         env:
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '20' }}
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '50' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports
+          rm -f build/reports/pss_soak_baseline_candidate.json
           TIMESTAMP_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          REPORT_RC=0
           python3 tools/ci/report_pss_soak.py \
             --title "Nightly PSS Soak Baseline Candidate" \
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
@@ -172,11 +175,14 @@ jobs:
             --provenance-gpu-mode swiftshader_indirect \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
-            --no-fail-on-regression
-          python3 tools/ci/report_pss_soak.py \
-            --validate-baseline build/reports/pss_soak_baseline_candidate.json \
-            --require-run-provenance \
-            --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
+            --no-fail-on-regression || REPORT_RC=$?
+          if [ -f build/reports/pss_soak_baseline_candidate.json ]; then
+            python3 tools/ci/report_pss_soak.py \
+              --validate-baseline build/reports/pss_soak_baseline_candidate.json \
+              --require-run-provenance \
+              --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
+          fi
+          exit "$REPORT_RC"
 
       - name: Upload candidate baseline and raw PSS soak reports
         if: ${{ !cancelled() }}

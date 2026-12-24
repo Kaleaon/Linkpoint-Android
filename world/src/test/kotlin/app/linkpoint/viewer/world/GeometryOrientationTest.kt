@@ -371,36 +371,82 @@ class GeometryOrientationTest {
             }
         }
 
-        // 3. Direct packTangentFrameToShort4 with tangent parallel to N or zero tangent
+        // 3. packDynamicVerticesInto with computed tangent parallel to N or zero tangent
         val fallbackBuf = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
-        val parallelBuf = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
-        val zeroBuf = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
         Geometry.packNormalToTangentQuatShort4(0f, 0f, 1f, fallbackBuf)
-        Geometry.packTangentFrameToShort4(0f, 0f, 1f, 0f, 0f, 2f, 1f, parallelBuf)
-        Geometry.packTangentFrameToShort4(0f, 0f, 1f, 0f, 0f, 0f, -1f, zeroBuf)
         fallbackBuf.flip()
-        parallelBuf.flip()
-        zeroBuf.flip()
-        for (b in 0 until 8) {
-            assertEquals("Parallel T fallback byte $b", fallbackBuf.get(b), parallelBuf.get(b))
-            assertEquals("Zero T fallback byte $b", fallbackBuf.get(b), zeroBuf.get(b))
+
+        val zNormals = floatArrayOf(
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+        )
+        val parallelPositions = floatArrayOf(
+            0f, 0f, 0f,
+            0f, 0f, 2f,
+            0f, 1f, 0f,
+        )
+        val zeroTangentPositions = floatArrayOf(
+            0f, 0f, 0f,
+            0f, 0f, 0f,
+            0f, 1f, 0f,
+        )
+        val parallelBuf = ByteBuffer.allocateDirect(3 * Geometry.STRIDE).order(ByteOrder.nativeOrder())
+        val zeroBuf = ByteBuffer.allocateDirect(3 * Geometry.STRIDE).order(ByteOrder.nativeOrder())
+        val _ = Geometry.packDynamicVerticesInto(
+            MeshFace(0, parallelPositions, zNormals, validUvs, indices),
+            parallelBuf,
+        )
+        val _ = Geometry.packDynamicVerticesInto(
+            MeshFace(0, zeroTangentPositions, zNormals, validUvs, indices),
+            zeroBuf,
+        )
+        for (v in 0 until 3) {
+            for (b in 0 until 8) {
+                assertEquals(
+                    "Parallel T fallback byte $b at v=$v",
+                    fallbackBuf.get(b),
+                    parallelBuf.get(v * Geometry.STRIDE + 12 + b),
+                )
+                assertEquals(
+                    "Zero T fallback byte $b at v=$v",
+                    fallbackBuf.get(b),
+                    zeroBuf.get(v * Geometry.STRIDE + 12 + b),
+                )
+            }
         }
     }
 
     @Test
-    fun `packTangentFrameToShort4 orthonormalizes non-orthogonal tangent against normal`() {
-        val out = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
-        // N = (0, 0, 1), T_in = (1, 0, 5) (heavily tilted toward N)
-        Geometry.packTangentFrameToShort4(0f, 0f, 1f, 1f, 0f, 5f, 1f, out)
-        out.flip()
-        val f = decodeQuatShort4(out, 0)
-        assertEquals(1f, f.tx, 1e-3f)
-        assertEquals(0f, f.ty, 1e-3f)
-        assertEquals(0f, f.tz, 1e-3f)
-        assertEquals(0f, f.nx, 1e-3f)
-        assertEquals(0f, f.ny, 1e-3f)
-        assertEquals(1f, f.nz, 1e-3f)
-        assertEquals(0f, f.tx * f.nx + f.ty * f.ny + f.tz * f.nz, 1e-3f)
+    fun `packDynamicVerticesInto orthonormalizes non-orthogonal tangent against normal`() {
+        // N = (0, 0, 1), triangle edges along +U = (1, 0, 5) (heavily tilted toward N) and +V = (0, 1, 0)
+        val positions = floatArrayOf(
+            0f, 0f, 0f,
+            1f, 0f, 5f,
+            0f, 1f, 0f,
+        )
+        val normals = floatArrayOf(
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+        )
+        val uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f)
+        val indices = intArrayOf(0, 1, 2)
+        val out = ByteBuffer.allocateDirect(3 * Geometry.STRIDE).order(ByteOrder.nativeOrder())
+        val _ = Geometry.packDynamicVerticesInto(
+            MeshFace(0, positions, normals, uvs, indices),
+            out,
+        )
+        for (v in 0 until 3) {
+            val f = decodeQuatShort4(out, v * Geometry.STRIDE + 12)
+            assertEquals(1f, f.tx, 1e-3f)
+            assertEquals(0f, f.ty, 1e-3f)
+            assertEquals(0f, f.tz, 1e-3f)
+            assertEquals(0f, f.nx, 1e-3f)
+            assertEquals(0f, f.ny, 1e-3f)
+            assertEquals(1f, f.nz, 1e-3f)
+            assertEquals(0f, f.tx * f.nx + f.ty * f.ny + f.tz * f.nz, 1e-3f)
+        }
     }
 
     @Test
