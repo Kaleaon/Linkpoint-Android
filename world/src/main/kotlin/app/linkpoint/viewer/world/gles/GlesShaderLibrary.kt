@@ -80,6 +80,9 @@ object GlesShaderCatalog {
         else -> MAX_POINT_LIGHTS_ES3
     }
 
+    /** Returns `true` when [label] identifies a GLSL ES 3.0 dialect (`"gles30"` or `"gles30_*"`). */
+    fun isEs3VersionLabel(label: String): Boolean = label == "gles30" || label.startsWith("gles30_")
+
     // Canonical vertex attribute locations bound prior to linking so a single VAO works across programs.
     const val ATTR_POSITION: Int = 0
     const val ATTR_NORMAL: Int = 1
@@ -3791,6 +3794,7 @@ class GlesProgram(
     val usesFrameUbo: Boolean = false,
     val usesBoneUbo: Boolean = false,
     val usesInstanceUbo: Boolean = false,
+    val isEs3Shader: Boolean = GlesShaderCatalog.isEs3VersionLabel(glslVersionLabel),
 ) {
     private val uniformCache = HashMap<String, Int>()
     private val attribCache = HashMap<String, Int>()
@@ -4355,6 +4359,7 @@ class GlesShaderLibrary(
                         usesFrameUbo = usesFrameUbo,
                         usesBoneUbo = false,
                         usesInstanceUbo = true,
+                        isEs3Shader = true,
                     )
                 program.resolveDrawLocations()
                 instancedPrograms[id] = program
@@ -4426,6 +4431,7 @@ class GlesShaderLibrary(
                         maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES3,
                         usesFrameUbo = usesFrameUbo,
                         usesBoneUbo = usesBoneUbo,
+                        isEs3Shader = true,
                     )
                 program.resolveDrawLocations()
                 programs[id] = program
@@ -4445,10 +4451,11 @@ class GlesShaderLibrary(
             if (fallbackHandle != 0) {
                 val fallbackProgram =
                     GlesProgram(
-                        id,
-                        fallbackHandle,
-                        "${es2.glslVersionLabel}_fallback",
-                        GlesShaderCatalog.MAX_GPU_BONES_ES2,
+                        id = id,
+                        handle = fallbackHandle,
+                        glslVersionLabel = "${es2.glslVersionLabel}_fallback",
+                        maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES2,
+                        isEs3Shader = false,
                     )
                 fallbackProgram.resolveDrawLocations()
                 programs[id] = fallbackProgram
@@ -4476,7 +4483,14 @@ class GlesShaderLibrary(
         val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
         val (handle, err) = linkPair(id, es2)
         if (handle != 0) {
-            val program = GlesProgram(id, handle, es2.glslVersionLabel, GlesShaderCatalog.MAX_GPU_BONES_ES2)
+            val program =
+                GlesProgram(
+                    id = id,
+                    handle = handle,
+                    glslVersionLabel = es2.glslVersionLabel,
+                    maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES2,
+                    isEs3Shader = false,
+                )
             program.resolveDrawLocations()
             programs[id] = program
         }

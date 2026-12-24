@@ -8325,7 +8325,7 @@ class GlesWorldRenderer(
                 }
             }
         }
-        val itemUsesEs3Shader = isEs3 && prog.glslVersionLabel == "gles30"
+        val itemUsesEs3Shader = isEs3 && prog.isEs3Shader
         val emissiveLoc = prog.uEmissiveFactorLoc
         if (emissiveLoc >= 0) {
             GlesPbrColorSpace.resolveEmissiveUniform(item, itemUsesEs3Shader, emissiveUniformBuf)
