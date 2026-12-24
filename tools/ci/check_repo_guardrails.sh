@@ -119,6 +119,8 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_xml_localization_guardrails.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
+    "tools/ci/check_test_fork_and_robolectric_guardrails.py"
+    "tools/ci/promote_device_baselines.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/run_helper_tests.py"
@@ -696,6 +698,7 @@ PY
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_compose_stability_conf.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
+./tools/ci/check_test_fork_and_robolectric_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
 ./tools/ci/check_xml_localization_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/report_benchmarks.py \
@@ -709,21 +712,87 @@ python3 ./tools/ci/report_benchmarks.py \
   --require-commit \
   --require-max-spread \
   --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
+# One-way CI ratchets flipped from 0 -> 1 automatically by tools/ci/promote_device_baselines.py
+# on the first calibrated promotion PR for each scope (also auto-enforced whenever a committed
+# baseline carries CI run provenance or renderer* trace metrics).
+EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"
+PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"
+PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"
+THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"
+STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
+
+baseline_has_calibrated_metadata() {
+    python3 - "$1" "$2" <<'PY'
+import json
+import sys
+
+path, kind = sys.argv[1], sys.argv[2]
+with open(path, encoding="utf-8") as fh:
+    data = json.load(fh)
+
+if kind == "macrobenchmark":
+    commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+    benchmarks = data.get("benchmarks") if isinstance(data.get("benchmarks"), dict) else {}
+    has_provenance = any(
+        bool(str(commit.get(k) or "").strip())
+        for k in ("workflow", "runId", "benchmarksSha256")
+    )
+    has_renderer = any(
+        ".rendererFrameDurationMs." in key
+        or ".rendererRenderDurationMs." in key
+        or ".rendererGpuSubmitSwapDurationMs." in key
+        for key in benchmarks
+    )
+    sys.exit(0 if (has_provenance or has_renderer) else 1)
+
+provenance = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
+has_provenance = any(
+    bool(str(provenance.get(k) or "").strip())
+    for k in ("workflow", "runId")
+)
+sys.exit(0 if has_provenance else 1)
+PY
+}
+
+EMULATOR_MACRO_ARGS=()
+if [ "$EMULATOR_MACROBENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/macrobenchmark_baseline.json macrobenchmark; then
+    EMULATOR_MACRO_ARGS+=(--require-run-provenance --require-renderer-trace-baselines)
+fi
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/macrobenchmark_baseline.json \
   --require-commit \
   --require-max-spread \
-  --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
+  --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml \
+  "${EMULATOR_MACRO_ARGS[@]}"
+
+PHYSICAL_MACRO_ARGS=()
+if [ "$PHYSICAL_MACROBENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/macrobenchmark_baseline_physical.json macrobenchmark; then
+    PHYSICAL_MACRO_ARGS+=(--require-run-provenance --require-renderer-trace-baselines)
+fi
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/macrobenchmark_baseline_physical.json \
   --require-commit \
-  --require-max-spread
+  --require-max-spread \
+  --check-refresh-workflow .github/workflows/physical-device-lab.yml \
+  "${PHYSICAL_MACRO_ARGS[@]}"
+
+PSS_SOAK_ARGS=()
+if [ "$PSS_SOAK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/pss_soak_baseline.json provenance; then
+    PSS_SOAK_ARGS+=(--require-run-provenance)
+fi
 python3 ./tools/ci/report_pss_soak.py \
   --validate-baseline tools/ci/pss_soak_baseline.json \
-  --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
+  --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml \
+  "${PSS_SOAK_ARGS[@]}"
+
+THERMAL_ARGS=()
+if [ "$THERMAL_STABILITY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/thermal_stability_baseline.json provenance; then
+    THERMAL_ARGS+=(--require-run-provenance)
+fi
 python3 ./tools/ci/verify_thermal_stability_report.py \
   --validate-baseline tools/ci/thermal_stability_baseline.json \
-  --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
+  --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml \
+  "${THERMAL_ARGS[@]}"
 python3 ./tools/ci/report_junit.py \
   --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
   --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
@@ -734,7 +803,7 @@ python3 ./tools/ci/report_junit.py \
 #   STRICT_BASELINE_PROFILE=1 requires 0 wildcard rules and a non-empty app/src/main/startup-prof.txt
 #   once trace-captured rules are promoted).
 # - Whenever app/src/main/startup-prof.txt exists, require non-empty concrete ART rules with 0 wildcards.
-python3 - "$REPO_ROOT" <<'PY'
+STRICT_BASELINE_PROFILE="$STRICT_BASELINE_PROFILE" python3 - "$REPO_ROOT" <<'PY'
 import os
 import sys
 from pathlib import Path
@@ -762,7 +831,11 @@ if not rule_lines:
 
 wildcard_lines = [line for line in rule_lines if "->**(**)**" in line]
 non_wildcard_lines = [line for line in rule_lines if "->**(**)**" not in line]
-strict_mode = os.environ.get("STRICT_BASELINE_PROFILE", "").strip().lower() in ("1", "true", "yes")
+strict_mode = (
+    os.environ.get("STRICT_BASELINE_PROFILE", "").strip().lower() in ("1", "true", "yes")
+    or startup_path.is_file()
+    or len(wildcard_lines) == 0
+)
 max_wildcards = 0 if strict_mode else 36
 
 if not non_wildcard_lines:
@@ -4144,9 +4217,8 @@ module_specs = (
         "wear/build.gradle.kts",
         "linkpoint.wearTestMaxHeapSize",
         (
-            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-            ("-XX:MaxMetaspaceSize=512m", "metaspace cap (-XX:MaxMetaspaceSize=512m)"),
-            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.wearTestMaxParallelForks", "-Plinkpoint.wearTestMaxParallelForks support"),
             ("linkpoint.wearTestMaxHeapSize", "-Plinkpoint.wearTestMaxHeapSize support"),
@@ -4157,9 +4229,8 @@ module_specs = (
         "world/build.gradle.kts",
         "linkpoint.worldTestMaxHeapSize",
         (
-            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.worldTestMaxParallelForks", "-Plinkpoint.worldTestMaxParallelForks support"),
             ("linkpoint.worldTestMaxHeapSize", "-Plinkpoint.worldTestMaxHeapSize support"),
@@ -4170,9 +4241,8 @@ module_specs = (
         "viewer-contracts/build.gradle.kts",
         "linkpoint.viewerContractsTestMaxHeapSize",
         (
-            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.viewerContractsTestMaxParallelForks", "-Plinkpoint.viewerContractsTestMaxParallelForks support"),
             ("linkpoint.viewerContractsTestMaxHeapSize", "-Plinkpoint.viewerContractsTestMaxHeapSize support"),
@@ -4183,9 +4253,8 @@ module_specs = (
         "viewer-data/build.gradle.kts",
         "linkpoint.viewerDataTestMaxHeapSize",
         (
-            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.viewerDataTestMaxParallelForks", "-Plinkpoint.viewerDataTestMaxParallelForks support"),
             ("linkpoint.viewerDataTestMaxHeapSize", "-Plinkpoint.viewerDataTestMaxHeapSize support"),
@@ -4196,9 +4265,8 @@ module_specs = (
         "media-audio/build.gradle.kts",
         "linkpoint.mediaAudioTestMaxHeapSize",
         (
-            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.mediaAudioTestMaxParallelForks", "-Plinkpoint.mediaAudioTestMaxParallelForks support"),
             ("linkpoint.mediaAudioTestMaxHeapSize", "-Plinkpoint.mediaAudioTestMaxHeapSize support"),
@@ -4322,9 +4390,8 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
 convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
 convention_plugin_checked = False
 convention_plugin_required_tokens = (
-    ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-    ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-    ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+    ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+    ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
     ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
     ("linkpoint.${camelModuleName}TestMaxParallelForks", "per-module TestMaxParallelForks support"),
     ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
@@ -4390,13 +4457,15 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                             f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
                         )
                 for token, label in convention_plugin_required_tokens:
-                    if f"\"{token}\"" not in plugin_stripped:
+                    needle = token if token.startswith("configureTestWorkerIsolation") or token.startswith("DEFAULT_") else f"\"{token}\""
+                    if needle not in plugin_stripped:
                         errors.append(
                             f"check_repo_guardrails error: {convention_plugin_rel}: missing required {label}."
                         )
     else:
         for token, label in required_tokens:
-            if f"\"{token}\"" not in stripped:
+            needle = token if token.startswith("configureTestWorkerIsolation") or token.startswith("DEFAULT_") else f"\"{token}\""
+            if needle not in stripped:
                 errors.append(
                     f"check_repo_guardrails error: {rel_path}: missing required {label}."
                 )

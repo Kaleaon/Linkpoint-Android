@@ -407,9 +407,11 @@ internal object OfflineCompanionHubLogic {
         pinnedOnly: Boolean,
         fallbackTitle: String,
         selectedTag: OutfitTag? = null,
+        targetColorArgb: Int? = null,
+        maxColorDeltaE: Double = app.linkpoint.viewer.data.OutfitColorPalette.DEFAULT_MAX_DELTA_E,
     ): List<OfflineOutfitEntry> {
         val q = query.trim().lowercase(Locale.ROOT)
-        return entries.filter { entry ->
+        val filtered = entries.filter { entry ->
             if (pinnedOnly && !entry.isPinned) return@filter false
             if (selectedTag != null && entry.tags.none { it.matchesTag(selectedTag) }) return@filter false
             if (q.isEmpty()) return@filter true
@@ -417,6 +419,17 @@ internal object OfflineCompanionHubLogic {
             effectiveTitle.lowercase(Locale.ROOT).contains(q) ||
                 entry.tags.any { it.matchesQuery(q) }
         }
+        if (targetColorArgb == null) return filtered
+        return filtered
+            .mapIndexedNotNull { index, entry ->
+                val distance = app.linkpoint.viewer.data.OutfitColorPalette.minCieLabDistance(
+                    targetArgb = targetColorArgb,
+                    palette = entry.dominantColors,
+                ) ?: return@mapIndexedNotNull null
+                if (distance <= maxColorDeltaE) Triple(entry, distance, index) else null
+            }
+            .sortedWith(compareBy<Triple<OfflineOutfitEntry, Double, Int>> { it.second }.thenBy { it.third })
+            .map { it.first }
     }
 
     /**
