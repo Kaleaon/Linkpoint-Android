@@ -57,6 +57,7 @@ internal fun SharedCachePurgeActionRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val stateTokens = ThemedControlStateTokens.resolve(look, cs)
     val destructiveColors = calibrateThemedButtonColors(
         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
@@ -71,7 +72,7 @@ internal fun SharedCachePurgeActionRow(
     )
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         ThemedButton(
             onClick = onClearCurrentGrid,

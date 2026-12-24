@@ -651,6 +651,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行日志缩略图</string>
     <string name="settings_cache_shared_storage_subtitle">跨所有网格共享 %1$s</string>
     <string name="settings_cache_shared_storage_title">共享应用存储</string>
+    <string name="settings_cache_shared_studio_build_sync_label">构建工作室同步清单</string>
     <string name="settings_cache_shared_studio_local_textures_label">构建工作室本地纹理</string>
     <string name="settings_cache_shared_track_journal_label">曲目日志</string>
     <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
@@ -2280,6 +2281,7 @@
     <string name="settings_theme_combo_mojave_amber_label">莫哈韦琥珀</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
+    <string name="settings_theme_combo_skeuomorph_cassette_label">拟物化</string>
     <string name="settings_theme_combo_stargate_atlantis_label">亚特兰蒂斯</string>
     <string name="settings_theme_combo_terminal_ink_label">墨韵终端</string>
     <string name="settings_theme_combo_win95_desktop_label">Windows 95</string>

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -581,6 +582,18 @@ internal fun SkeuomorphShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railShape = RoundedCornerShape(
+        topEnd = pack.cornerLarge,
+        bottomEnd = pack.cornerLarge,
+    )
+    val topBarShape = if (compactPolicy.useStartRail) {
+        RoundedCornerShape(bottomEnd = pack.cornerLarge)
+    } else {
+        RoundedCornerShape(
+            bottomStart = pack.cornerLarge,
+            bottomEnd = pack.cornerLarge,
+        )
+    }
 
     Row(
         modifier = Modifier
@@ -592,7 +605,7 @@ internal fun SkeuomorphShell(
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
-                shape = state.look.panelShape,
+                shape = railShape,
                 border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant, chromeRuleWidth),
                 tonalElevation = chromeElevation,
                 shadowElevation = chromeElevation,
@@ -692,6 +705,7 @@ internal fun SkeuomorphShell(
                     host = state.host,
                     applySurfaceTreatment = true,
                     containerColor = cs.surfaceContainerHigh,
+                    shape = topBarShape,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), chromeRuleWidth),
@@ -735,7 +749,7 @@ internal fun SkeuomorphShell(
                                 selected = active,
                                 shape = navShape,
                                 color = if (active) cs.primary else cs.surfaceContainer,
-                                contentColor = if (active) cs.onPrimary else cs.onSurfaceVariant,
+                                contentColor = if (active) cs.onPrimary else cs.onSurface,
                                 border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
@@ -747,6 +761,7 @@ internal fun SkeuomorphShell(
                                         raised = !active,
                                         drawRim = false,
                                     )
+                                    .shellChatDropTarget(state, dest, navShape)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = scrollableBar)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -762,7 +777,7 @@ internal fun SkeuomorphShell(
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.onPrimary else cs.onSurfaceVariant,
+                                        tint = if (active) cs.onPrimary else cs.onSurface,
                                         iconSize = 18.dp,
                                         active = active,
                                     )
@@ -819,13 +834,15 @@ internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellC
         ) {
             Triple(dualSurfaceBorder, cs.primaryContainer, cs.onPrimaryContainer)
         } else {
+            val whiteAnchor = Color.White // guardrail-allow-hardcoded-color: WCAG luminance anchor
+            val blackAnchor = Color.Black // guardrail-allow-hardcoded-color: WCAG luminance anchor
             val borderAnchor = if (
-                ColorContrast.contrastRatio(Color.White, outerSurface) >=
-                ColorContrast.contrastRatio(Color.Black, outerSurface)
+                ColorContrast.contrastRatio(whiteAnchor, outerSurface) >=
+                ColorContrast.contrastRatio(blackAnchor, outerSurface)
             ) {
-                Color.White
+                whiteAnchor
             } else {
-                Color.Black
+                blackAnchor
             }
             val adjustedContainer = ColorContrast.ensureMinContrast(
                 cs.primaryContainer,

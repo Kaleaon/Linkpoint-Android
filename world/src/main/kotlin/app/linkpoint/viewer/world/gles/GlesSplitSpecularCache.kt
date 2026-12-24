@@ -4,7 +4,9 @@ import android.opengl.GLES20
 import android.opengl.GLES30
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.shared.PackedSpecularResult
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -18,8 +20,9 @@ import java.util.LinkedHashMap
  * retained draw caches scrub stale specular texture references cleanly.
  */
 internal class GlesSplitSpecularCache(
-    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
-    private val maxBytes: Long = DEFAULT_MAX_BYTES,
+    maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    maxBytes: Long = DEFAULT_MAX_BYTES,
+    private val stagingPool: NativeBufferPool? = null,
     private val uploadTexture: ((PackedSpecularResult, Boolean) -> Entry?)? = null,
     private val deleteGlTexture: ((Int) -> Unit)? = null,
 ) {
@@ -30,6 +33,12 @@ internal class GlesSplitSpecularCache(
         val outputTransform: TextureTransform,
         val gpuBytes: Long,
     )
+
+    var maxEntries: Int = maxEntries.coerceAtLeast(1)
+        private set
+
+    var maxBytes: Long = maxBytes.coerceAtLeast(1L)
+        private set
 
     private val lru = LinkedHashMap<SplitSpecularKey, Entry>(16, 0.75f, true)
     private var currentBytes: Long = 0L
@@ -57,8 +66,29 @@ internal class GlesSplitSpecularCache(
 
     fun peek(key: SplitSpecularKey): Entry? = lru[key]
 
-    /** Deletes all synthetic GL textures on renderer teardown. */
-    fun destroy() {
+    /** Updates entry and byte limits and immediately evicts eldest GL textures exceeding the new budget. */
+    fun resize(newMaxEntries: Int, newMaxBytes: Long) {
+        maxEntries = newMaxEntries.coerceAtLeast(1)
+        maxBytes = newMaxBytes.coerceAtLeast(1L)
+        evictToLimits(targetEntries = maxEntries, targetBytes = maxBytes, protectKey = null, keepAtLeastOne = false)
+    }
+
+    /** Evicts cached synthetic GL specular textures under OS memory pressure (all if [aggressive], half otherwise). */
+    fun trimMemory(aggressive: Boolean) {
+        if (aggressive) {
+            evictToLimits(targetEntries = 0, targetBytes = 0L, protectKey = null, keepAtLeastOne = false)
+        } else {
+            val targetEntries = minOf(maxEntries / 2, lru.size / 2)
+            val targetBytes = minOf(maxBytes / 2L, currentBytes / 2L)
+            evictToLimits(targetEntries = targetEntries, targetBytes = targetBytes, protectKey = null, keepAtLeastOne = false)
+        }
+    }
+
+    /**
+     * Flushes all cached synthetic GL textures on active invalidation, memory trims, or region
+     * changes. Must be called on the GL thread with a current EGL context.
+     */
+    fun clear() {
         val entries = lru.values.toList()
         lru.clear()
         currentBytes = 0L
@@ -70,6 +100,11 @@ internal class GlesSplitSpecularCache(
         }
     }
 
+    /** Deletes all synthetic GL textures on renderer teardown. */
+    fun destroy() {
+        clear()
+    }
+
     /** Clears cache state without GL calls after EGL context loss. */
     fun resetAfterContextLoss() {
         lru.clear()
@@ -77,10 +112,22 @@ internal class GlesSplitSpecularCache(
     }
 
     private fun evictIfNeeded(protectKey: SplitSpecularKey) {
+        evictToLimits(targetEntries = maxEntries, targetBytes = maxBytes, protectKey = protectKey, keepAtLeastOne = true)
+    }
+
+    private fun evictToLimits(
+        targetEntries: Int,
+        targetBytes: Long,
+        protectKey: SplitSpecularKey?,
+        keepAtLeastOne: Boolean,
+    ) {
         val iter = lru.entries.iterator()
-        while (iter.hasNext() && (lru.size > maxEntries || (currentBytes > maxBytes && lru.size > 1))) {
+        while (
+            iter.hasNext() &&
+            (lru.size > targetEntries || (currentBytes > targetBytes && (!keepAtLeastOne || lru.size > 1)))
+        ) {
             val eldest = iter.next()
-            if (eldest.key == protectKey) continue
+            if (protectKey != null && eldest.key == protectKey) continue
             currentBytes = (currentBytes - eldest.value.gpuBytes).coerceAtLeast(0L)
             iter.remove()
             if (eldest.value.glId != 0) {
@@ -127,20 +174,23 @@ internal class GlesSplitSpecularCache(
             val src = data.levels[level]
             val byteCount = lw * lh * 4
             if (src.size < byteCount) break
-            val buf = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
-            val _ = buf.put(src, 0, byteCount)
-            val _ = buf.flip()
-            GLES20.glTexImage2D(
-                GLES20.GL_TEXTURE_2D,
-                level,
-                internalFormat,
-                lw,
-                lh,
-                0,
-                GLES20.GL_RGBA,
-                GLES20.GL_UNSIGNED_BYTE,
-                buf,
-            )
+            stageMipWithScratch(
+                src = src,
+                byteCount = byteCount,
+                stagingPool = stagingPool,
+            ) { buf ->
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    level,
+                    internalFormat,
+                    lw,
+                    lh,
+                    0,
+                    GLES20.GL_RGBA,
+                    GLES20.GL_UNSIGNED_BYTE,
+                    buf,
+                )
+            }
             gpuBytes += byteCount.toLong()
         }
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
@@ -164,7 +214,32 @@ internal class GlesSplitSpecularCache(
     }
 
     companion object {
-        const val DEFAULT_MAX_ENTRIES: Int = 32
-        const val DEFAULT_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES
+        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES
+
+        /**
+         * Borrows a direct staging buffer via [NativeBufferPool.withScratch] (or allocates a direct
+         * fallback when [stagingPool] is null), copies [byteCount] bytes from [src], flips it, and
+         * invokes synchronous [upload].
+         */
+        internal inline fun stageMipWithScratch(
+            src: ByteArray,
+            byteCount: Int,
+            stagingPool: NativeBufferPool?,
+            upload: (ByteBuffer) -> Unit,
+        ) {
+            if (stagingPool != null) {
+                stagingPool.withScratch(byteCount) { buf ->
+                    val _ = buf.put(src, 0, byteCount)
+                    val _ = buf.flip()
+                    upload(buf)
+                }
+            } else {
+                val buf = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
+                val _ = buf.put(src, 0, byteCount)
+                val _ = buf.flip()
+                upload(buf)
+            }
+        }
     }
 }

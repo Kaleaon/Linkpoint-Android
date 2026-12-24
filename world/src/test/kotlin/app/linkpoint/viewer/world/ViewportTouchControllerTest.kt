@@ -881,18 +881,18 @@ class ViewportTouchControllerTest {
     }
 
     @Test
-    fun hudQuickTapAndDragRemainUnchangedBelowLoupeHoldThreshold() {
+    fun hudLoupeModeOffStartsLiveHudGrabImmediatelyWithoutSchedulingLoupeTimer() {
         val rig = CameraRig()
         var loupeStarts = 0
         var loupeCommits = 0
         var hudGrabDowns = 0
         var hudGrabMoves = 0
         var hudGrabUps = 0
+        var hudGrabCancels = 0
         val scheduled = mutableListOf<Runnable>()
         val controller = ViewportTouchController(
             cameraRig = rig,
             touchSlopPx = 16f,
-            hudLoupeLongPressMs = 320L,
             postDelayedAction = { _, _, r -> scheduled += r },
             cancelDelayedAction = { _, r -> scheduled.remove(r) },
             isHudLoupeModeEnabled = { false },
@@ -908,37 +908,341 @@ class ViewportTouchControllerTest {
             },
             onHudGrabMove = { _, _, _ -> hudGrabMoves++ },
             onHudGrabUp = { _, _, _ -> hudGrabUps++ },
+            onHudGrabCancel = { hudGrabCancels++ },
         )
         val view = RecordingView()
 
-        // 1. Quick tap (released before hold timer fires) commits normal HUD grab down + up, never starts loupe.
+        // 1. Quick tap starts live HUD grab immediately on down, schedules zero runnables, and ends on release.
         controller.dispatchDown(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 1_000L)
-        assertEquals(1, scheduled.size)
+        assertTrue("Loupe mode off must schedule zero delayed runnables", scheduled.isEmpty())
+        assertEquals(0, loupeStarts)
+        assertEquals(1, hudGrabDowns)
+        assertEquals(0, hudGrabUps)
+        assertTrue(controller.isPointerGestureActive)
         controller.dispatchUp(v = view, pointerId = 0, x = 102f, y = 101f, eventTimeMs = 1_120L)
-        assertTrue(scheduled.isEmpty())
         assertEquals(0, loupeStarts)
         assertEquals(1, hudGrabDowns)
         assertEquals(1, hudGrabUps)
+        assertFalse(controller.isPointerGestureActive)
 
-        // 2. Immediate drag (> touchSlopPx before hold timer fires) cancels timer and falls through to normal HUD grab drag.
+        // 2. HUD drag starts live HUD grab immediately on down, forwards move, and ends on release.
         controller.dispatchDown(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 2_000L)
-        assertEquals(1, scheduled.size)
+        assertTrue(scheduled.isEmpty())
+        assertEquals(2, hudGrabDowns)
         controller.dispatchMove(v = view, viewHeight = 1920) { pid ->
             if (pid == 0) 140f to 100f else null
         }
-        assertTrue(scheduled.isEmpty())
+        assertEquals(1, hudGrabMoves)
         controller.dispatchUp(v = view, pointerId = 0, x = 140f, y = 100f, eventTimeMs = 2_090L)
         assertEquals(0, loupeStarts)
-        assertEquals(2, hudGrabDowns)
-        assertTrue(hudGrabMoves >= 1)
         assertEquals(2, hudGrabUps)
 
-        // 3. Stationary hold (timer fires) activates loupe and commits on release.
+        // 3. Stationary hold past 320ms stays in live HUD grab until pointer lifts, never opening loupe.
         controller.dispatchDown(v = view, pointerId = 0, x = 150f, y = 150f, eventTimeMs = 3_000L)
+        assertTrue(scheduled.isEmpty())
+        assertEquals(3, hudGrabDowns)
+        assertEquals(2, hudGrabUps)
+        assertEquals(0, loupeStarts)
+        assertTrue(controller.isPointerGestureActive)
+        controller.dispatchUp(v = view, pointerId = 0, x = 150f, y = 150f, eventTimeMs = 3_600L)
+        assertEquals(0, loupeStarts)
+        assertEquals(0, loupeCommits)
+        assertEquals(3, hudGrabUps)
+        assertFalse(controller.isPointerGestureActive)
+
+        // 4. Stationary hold cancelled invokes onHudGrabCancel and never opens loupe.
+        controller.dispatchDown(v = view, pointerId = 0, x = 150f, y = 150f, eventTimeMs = 4_000L)
+        assertEquals(4, hudGrabDowns)
+        controller.dispatchCancel()
+        assertEquals(0, loupeStarts)
+        assertEquals(1, hudGrabCancels)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun hudLoupeModeRespectsCanStartHudLoupeAtGuardAndFallsThroughToNormalTouch() {
+        val rig = CameraRig().apply { yaw = 0.5f }
+        var loupeStarts = 0
+        var hudGrabDowns = 0
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            isHudLoupeModeEnabled = { true },
+            canStartHudLoupeAt = { _, _, _ -> false },
+            onHudLoupeStart = { _, _, _ ->
+                loupeStarts++
+                true
+            },
+            onHudGrabDown = { _, _, _ ->
+                hudGrabDowns++
+                false
+            },
+        )
+        val view = RecordingView()
+
+        controller.dispatchDown(v = view, pointerId = 0, x = 120f, y = 240f, eventTimeMs = 1_000L)
+        controller.dispatchMove(v = view, viewHeight = 1920) { pid ->
+            if (pid == 0) 200f to 240f else null
+        }
+        controller.dispatchMove(v = view, viewHeight = 1920) { pid ->
+            if (pid == 0) 260f to 240f else null
+        }
+        controller.dispatchUp(v = view, pointerId = 0, x = 260f, y = 240f, eventTimeMs = 1_100L)
+
+        assertEquals(0, loupeStarts)
+        assertEquals(1, hudGrabDowns)
+        assertTrue("Camera orbit must proceed when canStartHudLoupeAt returns false", rig.yaw != 0.5f)
+    }
+
+    @Test
+    fun cancelActiveTouchGesturesResetsOrbitGizmoHudMouseAndDeferredTapTimer() {
+        val rig = CameraRig().apply {
+            yaw = 0.5f
+            pitch = 0.1f
+            distance = 4.0f
+        }
+        var gizmoIntercept = false
+        var hudIntercept = false
+        var gizmoMoves = 0
+        var gizmoUps = 0
+        var gizmoCancels = 0
+        var hudMoves = 0
+        var hudUps = 0
+        var hudCancels = 0
+        var secondaryClicks = 0
+        var fallbackTaps = 0
+        val scheduled = ArrayList<Runnable>()
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 12f,
+            doubleTapTimeoutMs = 300L,
+            onGizmoGrabDown = { _, _, _, _ -> gizmoIntercept },
+            onGizmoGrabMove = { _, _, _ -> gizmoMoves++ },
+            onGizmoGrabUp = { _, _, _ -> gizmoUps++ },
+            onGizmoGrabCancel = { gizmoCancels++ },
+            onHudGrabDown = { _, _, _ -> hudIntercept },
+            onHudGrabMove = { _, _, _ -> hudMoves++ },
+            onHudGrabUp = { _, _, _ -> hudUps++ },
+            onHudGrabCancel = { hudCancels++ },
+            onSecondaryClick = { _, _, _ -> secondaryClicks++ },
+            isDoubleTapEnabled = { true },
+            onFallbackTap = { _, _, _ -> fallbackTaps++ },
+            postDelayedAction = { _, _, runnable -> scheduled += runnable },
+            cancelDelayedAction = { _, runnable -> scheduled.removeAll { it === runnable } },
+        )
+        val view = RecordingView()
+
+        // 1. Active camera orbit drag is aborted and subsequent move/up do not orbit or trigger a tap.
+        controller.dispatchDown(view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 1_000L)
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 0) 140f to 100f else null }
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 0) 180f to 120f else null }
+        assertTrue(controller.isPointerGestureActive)
+        val yawBeforeCancel = rig.yaw
+        val pitchBeforeCancel = rig.pitch
+        controller.dispatchCancel()
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 0) 260f to 180f else null }
+        controller.dispatchUp(view, pointerId = 0, x = 260f, y = 180f, eventTimeMs = 1_080L)
+        assertEquals(yawBeforeCancel, rig.yaw, 1e-5f)
+        assertEquals(pitchBeforeCancel, rig.pitch, 1e-5f)
+        assertEquals(0, view.performClickCount)
+        assertEquals(0, fallbackTaps)
+
+        // 2. Active gizmo grab is aborted cleanly and ignores subsequent move/up.
+        gizmoIntercept = true
+        controller.dispatchDown(view, pointerId = 1, x = 200f, y = 200f, eventTimeMs = 2_000L)
+        assertTrue(controller.isPointerGestureActive)
+        controller.dispatchCancel()
+        assertEquals(1, gizmoCancels)
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 1) 240f to 220f else null }
+        controller.dispatchUp(view, pointerId = 1, x = 240f, y = 220f, eventTimeMs = 2_060L)
+        assertEquals(0, gizmoMoves)
+        assertEquals(0, gizmoUps)
+        // Idempotent second cancel does not double-fire callback.
+        controller.dispatchCancel()
+        assertEquals(1, gizmoCancels)
+        gizmoIntercept = false
+
+        // 3. Active HUD grab is aborted cleanly and ignores subsequent move/up.
+        hudIntercept = true
+        controller.dispatchDown(view, pointerId = 2, x = 300f, y = 300f, eventTimeMs = 3_000L)
+        assertTrue(controller.isPointerGestureActive)
+        controller.dispatchCancel()
+        assertEquals(1, hudCancels)
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 2) 340f to 320f else null }
+        controller.dispatchUp(view, pointerId = 2, x = 340f, y = 320f, eventTimeMs = 3_060L)
+        assertEquals(0, hudMoves)
+        assertEquals(0, hudUps)
+        hudIntercept = false
+
+        // 4. Active desktop mouse gestures (Alt+Primary orbit and Secondary click) are aborted cleanly.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 3,
+                x = 200f,
+                y = 200f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON,
+            ),
+        )
+        assertTrue(controller.isPointerGestureActive)
+        val yawBeforeMouseCancel = rig.yaw
+        controller.dispatchCancel()
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchMouseMove(x = 320f, y = 260f, metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON)
+        assertEquals(yawBeforeMouseCancel, rig.yaw, 1e-5f)
+
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 4,
+                x = 220f,
+                y = 220f,
+                buttonState = MotionEvent.BUTTON_SECONDARY,
+                metaState = 0,
+            ),
+        )
+        assertTrue(controller.isPointerGestureActive)
+        controller.dispatchCancel()
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchMouseUp(view, pointerId = 4, x = 220f, y = 220f)
+        assertEquals(0, secondaryClicks)
+
+        // 5. Deferred single-tap confirmation timer is cancelled before it can fire.
+        controller.dispatchDown(view, pointerId = 5, x = 250f, y = 250f, eventTimeMs = 4_000L)
+        controller.dispatchUp(view, pointerId = 5, x = 250f, y = 250f, eventTimeMs = 4_040L)
         assertEquals(1, scheduled.size)
-        scheduled.removeAt(0).run()
-        assertEquals(1, loupeStarts)
-        controller.dispatchUp(v = view, pointerId = 0, x = 152f, y = 151f, eventTimeMs = 3_400L)
-        assertEquals(1, loupeCommits)
+        controller.dispatchCancel()
+        assertTrue("Deferred single-tap timer must be cleared on cancel", scheduled.isEmpty())
+        assertEquals(0, view.performClickCount)
+        assertEquals(0, fallbackTaps)
+    }
+
+    @Test
+    fun cancelActiveTouchGesturesResetsOrbitGizmoHudMouseAndDeferredTapTimers() {
+        // Default WorldRenderEngine implementation is a safe no-op for fakes and headless engines.
+        val defaultEngine: WorldRenderEngine = FakeWorldRenderEngine()
+        defaultEngine.cancelActiveTouchGestures()
+
+        val rig = CameraRig().apply {
+            yaw = 0.5f
+            pitch = 0.2f
+            distance = 6.0f
+        }
+        var gizmoIntercept = false
+        var gizmoGrabUpCount = 0
+        var gizmoGrabCancelCount = 0
+        var hudIntercept = false
+        var hudGrabUpCount = 0
+        var hudGrabCancelCount = 0
+        var hudLoupeEnabled = false
+        var hudLoupeCancelCount = 0
+        var doubleTapEnabled = false
+        var fallbackTapCount = 0
+        val scheduled = mutableListOf<Runnable>()
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            doubleTapTimeoutMs = 250L,
+            postDelayedAction = { _, _, r -> scheduled += r },
+            cancelDelayedAction = { _, r -> scheduled.remove(r) },
+            isDoubleTapEnabled = { doubleTapEnabled },
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            onGizmoGrabDown = { _, _, _, _ -> gizmoIntercept },
+            onGizmoGrabUp = { _, _, _ -> gizmoGrabUpCount++ },
+            onGizmoGrabCancel = { gizmoGrabCancelCount++ },
+            onHudGrabDown = { _, _, _ -> hudIntercept },
+            onHudGrabUp = { _, _, _ -> hudGrabUpCount++ },
+            onHudGrabCancel = { hudGrabCancelCount++ },
+            isHudLoupeModeEnabled = { hudLoupeEnabled },
+            canStartHudLoupeAt = { _, _, _ -> hudLoupeEnabled },
+            onHudLoupeStart = { _, _, _ -> true },
+            onHudLoupeCancel = { hudLoupeCancelCount++ },
+        )
+        val engine: WorldRenderEngine = object : FakeWorldRenderEngine() {
+            override fun cancelActiveTouchGestures() {
+                controller.dispatchCancel()
+            }
+        }
+        val view = RecordingView()
+
+        // 1. Active camera orbit drag is aborted; subsequent move/up does not orbit or fire a tap.
+        controller.dispatchDown(v = view, pointerId = 0, x = 200f, y = 200f, eventTimeMs = 1_000L)
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 240f to 200f else null }
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 280f to 200f else null }
+        assertTrue(controller.isPointerGestureActive)
+        val yawAfterDrag = rig.yaw
+        assertTrue("Orbit drag must rotate camera yaw", yawAfterDrag != 0.5f)
+        engine.cancelActiveTouchGestures()
+        assertFalse("Cancel must clear active orbit gesture", controller.isPointerGestureActive)
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 360f to 200f else null }
+        controller.dispatchUp(v = view, pointerId = 0, x = 360f, y = 200f, eventTimeMs = 1_050L)
+        assertEquals("Cancelled orbit must ignore subsequent moves", yawAfterDrag, rig.yaw, 1e-5f)
+        assertEquals("Cancelled orbit must not fire fallback tap on up", 0, fallbackTapCount)
+
+        // 2. Active gizmo grab is cancelled cleanly without firing onGizmoGrabUp.
+        gizmoIntercept = true
+        controller.dispatchDown(v = view, pointerId = 1, x = 300f, y = 300f, eventTimeMs = 2_000L)
+        assertTrue(controller.isPointerGestureActive)
+        engine.cancelActiveTouchGestures()
+        assertEquals(1, gizmoGrabCancelCount)
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchUp(v = view, pointerId = 1, x = 310f, y = 300f, eventTimeMs = 2_040L)
+        assertEquals(0, gizmoGrabUpCount)
+        gizmoIntercept = false
+
+        // 3. Active HUD grab is cancelled cleanly without firing onHudGrabUp.
+        hudIntercept = true
+        controller.dispatchDown(v = view, pointerId = 2, x = 150f, y = 150f, eventTimeMs = 3_000L)
+        assertTrue(controller.isPointerGestureActive)
+        engine.cancelActiveTouchGestures()
+        assertEquals(1, hudGrabCancelCount)
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchUp(v = view, pointerId = 2, x = 155f, y = 150f, eventTimeMs = 3_040L)
+        assertEquals(0, hudGrabUpCount)
+        hudIntercept = false
+
+        // 4. Active mouse orbit gesture is reset and subsequent mouse moves are ignored.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 3,
+                x = 200f,
+                y = 200f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON,
+            ),
+        )
+        controller.dispatchMouseMove(x = 250f, y = 220f)
+        assertTrue(controller.isPointerGestureActive)
+        val yawAfterMouseDrag = rig.yaw
+        val pitchAfterMouseDrag = rig.pitch
+        engine.cancelActiveTouchGestures()
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchMouseMove(x = 320f, y = 280f)
+        assertEquals(yawAfterMouseDrag, rig.yaw, 1e-5f)
+        assertEquals(pitchAfterMouseDrag, rig.pitch, 1e-5f)
+
+        // 5. Deferred single-tap timer is cancelled before it can fire.
+        doubleTapEnabled = true
+        controller.dispatchDown(v = view, pointerId = 4, x = 220f, y = 220f, eventTimeMs = 4_000L)
+        controller.dispatchUp(v = view, pointerId = 4, x = 221f, y = 221f, eventTimeMs = 4_060L)
+        assertEquals("Deferred single-tap timer should be scheduled", 1, scheduled.size)
+        engine.cancelActiveTouchGestures()
+        assertTrue("Cancel must remove deferred single-tap timer", scheduled.isEmpty())
+        assertEquals(0, fallbackTapCount)
+        doubleTapEnabled = false
+
+        // 6. Active HUD loupe hold is cancelled when cancelActiveTouchGestures() is explicitly invoked.
+        hudLoupeEnabled = true
+        controller.dispatchDown(v = view, pointerId = 5, x = 120f, y = 120f, eventTimeMs = 5_000L)
+        assertTrue(controller.isPointerGestureActive)
+        engine.cancelActiveTouchGestures()
+        assertEquals(1, hudLoupeCancelCount)
+        assertFalse(controller.isPointerGestureActive)
     }
 }

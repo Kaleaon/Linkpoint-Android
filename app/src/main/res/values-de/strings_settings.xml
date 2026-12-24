@@ -670,6 +670,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Reisetagebuch-Vorschaubilder</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s gemeinsam über alle Grids</string>
     <string name="settings_cache_shared_storage_title">Gemeinsamer App-Speicher</string>
+    <string name="settings_cache_shared_studio_build_sync_label">Build-Studio-Synchronisierungsmanifeste</string>
     <string name="settings_cache_shared_studio_local_textures_label">Lokale Build-Studio-Texturen</string>
     <string name="settings_cache_shared_track_journal_label">Titelprotokoll</string>
     <string name="settings_cache_shared_translation_models_label">Offline-Übersetzungssprachpakete (ML Kit)</string>
@@ -2337,6 +2338,7 @@
     <string name="settings_theme_combo_mojave_amber_label">Mojave Bernstein</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
+    <string name="settings_theme_combo_skeuomorph_cassette_label">Skeuomorphismus</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>
     <string name="settings_theme_combo_terminal_ink_label">Tinte Terminal</string>
     <string name="settings_theme_combo_win95_desktop_label">Windows 95</string>
