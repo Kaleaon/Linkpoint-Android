@@ -970,10 +970,11 @@ if (!isImportBuild) {
         if (hasNativeJ2kTestSource) {
             tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHost") {
                 group = "verification"
-                description = "Compiles host OpenJPEG amalgamated C object for linkpoint_j2k tests using CC or cc."
+                description = "Compiles host OpenJPEG amalgamated C object (-O2) for linkpoint_j2k tests using CC or cc."
                 openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
                 cCompilerExecutable.set(hostCCompilerProvider)
                 cCompilerVersion.set(hostCCompilerVersionProvider)
+                optimizationFlag.set("-O2")
                 hostOsName.set(hostOsNameProvider)
                 hostOsArch.set(hostOsArchProvider)
                 objectFile.set(layout.buildDirectory.file("native-tests/j2k-obj/openjp2_amalgam.o"))
@@ -1008,11 +1009,12 @@ if (!isImportBuild) {
         if (hasNativeVorbisTestSource) {
             tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHost") {
                 group = "verification"
-                description = "Compiles host libogg/libvorbisenc amalgamated C objects for linkpoint_vorbis tests using CC or cc."
+                description = "Compiles host libogg/libvorbisenc amalgamated C objects (-O2) for linkpoint_vorbis tests using CC or cc."
                 oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
                 vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
                 cCompilerExecutable.set(hostCCompilerProvider)
                 cCompilerVersion.set(hostCCompilerVersionProvider)
+                optimizationFlag.set("-O2")
                 hostOsName.set(hostOsNameProvider)
                 hostOsArch.set(hostOsArchProvider)
                 oggObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/ogg_amalgam.o"))
@@ -1081,7 +1083,24 @@ if (!isImportBuild) {
         }
     }
 
-    if (nativeJ2kBenchmarkSource.asFile.isFile && compileNativeOpenJpegHost != null) {
+    val compileNativeOpenJpegHostBenchmark =
+        if (nativeJ2kBenchmarkSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory) {
+            tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHostBenchmark") {
+                group = "verification"
+                description = "Compiles host OpenJPEG amalgamated C object (-O3) for linkpoint_j2k benchmarks using CC or cc."
+                openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+                cCompilerExecutable.set(hostCCompilerProvider)
+                cCompilerVersion.set(hostCCompilerVersionProvider)
+                optimizationFlag.set("-O3")
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                objectFile.set(layout.buildDirectory.file("native-benchmarks/j2k-obj/openjp2_amalgam.o"))
+            }
+        } else {
+            null
+        }
+
+    if (nativeJ2kBenchmarkSource.asFile.isFile && compileNativeOpenJpegHostBenchmark != null) {
         tasks.register<BenchmarkNativeJ2kTask>("benchmarkNativeJ2k") {
             group = "verification"
             description = "Compiles (-O3) and runs host C++17 OpenJPEG benchmarks for linkpoint_j2k, emitting schema v1 JSON."
@@ -1090,7 +1109,7 @@ if (!isImportBuild) {
             benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
             benchmarkSourceFile.set(nativeJ2kBenchmarkSource)
             openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
-            openjpegObjectFile.set(compileNativeOpenJpegHost.flatMap { it.objectFile })
+            openjpegObjectFile.set(compileNativeOpenJpegHostBenchmark.flatMap { it.objectFile })
             corpusDir.set(nativeJ2kCorpusDir)
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
             cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
@@ -1103,7 +1122,26 @@ if (!isImportBuild) {
         }
     }
 
-    if (nativeVorbisBenchmarkSource.asFile.isFile && compileNativeVorbisHost != null) {
+    val compileNativeVorbisHostBenchmark =
+        if (nativeVorbisBenchmarkSource.asFile.isFile) {
+            tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHostBenchmark") {
+                group = "verification"
+                description = "Compiles host libogg/libvorbisenc amalgamated C objects (-O3) for linkpoint_vorbis benchmarks using CC or cc."
+                oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
+                vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
+                cCompilerExecutable.set(hostCCompilerProvider)
+                cCompilerVersion.set(hostCCompilerVersionProvider)
+                optimizationFlag.set("-O3")
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                oggObjectFile.set(layout.buildDirectory.file("native-benchmarks/vorbis-obj/ogg_amalgam.o"))
+                vorbisObjectFile.set(layout.buildDirectory.file("native-benchmarks/vorbis-obj/vorbis_amalgam.o"))
+            }
+        } else {
+            null
+        }
+
+    if (nativeVorbisBenchmarkSource.asFile.isFile && compileNativeVorbisHostBenchmark != null) {
         tasks.register<BenchmarkNativeVorbisTask>("benchmarkNativeVorbis") {
             group = "verification"
             description = "Compiles (-O3) and runs host C++17 Vorbis benchmarks for linkpoint_vorbis, emitting schema v1 JSON."
@@ -1113,8 +1151,8 @@ if (!isImportBuild) {
             benchmarkSourceFile.set(nativeVorbisBenchmarkSource)
             oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
             vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
-            oggObjectFile.set(compileNativeVorbisHost.flatMap { it.oggObjectFile })
-            vorbisObjectFile.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFile })
+            oggObjectFile.set(compileNativeVorbisHostBenchmark.flatMap { it.oggObjectFile })
+            vorbisObjectFile.set(compileNativeVorbisHostBenchmark.flatMap { it.vorbisObjectFile })
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
             cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
             hostOsName.set(hostOsNameProvider)
