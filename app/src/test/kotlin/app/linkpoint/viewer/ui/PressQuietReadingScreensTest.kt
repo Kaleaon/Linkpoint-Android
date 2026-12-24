@@ -37,6 +37,7 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
@@ -664,6 +666,74 @@ class PressQuietReadingScreensTest {
             colorScheme = boxCs,
         )
         assertEquals(0.dp, boxedRule.bottomRuleWidth)
+    }
+
+    @Test
+    fun m3ExpressiveNotificationCardStyleOmitsBordersAndPreservesTonalFills() {
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        for (palette in Palettes.ALL) {
+            val m3Cs = buildLinkpointColorScheme(palette, m3Pack)
+            val m3Extra = buildLinkpointExtraColors(palette, m3Pack)
+            val m3Look = LookResolver.resolve(m3Pack, m3Cs, m3Extra)
+
+            val activeDefault = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = true,
+                isUnread = false,
+                isCautionCard = false,
+                alertSeverity = null,
+            )
+            assertEquals(m3Cs.surfaceContainerHigh, activeDefault.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE active notification card must omit border", activeDefault.border)
+            assertNull(activeDefault.accentBarColor)
+
+            val inactive = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = false,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = null,
+            )
+            assertEquals(m3Cs.surfaceContainerLow, inactive.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE inactive notification card must omit border", inactive.border)
+            assertNull(inactive.accentBarColor)
+
+            val caution = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = true,
+                alertSeverity = NotificationAlertSeverity.CRITICAL,
+            )
+            assertEquals(m3Cs.subtleContainerTint(ContainerTone.ERROR), caution.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE caution notification card must omit border", caution.border)
+            assertNull(caution.accentBarColor)
+
+            val warning = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = NotificationAlertSeverity.WARNING,
+            )
+            assertEquals(m3Cs.subtleContainerTint(ContainerTone.TERTIARY), warning.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE warning notification card must omit border", warning.border)
+
+            val info = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = NotificationAlertSeverity.INFO,
+            )
+            assertEquals(m3Cs.subtleContainerTint(ContainerTone.PRIMARY), info.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE info notification card must omit border", info.border)
+        }
     }
 
     @Test
