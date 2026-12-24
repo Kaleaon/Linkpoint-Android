@@ -38,6 +38,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
@@ -1304,12 +1305,12 @@ class CacheAndCredentialsTest {
     }
 
     @Test
-    fun prefetchAvatarAssetsResolvesGltfPbrBomSentinelsAndDropsUnresolvedSentinels() {
+    fun prefetchAvatarAssetsResolvesGltfPbrBomSentinelsAndDropsUnresolvedSentinels() = runTest {
         val manager = AssetCacheManager(
             initialRootDir = File(tempRoot, "prefetch-bom-pbr"),
             initialTotalLimitBytes = 64L * 1024L * 1024L,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val engine = BackgroundAssetCacheEngine(cacheManager = manager, scope = scope)
         try {
             val avatarId = UUID.randomUUID()
@@ -1425,12 +1426,12 @@ class CacheAndCredentialsTest {
     }
 
     @Test
-    fun prefetchAvatarAssetsWarmsGltfOverrideTexturesResolvesBomAndDeduplicates() {
+    fun prefetchAvatarAssetsWarmsGltfOverrideTexturesResolvesBomAndDeduplicates() = runTest {
         val manager = AssetCacheManager(
             initialRootDir = File(tempRoot, "prefetch-gltf-overrides"),
             initialTotalLimitBytes = 64L * 1024L * 1024L,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val engine = BackgroundAssetCacheEngine(cacheManager = manager, scope = scope)
         try {
             val avatarId = UUID.randomUUID()
