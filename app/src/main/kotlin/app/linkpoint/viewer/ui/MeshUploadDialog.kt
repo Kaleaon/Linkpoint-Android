@@ -1972,13 +1972,15 @@ fun AssetUploadScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         val windowLayoutClass = LocalWindowLayoutClass.current
+        val splitSelection = LocalNonWorldSplitSelection.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(LocalLinkpointDensity.current.cardPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val isWide = !windowLayoutClass.isCompactHeight && maxWidth >= 820.dp
+            val isWide =
+                windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection) && maxWidth >= 820.dp
             val isBulkMode = bulkController.queue.isNotEmpty()
             val currentFolderDisplayName = remember(initialFolderId, inventory) {
                 initialFolderId?.let { inventory.folders[it]?.name }
@@ -1991,6 +1993,7 @@ fun AssetUploadScreen(
                     stringResource(R.string.upload_panel_subtitle)
                 },
                 onClose = onClose,
+                applyReadingMeasure = !isWide,
                 headerActions = {
                     UploadStudioHeaderBalancePill(
                         connected = connState == ConnectionState.CONNECTED,

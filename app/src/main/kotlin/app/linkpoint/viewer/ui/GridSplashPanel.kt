@@ -488,6 +488,7 @@ fun GridSplashPanel(
                     onClose = dismissOverlay,
                     headerFocusRequester = headerFocusRequester,
                     fillHeight = true,
+                    applyReadingMeasure = false,
                     headerActions = {
                         ThemedIconButton(
                             onClick = { webController.goBack() },
