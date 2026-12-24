@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -977,30 +978,65 @@ private fun MacAquaTrafficLightButton(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val look = LocalLinkpointLook.current
-    val lp = LocalLinkpoint.current
-    val cs = MaterialTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
     val minTouchTarget = look.densityTokens.minTouchTarget
     val density = LocalDensity.current
     val enforceFullTouchHeight = density.fontScale > 1.0f
+
+    MacAquaTrafficLightOrbButton(
+        dotColor = dotColor,
+        rimBackground = chrome.titleBarBackground,
+        contentDescription = contentDescription,
+        onClick = onClick,
+        modifier = modifier,
+        minWidth = minTouchTarget,
+        minHeight = if (enforceFullTouchHeight) {
+            minTouchTarget
+        } else {
+            maxOf(chrome.actionButtonSize, chrome.titleBarHeight)
+        },
+        enforceMinimumInteractiveSize = enforceFullTouchHeight,
+        stateDescription = stateDescription,
+        chromeTestTag = chromeTestTag,
+        sound = sound,
+    )
+}
+
+/**
+ * Interactive Mac OS X Aqua circular gel orb button with a `12.dp` gel sphere, WCAG AA chrome
+ * contrast rim, keyboard focus ring, and minimum touch target hit box. Shared between
+ * [FloaterWindowFrame] traffic-light controls and [DesktopCameraHud] close chrome.
+ */
+@Composable
+internal fun MacAquaTrafficLightOrbButton(
+    dotColor: Color,
+    rimBackground: Color,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    minWidth: Dp = LocalLinkpointLook.current.densityTokens.minTouchTarget,
+    minHeight: Dp = LocalLinkpointLook.current.densityTokens.minTouchTarget,
+    enforceMinimumInteractiveSize: Boolean = false,
+    stateDescription: String? = null,
+    chromeTestTag: String? = null,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+) {
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
     val rimColor = ColorContrast.ensureMinContrast(
         fg = cs.outline,
-        bg = chrome.titleBarBackground,
+        bg = rimBackground,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
 
     Box(
         modifier = modifier
             .defaultMinSize(
-                minWidth = minTouchTarget,
-                minHeight = if (enforceFullTouchHeight) {
-                    minTouchTarget
-                } else {
-                    maxOf(chrome.actionButtonSize, chrome.titleBarHeight)
-                },
+                minWidth = minWidth,
+                minHeight = minHeight,
             )
             .then(
-                if (enforceFullTouchHeight) {
+                if (enforceMinimumInteractiveSize) {
                     Modifier.minimumInteractiveComponentSize()
                 } else {
                     Modifier
