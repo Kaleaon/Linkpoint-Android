@@ -121,6 +121,7 @@ import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.LocalBoxProbeBindingLogic
+import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.PendingBudgetSignal
@@ -7071,7 +7072,11 @@ class GlesWorldRenderer(
             val isTransparent = resolvedAlpha.isBlended
             val alphaCutoff = if (resolvedAlpha.isMasked) resolvedAlpha.alphaCutoff else 0f
             if (isTransparent) d.hasTransparentFace = true
-            val fullbright = app?.fullbright == true
+            val fullbright = resolveGlesFaceFullbright(
+                appFullbright = app?.fullbright == true,
+                pbr = pbr,
+                isJelly = isJelly,
+            )
             val rot = app?.rotation ?: 0f
             val glowVal = if (glowOn) (app?.glow ?: 0f) else 0f
 
@@ -7279,6 +7284,12 @@ class GlesWorldRenderer(
                         specularColorR = resolvedFaceMat.specularColorR,
                         specularColorG = resolvedFaceMat.specularColorG,
                         specularColorB = resolvedFaceMat.specularColorB,
+                        clearcoatFactor = resolvedFaceMat.clearcoatFactor,
+                        clearcoatRoughnessFactor = resolvedFaceMat.clearcoatRoughnessFactor,
+                        sheenColorR = resolvedFaceMat.sheenColorR,
+                        sheenColorG = resolvedFaceMat.sheenColorG,
+                        sheenColorB = resolvedFaceMat.sheenColorB,
+                        sheenRoughnessFactor = resolvedFaceMat.sheenRoughnessFactor,
                         doubleSided = resolvedFaceMat.doubleSided,
                         normalTexGlId = effectiveNormalGlId,
                         mrTexGlId = mrTex?.glId ?: 0,
@@ -7762,6 +7773,36 @@ class GlesWorldRenderer(
                     item.specularColorG,
                     item.specularColorB,
                     item.specularFactor,
+                )
+            }
+            val clearCoatLoc = prog.uClearCoatParamsLoc
+            if (drawShadowState.shouldUploadClearCoatParams(
+                    clearCoatLoc,
+                    item.clearcoatFactor,
+                    item.clearcoatRoughnessFactor,
+                )
+            ) {
+                GLES20.glUniform2f(
+                    clearCoatLoc,
+                    item.clearcoatFactor,
+                    item.clearcoatRoughnessFactor,
+                )
+            }
+            val sheenLoc = prog.uSheenParamsLoc
+            if (drawShadowState.shouldUploadSheenParams(
+                    sheenLoc,
+                    item.sheenColorR,
+                    item.sheenColorG,
+                    item.sheenColorB,
+                    item.sheenRoughnessFactor,
+                )
+            ) {
+                GLES20.glUniform4f(
+                    sheenLoc,
+                    item.sheenColorR,
+                    item.sheenColorG,
+                    item.sheenColorB,
+                    item.sheenRoughnessFactor,
                 )
             }
             uploadKhrUniform(
@@ -9898,3 +9939,19 @@ internal fun runGlesConstrainedTierOffscreenRelease(
         GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> false
     }
 }
+
+/**
+ * Resolves effective GLES world-face fullbright state, matching Filament's
+ * [Materials.resolveUnlitFullbright] so `KHR_materials_unlit` glTF faces render unlit
+ * even when `FaceAppearance.fullbright` is `false`, while suppressing unlit PBR routing
+ * on ARC JellyDolls (`isJelly == true`).
+ */
+internal fun resolveGlesFaceFullbright(
+    appFullbright: Boolean,
+    pbr: ResolvedPbr?,
+    isJelly: Boolean = false,
+): Boolean = Materials.resolveUnlitFullbright(
+    hud = false,
+    fullbright = appFullbright,
+    unlit = !isJelly && pbr?.unlit == true,
+) > 0.5f
