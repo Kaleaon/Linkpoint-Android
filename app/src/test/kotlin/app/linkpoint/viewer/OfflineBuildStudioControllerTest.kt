@@ -628,4 +628,32 @@ class OfflineBuildStudioControllerTest {
         assertFalse("No-op commitMutation must return false", mutated)
         assertNull("No-op commitMutation must not mark controller dirty", controller.flushPendingAutosaveNow())
     }
+
+    @Test
+    fun hasUnsavedChangesTracksDirtyAcrossMutationFlushAndRecovery() = runTest {
+        val controller = newController(debounceMs = 60_000L)
+        controller.ensureLoaded()
+        assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+
+        val _ = controller.state.createPrim(position = Vec3(128f, 128f, 25f))
+        assertTrue(
+            "Creating a prim should mark hasUnsavedChanges true",
+            controller.persistenceState.value.hasUnsavedChanges,
+        )
+
+        assertNotNull(controller.flushPendingAutosaveNow())
+        assertFalse(
+            "Flushing autosave should clear hasUnsavedChanges",
+            controller.persistenceState.value.hasUnsavedChanges,
+        )
+
+        val _ = controller.state.createPrim(position = Vec3(130f, 128f, 25f))
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+
+        val _ = controller.recoverFromStore()
+        assertFalse(
+            "Recovering from store should clear hasUnsavedChanges",
+            controller.persistenceState.value.hasUnsavedChanges,
+        )
+    }
 }
