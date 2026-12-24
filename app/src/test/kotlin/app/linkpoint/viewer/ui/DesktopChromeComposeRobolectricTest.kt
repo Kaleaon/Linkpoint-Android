@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -16,11 +18,13 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -68,6 +72,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -78,6 +85,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.DesktopTextTransform
@@ -4088,8 +4097,18 @@ class DesktopChromeComposeRobolectricTest {
             stargatePalette.effects,
             stargatePalette.desktopAdaptation,
         )
+        val cyberpunkPalette = Palettes.byKey("vaporwave")
+        val cyberpunkCs = buildLinkpointColorScheme(cyberpunkPalette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(cyberpunkPalette, LayoutPacks.CYBERPUNK, cyberpunkCs)
+        val cyberpunkLook = LookResolver.resolve(
+            LayoutPacks.CYBERPUNK,
+            cyberpunkCs,
+            cyberpunkExtra,
+            cyberpunkPalette.effects,
+            cyberpunkPalette.desktopAdaptation,
+        )
 
-        // Taskbar focus indicator shape: RectangleShape for sharp bevel (WIN95, WINAMP) & sharp box (BRUTALIST), CircleShape for rounded packs
+        // Taskbar focus indicator shape: RectangleShape for sharp bevel (WIN95, WINAMP) & sharp box (BRUTALIST), CircleShape for rounded packs, CutCornerShape for chamfer packs
         assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(win95Look))
         assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(winampLook))
         assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(brutalistLook))
@@ -4097,15 +4116,20 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(skeuoLook))
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(aeroLook))
         assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
 
-        // Dropdown menu item shape: RectangleShape for sharp bevel packs, RoundedCornerShape for rounded & chamfer packs
+        // Dropdown menu item shape: RectangleShape for sharp bevel packs, CutCornerShape for chamfer packs, RoundedCornerShape for rounded packs
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(winampLook))
         assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is androidx.compose.foundation.shape.RoundedCornerShape)
         assertTrue(resolveDesktopDropdownMenuItemShape(skeuoLook) is androidx.compose.foundation.shape.RoundedCornerShape)
         assertEquals(
-            androidx.compose.foundation.shape.RoundedCornerShape(stargateLook.desktopAdaptation.menuBar.dropdownRadius),
+            CutCornerShape(stargateLook.desktopAdaptation.menuBar.dropdownRadius),
             resolveDesktopDropdownMenuItemShape(stargateLook),
+        )
+        assertEquals(
+            CutCornerShape(cyberpunkLook.desktopAdaptation.menuBar.dropdownRadius),
+            resolveDesktopDropdownMenuItemShape(cyberpunkLook),
         )
 
         // Win95ClassicShell desktop mode renders desktop_menu_status_strip alongside desktop_menu_buttons_row
@@ -4174,7 +4198,22 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(11.sp, resolvedMenuBar.fontSize)
         assertEquals(0.18f, resolvedMenuBar.letterSpacingEm, 0.0001f)
 
-        // Non-sharp or non-BOX/BEVEL/RULE/CHAMFER layouts retain CircleShape
+        val pressCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.PRESS)
+        val pressExtra = buildLinkpointExtraColors(decoPalette, LayoutPacks.PRESS, pressCs)
+        val pressLook = LookResolver.resolve(
+            LayoutPacks.PRESS,
+            pressCs,
+            pressExtra,
+            decoPalette.effects,
+            decoPalette.desktopAdaptation,
+        )
+        assertEquals(
+            "Press (CardStyle.QUIET + CornerProfile.SHARP) must use RoundedCornerShape(2.dp) focus indicator",
+            RoundedCornerShape(2.dp),
+            resolveDesktopTaskbarFocusIndicatorShape(pressLook),
+        )
+
+        // Non-sharp or non-BOX/BEVEL/RULE/QUIET/CHAMFER layouts retain CircleShape
         val nonSharpOrNonRulePacks = listOf(
             LayoutPacks.POLISHED,
             LayoutPacks.PIP_BOY,
@@ -4250,6 +4289,100 @@ class DesktopChromeComposeRobolectricTest {
         val metroStyle = readTextStyle(metroFileHeader, "Metro File menu header")
         assertEquals(11.sp, metroStyle.fontSize)
         assertEquals(0.02.em, metroStyle.letterSpacing)
+    }
+
+    @Test
+    fun chamferedDesktopChrome_resolvesCutCornerShapesAndRendersAcrossStargateCyberpunkSharpAndRoundedPacks() {
+        val basePalette = Palettes.byKey("ink")
+
+        fun resolveLookFor(pack: app.linkpoint.viewer.theme.LayoutPack): app.linkpoint.viewer.theme.ResolvedLook {
+            val cs = buildLinkpointColorScheme(basePalette, pack)
+            val extra = buildLinkpointExtraColors(basePalette, pack, cs)
+            return LookResolver.resolve(pack, cs, extra, basePalette.effects, pack.desktopAdaptation)
+        }
+
+        val stargateLook = resolveLookFor(LayoutPacks.STARGATE)
+        val cyberpunkLook = resolveLookFor(CanonicalLayoutPacks.CYBERPUNK)
+        val win95Look = resolveLookFor(LayoutPacks.WIN95)
+        val polishedLook = resolveLookFor(LayoutPacks.POLISHED)
+
+        // Dropdown menu item shape resolves CutCornerShape for chamfer packs, RectangleShape for sharp bevel, RoundedCornerShape for rounded
+        assertEquals(CutCornerShape(6.dp), resolveDesktopDropdownMenuItemShape(stargateLook))
+        assertEquals(CutCornerShape(10.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
+        assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
+        assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is RoundedCornerShape)
+
+        // Menu bar & taskbar chrome resolvers match CardStyle.CHAMFER
+        val stargateMenu = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = stargateLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(stargateLook),
+            isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(4.dp), stargateMenu.controlShape)
+        assertEquals(CutCornerShape(6.dp), stargateMenu.dropdownShape)
+
+        val stargateTaskbar = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = stargateLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(stargateLook),
+            isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(4.dp), stargateTaskbar.buttonShape)
+        assertEquals(CutCornerShape(4.dp), stargateTaskbar.quickChatShape)
+
+        val cyberpunkMenu = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(8.dp), cyberpunkMenu.controlShape)
+        assertEquals(CutCornerShape(10.dp), cyberpunkMenu.dropdownShape)
+
+        val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.buttonShape)
+        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.quickChatShape)
+
+        // Render full DesktopMenuBar (with open dropdown) and DesktopTaskbar across Stargate, Cyberpunk, Win95, and Polished
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = basePalette,
+                layout = activePack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(),
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                    DesktopTaskbar(
+                        state = makeDesktopState(),
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+
+        val packs = listOf(
+            LayoutPacks.STARGATE,
+            CanonicalLayoutPacks.CYBERPUNK,
+            LayoutPacks.WIN95,
+            LayoutPacks.POLISHED,
+        )
+        for (pack in packs) {
+            composeRule.runOnIdle { activePack = pack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -4796,6 +4929,228 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(2, camHudClicks)
     }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun cyberpunkDesktopChromeRendersChamferedMenuBarTaskbarAndControlsAndSwitchesCleanly() {
+        val sentMessages = mutableListOf<String>()
+        val floaterClicks = mutableListOf<String>()
+        var camHudClicks = 0
+        var activePack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var capturedLook: app.linkpoint.viewer.theme.ResolvedLook? = null
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            val palette = when (activePack.key) {
+                LayoutPacks.CYBERPUNK.key -> Palettes.byKey("vaporwave")
+                LayoutPacks.WIN95.key -> Palettes.byKey("win95_classic")
+                LayoutPacks.LCARS.key -> Palettes.byKey("lcars")
+                LayoutPacks.LIQUID_GLASS.key -> Palettes.byKey("liquid_glass")
+                else -> Palettes.byKey("ink")
+            }
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                val state = makeDesktopState(
+                    isWide = true,
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        clockText = "22:45",
+                        floaters = floaters,
+                        camHudActive = true,
+                        onToggleCamHud = { camHudClicks++ },
+                        onFloaterPillClick = { floaterClicks += it },
+                        onSendNearbyChat = { sentMessages += it },
+                    ),
+                )
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = state,
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
+                    )
+                    DesktopTaskbar(
+                        state = state,
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cyberpunkLook = requireNotNull(capturedLook)
+        assertEquals(LayoutPacks.CYBERPUNK.desktopAdaptation, cyberpunkLook.desktopAdaptation)
+        assertEquals(app.linkpoint.viewer.theme.CardStyle.CHAMFER, cyberpunkLook.look.card)
+
+        val cyberpunkMenuBar = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
+        )
+        val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(4.dp), cyberpunkMenuBar.controlShape)
+        assertEquals(CutCornerShape(6.dp), cyberpunkMenuBar.dropdownShape)
+        assertEquals(CutCornerShape(4.dp), cyberpunkTaskbar.buttonShape)
+        assertEquals(CutCornerShape(4.dp), cyberpunkTaskbar.quickChatShape)
+        assertEquals(CutCornerShape(6.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
+
+        // Open View menu dropdown and verify menu bar, dropdown item, inline chat, pills, and CAM HUD toggle are interactive
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Jack in")
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("Jack in"), sentMessages)
+        assertEquals(listOf("radar"), floaterClicks)
+        assertEquals(1, camHudClicks)
+
+        // Switching between Cyberpunk, Win95, Polished, LCARS, and Liquid Glass resolves each pack's geometry cleanly
+        for (pack in listOf(LayoutPacks.WIN95, LayoutPacks.POLISHED, LayoutPacks.LCARS, LayoutPacks.LIQUID_GLASS, LayoutPacks.CYBERPUNK)) {
+            composeRule.runOnIdle { activePack = pack }
+            composeRule.waitForIdle()
+            val resolved = requireNotNull(capturedLook)
+            val isSharp = LookResolver.isSharpBevel(resolved)
+            val isChamfer = resolved.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER
+            val menu = LookResolver.resolveDesktopMenuBarChrome(resolved.desktopAdaptation, isSharp, isChamfer)
+            val taskbar = LookResolver.resolveDesktopTaskbarChrome(resolved.desktopAdaptation, isSharp, isChamfer)
+            when (pack.key) {
+                LayoutPacks.WIN95.key -> {
+                    assertEquals(RectangleShape, menu.dropdownShape)
+                    assertEquals(RectangleShape, taskbar.buttonShape)
+                }
+
+                LayoutPacks.CYBERPUNK.key -> {
+                    assertEquals(CutCornerShape(6.dp), menu.dropdownShape)
+                    assertEquals(CutCornerShape(4.dp), taskbar.buttonShape)
+                }
+
+                else -> {
+                    assertTrue("${pack.key} dropdownShape must be RoundedCornerShape", menu.dropdownShape is RoundedCornerShape)
+                    assertTrue("${pack.key} buttonShape must be RoundedCornerShape", taskbar.buttonShape is RoundedCornerShape)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun desktopWorkspaceShell_liquidGlassDecouplesImeInsetsFromOverlayHeightAndPreventsDoubleShift() {
+        var hostView: View? = null
+        var densityValue = 1f
+        var capturedOverlayInsetsBottom = 0.dp
+        val sentMessages = mutableListOf<String>()
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            densityValue = LocalDensity.current.density
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("liquid_glass"),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LIQUID_GLASS,
+                        state = makeDesktopState(
+                            selectedDestination = NavDestination.CHAT,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = defaultDesktopFloaters(),
+                                onSendNearbyChat = { sentMessages += it },
+                            ),
+                        ),
+                    ) {
+                        val overlayInsets = LocalShellOverlayInsets.current
+                        capturedOverlayInsetsBottom = overlayInsets.calculateBottomPadding()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(overlayInsets)
+                                .testTag("desktop_liquid_glass_ime_content"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootView = requireNotNull(hostView)
+        val baselineOverlayBottom = capturedOverlayInsetsBottom
+        val baselineContentBounds = composeRule
+            .onNodeWithTag("desktop_liquid_glass_ime_content")
+            .getUnclippedBoundsInRoot()
+        val baselineTaskbarBounds = composeRule
+            .onNodeWithTag("desktop_taskbar")
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Baseline bottom overlay inset must cover taskbar height ($baselineOverlayBottom)",
+            baselineOverlayBottom >= LayoutPacks.LIQUID_GLASS.desktopAdaptation.taskbar.height,
+        )
+
+        // Dispatch a 240dp soft keyboard IME inset and verify single-IME shift (no double counting).
+        val imeHeightDp = 240.dp
+        val imeHeightPx = (imeHeightDp.value * densityValue).toInt()
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(rootView, insets)
+        }
+        composeRule.waitForIdle()
+
+        val imeOverlayBottom = capturedOverlayInsetsBottom
+        val imeContentBounds = composeRule
+            .onNodeWithTag("desktop_liquid_glass_ime_content")
+            .getUnclippedBoundsInRoot()
+        val imeTaskbarBounds = composeRule
+            .onNodeWithTag("desktop_taskbar")
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "LocalShellOverlayInsets bottom padding must stay equal to non-IME taskbar height " +
+                "(baseline=$baselineOverlayBottom, ime=$imeOverlayBottom)",
+            kotlin.math.abs((imeOverlayBottom - baselineOverlayBottom).value) <= 1f,
+        )
+
+        val taskbarLiftDp = baselineTaskbarBounds.bottom - imeTaskbarBounds.bottom
+        assertTrue(
+            "DesktopTaskbar must remain visible and lift by one IME height ($imeHeightDp), actual lift=$taskbarLiftDp",
+            kotlin.math.abs((taskbarLiftDp - imeHeightDp).value) <= 2f,
+        )
+
+        val contentShiftDp = baselineContentBounds.bottom - imeContentBounds.bottom
+        assertTrue(
+            "Destination content must shift up by exactly one IME height ($imeHeightDp), actual shift=$contentShiftDp",
+            kotlin.math.abs((contentShiftDp - imeHeightDp).value) <= 2f,
+        )
+
+        // Inline chat input in DesktopTaskbar remains visible and interactive while IME is open.
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Above keyboard")
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("Above keyboard"), sentMessages)
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,

@@ -4,8 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -45,7 +48,9 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     zenMode: Boolean,
     hudTopClearance: Dp,
     topBannerMaxWidth: Dp,
+    topBannerStartPadding: Dp = 12.dp,
     topBannerEndPadding: Dp = 12.dp,
+    topBannerMaxHeight: Dp = Dp.Unspecified,
     onHeightChanged: (Int) -> Unit,
     host: ViewerHost,
     renderer: WorldRenderEngine,
@@ -93,18 +98,28 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
         paneTestTag = "world_top_center_banner_hinge_pane",
         modifier = Modifier.fillMaxSize(),
     ) { overlayMetrics ->
+        val effectiveStartPadding = if (
+            !anchorAboveThumbDock &&
+            overlayMetrics.isConstrained &&
+            overlayMetrics.postureKind == DevicePostureKind.BOOK &&
+            (overlayMetrics.paneWidthDp - topBannerStartPadding - topBannerEndPadding) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
+        ) {
+            12.dp
+        } else {
+            topBannerStartPadding
+        }
         val effectiveEndPadding = if (
             !anchorAboveThumbDock &&
             overlayMetrics.isConstrained &&
             overlayMetrics.postureKind == DevicePostureKind.BOOK &&
-            (overlayMetrics.paneWidthDp - 12.dp - topBannerEndPadding) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
+            (overlayMetrics.paneWidthDp - effectiveStartPadding - topBannerEndPadding) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
         ) {
             12.dp
         } else {
             topBannerEndPadding
         }
         val effectiveMaxWidth = if (overlayMetrics.isConstrained) {
-            val horizontalMargins = if (anchorAboveThumbDock) 24.dp else (12.dp + effectiveEndPadding)
+            val horizontalMargins = if (anchorAboveThumbDock) 24.dp else (effectiveStartPadding + effectiveEndPadding)
             minOf(topBannerMaxWidth, (overlayMetrics.paneWidthDp - horizontalMargins).coerceAtLeast(0.dp))
         } else {
             topBannerMaxWidth
@@ -133,7 +148,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                 .fillMaxWidth()
                 .padding(
                     top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
-                    start = 12.dp,
+                    start = effectiveStartPadding,
                     end = effectiveEndPadding,
                 )
         }
@@ -144,6 +159,15 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
             Box(
                 modifier = Modifier
                     .widthIn(max = effectiveMaxWidth)
+                    .then(
+                        if (topBannerMaxHeight != Dp.Unspecified) {
+                            Modifier
+                                .heightIn(max = topBannerMaxHeight)
+                                .verticalScroll(rememberScrollState())
+                        } else {
+                            Modifier
+                        },
+                    )
                     .onSizeChanged { onHeightChanged(it.height) }
                     .testTag("world_top_center_banner_slot"),
                 contentAlignment = slotAlignment,

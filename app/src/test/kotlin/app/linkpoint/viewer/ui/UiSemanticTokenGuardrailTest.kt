@@ -108,7 +108,6 @@ class UiSemanticTokenGuardrailTest {
         "WorldGesturesSheet.kt" to 1,
         "WorldMovementPadOverlay.kt" to 1,
         "WorldPhototoolsOverlay.kt" to 1,
-        "WorldRadialPieMenu.kt" to 1,
         "components/TeleportHistoryDropdown.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 1,
     )
@@ -4092,6 +4091,74 @@ class UiSemanticTokenGuardrailTest {
             "Expected only the unguarded drawRoundRect on line 2 to be flagged, got: $hits",
             listOf(2 to "drawRoundRect(color = Color.Red)"),
             hits,
+        )
+    }
+
+    private val lowAlphaOutlineVariantRegex = Regex(
+        """\boutlineVariant\.copy\s*\([^)]*?\balpha\s*=\s*(?:[^)]*?\b)?(0(?:\.[0-9]+)?)f?\b""",
+    )
+    private val nonBorderOutlineVariantContextRegex = Regex(
+        """\.background\s*\(|\bval\s+(?:contour|gridLineColor|hatchColor|unlitColor)\s*=|\bdisabledStroke\s*=|^\s*!(?:enabled|runEnabled)\s*->|\bif\s*\(\s*(?:enabled|itemEval\.isEligible|inScene)\s*\)|//\s*guardrail-allow-(?:disabled|contrast-clamped)-border:\s*\S+""",
+    )
+    private val winampUnlitDotGuardRegex = Regex("""\boutlineVariant\.copy\s*\(\s*alpha\s*=\s*if\s*\(\s*enabled\s*\)""")
+
+    private fun findLowAlphaOutlineVariantBorderViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val match = lowAlphaOutlineVariantRegex.find(line) ?: return@forEachIndexed
+            val alpha = match.groupValues[1].toFloatOrNull() ?: return@forEachIndexed
+            if (alpha >= 1.0f) return@forEachIndexed
+            if (nonBorderOutlineVariantContextRegex.find(line) != null) return@forEachIndexed
+            if (winampUnlitDotGuardRegex.find(line) != null && idx > 0) {
+                val windowStart = (idx - 5).coerceAtLeast(0)
+                val inBackground = (windowStart..idx).any { Regex("""\.background\s*\(""").find(lines[it]) != null }
+                if (inBackground) return@forEachIndexed
+            }
+            violations += "$relPath:${idx + 1}: $trimmed"
+        }
+        return violations
+    }
+
+    @Test
+    fun interactiveBordersDoNotUseLowAlphaOutlineVariant() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findLowAlphaOutlineVariantBorderViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found low-alpha outlineVariant.copy(alpha < 1f) interactive border(s) under viewer/ui/. " +
+                "Use opaque cs.outlineVariant, look.controlBorder, or default ThemedSurface/ThemedCard borders " +
+                "(or an explicit disabled branch with enforceContrast = enabled):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lowAlphaOutlineVariantBorderGuardrailRejectsInteractiveBordersAndAllowsExemptions() {
+        val sampleLines = listOf(
+            "ThemedSurface(borderColor = cs.outlineVariant.copy(alpha = 0.45f)) {}",
+            "Box(modifier = Modifier.themedBorder(color = cs.outlineVariant.copy(alpha = 0.35f)))",
+            "ThemedSurface(borderColor = cs.outlineVariant) {}",
+            "Box(modifier = Modifier.width(1.dp).background(cs.outlineVariant.copy(alpha = 0.4f)))",
+            "val contour = cs.outlineVariant.copy(alpha = 0.25f)",
+            "borderColor = if (enabled) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.5f)",
+            "disabledStroke = colorScheme.outlineVariant.copy(alpha = 0.20f)",
+        )
+        val violations = findLowAlphaOutlineVariantBorderViolations("Sample.kt", sampleLines)
+        assertEquals(
+            "Expected only lines 1 and 2 to be flagged, got: $violations",
+            listOf(
+                "Sample.kt:1: ThemedSurface(borderColor = cs.outlineVariant.copy(alpha = 0.45f)) {}",
+                "Sample.kt:2: Box(modifier = Modifier.themedBorder(color = cs.outlineVariant.copy(alpha = 0.35f)))",
+            ),
+            violations,
         )
     }
 
