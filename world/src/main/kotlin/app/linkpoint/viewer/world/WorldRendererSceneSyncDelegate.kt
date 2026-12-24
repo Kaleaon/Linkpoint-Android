@@ -36,6 +36,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
 import app.linkpoint.viewer.world.WorldRenderer.Drawn
 import app.linkpoint.viewer.world.WorldRenderer.FilamentSpecularBinding
+import app.linkpoint.viewer.world.WorldRenderer.FilamentTransmissionThicknessBinding
 import app.linkpoint.viewer.world.WorldRenderer.MeshCacheKey
 import app.linkpoint.viewer.world.WorldRenderer.PendingStaticInstance
 import app.linkpoint.viewer.world.WorldRenderer.PrimCacheKey
@@ -51,10 +52,12 @@ import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
-import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
+import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
 import java.util.UUID
@@ -623,7 +626,17 @@ internal class WorldRendererSceneSyncDelegate(
                         } else {
                             o
                         }
-                        val wt = session.scene.interpolatedWorldTransform(poseTarget, nowNanos) ?: continue
+                        val rawWt = session.scene.interpolatedWorldTransform(poseTarget, nowNanos) ?: continue
+                        val wt = if (o.isAvatar) {
+                            avatarRenderer.applySpatialOffset(
+                                avatarFullId = o.fullId,
+                                worldPos = rawWt.first,
+                                worldRot = rawWt.second,
+                                isSelf = o.fullId != null && o.fullId == session.selfId,
+                            )
+                        } else {
+                            rawWt
+                        }
                         applyTransformAndMarkProjectorShadow(
                             d,
                             wt.first.x,
@@ -643,7 +656,13 @@ internal class WorldRendererSceneSyncDelegate(
                         if (localId !in animatedDrawnIds) {
                             val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
                             val attachRoot = session.scene.attachmentRoot(o) ?: continue
-                            val avatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
+                            val rawAvatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
+                            val avatarWt = avatarRenderer.applySpatialOffset(
+                                avatarFullId = owner.fullId,
+                                worldPos = rawAvatarWt.first,
+                                worldRot = rawAvatarWt.second,
+                                isSelf = owner.fullId != null && owner.fullId == session.selfId,
+                            )
                             val tr = avatarRenderer.attachmentWorldTransform(
                                 owner,
                                 avatarWt.first,
@@ -871,6 +890,7 @@ internal class WorldRendererSceneSyncDelegate(
                     exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
                     maxMorphedRemoteAvatars = crowdBudget.maxMorphedRemoteAvatars,
                     avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
+                    gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
                 )
             }
             val keep = HashSet<Long>()
@@ -1114,23 +1134,7 @@ internal class WorldRendererSceneSyncDelegate(
                 }
                 val existing = drawn[o.localId]
                 var d = existing
-                val avatarStateForMorph = if (o.isAvatar) avatarRenderer.stateFor(o.localId) else null
-                val wantsDedicatedMorphFaces = o.isAvatar && (
-                    isSelfAv ||
-                        (avatarStateForMorph != null && avatarStateForMorph.vertexMorphEligible && !avatarStateForMorph.cachedBodyMorphWeights.isNeutral)
-                    )
-                val needsAvatarMorphOwnershipUpgrade = o.isAvatar &&
-                    existing != null &&
-                    existing.isGpuSkinned &&
-                    !existing.hasOwnedFaces &&
-                    wantsDedicatedMorphFaces
-                val needsAvatarMorphOwnershipDowngrade = o.isAvatar &&
-                    existing != null &&
-                    existing.isGpuSkinned &&
-                    existing.hasOwnedFaces &&
-                    !isSelfAv &&
-                    !wantsDedicatedMorphFaces
-                if (existing != null && existing.signature == sig && !needsAvatarMorphOwnershipUpgrade && !needsAvatarMorphOwnershipDowngrade) {
+                if (existing != null && existing.signature == sig) {
                     // Keep active drawn object when signature is unchanged.
                 } else if (created >= budget.maxCreatePerSync) {
                     forceSync = true
@@ -1199,19 +1203,9 @@ internal class WorldRendererSceneSyncDelegate(
                             avatarState?.effectiveVertexMorphs ?: ClassicVertexMorphWeights.NEUTRAL
                         }
                         val avatarMorphRev = avatarState?.vertexMorphRevision ?: 0L
-                        val compactedAvatar = if (useGpuAvatar) {
-                            if (isSelfAv || avatarState?.vertexMorphEligible == true) {
-                                avatarState?.cachedBodyCompactedMesh ?: AvatarBodyMesh.COMPACTED_MESH
-                            } else {
-                                AvatarBodyMesh.COMPACTED_MESH
-                            }
-                        } else {
-                            null
-                        }
-                        val needsDedicatedGpuBody = isSelfAv || !avatarVertexMorphs.isNeutral
                         val activeJoints: IntArray?
-                        var avatarOwnedFaces: BooleanArray? = null
-                        val faces = if (useGpuAvatar && compactedAvatar != null) {
+                        val avatarMorphTargetBuffer: MorphTargetBuffer?
+                        val faces = if (useGpuAvatar) {
                             val neutralCompacted = AvatarBodyMesh.COMPACTED_MESH
                             val neutralMaxIdx = (neutralCompacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
                             val neutralCacheKey = RiggedMeshCacheKey(
@@ -1234,30 +1228,19 @@ internal class WorldRendererSceneSyncDelegate(
                                 }
                                 builtNeutral
                             }
-                            if (needsDedicatedGpuBody) {
-                                activeJoints = compactedAvatar.activeJointIndices
-                                val dedicatedMorphFaces = avatarRenderer.buildDedicatedMorphableAvatarBodyFaces(compactedAvatar)
-                                val split = SplitAvatarBodyOwnership.assembleSplitBody(
-                                    sharedNeutralFaces = sharedNeutralFaces,
-                                    dedicatedMorphableFaces = dedicatedMorphFaces,
-                                    faceIndexOf = { it.faceIndex },
-                                )
-                                if (split != null) {
-                                    avatarOwnedFaces = split.ownedFaces
-                                    split.faces
-                                } else {
-                                    for (f in dedicatedMorphFaces) f.destroy(engine)
-                                    avatarRenderer.buildGpuSkinnedAvatarBodyFaces(compactedAvatar, dedicated = true)
-                                }
+                            activeJoints = riggedCompactedActiveJoints[neutralCacheKey] ?: neutralCompacted.activeJointIndices
+                            avatarMorphTargetBuffer = if (sharedNeutralFaces.isNotEmpty()) {
+                                ensureSharedAvatarMorphTargetBuffer()
                             } else {
-                                activeJoints = riggedCompactedActiveJoints[neutralCacheKey] ?: neutralCompacted.activeJointIndices
-                                sharedNeutralFaces
+                                null
                             }
+                            sharedNeutralFaces
                         } else {
                             activeJoints = null
+                            avatarMorphTargetBuffer = null
                             avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
                         }
-                        val ownsAvatarFaces = !useGpuAvatar || (needsDedicatedGpuBody && avatarOwnedFaces == null)
+                        val ownsAvatarFaces = !useGpuAvatar
                         val boneCount = if (useGpuAvatar && activeJoints != null) activeJoints.size else 0
                         val avatarJointBounds = if (useGpuAvatar && activeJoints != null) {
                             AvatarBodyMesh.COMPACTED_JOINT_BOUNDS
@@ -1273,7 +1256,7 @@ internal class WorldRendererSceneSyncDelegate(
                                 jointBounds = avatarJointBounds,
                             )
                         buildDrawn(
-                            o, sig, faces, ownsFaces = ownsAvatarFaces, ownedFaces = avatarOwnedFaces, ownerAvatarLocalId = o.localId,
+                            o, sig, faces, ownsFaces = ownsAvatarFaces, ownedFaces = null, ownerAvatarLocalId = o.localId,
                             jointBounds = avatarJointBounds,
                             initialPosedBounds = if (hasInitialBounds) initialPosedBoundsScratch else null,
                             isGpuSkinned = useGpuAvatar, boneCount = boneCount,
@@ -1281,9 +1264,13 @@ internal class WorldRendererSceneSyncDelegate(
                             castShadows = castShadows,
                             isSelfAvatar = isSelfAv, geometryKind = geomKind,
                             pendingSceneAdditions = sceneAddBatch,
+                            morphTargetBuffer = avatarMorphTargetBuffer,
                         )?.also { avatarDrawn ->
                             if (useGpuAvatar) {
                                 avatarRenderer.uploadInitialAvatarBodyBones(o.localId, o.scale.z, avatarDrawn, rm)
+                                if (avatarDrawn.morphTargetBuffer != null) {
+                                    avatarRenderer.uploadAvatarBodyMorphWeights(avatarVertexMorphs, avatarDrawn, rm)
+                                }
                             }
                             avatarDrawn.appliedPoseRevision = avatarState?.poseRevision ?: -1L
                             avatarDrawn.appliedVertexMorphRevision = avatarMorphRev
@@ -2189,6 +2176,13 @@ internal class WorldRendererSceneSyncDelegate(
         )
     }
 
+    fun isAvatarSkinSubsurfaceAllowed(masked: Boolean = false): Boolean = with(host) {
+        WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+            tierPolicy = RenderTierPolicy.forTier(deviceTier),
+            materialReady = if (masked) materials.isAvatarSkinSssMaskReady else materials.isAvatarSkinSssReady,
+        )
+    }
+
     fun isTwoPassBlendAllowed(litBlendAllowed: Boolean = host.isLitBlendAllowed()): Boolean = with(host) {
         WorldRenderOptimization.isTwoPassBlendAllowed(
             batterySaverActive = effectiveBatterySaver,
@@ -2273,11 +2267,21 @@ internal class WorldRendererSceneSyncDelegate(
                     b.skinning(d.boneCount)
                 }
             }
+            val mtb = d.morphTargetBuffer
+            val morphFaceOffsets = if (mtb != null) {
+                b.morphing(mtb)
+                AvatarBodyMesh.MORPH_TARGETS.faceVertexOffsets
+            } else {
+                null
+            }
             for ((primIdx, faceIdx) in faceIndices.withIndex()) {
                 val f = d.faces[faceIdx]
                 val mi = d.faceMaterials[faceIdx] ?: hiddenFaceMaterial()
                 b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                 b.material(primIdx, mi)
+                if (morphFaceOffsets != null) {
+                    b.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))
+                }
             }
             b.boundingBox(d.localBoundingBox)
                 .priority(priority)
@@ -2290,6 +2294,9 @@ internal class WorldRendererSceneSyncDelegate(
                 b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, waterLayerMaskValues)
             }
             b.build(engine, entity)
+            if (mtb != null) {
+                avatarRenderer.applyMorphWeightsToEntity(entity, d.appliedVertexMorphs, rm)
+            }
             if (addToScene) {
                 if (d.owner === scene) sceneAddBatch.removeIfPresent(entity)
                 d.owner.addEntity(entity)
@@ -2617,6 +2624,10 @@ internal class WorldRendererSceneSyncDelegate(
         specularKhrOverride: TextureTransform? = null,
         specularChannelMask: Float? = null,
         extendedPbrTextures: ResolvedExtendedPbrTextures? = null,
+        transmissionThicknessTextureOverride: Texture? = null,
+        transmissionKhrOverride: TextureTransform? = null,
+        thicknessKhrOverride: TextureTransform? = null,
+        transmissionThicknessChannelMask: Float = TransmissionThicknessChannelMask.NONE,
         fallbackLuminanceBumpTex: GpuTexture? = null,
         priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
         distanceSq: Float = 0f,
@@ -2640,21 +2651,41 @@ internal class WorldRendererSceneSyncDelegate(
                         baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
                     ) to if (masked) "prim_mask" else "prim"
                 }
+                val isSkinFace = isClassicAvatarSkinFace(f.faceIndex)
                 return if (tex != null && tex.hasAlpha) {
-                    materials.faceLitMasked(
-                        baseApp,
-                        tex.texture,
-                        AVATAR_SKIN_PBR,
-                        cutoff = 0.5f,
-                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-                    ) to "prim_lit_mask"
+                    if (isSkinFace && isAvatarSkinSubsurfaceAllowed(masked = true)) {
+                        materials.faceAvatarSkinSubsurfaceMasked(
+                            baseApp,
+                            tex.texture,
+                            AVATAR_SKIN_PBR,
+                            cutoff = 0.5f,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                        ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+                    } else {
+                        materials.faceLitMasked(
+                            baseApp,
+                            tex.texture,
+                            AVATAR_SKIN_PBR,
+                            cutoff = 0.5f,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                        ) to "prim_lit_mask"
+                    }
                 } else {
-                    materials.faceLit(
-                        baseApp,
-                        tex?.texture,
-                        AVATAR_SKIN_PBR,
-                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-                    ) to "prim_lit"
+                    if (isSkinFace && isAvatarSkinSubsurfaceAllowed(masked = false)) {
+                        materials.faceAvatarSkinSubsurface(
+                            baseApp,
+                            tex?.texture,
+                            AVATAR_SKIN_PBR,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                        ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
+                    } else {
+                        materials.faceLit(
+                            baseApp,
+                            tex?.texture,
+                            AVATAR_SKIN_PBR,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                        ) to "prim_lit"
+                    }
                 }
             }
             val app = faceApp(o, f) ?: WHITE_APPEARANCE
@@ -2797,46 +2828,77 @@ internal class WorldRendererSceneSyncDelegate(
             val extSheenNeedsSrgb = extPbr?.sheenUsesSrgb == true && extPbr.sheenTex?.requiresShaderSrgbDecode == true
             val extAnisotropyTex = extPbr?.anisotropyTex?.texture
             val extAnisotropyKhr = extPbr?.anisotropyKhr
+            val useBomSkinSubsurface = isNonPbrBomSkinFace(
+                isBom = isBom,
+                bomSlot = effectiveResolvedBase.bomSlot,
+                pbr = resolved,
+                legacyMaterial = legacyMat,
+                hud = hud,
+                fullbright = app.fullbright,
+                shininess = app.shininess,
+            )
             return when (shader) {
                 WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                     hiddenFaceMaterial() to "hidden"
 
                 WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
-                    materials.faceLitMasked(
-                        app, tex?.texture, effectivePbr, khr,
-                        effectiveNormalTexture, normalKhr,
-                        mrTex?.texture, mrKhr,
-                        emissiveTex?.texture, emissiveKhr,
-                        cutoff = resolvedAlpha.alphaCutoff,
-                        emissiveMask = emissiveMask,
-                        legacyNormalUv = legacyNormalUv,
-                        normalMapIsRg8 = normalMapIsRg8,
-                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
-                        emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
-                        isolationKey = isolationKey,
-                        occlusionTexture = occlusionTex?.texture,
-                        occlusionKhr = occlusionKhr,
-                        specularTexture = effectiveSpecularTexture,
-                        specularKhr = specularKhr,
-                        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
-                        specularChannelMask = effectiveSpecularChannelMask,
-                        clearcoatTexture = extClearcoatTex,
-                        clearcoatKhr = extClearcoatKhr,
-                        clearcoatChannelMask = extClearcoatMask,
-                        clearcoatNormalTexture = extClearcoatNormalTex,
-                        clearcoatNormalKhr = extClearcoatNormalKhr,
-                        clearcoatNormalMapIsRg8 = extClearcoatNormalIsRg8,
-                        sheenTexture = extSheenTex,
-                        sheenKhr = extSheenKhr,
-                        sheenChannelMask = extSheenMask,
-                        sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
-                        anisotropyTexture = extAnisotropyTex,
-                        anisotropyKhr = extAnisotropyKhr,
-                    ) to WorldRenderOptimization.selectLitExtShaderPath(
-                        baseShaderPath = "prim_lit_mask",
-                        hasExtendedTexture = hasExtPbrTextures,
-                        extMaterialReady = materials.isPrimLitExtMaskReady,
-                    )
+                    if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = true)) {
+                        materials.faceAvatarSkinSubsurfaceMasked(
+                            app, tex?.texture, effectivePbr, khr,
+                            effectiveNormalTexture, normalKhr,
+                            mrTex?.texture, mrKhr,
+                            emissiveTex?.texture, emissiveKhr,
+                            cutoff = resolvedAlpha.alphaCutoff,
+                            emissiveMask = emissiveMask,
+                            legacyNormalUv = legacyNormalUv,
+                            normalMapIsRg8 = normalMapIsRg8,
+                            baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                            isolationKey = isolationKey,
+                            occlusionTexture = occlusionTex?.texture,
+                            occlusionKhr = occlusionKhr,
+                            specularTexture = effectiveSpecularTexture,
+                            specularKhr = specularKhr,
+                            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                            specularChannelMask = effectiveSpecularChannelMask,
+                        ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+                    } else {
+                        materials.faceLitMasked(
+                            app, tex?.texture, effectivePbr, khr,
+                            effectiveNormalTexture, normalKhr,
+                            mrTex?.texture, mrKhr,
+                            emissiveTex?.texture, emissiveKhr,
+                            cutoff = resolvedAlpha.alphaCutoff,
+                            emissiveMask = emissiveMask,
+                            legacyNormalUv = legacyNormalUv,
+                            normalMapIsRg8 = normalMapIsRg8,
+                            baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                            isolationKey = isolationKey,
+                            occlusionTexture = occlusionTex?.texture,
+                            occlusionKhr = occlusionKhr,
+                            specularTexture = effectiveSpecularTexture,
+                            specularKhr = specularKhr,
+                            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                            specularChannelMask = effectiveSpecularChannelMask,
+                            clearcoatTexture = extClearcoatTex,
+                            clearcoatKhr = extClearcoatKhr,
+                            clearcoatChannelMask = extClearcoatMask,
+                            clearcoatNormalTexture = extClearcoatNormalTex,
+                            clearcoatNormalKhr = extClearcoatNormalKhr,
+                            clearcoatNormalMapIsRg8 = extClearcoatNormalIsRg8,
+                            sheenTexture = extSheenTex,
+                            sheenKhr = extSheenKhr,
+                            sheenChannelMask = extSheenMask,
+                            sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
+                            anisotropyTexture = extAnisotropyTex,
+                            anisotropyKhr = extAnisotropyKhr,
+                        ) to WorldRenderOptimization.selectLitExtShaderPath(
+                            baseShaderPath = "prim_lit_mask",
+                            hasExtendedTexture = hasExtPbrTextures,
+                            extMaterialReady = materials.isPrimLitExtMaskReady,
+                        )
+                    }
 
                 WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
                     if (!hud && o.reflectionProbe?.isMirror == true &&
@@ -2857,6 +2919,25 @@ internal class WorldRendererSceneSyncDelegate(
                             baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                             isolationKey = isolationKey,
                         ) to RenderTierPolicy.MATERIAL_PRIM_MIRROR
+                    } else if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = false)) {
+                        materials.faceAvatarSkinSubsurface(
+                            app, tex?.texture, effectivePbr, khr,
+                            effectiveNormalTexture, normalKhr,
+                            mrTex?.texture, mrKhr,
+                            emissiveTex?.texture, emissiveKhr,
+                            emissiveMask = emissiveMask,
+                            legacyNormalUv = legacyNormalUv,
+                            normalMapIsRg8 = normalMapIsRg8,
+                            baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                            isolationKey = isolationKey,
+                            occlusionTexture = occlusionTex?.texture,
+                            occlusionKhr = occlusionKhr,
+                            specularTexture = effectiveSpecularTexture,
+                            specularKhr = specularKhr,
+                            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                            specularChannelMask = effectiveSpecularChannelMask,
+                        ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
                     } else {
                         materials.faceLit(
                             app, tex?.texture, effectivePbr, khr,
@@ -2955,6 +3036,10 @@ internal class WorldRendererSceneSyncDelegate(
                         specularKhr = specularKhr,
                         specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
                         specularChannelMask = effectiveSpecularChannelMask,
+                        transmissionThicknessTexture = transmissionThicknessTextureOverride,
+                        transmissionKhr = transmissionKhrOverride,
+                        thicknessKhr = thicknessKhrOverride,
+                        transmissionThicknessChannelMask = transmissionThicknessChannelMask,
                     ) to RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
 
                 WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
@@ -3388,6 +3473,22 @@ internal class WorldRendererSceneSyncDelegate(
                         mediaId = null,
                         allowSecondaryMaps = allowSecondaryMaps,
                     ) { id -> AvatarAppearanceResolver.resolveSecondaryTexture(id, hasOwnerAvatar = false) }
+                    val transmissionId = if (allowSecondaryMaps && pbr != null && pbr.transmissionFactor > 0f) {
+                        AvatarAppearanceResolver.resolveSecondaryTexture(
+                            pbr.transmissionTextureId,
+                            hasOwnerAvatar = false,
+                        )
+                    } else {
+                        null
+                    }
+                    val thicknessId = if (allowSecondaryMaps && pbr != null && pbr.transmissionFactor > 0f) {
+                        AvatarAppearanceResolver.resolveSecondaryTexture(
+                            pbr.thicknessTextureId,
+                            hasOwnerAvatar = false,
+                        )
+                    } else {
+                        null
+                    }
                     val initialBaseColorSpace = baseColorSpaceForFace(
                         hud = false,
                         fullbright = app?.fullbright == true,
@@ -3515,6 +3616,26 @@ internal class WorldRendererSceneSyncDelegate(
                             targetDim = secondaryTargetMaxDimension,
                         )
                     }
+                    if (transmissionId != null) {
+                        referencedTextures += transmissionId
+                        val _ = fetchLinearSecondaryTexture(
+                            id = transmissionId,
+                            prioritize = false,
+                            prioTier = prioTier,
+                            distMeters = distMeters,
+                            targetDim = secondaryTargetMaxDimension,
+                        )
+                    }
+                    if (thicknessId != null && thicknessId != transmissionId) {
+                        referencedTextures += thicknessId
+                        val _ = fetchLinearSecondaryTexture(
+                            id = thicknessId,
+                            prioritize = false,
+                            prioTier = prioTier,
+                            distMeters = distMeters,
+                            targetDim = secondaryTargetMaxDimension,
+                        )
+                    }
                     val liveTex = if (effectiveId != null) gpuTextures.peekResident(effectiveId, baseColorSpace) else null
                     val liveNormalTex = if (normalId != null) gpuTextures.peekResident(normalId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) else null
                     val liveMrTex = if (mrId != null) gpuTextures.peekResident(mrId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
@@ -3553,10 +3674,47 @@ internal class WorldRendererSceneSyncDelegate(
                         packedTransform = staticPackedEntry?.outputTransform,
                     )
                     val liveStaticExtPbr = peekResidentExtendedPbrTextures(staticExtPlan)
+                    val liveTransmissionTex = if (transmissionId != null) {
+                        gpuTextures.peekResident(transmissionId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+                    } else {
+                        null
+                    }
+                    val liveThicknessTex = when {
+                        thicknessId == null -> null
+                        thicknessId == transmissionId -> liveTransmissionTex
+                        else -> gpuTextures.peekResident(thicknessId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+                    }
+                    val staticPackedRefractEntry = if (transmissionId != null && thicknessId != null && transmissionId != thicknessId && pbr != null) {
+                        val splitKey = SplitTransmissionThicknessKey(
+                            transmissionTextureId = transmissionId,
+                            transmissionTransform = pbr.transmissionTextureTransform,
+                            thicknessTextureId = thicknessId,
+                            thicknessTransform = pbr.thicknessTextureTransform,
+                            targetMaxDimension = secondaryTargetMaxDimension,
+                        )
+                        val packedCpu = splitTransmissionThicknessPackCache.getOrEnqueue(
+                            key = splitKey,
+                            fetchUncompressed = { id, dim -> textureFetcherRef.awaitTexture(id, dim) },
+                            onReady = { forceSync = true },
+                        )
+                        if (packedCpu != null) splitTransmissionThicknessGpuCache.getOrUpload(splitKey, packedCpu) else null
+                    } else {
+                        null
+                    }
+                    val staticRefractSel = resolveProgressiveTransmissionThickness(
+                        transmissionTextureId = transmissionId,
+                        transmissionTransform = pbr?.transmissionTextureTransform ?: TextureTransform(),
+                        thicknessTextureId = thicknessId,
+                        thicknessTransform = pbr?.thicknessTextureTransform ?: TextureTransform(),
+                        transmissionTexture = liveTransmissionTex?.let { FilamentTransmissionThicknessBinding(it.texture, it.isPreviewMip) },
+                        thicknessTexture = liveThicknessTex?.let { FilamentTransmissionThicknessBinding(it.texture, it.isPreviewMip) },
+                        packedTexture = staticPackedRefractEntry?.let { FilamentTransmissionThicknessBinding(it.texture, false) },
+                        packedTransform = staticPackedRefractEntry?.outputTransform,
+                    )
                     if (liveTex?.isPreviewMip == true || liveNormalTex?.isPreviewMip == true ||
                         liveMrTex?.isPreviewMip == true || liveOcclusionTex?.isPreviewMip == true ||
                         liveEmissiveTex?.isPreviewMip == true || staticSpecSel.texture?.isPreviewMip == true ||
-                        liveStaticExtPbr.hasPreviewMip
+                        liveStaticExtPbr.hasPreviewMip || staticRefractSel.texture?.isPreviewMip == true
                     ) {
                         hasPreviewMip = true
                     }
@@ -3576,6 +3734,10 @@ internal class WorldRendererSceneSyncDelegate(
                         specularKhrOverride = if (staticSpecSel.texture != null) staticSpecSel.transform else null,
                         specularChannelMask = staticSpecSel.channelMask,
                         extendedPbrTextures = liveStaticExtPbr,
+                        transmissionThicknessTextureOverride = staticRefractSel.texture?.texture,
+                        transmissionKhrOverride = if (staticRefractSel.texture != null) staticRefractSel.transmissionTransform else null,
+                        thicknessKhrOverride = if (staticRefractSel.texture != null) staticRefractSel.thicknessTransform else null,
+                        transmissionThicknessChannelMask = staticRefractSel.channelMask,
                         allowSecondaryMaps = allowSecondaryMaps,
                         resolvedBase = resolvedBase,
                     )
@@ -3675,6 +3837,7 @@ internal class WorldRendererSceneSyncDelegate(
         meshLod: String? = null,
         geometryKind: String = "Prim",
         pendingSceneAdditions: EntityBatchBuffer? = null,
+        morphTargetBuffer: MorphTargetBuffer? = null,
     ): Drawn? {
         with(host) {
             if (faces.isEmpty()) return null
@@ -3776,10 +3939,19 @@ internal class WorldRendererSceneSyncDelegate(
             if (skinningBuffer != null) {
                 b.skinning(skinningBuffer, boneCount, 0)
             }
+            val morphFaceOffsets = if (morphTargetBuffer != null) {
+                b.morphing(morphTargetBuffer)
+                AvatarBodyMesh.MORPH_TARGETS.faceVertexOffsets
+            } else {
+                null
+            }
             for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
                 b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                 b.material(primIdx, initialMaterials[faceIdx]!!)
+                if (morphFaceOffsets != null) {
+                    b.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))
+                }
             }
             b.boundingBox(localBoundingBox)
                 .priority(splitPlan.primaryPriority)
@@ -3808,10 +3980,16 @@ internal class WorldRendererSceneSyncDelegate(
                 if (skinningBuffer != null) {
                     bb.skinning(skinningBuffer, boneCount, 0)
                 }
+                if (morphTargetBuffer != null) {
+                    bb.morphing(morphTargetBuffer)
+                }
                 for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                     val f = faces[faceIdx]
                     bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                     bb.material(primIdx, initialMaterials[faceIdx]!!)
+                    if (morphFaceOffsets != null) {
+                        bb.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))
+                    }
                 }
                 bb.boundingBox(localBoundingBox)
                     .priority(splitPlan.blendPriority ?: FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -3847,6 +4025,7 @@ internal class WorldRendererSceneSyncDelegate(
                 isGpuSkinned = isGpuSkinned,
                 boneCount = boneCount,
                 skinningBuffer = skinningBuffer,
+                morphTargetBuffer = morphTargetBuffer,
                 activeJointIndices = activeJointIndices,
                 appliedCastShadows = effectiveCastShadows,
                 isSelfAvatar = isSelfAvatar,
@@ -3882,4 +4061,40 @@ internal class WorldRendererSceneSyncDelegate(
             }
         }
     }
+
+    private fun ensureSharedAvatarMorphTargetBuffer(): MorphTargetBuffer = with(host) {
+        sharedAvatarMorphTargetBufferCache.getOrCreate {
+            val table = AvatarBodyMesh.MORPH_TARGETS
+            val mtb = MorphTargetBuffer.Builder()
+                .vertexCount(table.totalVertices)
+                .count(table.targetCount)
+                .withPositions(true)
+                .withTangents(true)
+                .build(engine)
+            try {
+                for (target in table.targets) {
+                    mtb.setPositionsAt(engine, target.targetIndex, target.positionDeltas, table.totalVertices)
+                    mtb.setTangentsAt(engine, target.targetIndex, target.morphedTangents, table.totalVertices)
+                }
+                mtb
+            } catch (t: Throwable) {
+                engine.destroyMorphTargetBuffer(mtb)
+                throw t
+            }
+        }
+    }
 }
+
+/**
+ * Resolve the per-primitive `MorphTargetBuffer` vertex offset for an avatar body face.
+ *
+ * Consolidated avatar body faces (`isConsolidated == true`) already bake each face's base vertex
+ * into the shared `IndexBuffer`, so `gl_VertexID` indexes directly into the consolidated
+ * `MorphTargetBuffer` at offset `0`. Non-consolidated single-face buffers index from `0` and
+ * therefore offset into the shared `MorphTargetBuffer` by `faceVertexOffsets[faceIndex]`.
+ */
+internal fun resolveAvatarMorphVertexOffset(
+    faceIndex: Int,
+    isConsolidated: Boolean,
+    faceVertexOffsets: IntArray = AvatarBodyMesh.MORPH_TARGETS.faceVertexOffsets,
+): Int = if (isConsolidated) 0 else faceVertexOffsets.getOrElse(faceIndex) { 0 }

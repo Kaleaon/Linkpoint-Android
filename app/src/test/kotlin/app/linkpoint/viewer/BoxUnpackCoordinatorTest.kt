@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -2156,6 +2157,46 @@ class BoxUnpackCoordinatorTest {
 
         assertEquals(listOf(destFolderId to "Cyber Jacket Demo"), gateway.tryOnCalls)
         assertTrue("Standard wearFolder should not be called when tryOn=true", gateway.wearCalls.isEmpty())
-        assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Done)
+        val done = coordinator.unpackProgress.value as? UnpackProgressState.Done
+        assertNotNull("Expected Done state", done)
+        assertEquals(destFolderId, done!!.destFolderId)
+        assertEquals(2, done.unpackedItemCount)
+        assertNull("Rezzed object unpack should not set sourceBoxItemId", done.sourceBoxItemId)
+    }
+
+    @Test
+    fun unpackBoxItemPopulatesCompletionMetadataOnDoneState() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val boxItem = sampleBoxItem("Cyber Jacket Box")
+        val objFullId = UUID.randomUUID()
+        gateway.onRez = {
+            gateway.sceneObjects.add(
+                SimObject(
+                    localId = 909L,
+                    fullId = objFullId,
+                    ownerId = selfId,
+                    position = Vec3(128f, 128f, 30f),
+                ),
+            )
+            Vec3(128f, 128f, 30f)
+        }
+        gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 3))
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            repeat(3) {
+                val _ = gateway.addFolderItem(folderId)
+            }
+        }
+
+        val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+        coordinator.unpackBoxItem(boxItem, alsoTryOn = false)
+        advanceUntilIdle()
+
+        val done = coordinator.unpackProgress.value as? UnpackProgressState.Done
+        assertNotNull("Expected Done state after inventory box unpack", done)
+        assertEquals(destFolderId, done!!.destFolderId)
+        assertEquals(3, done.unpackedItemCount)
+        assertEquals(boxItem.id, done.sourceBoxItemId)
+        assertEquals(listOf(909L), gateway.takeCalls)
     }
 }

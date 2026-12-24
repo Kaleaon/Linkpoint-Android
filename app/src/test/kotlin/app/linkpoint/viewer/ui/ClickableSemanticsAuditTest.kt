@@ -83,4 +83,27 @@ class ClickableSemanticsAuditTest {
             ClickableSemanticsScanner.scanSource("components/LinkpointUiAudio.kt", sampleSource).isEmpty(),
         )
     }
+
+    @Test
+    fun scannerMasksDoubleQuoteCharLiteralsWithoutHidingSubsequentCalls() {
+        val sourceWithCharLiterals =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.Modifier
+            fun LexerSample(ch: Char) {
+                val quote = ch == '"' || ch == '\"' || ch == '\'' || ch == '\\'
+                val missingSemantics = Modifier.audioCombinedClickable(
+                    onClick = {},
+                )
+            }
+            """.trimIndent()
+
+        val violations = ClickableSemanticsScanner.scanSource("LexerSample.kt", sourceWithCharLiterals)
+        assertEquals(
+            "Expected 2 violations (missing role and onClickLabel) after char literals, got:\n" +
+                violations.joinToString("\n"),
+            2,
+            violations.size,
+        )
+    }
 }

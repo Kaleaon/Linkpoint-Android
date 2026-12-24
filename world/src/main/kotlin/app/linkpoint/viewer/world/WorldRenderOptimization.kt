@@ -1688,6 +1688,8 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_EXT = "prim_lit_ext"
     const val SHADER_PATH_PRIM_LIT_EXT_MASK = "prim_lit_ext_mask"
     const val SHADER_PATH_PRIM_LIT_EXT_BLEND = "prim_lit_ext_blend"
+    const val SHADER_PATH_AVATAR_SKIN_SSS = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
+    const val SHADER_PATH_AVATAR_SKIN_SSS_MASK = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
 
     /**
      * Whether lit translucent blending (`prim_lit_blend` / `prim_lit_blend_2pass`) is permitted
@@ -1746,6 +1748,15 @@ object WorldRenderOptimization {
         primLitRefractReady
 
     /**
+     * Whether dedicated Filament subsurface avatar skin rendering (`avatar_skin_sss` /
+     * `avatar_skin_sss_mask`) is permitted under the active [tierPolicy] and material readiness.
+     */
+    fun isAvatarSkinSubsurfaceAllowed(
+        tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
+        materialReady: Boolean = true,
+    ): Boolean = tierPolicy.allowAvatarSkinSubsurface && materialReady
+
+    /**
      * Whether attaching the optional or tier-deferred material [materialName] via
      * `WorldRenderer.attachOptionalMaterial` must trigger `forceSync = true` so existing
      * scene faces re-evaluate their shader binding on the next sync pass.
@@ -1759,6 +1770,8 @@ object WorldRenderOptimization {
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
         -> true
 
         else -> false

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -85,6 +86,10 @@ class VisualLensBitmapResolverTest {
         assertEquals(
             VisualLensFallbackReason.BLANK_OR_NULL_TEXTURE,
             VisualLensBitmapResolver.evaluatePrimFaceForTextureRead(standardFace(textureId = FaceAppearance.BLANK_ID)),
+        )
+        assertEquals(
+            VisualLensFallbackReason.BLANK_OR_NULL_TEXTURE,
+            VisualLensBitmapResolver.evaluatePrimFaceForTextureRead(standardFace(textureId = AvatarTextureSlots.BOM_HEAD)),
         )
         assertEquals(
             VisualLensFallbackReason.NON_STANDARD_UV,

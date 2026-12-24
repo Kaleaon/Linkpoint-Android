@@ -5,6 +5,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import java.nio.ByteBuffer
 import kotlin.math.abs
@@ -32,7 +33,9 @@ object VisualLensBitmapResolver {
     fun evaluatePrimFaceForTextureRead(face: FaceAppearance?): VisualLensFallbackReason {
         if (face == null) return VisualLensFallbackReason.NO_TEXTURE_ENTRY
         if (face.hasMedia) return VisualLensFallbackReason.SHARED_MEDIA_FACE
-        if (!face.hasTexture) return VisualLensFallbackReason.BLANK_OR_NULL_TEXTURE
+        if (!face.hasTexture || AvatarTextureSlots.isBomSentinel(face.textureId)) {
+            return VisualLensFallbackReason.BLANK_OR_NULL_TEXTURE
+        }
         if (hasNonStandardUvMapping(face)) return VisualLensFallbackReason.NON_STANDARD_UV
         return VisualLensFallbackReason.NONE
     }
