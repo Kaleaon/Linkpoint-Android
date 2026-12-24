@@ -286,4 +286,49 @@ class DestructiveActionGuardsTest {
             app.linkpoint.viewer.ui.components.UndoSnackbarTimeoutRegistry.resolve(hostState, UNDO_SNACKBAR_TIMEOUT_MS),
         )
     }
+
+    @Test
+    fun undoSnackbarRestoresClearedBlacklistSnapshotAndRevokesSessionExemption() = runBlocking {
+        val store = app.linkpoint.core.scene.AssetBlacklistStore()
+        var nowMs = 10_000L
+        val coordinator = app.linkpoint.core.scene.GriefGuardCoordinator(
+            blacklistStore = store,
+            clock = { nowMs },
+        )
+        val emitterId = java.util.UUID.randomUUID()
+        val _ = coordinator.recordParticleEmission(emitterId, null, spriteCount = 320, maxParticles = 400)
+        nowMs += 1_200L
+        val _ = coordinator.recordParticleEmission(emitterId, null, spriteCount = 320, maxParticles = 400)
+        val snapshotEntry = store.state.value.temporaryEntries.single { it.id == emitterId }
+
+        assertTrue(store.remove(emitterId))
+        coordinator.markSessionExempt(emitterId)
+        assertTrue(coordinator.isSessionExempt(emitterId))
+
+        val hostState = SnackbarHostState()
+        val job = launch {
+            val undone = showUndoSnackbar(
+                hostState = hostState,
+                message = "Restored emitter",
+                undoLabel = "Undo",
+                timeoutMs = 2_000L,
+            ) {
+                val _ = store.restoreTemporary(listOf(snapshotEntry))
+                val _ = coordinator.revokeSessionExempt(emitterId)
+            }
+            assertTrue(undone)
+        }
+
+        var attempts = 0
+        while (hostState.currentSnackbarData == null && attempts < 100) {
+            delay(10)
+            attempts++
+        }
+        hostState.currentSnackbarData!!.performAction()
+        job.join()
+
+        assertTrue(store.state.value.isTemporary(emitterId))
+        assertEquals(snapshotEntry, store.state.value.temporaryEntries.single { it.id == emitterId })
+        assertFalse(coordinator.isSessionExempt(emitterId))
+    }
 }

@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">清除临时</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="other">恢复 %1$d 个临时隐藏的项目？完成后可以立即撤销。</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">清除临时隐藏？</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="other">已清除 %1$d 个临时隐藏</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">复制 %1$s 的 UUID</string>
     <string name="blacklist_empty">任何物品、相机或资产均不列入黑名单。</string>
     <string name="blacklist_empty_filtered">无法匹配当前过滤器的黑名单条目 。</string>
     <string name="blacklist_filter_all">全部( A)</string>
@@ -8,6 +16,9 @@
     <string name="blacklist_filter_temporary">临时</string>
     <string name="blacklist_play_sound">播放声音</string>
     <string name="blacklist_restore">恢复</string>
+    <string name="blacklist_restore_permanent_confirm_message">要将 %1$s 从永久黑名单中移除吗？移除后会立即重新显示。</string>
+    <string name="blacklist_restore_permanent_confirm_title">恢复永久黑名单项目？</string>
+    <string name="blacklist_restored_snackbar">已恢复 %1$s</string>
     <string name="blacklist_scope_permanent">常设</string>
     <string name="blacklist_scope_temporary">临时</string>
     <string name="blacklist_search_label">按名称、 UUID 或区域搜索</string>
@@ -20,6 +31,7 @@
         <item quantity="other">%1$d临时</item>
     </plurals>
     <string name="blacklist_type_all">各类</string>
+    <string name="blacklist_unnamed_entry">未命名%1$s</string>
     <string name="calendar_duration_custom_label">自定义（分钟）</string>
     <string name="calendar_duration_label">时长</string>
     <string name="calendar_duration_minutes_chip">%1$d 分钟</string>

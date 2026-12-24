@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -23,12 +24,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,7 +44,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -50,9 +56,13 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
+import java.util.UUID
 
 private enum class BlacklistScopeFilter {
     ALL,
@@ -107,6 +117,59 @@ internal fun AssetBlacklistScreen(
         }
 
     val context = LocalContext.current
+    val snackbarHostState = LocalSnackbarHostState.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val clipLabel = stringResource(R.string.shell_more_block_uuid_clip_label)
+    val copiedTemplate = stringResource(R.string.commerce_upload_notice_copied_uuid)
+    val onCopyUuid: (UUID) -> Unit =
+        remember(clipboard, snackbarHostState, scope, clipLabel, copiedTemplate) {
+            { uuid ->
+                val _ = scope.launch {
+                    clipboard.setClipEntry(
+                        ClipData.newPlainText(clipLabel, uuid.toString()).toClipEntry(),
+                    )
+                    val _ = snackbarHostState?.showSnackbar(copiedTemplate.format(uuid.toString()))
+                }
+            }
+        }
+    var pendingClearTemporary by remember { mutableStateOf(false) }
+    var pendingPermanentRestore by remember { mutableStateOf<BlacklistDisplayRow?>(null) }
+
+    fun resolveDisplayName(entry: AssetBlacklistEntry): String {
+        val typeLabel = context.getString(entry.type.labelRes())
+        return entry.name.ifBlank {
+            host.session.knownName(entry.id)?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.blacklist_unnamed_entry, typeLabel)
+        }
+    }
+
+    fun performRestore(
+        row: BlacklistDisplayRow,
+        displayName: String,
+    ) {
+        if (row.entry.type == AssetBlacklistType.SOUND && previewingSoundId == row.entry.id) {
+            host.inventorySoundPreview.stop()
+        }
+        val removed = host.removeFromAssetBlacklist(row.entry.id)
+        if (removed && snackbarHostState != null) {
+            val message = context.getString(R.string.blacklist_restored_snackbar, displayName)
+            val undoLabel = context.getString(R.string.shell_undo_action)
+            val _ = scope.launch {
+                val _ = showUndoSnackbar(
+                    hostState = snackbarHostState,
+                    message = message,
+                    undoLabel = undoLabel,
+                ) {
+                    val _ = host.restoreBlacklistEntry(
+                        entry = row.entry,
+                        isPermanent = row.isPermanent,
+                    )
+                }
+            }
+        }
+    }
+
     val filtered =
         remember(allRows, scopeFilter, typeFilter, search, context) {
             val q = search.trim().lowercase()
@@ -173,7 +236,7 @@ internal fun AssetBlacklistScreen(
                     Spacer(Modifier.weight(1f))
                     if (snapshot.temporaryEntries.isNotEmpty()) {
                         ThemedButton(
-                            onClick = { host.clearTemporaryDerenders() },
+                            onClick = { pendingClearTemporary = true },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("blacklist_clear_temp_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
@@ -259,10 +322,7 @@ internal fun AssetBlacklistScreen(
                         key = { row -> "${if (row.isPermanent) "perm" else "temp"}:${row.entry.id}" },
                     ) { row ->
                         val entry = row.entry
-                        val displayName =
-                            entry.name.ifBlank {
-                                host.session.knownName(entry.id) ?: "—"
-                            }
+                        val displayName = resolveDisplayName(entry)
                         val scopeLabel =
                             if (row.isPermanent) {
                                 stringResource(R.string.blacklist_scope_permanent)
@@ -277,24 +337,15 @@ internal fun AssetBlacklistScreen(
                                 Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             supportingContent = {
-                                Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
-                                    Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        text = entry.id.toString(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             },
                             trailingContent = {
-                                if (entry.type == AssetBlacklistType.SOUND) {
-                                    val isPreviewing = previewingSoundId == entry.id
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (entry.type == AssetBlacklistType.SOUND) {
+                                        val isPreviewing = previewingSoundId == entry.id
                                         ThemedButton(
                                             onClick = {
                                                 if (isPreviewing) {
@@ -342,26 +393,26 @@ internal fun AssetBlacklistScreen(
                                                 ),
                                             )
                                         }
-                                        ThemedButton(
-                                            onClick = {
-                                                if (isPreviewing) {
-                                                    host.inventorySoundPreview.stop()
-                                                }
-                                                val _ = host.removeFromAssetBlacklist(entry.id)
-                                            },
-                                            modifier =
-                                            Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("blacklist_restore_${entry.id}"),
-                                            variant = ThemedButtonVariant.OUTLINED,
-                                        ) {
-                                            Text(stringResource(R.string.blacklist_restore))
-                                        }
                                     }
-                                } else {
+                                    ThemedIconButton(
+                                        onClick = { onCopyUuid(entry.id) },
+                                        modifier =
+                                        Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("blacklist_copy_uuid_${entry.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.Copy,
+                                            contentDescription = stringResource(R.string.blacklist_copy_uuid_cd, displayName),
+                                        )
+                                    }
                                     ThemedButton(
                                         onClick = {
-                                            val _ = host.removeFromAssetBlacklist(entry.id)
+                                            if (row.isPermanent) {
+                                                pendingPermanentRestore = row
+                                            } else {
+                                                performRestore(row, displayName)
+                                            }
                                         },
                                         modifier =
                                         Modifier
@@ -379,5 +430,58 @@ internal fun AssetBlacklistScreen(
                 }
             }
         }
+    }
+
+    if (pendingClearTemporary && snapshot.temporaryEntries.isNotEmpty()) {
+        val tempCount = snapshot.temporaryEntries.size
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.blacklist_clear_temporary_confirm_title),
+            message = pluralStringResource(
+                R.plurals.blacklist_clear_temporary_confirm_message,
+                tempCount,
+                tempCount,
+            ),
+            confirmLabel = stringResource(R.string.blacklist_clear_temporary),
+            onConfirm = {
+                val clearedEntries = snapshot.temporaryEntries
+                pendingClearTemporary = false
+                if (host.clearTemporaryDerenders() && clearedEntries.isNotEmpty() && snackbarHostState != null) {
+                    val message = context.resources.getQuantityString(
+                        R.plurals.blacklist_clear_temporary_snackbar,
+                        clearedEntries.size,
+                        clearedEntries.size,
+                    )
+                    val undoLabel = context.getString(R.string.shell_undo_action)
+                    val _ = scope.launch {
+                        val _ = showUndoSnackbar(
+                            hostState = snackbarHostState,
+                            message = message,
+                            undoLabel = undoLabel,
+                        ) {
+                            val _ = host.restoreTemporaryDerenders(clearedEntries)
+                        }
+                    }
+                }
+            },
+            onDismiss = { pendingClearTemporary = false },
+            confirmTestTag = "blacklist_clear_temp_confirm",
+            dismissTestTag = "blacklist_clear_temp_dismiss",
+        )
+    }
+
+    pendingPermanentRestore?.let { pendingRow ->
+        val targetName = resolveDisplayName(pendingRow.entry)
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.blacklist_restore_permanent_confirm_title),
+            message = stringResource(R.string.blacklist_restore_permanent_confirm_message, targetName),
+            confirmLabel = stringResource(R.string.blacklist_restore),
+            onConfirm = {
+                pendingPermanentRestore = null
+                performRestore(pendingRow, targetName)
+            },
+            onDismiss = { pendingPermanentRestore = null },
+            confirmTestTag = "blacklist_restore_permanent_confirm",
+            dismissTestTag = "blacklist_restore_permanent_dismiss",
+        )
     }
 }

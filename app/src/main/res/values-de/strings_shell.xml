@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">Klar vorübergehend</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">%1$d vorübergehend ausgeblendetes Element wiederherstellen? Du kannst dies direkt danach rückgängig machen.</item>
+        <item quantity="other">%1$d vorübergehend ausgeblendete Elemente wiederherstellen? Du kannst dies direkt danach rückgängig machen.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">Vorübergehende Ausblendungen leeren?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">%1$d vorübergehende Ausblendung geleert</item>
+        <item quantity="other">%1$d vorübergehende Ausblendungen geleert</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">UUID für %1$s kopieren</string>
     <string name="blacklist_empty">Keine Objekte, Avatare oder Assets werden auf die schwarze Liste gesetzt.</string>
     <string name="blacklist_empty_filtered">Keine Einträge auf der schwarzen Liste stimmen mit dem aktuellen Filter überein.</string>
     <string name="blacklist_filter_all">alle</string>
@@ -8,6 +18,9 @@
     <string name="blacklist_filter_temporary">Vorübergehend</string>
     <string name="blacklist_play_sound">Ton abspielen</string>
     <string name="blacklist_restore">Wiederherstellung</string>
+    <string name="blacklist_restore_permanent_confirm_message">%1$s aus der dauerhaften Sperrliste entfernen? Es wird sofort wieder angezeigt.</string>
+    <string name="blacklist_restore_permanent_confirm_title">Dauerhaft gesperrtes Element wiederherstellen?</string>
+    <string name="blacklist_restored_snackbar">%1$s wiederhergestellt</string>
     <string name="blacklist_scope_permanent">Dauerhaft</string>
     <string name="blacklist_scope_temporary">Vorübergehend</string>
     <string name="blacklist_search_label">Suche nach Name, UUID oder Region</string>
@@ -22,6 +35,7 @@
         <item quantity="other">%1$d vorübergehend</item>
     </plurals>
     <string name="blacklist_type_all">Alle Typen</string>
+    <string name="blacklist_unnamed_entry">Unbenannt (%1$s)</string>
     <string name="calendar_duration_custom_label">Benutzerdef. (Min.)</string>
     <string name="calendar_duration_label">Dauer</string>
     <string name="calendar_duration_minutes_chip">%1$d Min.</string>
