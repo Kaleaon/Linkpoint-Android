@@ -305,6 +305,7 @@ internal data class LinkpointSnackbarStyle(
     val actionContentColor: Color,
     val border: BorderStroke?,
     val elevation: Dp,
+    val tonalElevation: Dp = elevation,
 )
 
 internal fun resolveLinkpointSnackbarStyle(
@@ -357,6 +358,7 @@ internal fun resolveLinkpointSnackbarStyle(
         ShadowPolicy.BEVEL -> look.cardElevation
         ShadowPolicy.ELEVATED -> look.cardElevation.coerceAtLeast(6.dp)
     }
+    val tonalElevation = if (look.cardTonalElevation == 0.dp) 0.dp else elevation
     return LinkpointSnackbarStyle(
         shape = look.panelShape,
         containerColor = containerColor,
@@ -364,6 +366,7 @@ internal fun resolveLinkpointSnackbarStyle(
         actionContentColor = actionContentColor,
         border = border,
         elevation = elevation,
+        tonalElevation = tonalElevation,
     )
 }
 
@@ -466,7 +469,7 @@ fun LinkpointSnackbarHost(
                 contentColor = style.contentColor,
                 border = style.border,
                 useDefaultBorder = style.border != null,
-                tonalElevation = style.elevation,
+                tonalElevation = style.tonalElevation,
                 shadowElevation = style.elevation,
                 modifier = Modifier
                     .fillMaxWidth()

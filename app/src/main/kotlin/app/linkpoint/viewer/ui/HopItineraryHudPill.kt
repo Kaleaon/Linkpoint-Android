@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
@@ -107,6 +106,7 @@ fun HopItineraryHudPill(
             )
         },
     ) {
+        val densityTokens = look.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -115,7 +115,7 @@ fun HopItineraryHudPill(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 ThemedIconButton(
                     onClick = onToggleCollapsed,
@@ -187,7 +187,7 @@ fun HopItineraryHudPill(
                         .testTag("hop_hud_next_stop"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Explore,
+                        imageVector = LinkpointIcons.World.Compass,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

@@ -531,6 +531,7 @@ class HudOverlayContrastAndSafeAreaTest {
             LayoutPacks.WIN95,
             LayoutPacks.SKEUOMORPH,
             LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.BRUTALIST,
         )
         val chatPacks = LayoutPacks.ALL.filter {
             it.navChrome != NavChrome.LIQUID_GLASS &&
@@ -1303,5 +1304,19 @@ class HudOverlayContrastAndSafeAreaTest {
             assertEquals(HudOverlayCornerStyle.CHAMFER, resolveProjectedLookAtFrameStyle(pack, look, cs, extra).cornerStyle)
             assertEquals(HudOverlayCornerStyle.CHAMFER, resolveProjectedWorldLabelFrameStyle(pack, look, cs, extra).cornerStyle)
         }
+    }
+
+    @Test
+    fun hudOverlaySurfaceRequiresResolvedLookWithNoParameterlessOverload() {
+        val themeKt = Class.forName("app.linkpoint.viewer.theme.ThemeKt")
+        val methods = themeKt.declaredMethods.filter { it.name.startsWith("hudOverlaySurface") }
+        assertTrue(
+            "Expected ThemeKt to declare look-aware ColorScheme.hudOverlaySurface(ResolvedLook)",
+            methods.any { it.parameterCount == 2 },
+        )
+        assertTrue(
+            "Parameterless ColorScheme.hudOverlaySurface() must not exist; all overlays must pass ResolvedLook",
+            methods.none { it.parameterCount <= 1 },
+        )
     }
 }

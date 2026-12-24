@@ -1028,6 +1028,7 @@ private fun CameraTrackpadPane(
                             var twoFingerPanAccumX = 0f
                             var twoFingerPanAccumY = 0f
                             var twoFingerPanEngaged = false
+                            var pinchSeen = false
                             do {
                                 val event = awaitPointerEvent()
                                 val canceled = event.changes.any { it.isConsumed }
@@ -1041,12 +1042,14 @@ private fun CameraTrackpadPane(
                                         val pan = event.calculatePan()
                                         val startedInMouselook = cameraRig.mode == CameraMode.MOUSELOOK
                                         if (zoom.isFinite() && abs(zoom - 1f) > 0.001f) {
+                                            // A pinch wins over centroid drift until every finger lifts.
+                                            pinchSeen = true
                                             val deltaMeters = (1f - zoom) * TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS
                                             if (deltaMeters.isFinite()) {
                                                 cameraRig.zoom(deltaMeters)
                                             }
                                         }
-                                        if (!startedInMouselook && cameraRig.mode != CameraMode.MOUSELOOK) {
+                                        if (!pinchSeen && !startedInMouselook && cameraRig.mode != CameraMode.MOUSELOOK) {
                                             if (
                                                 pan.x.isFinite() &&
                                                 pan.y.isFinite() &&

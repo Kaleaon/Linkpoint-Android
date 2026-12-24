@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
@@ -238,7 +239,7 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         val lcarsExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS)
         val lcarsLook = LookResolver.resolve(LayoutPacks.LCARS, lcarsCs, lcarsExtra)
         val lcarsChrome = resolveMinimapResidentCalloutChrome(LayoutPacks.LCARS, lcarsLook, lcarsCs)
-        assertEquals(lcarsLook.borderStroke(color = lcarsCs.outlineVariant.copy(alpha = 0.65f)), lcarsChrome.border)
+        assertEquals(lcarsLook.borderStroke(color = lcarsCs.hudOverlayBorderColor(lcarsLook, minAlpha = 0.65f)), lcarsChrome.border)
 
         // Verify CardStyle.TONAL (M3_EXPRESSIVE) omits the callout border and uses surfaceContainerHigh.
         val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
