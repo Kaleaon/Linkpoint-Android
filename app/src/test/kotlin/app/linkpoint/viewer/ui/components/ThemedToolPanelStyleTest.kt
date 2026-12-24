@@ -251,12 +251,12 @@ class ThemedToolPanelStyleTest {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         val panelBody = src
             .substringAfter("fun ThemedToolPanel(")
-            .substringBefore("private fun PanelSpineDecoration(")
+            .substringBefore("internal fun shouldUseCompactTwoRowPanelHeader(")
 
         assertEquals(
             "ThemedToolPanel must render through a single Surface skeleton",
             1,
-            Regex("""Surface\s*\(""").findAll(panelBody).count(),
+            Regex("""\b(?:Themed)?Surface\s*\(""").findAll(panelBody).count(),
         )
         assertEquals(
             "ThemedToolPanel must delegate close affordance to a single ToolPanelCloseButton call",
@@ -275,7 +275,7 @@ class ThemedToolPanelStyleTest {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         val panelBody = src
             .substringAfter("fun ThemedToolPanel(")
-            .substringBefore("private fun PanelSpineDecoration(")
+            .substringBefore("internal fun PanelChromeHeader(")
 
         assertTrue(
             "ThemedToolChrome must expose LocalPanelHeaderFocusRequester",

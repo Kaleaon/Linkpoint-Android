@@ -155,11 +155,19 @@ class LinkpointLoadingStateTest {
         val kotlinFiles = mainKotlinRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue(kotlinFiles.isNotEmpty())
 
+        // Compact determinate/indeterminate controls deliberately share the skin-aware
+        // wrapper; its two Material fallback calls are the only permitted raw calls.
+        // Reject direct calls and aliased imports elsewhere, not branded identifier names.
+        val rawProgressUse = Regex("""\bCircularProgressIndicator\b\s*(?:\(|as\b)""")
+        val wrapperFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt")
+        assertTrue(wrapperFile.exists())
         for (file in kotlinFiles) {
             val text = file.readText()
-            assertFalse(
+            val expectedRawUses = if (file.canonicalFile == wrapperFile.canonicalFile) 2 else 0
+            assertEquals(
                 "Unbranded CircularProgressIndicator found in ${file.path}",
-                text.contains("CircularProgressIndicator"),
+                expectedRawUses,
+                rawProgressUse.findAll(text).count(),
             )
         }
 
