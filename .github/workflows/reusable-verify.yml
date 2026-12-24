@@ -1870,6 +1870,7 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script "${GITHUB_WORKSPACE}/tools/ci/gradle-cache-retention.init.gradle.kts" \
             :app:assembleDebug \
             -Plinkpoint.debugAbis=x86_64 \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \

@@ -1,6 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
@@ -96,7 +96,11 @@ internal fun AutoReplaceSettingsDialogHost(
                             .fillMaxSize()
                             .semantics { isTraversalGroup = true }
                             .pointerInput(Unit) {
-                                detectTapGestures {}
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
+                                    }
+                                }
                             }
                             .testTag("auto_replace_settings_modal_frame"),
                     ) {
