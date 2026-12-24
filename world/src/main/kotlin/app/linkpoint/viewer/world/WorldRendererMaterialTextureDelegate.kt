@@ -292,6 +292,20 @@ internal class WorldRendererMaterialTextureDelegate(
                         )
                 val refractTierChanged = !hud && (pbr?.transmissionFactor ?: 0f) > 0f &&
                     (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT) != isLitRefractionAllowed()
+                val bomSkinSssEligible = isNonPbrBomSkinFace(
+                    isBom = isBom,
+                    pbr = pbr,
+                    legacyMaterial = legacyMat,
+                    hud = hud,
+                    fullbright = app?.fullbright == true,
+                    shininess = app?.shininess ?: 0,
+                )
+                val bomSkinSssTierChanged = bomSkinSssEligible && (
+                    (d.appliedShaderPath[i] == "prim_lit" && isAvatarSkinSubsurfaceAllowed(masked = false)) ||
+                        (d.appliedShaderPath[i] == "prim_lit_mask" && isAvatarSkinSubsurfaceAllowed(masked = true)) ||
+                        (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS && !isAvatarSkinSubsurfaceAllowed(masked = false)) ||
+                        (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK && !isAvatarSkinSubsurfaceAllowed(masked = true))
+                    )
                 val currentCoreLitGeneration = materials.coreLitMaterialGeneration
                 val coreLitMaterialChanged = WorldRenderOptimization.shouldRebindForCoreLitMaterialGenerationChange(
                     appliedCoreLitGeneration = d.appliedCoreLitGeneration[i],
@@ -301,6 +315,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 if (!gateStateChanged &&
                     !mirrorTierChanged &&
                     !refractTierChanged &&
+                    !bomSkinSssTierChanged &&
                     !coreLitMaterialChanged &&
                     d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
                     d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
@@ -1408,12 +1423,21 @@ internal class WorldRendererMaterialTextureDelegate(
                         d.desiredBase[i] = effectiveId
                         val fallbackCoreLitChanged = litMaterialSupported &&
                             d.appliedCoreLitGeneration[i] != currentCoreLitGeneration
-                        if (d.appliedHidden[i] || d.pbrFp[i] == Int.MIN_VALUE || fallbackCoreLitChanged) {
+                        val wantFallbackSss = litMaterialSupported &&
+                            isClassicAvatarSkinFace(f.faceIndex) &&
+                            isAvatarSkinSubsurfaceAllowed(masked = false)
+                        val expectedFallbackLabel = when {
+                            wantFallbackSss -> "avatar_skin_sss_fallback"
+                            litMaterialSupported -> "prim_lit_fallback"
+                            else -> "prim_fallback"
+                        }
+                        val fallbackSssChanged = d.appliedShaderPath[i] != expectedFallbackLabel
+                        if (d.appliedHidden[i] || d.pbrFp[i] == Int.MIN_VALUE || fallbackCoreLitChanged || fallbackSssChanged) {
                             val fallbackApp = avatarFallbackAppearance(f.faceIndex)
-                            val fallbackMi = if (litMaterialSupported) {
-                                materials.faceLit(fallbackApp, null, AVATAR_SKIN_PBR)
-                            } else {
-                                materials.face(fallbackApp, null, blend = false, lighting, outputLinear = postProcessingSupported)
+                            val fallbackMi = when {
+                                wantFallbackSss -> materials.faceAvatarSkinSubsurface(fallbackApp, null, AVATAR_SKIN_PBR)
+                                litMaterialSupported -> materials.faceLit(fallbackApp, null, AVATAR_SKIN_PBR)
+                                else -> materials.face(fallbackApp, null, blend = false, lighting, outputLinear = postProcessingSupported)
                             }
                             rm.setMaterialInstanceAt(inst, i, fallbackMi)
                             d.invalidateTexAnimUv(i)
@@ -1422,7 +1446,7 @@ internal class WorldRendererMaterialTextureDelegate(
                             d.appliedHidden[i] = false
                             d.appliedPreview[i] = false
                             d.pbrFp[i] = 0
-                            d.appliedShaderPath[i] = if (litMaterialSupported) "prim_lit_fallback" else "prim_fallback"
+                            d.appliedShaderPath[i] = expectedFallbackLabel
                             d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
                             d.appliedInvisibleTex[i] = false
                             d.appliedFaceAlpha[i] = 1f
@@ -1436,7 +1460,21 @@ internal class WorldRendererMaterialTextureDelegate(
                     val avatarCoreLitChanged = !hidden &&
                         litMaterialSupported &&
                         d.appliedCoreLitGeneration[i] != currentCoreLitGeneration
+                    val isMaskedAvatarTex = tex != null && tex.hasAlpha
+                    val wantAvatarSss = !hidden &&
+                        litMaterialSupported &&
+                        isClassicAvatarSkinFace(f.faceIndex) &&
+                        isAvatarSkinSubsurfaceAllowed(masked = isMaskedAvatarTex)
+                    val expectedAvatarSssLabel = if (isMaskedAvatarTex) {
+                        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+                    } else {
+                        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
+                    }
+                    val avatarSssChanged = !hidden &&
+                        litMaterialSupported &&
+                        (d.appliedShaderPath[i] == expectedAvatarSssLabel) != wantAvatarSss
                     if (!avatarCoreLitChanged &&
+                        !avatarSssChanged &&
                         d.applied[i] == appliedId && d.appliedHidden[i] == hidden &&
                         d.appliedPreview[i] == baseIsPreview && d.pbrFp[i] == 1
                     ) {

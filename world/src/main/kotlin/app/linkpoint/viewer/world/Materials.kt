@@ -1890,6 +1890,8 @@ internal class MaterialVariantWarmupCoordinator {
                 "prim_lit_ext_mask",
                 "prim_lit_ext_blend",
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
                 -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
 
                 "prim_lit_low",
@@ -2194,6 +2196,26 @@ class Materials(
     }
         private set
 
+    /** Optional opaque Filament subsurface avatar skin material (`avatar_skin_sss.mat`, gated on [RenderTierPolicy.allowAvatarSkinSubsurface]). */
+    var avatarSkinSss: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS)) {
+        null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS, targetApi = targetApi)
+    }
+        private set
+
+    /** Optional masked Filament subsurface avatar skin material (`avatar_skin_sss_mask.mat`, gated on [RenderTierPolicy.allowAvatarSkinSubsurface]). */
+    var avatarSkinSssMask: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)) {
+        null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK, targetApi = targetApi)
+    }
+        private set
+
+    val isAvatarSkinSssReady: Boolean get() = avatarSkinSss != null
+
+    val isAvatarSkinSssMaskReady: Boolean get() = avatarSkinSssMask != null
+
     private val silhouetteParamCapsCache = IdentityHashMap<Material, AvatarSilhouetteBindingLogic.SilhouetteParamCaps>()
 
     /**
@@ -2219,6 +2241,8 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask != null
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend != null
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract != null
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss != null
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask != null
             else -> return false
         }
         if (alreadyLoaded) return false
@@ -2239,6 +2263,8 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask = mat
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend = mat
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract = mat
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss = mat
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask = mat
         }
         return true
     }
@@ -2265,6 +2291,8 @@ class Materials(
             if (primLitExtMask != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK)
             if (primLitExtBlend != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND)
             if (primLitRefract != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT)
+            if (avatarSkinSss != null) add(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS)
+            if (avatarSkinSssMask != null) add(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)
         }
         return RenderTierPolicy.forTier(tier).missingEnabledMaterials(
             candidateNames = TIER_STAGEABLE_MATERIAL_NAMES,
@@ -2356,6 +2384,10 @@ class Materials(
 
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
 
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss
+
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask
+
         else -> null
     }
 
@@ -2389,6 +2421,8 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask
             else -> null
         } ?: return false
         return scheduleMaterialWarmup(
@@ -2525,7 +2559,7 @@ class Materials(
         TextureSampler.WrapMode.CLAMP_TO_EDGE,
     )
 
-    private enum class CacheKind { UNLIT, LIT, LIT_MASKED, LIT_BLEND, LIT_REFRACT, MIRROR }
+    private enum class CacheKind { UNLIT, LIT, LIT_MASKED, LIT_BLEND, LIT_REFRACT, AVATAR_SKIN_SSS, AVATAR_SKIN_SSS_MASK, MIRROR }
 
     private data class BoundTextureSlot(
         val instance: MaterialInstance,
@@ -2563,6 +2597,16 @@ class Materials(
         retireFromCache(CacheKind.LIT_REFRACT, key, mi, alreadyRemoved = true)
     }
 
+    /** Opaque subsurface avatar skin instances backed by `avatar_skin_sss.filamat`. */
+    private val avatarSkinSssInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(cacheCaps.maxAvatarSkinSss) { key, mi ->
+        retireFromCache(CacheKind.AVATAR_SKIN_SSS, key, mi, alreadyRemoved = true)
+    }
+
+    /** Masked subsurface avatar skin instances backed by `avatar_skin_sss_mask.filamat`. */
+    private val avatarSkinSssMaskInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(cacheCaps.maxAvatarSkinSssMask) { key, mi ->
+        retireFromCache(CacheKind.AVATAR_SKIN_SSS_MASK, key, mi, alreadyRemoved = true)
+    }
+
     /** Reverse index from each bound non-placeholder [Texture] to the [MaterialInstance] slots referencing it. */
     private val textureBindings = IdentityHashMap<Texture, ArrayList<BoundTextureSlot>>()
 
@@ -2575,6 +2619,8 @@ class Materials(
     private val retiredLitMaskedInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredLitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredLitRefractInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    private val retiredAvatarSkinSssInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    private val retiredAvatarSkinSssMaskInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredMirrorInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
@@ -2661,6 +2707,8 @@ class Materials(
                 CacheKind.LIT_MASKED -> key is LitMaterialKey && litMaskedInstances.removeIfSame(key, mi)
                 CacheKind.LIT_BLEND -> key is LitMaterialKey && litBlendInstances.removeIfSame(key, mi)
                 CacheKind.LIT_REFRACT -> key is LitMaterialKey && litRefractInstances.removeIfSame(key, mi)
+                CacheKind.AVATAR_SKIN_SSS -> key is LitMaterialKey && avatarSkinSssInstances.removeIfSame(key, mi)
+                CacheKind.AVATAR_SKIN_SSS_MASK -> key is LitMaterialKey && avatarSkinSssMaskInstances.removeIfSame(key, mi)
                 CacheKind.MIRROR -> false
             }
         }
@@ -2694,6 +2742,16 @@ class Materials(
                     unbindShadowOnRetiredInstance(mi)
                 }
 
+                CacheKind.AVATAR_SKIN_SSS -> {
+                    retiredAvatarSkinSssInstances.add(mi)
+                    unbindShadowOnRetiredInstance(mi)
+                }
+
+                CacheKind.AVATAR_SKIN_SSS_MASK -> {
+                    retiredAvatarSkinSssMaskInstances.add(mi)
+                    unbindShadowOnRetiredInstance(mi)
+                }
+
                 CacheKind.MIRROR -> retiredMirrorInstances.add(mi)
             }
         }
@@ -2719,6 +2777,8 @@ class Materials(
         retired += litMaskedInstances.evictWhere { it.isolationKey == isolationKey }
         retired += litBlendInstances.evictWhere { it.isolationKey == isolationKey }
         retired += litRefractInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += avatarSkinSssInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += avatarSkinSssMaskInstances.evictWhere { it.isolationKey == isolationKey }
         retired += mirrorInstances.evictWhere { it.isolationKey == isolationKey }
         return retired
     }
@@ -2744,6 +2804,8 @@ class Materials(
             maxLitBlend = nextCaps.maxLitBlend,
             maxMirror = nextCaps.maxMirror,
             maxLitRefract = nextCaps.maxLitRefract,
+            maxAvatarSkinSss = nextCaps.maxAvatarSkinSss,
+            maxAvatarSkinSssMask = nextCaps.maxAvatarSkinSssMask,
         )
         if (!policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS)) {
             val _ = instances.evictWhere { it.twoPassBlend }
@@ -2833,6 +2895,14 @@ class Materials(
             primLitRefract?.let { retiredMaterials.add(it) }
             primLitRefract = null
         }
+        if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in disabledNames) {
+            avatarSkinSss?.let { retiredMaterials.add(it) }
+            avatarSkinSss = null
+        }
+        if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK in disabledNames) {
+            avatarSkinSssMask?.let { retiredMaterials.add(it) }
+            avatarSkinSssMask = null
+        }
     }
 
     private fun retireMirrorInstance(mirrorLocalId: Long, mi: MaterialInstance) {
@@ -2867,6 +2937,8 @@ class Materials(
         maxLitBlend: Int,
         maxMirror: Int = cacheCapsFor(activeDeviceTier).maxMirror,
         maxLitRefract: Int = cacheCapsFor(activeDeviceTier).maxLitRefract,
+        maxAvatarSkinSss: Int = cacheCapsFor(activeDeviceTier).maxAvatarSkinSss,
+        maxAvatarSkinSssMask: Int = cacheCapsFor(activeDeviceTier).maxAvatarSkinSssMask,
     ) {
         val clamped = clampCacheCaps(
             deviceTier = activeDeviceTier,
@@ -2876,6 +2948,8 @@ class Materials(
             maxLitBlend = maxLitBlend,
             maxMirror = maxMirror,
             maxLitRefract = maxLitRefract,
+            maxAvatarSkinSss = maxAvatarSkinSss,
+            maxAvatarSkinSssMask = maxAvatarSkinSssMask,
         )
         cacheCaps = clamped
         instances.resize(clamped.maxUnlit)
@@ -2883,6 +2957,8 @@ class Materials(
         litMaskedInstances.resize(clamped.maxLitMasked)
         litBlendInstances.resize(clamped.maxLitBlend)
         litRefractInstances.resize(clamped.maxLitRefract)
+        avatarSkinSssInstances.resize(clamped.maxAvatarSkinSss)
+        avatarSkinSssMaskInstances.resize(clamped.maxAvatarSkinSssMask)
         mirrorInstances.resize(clamped.maxMirror)
     }
 
@@ -2899,6 +2975,8 @@ class Materials(
             litMaskedInstances.evictAll()
             litBlendInstances.evictAll()
             litRefractInstances.evictAll()
+            avatarSkinSssInstances.evictAll()
+            avatarSkinSssMaskInstances.evictAll()
             mirrorInstances.evictAll()
         } else {
             instances.evictOldestTo(instances.maxEntries / 2)
@@ -2906,6 +2984,8 @@ class Materials(
             litMaskedInstances.evictOldestTo(litMaskedInstances.maxEntries / 2)
             litBlendInstances.evictOldestTo(litBlendInstances.maxEntries / 2)
             litRefractInstances.evictOldestTo(litRefractInstances.maxEntries / 2)
+            avatarSkinSssInstances.evictOldestTo(avatarSkinSssInstances.maxEntries / 2)
+            avatarSkinSssMaskInstances.evictOldestTo(avatarSkinSssMaskInstances.maxEntries / 2)
             mirrorInstances.evictOldestTo(mirrorInstances.maxEntries / 2)
         }
     }
@@ -2932,6 +3012,8 @@ class Materials(
                     retiredLitMaskedInstances.remove(mi)
                     retiredLitBlendInstances.remove(mi)
                     retiredLitRefractInstances.remove(mi)
+                    retiredAvatarSkinSssInstances.remove(mi)
+                    retiredAvatarSkinSssMaskInstances.remove(mi)
                     retiredUnlitInstances.remove(mi)
                     retiredUnlitBlendInstances.remove(mi)
                     retiredMirrorInstances.remove(mi)
@@ -2974,6 +3056,8 @@ class Materials(
                     litMaskedInstances.size +
                     litBlendInstances.size +
                     litRefractInstances.size +
+                    avatarSkinSssInstances.size +
+                    avatarSkinSssMaskInstances.size +
                     mirrorInstances.size +
                     retiredInstances.size +
                     2,
@@ -2983,6 +3067,8 @@ class Materials(
             allKnownInstances.addAll(litMaskedInstances.values)
             allKnownInstances.addAll(litBlendInstances.values)
             allKnownInstances.addAll(litRefractInstances.values)
+            allKnownInstances.addAll(avatarSkinSssInstances.values)
+            allKnownInstances.addAll(avatarSkinSssMaskInstances.values)
             allKnownInstances.addAll(mirrorInstances.values)
             allKnownInstances.addAll(retiredInstances)
             terrainInstance?.let { allKnownInstances.add(it) }
@@ -3261,6 +3347,8 @@ class Materials(
         for (mi in litMaskedInstances.values) action(mi)
         for (mi in litBlendInstances.values) action(mi)
         for (mi in litRefractInstances.values) action(mi)
+        for (mi in avatarSkinSssInstances.values) action(mi)
+        for (mi in avatarSkinSssMaskInstances.values) action(mi)
     }
 
     private inline fun forEachRetiredLitPrimInstance(action: (MaterialInstance) -> Unit) {
@@ -3268,6 +3356,8 @@ class Materials(
         for (mi in retiredLitMaskedInstances) action(mi)
         for (mi in retiredLitBlendInstances) action(mi)
         for (mi in retiredLitRefractInstances) action(mi)
+        for (mi in retiredAvatarSkinSssInstances) action(mi)
+        for (mi in retiredAvatarSkinSssMaskInstances) action(mi)
     }
 
     private inline fun forEachLitPrimInstance(action: (MaterialInstance) -> Unit) {
@@ -3287,6 +3377,8 @@ class Materials(
         yieldAll(litMaskedInstances.values)
         yieldAll(litBlendInstances.values)
         yieldAll(litRefractInstances.values)
+        yieldAll(avatarSkinSssInstances.values)
+        yieldAll(avatarSkinSssMaskInstances.values)
         terrainInstance?.let { mi ->
             if (safeMaterialNativeObject(mi) != 0L) yield(mi)
         }
@@ -3297,12 +3389,16 @@ class Materials(
         yieldAll(retiredLitMaskedInstances)
         yieldAll(retiredLitBlendInstances)
         yieldAll(retiredLitRefractInstances)
+        yieldAll(retiredAvatarSkinSssInstances)
+        yieldAll(retiredAvatarSkinSssMaskInstances)
     }.asIterable()
 
     private fun isActiveLitPoolInstance(mi: MaterialInstance): Boolean = mi !in retiredLitInstances &&
         mi !in retiredLitMaskedInstances &&
         mi !in retiredLitBlendInstances &&
         mi !in retiredLitRefractInstances &&
+        mi !in retiredAvatarSkinSssInstances &&
+        mi !in retiredAvatarSkinSssMaskInstances &&
         mi !in retiredInstances
 
     /** A shared material instance for one face appearance (colour, glow, texture, transform, PBR base color, KHR UV transform, mask cutoff, and culling). */
@@ -3828,6 +3924,179 @@ class Materials(
         )
     }
 
+    /**
+     * A shared opaque subsurface avatar skin material instance backed by `avatar_skin_sss.filamat`.
+     * Falls back cleanly to [faceLit] when `avatar_skin_sss` is disabled or not yet attached.
+     */
+    fun faceAvatarSkinSubsurface(
+        app: FaceAppearance,
+        texture: Texture?,
+        pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
+        normalTexture: Texture? = null,
+        normalKhr: TextureTransform? = null,
+        mrTexture: Texture? = null,
+        mrKhr: TextureTransform? = null,
+        emissiveTexture: Texture? = null,
+        emissiveKhr: TextureTransform? = null,
+        emissiveMask: Boolean = false,
+        legacyNormalUv: Boolean = false,
+        normalMapIsRg8: Boolean = false,
+        baseTextureRequiresShaderSrgbDecode: Boolean = false,
+        emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
+        isolationKey: Long = 0L,
+        occlusionTexture: Texture? = null,
+        occlusionKhr: TextureTransform? = null,
+        specularTexture: Texture? = null,
+        specularKhr: TextureTransform? = null,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
+        specularChannelMask: Float = 0f,
+    ): MaterialInstance {
+        val resolved = pbr ?: LitMaterial.AVATAR_SKIN_PBR
+        val sssMaterial = avatarSkinSss
+        if (sssMaterial == null) {
+            return faceLit(
+                app = app,
+                texture = texture,
+                pbr = resolved,
+                khr = khr,
+                normalTexture = normalTexture,
+                normalKhr = normalKhr,
+                mrTexture = mrTexture,
+                mrKhr = mrKhr,
+                emissiveTexture = emissiveTexture,
+                emissiveKhr = emissiveKhr,
+                emissiveMask = emissiveMask,
+                legacyNormalUv = legacyNormalUv,
+                normalMapIsRg8 = normalMapIsRg8,
+                baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                isolationKey = isolationKey,
+                occlusionTexture = occlusionTexture,
+                occlusionKhr = occlusionKhr,
+                specularTexture = specularTexture,
+                specularKhr = specularKhr,
+                specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                specularChannelMask = specularChannelMask,
+            )
+        }
+        return resolveLitFaceInstance(
+            material = sssMaterial,
+            cache = avatarSkinSssInstances,
+            cacheKind = CacheKind.AVATAR_SKIN_SSS,
+            app = app,
+            texture = texture,
+            resolved = resolved,
+            khr = khr,
+            normalTexture = normalTexture,
+            normalKhr = normalKhr,
+            mrTexture = mrTexture,
+            mrKhr = mrKhr,
+            emissiveTexture = emissiveTexture,
+            emissiveKhr = emissiveKhr,
+            emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
+            normalMapIsRg8 = normalMapIsRg8,
+            baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+            isolationKey = isolationKey,
+            occlusionTexture = occlusionTexture,
+            occlusionKhr = occlusionKhr,
+            specularTexture = specularTexture,
+            specularKhr = specularKhr,
+            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+            specularChannelMask = specularChannelMask,
+        )
+    }
+
+    /**
+     * A shared masked subsurface avatar skin material instance backed by `avatar_skin_sss_mask.filamat`.
+     * Falls back cleanly to [faceLitMasked] when `avatar_skin_sss_mask` is disabled or not yet attached.
+     */
+    fun faceAvatarSkinSubsurfaceMasked(
+        app: FaceAppearance,
+        texture: Texture?,
+        pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
+        normalTexture: Texture? = null,
+        normalKhr: TextureTransform? = null,
+        mrTexture: Texture? = null,
+        mrKhr: TextureTransform? = null,
+        emissiveTexture: Texture? = null,
+        emissiveKhr: TextureTransform? = null,
+        cutoff: Float = 0.5f,
+        emissiveMask: Boolean = false,
+        legacyNormalUv: Boolean = false,
+        normalMapIsRg8: Boolean = false,
+        baseTextureRequiresShaderSrgbDecode: Boolean = false,
+        emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
+        isolationKey: Long = 0L,
+        occlusionTexture: Texture? = null,
+        occlusionKhr: TextureTransform? = null,
+        specularTexture: Texture? = null,
+        specularKhr: TextureTransform? = null,
+        specularTextureRequiresShaderSrgbDecode: Boolean = false,
+        specularChannelMask: Float = 0f,
+    ): MaterialInstance {
+        val resolved = pbr ?: LitMaterial.AVATAR_SKIN_PBR
+        val sssMaskMaterial = avatarSkinSssMask
+        if (sssMaskMaterial == null) {
+            return faceLitMasked(
+                app = app,
+                texture = texture,
+                pbr = resolved,
+                khr = khr,
+                normalTexture = normalTexture,
+                normalKhr = normalKhr,
+                mrTexture = mrTexture,
+                mrKhr = mrKhr,
+                emissiveTexture = emissiveTexture,
+                emissiveKhr = emissiveKhr,
+                cutoff = cutoff,
+                emissiveMask = emissiveMask,
+                legacyNormalUv = legacyNormalUv,
+                normalMapIsRg8 = normalMapIsRg8,
+                baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                isolationKey = isolationKey,
+                occlusionTexture = occlusionTexture,
+                occlusionKhr = occlusionKhr,
+                specularTexture = specularTexture,
+                specularKhr = specularKhr,
+                specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                specularChannelMask = specularChannelMask,
+            )
+        }
+        return resolveLitFaceInstance(
+            material = sssMaskMaterial,
+            cache = avatarSkinSssMaskInstances,
+            cacheKind = CacheKind.AVATAR_SKIN_SSS_MASK,
+            app = app,
+            texture = texture,
+            resolved = resolved,
+            khr = khr,
+            normalTexture = normalTexture,
+            normalKhr = normalKhr,
+            mrTexture = mrTexture,
+            mrKhr = mrKhr,
+            emissiveTexture = emissiveTexture,
+            emissiveKhr = emissiveKhr,
+            cutoff = cutoff,
+            emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
+            normalMapIsRg8 = normalMapIsRg8,
+            baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+            isolationKey = isolationKey,
+            occlusionTexture = occlusionTexture,
+            occlusionKhr = occlusionKhr,
+            specularTexture = specularTexture,
+            specularKhr = specularKhr,
+            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+            specularChannelMask = specularChannelMask,
+        )
+    }
+
     private fun resolveLitFaceInstance(
         material: Material,
         extendedMaterial: Material? = null,
@@ -4060,6 +4329,57 @@ class Materials(
                 specularChannelMask = effectiveSpecularChannelMask,
             )
 
+            CacheKind.AVATAR_SKIN_SSS -> LitMaterialKey.ofSubsurface(
+                app = app,
+                textureNative = textureNative,
+                resolved = resolved,
+                khrBase = k,
+                normalNative = normalNative,
+                khrNormal = kn,
+                mrNative = mrNative,
+                khrMr = km,
+                emissiveNative = emissiveNative,
+                khrEmissive = ke,
+                emissiveMask = emissiveMask,
+                legacyNormalUv = legacyNormalUv,
+                normalMapIsRg8 = isRg8Normal,
+                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                isolationKey = isolationKey,
+                occlusionNative = occlusionNative,
+                khrOcclusion = ko,
+                specularNative = specularNative,
+                khrSpecular = ks,
+                specularTextureRequiresShaderSrgbDecode = specularNeedsSrgbDecode,
+                specularChannelMask = effectiveSpecularChannelMask,
+            )
+
+            CacheKind.AVATAR_SKIN_SSS_MASK -> LitMaterialKey.ofSubsurfaceMasked(
+                app = app,
+                textureNative = textureNative,
+                resolved = resolved,
+                khrBase = k,
+                normalNative = normalNative,
+                khrNormal = kn,
+                mrNative = mrNative,
+                khrMr = km,
+                emissiveNative = emissiveNative,
+                khrEmissive = ke,
+                cutoff = cutoff,
+                emissiveMask = emissiveMask,
+                legacyNormalUv = legacyNormalUv,
+                normalMapIsRg8 = isRg8Normal,
+                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                isolationKey = isolationKey,
+                occlusionNative = occlusionNative,
+                khrOcclusion = ko,
+                specularNative = specularNative,
+                khrSpecular = ks,
+                specularTextureRequiresShaderSrgbDecode = specularNeedsSrgbDecode,
+                specularChannelMask = effectiveSpecularChannelMask,
+            )
+
             CacheKind.UNLIT, CacheKind.MIRROR -> error("resolveLitFaceInstance called with $cacheKind")
         }
         return cache.getOrPut(key) {
@@ -4105,7 +4425,7 @@ class Materials(
                     kan = kan,
                 )
                 mi.setParameter("uGlow", app.glow)
-                if (cacheKind == CacheKind.LIT_MASKED) {
+                if (cacheKind == CacheKind.LIT_MASKED || cacheKind == CacheKind.AVATAR_SKIN_SSS_MASK) {
                     mi.setMaskThreshold(cutoff)
                 }
                 if (cacheKind == CacheKind.LIT_REFRACT) {
@@ -4113,6 +4433,16 @@ class Materials(
                     mi.setParameter("uTransmission", resolved.transmissionFactor.coerceIn(0f, 1f))
                     mi.setParameter("uThickness", if (resolved.thicknessFactor > 0f) resolved.thicknessFactor else 0f)
                     mi.setParameter("uAbsorption", absorption[0], absorption[1], absorption[2])
+                }
+                if (cacheKind == CacheKind.AVATAR_SKIN_SSS || cacheKind == CacheKind.AVATAR_SKIN_SSS_MASK) {
+                    mi.setParameter("uSubsurfaceThickness", DEFAULT_SKIN_SUBSURFACE_THICKNESS)
+                    mi.setParameter("uSubsurfacePower", DEFAULT_SKIN_SUBSURFACE_POWER)
+                    mi.setParameter(
+                        "uSubsurfaceColor",
+                        DEFAULT_SKIN_SUBSURFACE_COLOR_R,
+                        DEFAULT_SKIN_SUBSURFACE_COLOR_G,
+                        DEFAULT_SKIN_SUBSURFACE_COLOR_B,
+                    )
                 }
                 applyCachedLitGlobals(mi, includeFog = true)
             }
@@ -4933,12 +5263,16 @@ class Materials(
                 yieldAll(litMaskedInstances.values)
                 yieldAll(litBlendInstances.values)
                 yieldAll(litRefractInstances.values)
+                yieldAll(avatarSkinSssInstances.values)
+                yieldAll(avatarSkinSssMaskInstances.values)
             }.asIterable(),
             retiredInstances = sequence {
                 yieldAll(retiredLitInstances)
                 yieldAll(retiredLitMaskedInstances)
                 yieldAll(retiredLitBlendInstances)
                 yieldAll(retiredLitRefractInstances)
+                yieldAll(retiredAvatarSkinSssInstances)
+                yieldAll(retiredAvatarSkinSssMaskInstances)
             }.asIterable(),
             fallbackCubemap = whiteCubemap,
             isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
@@ -5439,6 +5773,8 @@ class Materials(
         allInstances.addAll(litMaskedInstances.values)
         allInstances.addAll(litBlendInstances.values)
         allInstances.addAll(litRefractInstances.values)
+        allInstances.addAll(avatarSkinSssInstances.values)
+        allInstances.addAll(avatarSkinSssMaskInstances.values)
         allInstances.addAll(mirrorInstances.values)
         allInstances.addAll(retiredInstances)
         for (mi in allInstances) {
@@ -5451,12 +5787,16 @@ class Materials(
         litMaskedInstances.clear()
         litBlendInstances.clear()
         litRefractInstances.clear()
+        avatarSkinSssInstances.clear()
+        avatarSkinSssMaskInstances.clear()
         mirrorInstances.clear()
         retiredInstances.clear()
         retiredLitInstances.clear()
         retiredLitMaskedInstances.clear()
         retiredLitBlendInstances.clear()
         retiredLitRefractInstances.clear()
+        retiredAvatarSkinSssInstances.clear()
+        retiredAvatarSkinSssMaskInstances.clear()
         retiredUnlitInstances.clear()
         retiredUnlitBlendInstances.clear()
         retiredMirrorInstances.clear()
@@ -5482,6 +5822,8 @@ class Materials(
         probeGgxPrefilter?.let { optionalAndRetired.add(it) }
         avatarSilhouette?.let { optionalAndRetired.add(it) }
         primLitRefract?.let { optionalAndRetired.add(it) }
+        avatarSkinSss?.let { optionalAndRetired.add(it) }
+        avatarSkinSssMask?.let { optionalAndRetired.add(it) }
         optionalAndRetired.addAll(retiredMaterials)
         for (mat in optionalAndRetired) {
             if (safeMaterialObjectNativeHandle(mat) != 0L) {
@@ -5504,6 +5846,8 @@ class Materials(
         probeGgxPrefilter = null
         avatarSilhouette = null
         primLitRefract = null
+        avatarSkinSss = null
+        avatarSkinSssMask = null
     }
 
     companion object {
@@ -5613,6 +5957,8 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
         )
 
         /** Optional and tier-gated materials eligible for async staging on runtime tier upgrades. */
@@ -5674,6 +6020,8 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
         )
 
         /** Returns whether planar mirror routing (`prim_mirror`) is permitted on [deviceTier] with [hasPrimMirror]. */
@@ -5692,6 +6040,14 @@ class Materials(
         const val DEFAULT_MAX_LIT_BLEND_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_LIT_BLEND_INSTANCES
         const val DEFAULT_MAX_MIRROR_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_MIRROR_INSTANCES
         const val DEFAULT_MAX_LIT_REFRACT_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_LIT_REFRACT_INSTANCES
+        const val DEFAULT_MAX_AVATAR_SKIN_SSS_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_AVATAR_SKIN_SSS_INSTANCES
+        const val DEFAULT_MAX_AVATAR_SKIN_SSS_MASK_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_AVATAR_SKIN_SSS_MASK_INSTANCES
+
+        const val DEFAULT_SKIN_SUBSURFACE_THICKNESS: Float = 0.35f
+        const val DEFAULT_SKIN_SUBSURFACE_POWER: Float = 12.234f
+        const val DEFAULT_SKIN_SUBSURFACE_COLOR_R: Float = 0.85f
+        const val DEFAULT_SKIN_SUBSURFACE_COLOR_G: Float = 0.28f
+        const val DEFAULT_SKIN_SUBSURFACE_COLOR_B: Float = 0.18f
 
         /** Per-tier ceilings for the [BoundedMaterialCache] maps owned by [Materials]. */
         data class MaterialCacheCaps(
@@ -5701,6 +6057,8 @@ class Materials(
             val maxLitBlend: Int,
             val maxMirror: Int = DEFAULT_MAX_MIRROR_INSTANCES,
             val maxLitRefract: Int = DEFAULT_MAX_LIT_REFRACT_INSTANCES,
+            val maxAvatarSkinSss: Int = DEFAULT_MAX_AVATAR_SKIN_SSS_INSTANCES,
+            val maxAvatarSkinSssMask: Int = DEFAULT_MAX_AVATAR_SKIN_SSS_MASK_INSTANCES,
         ) {
             val total: Int get() = maxUnlit + maxLit + maxLitMasked + maxLitBlend
         }
@@ -5714,6 +6072,8 @@ class Materials(
                 maxLitBlend = policy.maxLitBlendMaterialInstances,
                 maxMirror = policy.maxMirrorMaterialInstances,
                 maxLitRefract = policy.maxLitRefractMaterialInstances,
+                maxAvatarSkinSss = policy.maxAvatarSkinSssMaterialInstances,
+                maxAvatarSkinSssMask = policy.maxAvatarSkinSssMaskMaterialInstances,
             )
         }
 
@@ -5725,6 +6085,8 @@ class Materials(
             maxLitBlend: Int,
             maxMirror: Int = cacheCapsFor(deviceTier).maxMirror,
             maxLitRefract: Int = cacheCapsFor(deviceTier).maxLitRefract,
+            maxAvatarSkinSss: Int = cacheCapsFor(deviceTier).maxAvatarSkinSss,
+            maxAvatarSkinSssMask: Int = cacheCapsFor(deviceTier).maxAvatarSkinSssMask,
         ): MaterialCacheCaps {
             val tierCaps = cacheCapsFor(deviceTier)
             return MaterialCacheCaps(
@@ -5734,6 +6096,8 @@ class Materials(
                 maxLitBlend = minOf(maxLitBlend, tierCaps.maxLitBlend),
                 maxMirror = minOf(maxMirror, tierCaps.maxMirror),
                 maxLitRefract = minOf(maxLitRefract, tierCaps.maxLitRefract),
+                maxAvatarSkinSss = minOf(maxAvatarSkinSss, tierCaps.maxAvatarSkinSss),
+                maxAvatarSkinSssMask = minOf(maxAvatarSkinSssMask, tierCaps.maxAvatarSkinSssMask),
             )
         }
 

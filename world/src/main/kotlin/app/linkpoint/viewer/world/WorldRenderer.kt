@@ -2723,6 +2723,7 @@ class WorldRenderer(
     internal fun avatarFallbackAppearance(faceIndex: Int): FaceAppearance = sceneSyncDelegate.avatarFallbackAppearance(faceIndex)
     internal fun isLitBlendAllowed(): Boolean = sceneSyncDelegate.isLitBlendAllowed()
     internal fun isLitRefractionAllowed(): Boolean = sceneSyncDelegate.isLitRefractionAllowed()
+    internal fun isAvatarSkinSubsurfaceAllowed(masked: Boolean = false): Boolean = sceneSyncDelegate.isAvatarSkinSubsurfaceAllowed(masked)
     internal fun isTwoPassBlendAllowed(litBlendAllowed: Boolean = isLitBlendAllowed()): Boolean = sceneSyncDelegate.isTwoPassBlendAllowed(litBlendAllowed)
     internal fun isBlendShaderPath(path: String): Boolean = WorldRenderOptimization.isBlendShaderPath(path)
 

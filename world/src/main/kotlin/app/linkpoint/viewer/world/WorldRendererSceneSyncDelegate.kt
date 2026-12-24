@@ -2189,6 +2189,13 @@ internal class WorldRendererSceneSyncDelegate(
         )
     }
 
+    fun isAvatarSkinSubsurfaceAllowed(masked: Boolean = false): Boolean = with(host) {
+        WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+            tierPolicy = RenderTierPolicy.forTier(deviceTier),
+            materialReady = if (masked) materials.isAvatarSkinSssMaskReady else materials.isAvatarSkinSssReady,
+        )
+    }
+
     fun isTwoPassBlendAllowed(litBlendAllowed: Boolean = host.isLitBlendAllowed()): Boolean = with(host) {
         WorldRenderOptimization.isTwoPassBlendAllowed(
             batterySaverActive = effectiveBatterySaver,
@@ -2640,21 +2647,41 @@ internal class WorldRendererSceneSyncDelegate(
                         baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
                     ) to if (masked) "prim_mask" else "prim"
                 }
+                val isSkinFace = isClassicAvatarSkinFace(f.faceIndex)
                 return if (tex != null && tex.hasAlpha) {
-                    materials.faceLitMasked(
-                        baseApp,
-                        tex.texture,
-                        AVATAR_SKIN_PBR,
-                        cutoff = 0.5f,
-                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-                    ) to "prim_lit_mask"
+                    if (isSkinFace && isAvatarSkinSubsurfaceAllowed(masked = true)) {
+                        materials.faceAvatarSkinSubsurfaceMasked(
+                            baseApp,
+                            tex.texture,
+                            AVATAR_SKIN_PBR,
+                            cutoff = 0.5f,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                        ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+                    } else {
+                        materials.faceLitMasked(
+                            baseApp,
+                            tex.texture,
+                            AVATAR_SKIN_PBR,
+                            cutoff = 0.5f,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                        ) to "prim_lit_mask"
+                    }
                 } else {
-                    materials.faceLit(
-                        baseApp,
-                        tex?.texture,
-                        AVATAR_SKIN_PBR,
-                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-                    ) to "prim_lit"
+                    if (isSkinFace && isAvatarSkinSubsurfaceAllowed(masked = false)) {
+                        materials.faceAvatarSkinSubsurface(
+                            baseApp,
+                            tex?.texture,
+                            AVATAR_SKIN_PBR,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                        ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
+                    } else {
+                        materials.faceLit(
+                            baseApp,
+                            tex?.texture,
+                            AVATAR_SKIN_PBR,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                        ) to "prim_lit"
+                    }
                 }
             }
             val app = faceApp(o, f) ?: WHITE_APPEARANCE
@@ -2797,46 +2824,76 @@ internal class WorldRendererSceneSyncDelegate(
             val extSheenNeedsSrgb = extPbr?.sheenUsesSrgb == true && extPbr.sheenTex?.requiresShaderSrgbDecode == true
             val extAnisotropyTex = extPbr?.anisotropyTex?.texture
             val extAnisotropyKhr = extPbr?.anisotropyKhr
+            val useBomSkinSubsurface = isNonPbrBomSkinFace(
+                isBom = isBom,
+                pbr = resolved,
+                legacyMaterial = legacyMat,
+                hud = hud,
+                fullbright = app.fullbright,
+                shininess = app.shininess,
+            )
             return when (shader) {
                 WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                     hiddenFaceMaterial() to "hidden"
 
                 WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
-                    materials.faceLitMasked(
-                        app, tex?.texture, effectivePbr, khr,
-                        effectiveNormalTexture, normalKhr,
-                        mrTex?.texture, mrKhr,
-                        emissiveTex?.texture, emissiveKhr,
-                        cutoff = resolvedAlpha.alphaCutoff,
-                        emissiveMask = emissiveMask,
-                        legacyNormalUv = legacyNormalUv,
-                        normalMapIsRg8 = normalMapIsRg8,
-                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
-                        emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
-                        isolationKey = isolationKey,
-                        occlusionTexture = occlusionTex?.texture,
-                        occlusionKhr = occlusionKhr,
-                        specularTexture = effectiveSpecularTexture,
-                        specularKhr = specularKhr,
-                        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
-                        specularChannelMask = effectiveSpecularChannelMask,
-                        clearcoatTexture = extClearcoatTex,
-                        clearcoatKhr = extClearcoatKhr,
-                        clearcoatChannelMask = extClearcoatMask,
-                        clearcoatNormalTexture = extClearcoatNormalTex,
-                        clearcoatNormalKhr = extClearcoatNormalKhr,
-                        clearcoatNormalMapIsRg8 = extClearcoatNormalIsRg8,
-                        sheenTexture = extSheenTex,
-                        sheenKhr = extSheenKhr,
-                        sheenChannelMask = extSheenMask,
-                        sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
-                        anisotropyTexture = extAnisotropyTex,
-                        anisotropyKhr = extAnisotropyKhr,
-                    ) to WorldRenderOptimization.selectLitExtShaderPath(
-                        baseShaderPath = "prim_lit_mask",
-                        hasExtendedTexture = hasExtPbrTextures,
-                        extMaterialReady = materials.isPrimLitExtMaskReady,
-                    )
+                    if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = true)) {
+                        materials.faceAvatarSkinSubsurfaceMasked(
+                            app, tex?.texture, effectivePbr, khr,
+                            effectiveNormalTexture, normalKhr,
+                            mrTex?.texture, mrKhr,
+                            emissiveTex?.texture, emissiveKhr,
+                            cutoff = resolvedAlpha.alphaCutoff,
+                            emissiveMask = emissiveMask,
+                            legacyNormalUv = legacyNormalUv,
+                            normalMapIsRg8 = normalMapIsRg8,
+                            baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                            isolationKey = isolationKey,
+                            occlusionTexture = occlusionTex?.texture,
+                            occlusionKhr = occlusionKhr,
+                            specularTexture = effectiveSpecularTexture,
+                            specularKhr = specularKhr,
+                            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                            specularChannelMask = effectiveSpecularChannelMask,
+                        ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+                    } else {
+                        materials.faceLitMasked(
+                            app, tex?.texture, effectivePbr, khr,
+                            effectiveNormalTexture, normalKhr,
+                            mrTex?.texture, mrKhr,
+                            emissiveTex?.texture, emissiveKhr,
+                            cutoff = resolvedAlpha.alphaCutoff,
+                            emissiveMask = emissiveMask,
+                            legacyNormalUv = legacyNormalUv,
+                            normalMapIsRg8 = normalMapIsRg8,
+                            baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                            isolationKey = isolationKey,
+                            occlusionTexture = occlusionTex?.texture,
+                            occlusionKhr = occlusionKhr,
+                            specularTexture = effectiveSpecularTexture,
+                            specularKhr = specularKhr,
+                            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                            specularChannelMask = effectiveSpecularChannelMask,
+                            clearcoatTexture = extClearcoatTex,
+                            clearcoatKhr = extClearcoatKhr,
+                            clearcoatChannelMask = extClearcoatMask,
+                            clearcoatNormalTexture = extClearcoatNormalTex,
+                            clearcoatNormalKhr = extClearcoatNormalKhr,
+                            clearcoatNormalMapIsRg8 = extClearcoatNormalIsRg8,
+                            sheenTexture = extSheenTex,
+                            sheenKhr = extSheenKhr,
+                            sheenChannelMask = extSheenMask,
+                            sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
+                            anisotropyTexture = extAnisotropyTex,
+                            anisotropyKhr = extAnisotropyKhr,
+                        ) to WorldRenderOptimization.selectLitExtShaderPath(
+                            baseShaderPath = "prim_lit_mask",
+                            hasExtendedTexture = hasExtPbrTextures,
+                            extMaterialReady = materials.isPrimLitExtMaskReady,
+                        )
+                    }
 
                 WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
                     if (!hud && o.reflectionProbe?.isMirror == true &&
@@ -2857,6 +2914,25 @@ internal class WorldRendererSceneSyncDelegate(
                             baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                             isolationKey = isolationKey,
                         ) to RenderTierPolicy.MATERIAL_PRIM_MIRROR
+                    } else if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = false)) {
+                        materials.faceAvatarSkinSubsurface(
+                            app, tex?.texture, effectivePbr, khr,
+                            effectiveNormalTexture, normalKhr,
+                            mrTex?.texture, mrKhr,
+                            emissiveTex?.texture, emissiveKhr,
+                            emissiveMask = emissiveMask,
+                            legacyNormalUv = legacyNormalUv,
+                            normalMapIsRg8 = normalMapIsRg8,
+                            baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                            isolationKey = isolationKey,
+                            occlusionTexture = occlusionTex?.texture,
+                            occlusionKhr = occlusionKhr,
+                            specularTexture = effectiveSpecularTexture,
+                            specularKhr = specularKhr,
+                            specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                            specularChannelMask = effectiveSpecularChannelMask,
+                        ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
                     } else {
                         materials.faceLit(
                             app, tex?.texture, effectivePbr, khr,
