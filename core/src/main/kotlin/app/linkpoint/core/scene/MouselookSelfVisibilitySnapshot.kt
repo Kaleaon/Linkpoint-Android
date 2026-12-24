@@ -121,9 +121,13 @@ data class MouselookSelfVisibilitySnapshot(
         }
 
         /**
-         * Collects the [SimObject.localId] of every attachment linkset root in [bodyAttachments]
-         * containing at least one head-rigged mesh prim so head-only mouselook hides the entire
-         * linkset (including unrigged sibling prims and unrigged roots).
+         * Collects the [SimObject.localId] of every avatar-bound attachment linkset root in
+         * [bodyAttachments] containing at least one head-rigged mesh prim so head-only mouselook
+         * hides the entire linkset (including unrigged sibling prims and unrigged roots).
+         *
+         * Animesh linksets (`scene.animeshRoot(attObj) != null`) are excluded because they animate
+         * on their own independent skeleton rather than the avatar's head joints; Animesh
+         * attachments worn on head-region slots remain hidden via [AttachmentPoint.isHeadRegion].
          *
          * Returns [emptySet] without allocating when [isMouselook] is false or no prim matches.
          */
@@ -138,6 +142,7 @@ data class MouselookSelfVisibilitySnapshot(
             for (attObj in bodyAttachments) {
                 val sculpt = attObj.sculpt ?: continue
                 if (sculpt.kind != SculptKind.MESH) continue
+                if (scene.animeshRoot(attObj) != null) continue
                 if (!isHeadRiggedMesh(sculpt.assetId)) continue
                 val attachRoot = scene.attachmentRoot(attObj) ?: continue
                 val set = rootIds ?: HashSet<Long>(4).also { rootIds = it }

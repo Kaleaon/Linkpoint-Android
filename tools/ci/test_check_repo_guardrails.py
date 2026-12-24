@@ -248,6 +248,23 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("not alphabetically sorted", result.stderr)
         self.assertIn("python3 tools/ci/sort_string_catalogs.py --fix", result.stderr)
 
+    def test_fails_when_base_string_embeds_literal_plural_suffix(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
+        catalog = fixture / "app/src/main/res/values/strings.xml"
+        original = catalog.read_text(encoding="utf-8")
+        with_suffix = original.replace(
+            "</resources>",
+            '    <string name="z_probe_plural_suffix">Expected %1$d argument(s)</string>\n</resources>',
+            1,
+        )
+        self.assertNotEqual(original, with_suffix)
+        catalog.write_text(with_suffix, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("check_xml_localization_guardrails error", result.stderr)
+        self.assertIn("[plural_suffix]", result.stderr)
+
     def test_fails_when_benchmark_baseline_is_malformed(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
         baseline = fixture / "tools/ci/benchmark_baseline.json"

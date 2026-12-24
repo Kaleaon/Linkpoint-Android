@@ -1,8 +1,8 @@
 <resources>
-    <string name="offline_array_title">Lineare Reihe</string>
-    <string name="offline_array_hint">Ganze Linksets pro Kopie in Weltkoordinaten versetzen.</string>
-    <string name="offline_array_count">Weitere Kopien (1–64)</string>
-    <string name="offline_array_step">Schritt %1$s (m)</string>
     <string name="offline_array_add">Teile hinzufügen (%1$d)</string>
+    <string name="offline_array_count">Weitere Kopien (1–64)</string>
+    <string name="offline_array_hint">Ganze Linksets pro Kopie in Weltkoordinaten versetzen.</string>
     <string name="offline_array_invalid">Anzahl, Regionsgrenzen und Schritt (mind. 1 mm) prüfen. Maximal 512 neue Teile im verfügbaren Projektplatz.</string>
+    <string name="offline_array_step">Schritt %1$s (m)</string>
+    <string name="offline_array_title">Lineare Reihe</string>
 </resources>

@@ -6,6 +6,8 @@ import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
@@ -16,6 +18,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.wireOverrideSlot
@@ -246,6 +249,7 @@ data class OutfitAppearanceSnapshot(
     val bakedSlotTextures: Map<Int, UUID> = emptyMap(),
     val animations: List<UUID> = emptyList(),
     val attachments: List<SnapshotAttachment> = emptyList(),
+    val legacyMaterials: Map<UUID, LegacyMaterial> = emptyMap(),
 ) {
     /**
      * Collects all distinct non-null mesh, sculpt, texture (BoM baked + attachment faces), glTF
@@ -357,6 +361,27 @@ data class OutfitAppearanceSnapshot(
                     val target = if (slot == TextureSlot.BASE_COLOR) primaryTextureIds else auxOverrideTextureIds
                     addTextureIfConcrete(target, resolved.textureId)
                 }
+            }
+        }
+
+        for (legacyMat in legacyMaterials.values) {
+            legacyMat.normMap?.let { rawNormId ->
+                val resolved = AvatarAppearanceResolver.resolveTexture(
+                    id = rawNormId,
+                    state = synthAppearance,
+                    avatarObjectTextures = parsedAvatarTe,
+                    localBomOverride = localBomOverride,
+                )
+                addTextureIfConcrete(auxOverrideTextureIds, resolved.textureId)
+            }
+            legacyMat.specMap?.let { rawSpecId ->
+                val resolved = AvatarAppearanceResolver.resolveTexture(
+                    id = rawSpecId,
+                    state = synthAppearance,
+                    avatarObjectTextures = parsedAvatarTe,
+                    localBomOverride = localBomOverride,
+                )
+                addTextureIfConcrete(auxOverrideTextureIds, resolved.textureId)
             }
         }
 
@@ -494,7 +519,8 @@ data class OutfitAppearanceSnapshot(
         textureEntryBytes.contentEquals(other.textureEntryBytes) &&
         bakedSlotTextures == other.bakedSlotTextures &&
         animations == other.animations &&
-        attachments == other.attachments
+        attachments == other.attachments &&
+        legacyMaterials == other.legacyMaterials
 
     override fun hashCode(): Int {
         var h = schemaVersion
@@ -512,6 +538,7 @@ data class OutfitAppearanceSnapshot(
         h = 31 * h + bakedSlotTextures.hashCode()
         h = 31 * h + animations.hashCode()
         h = 31 * h + attachments.hashCode()
+        h = 31 * h + legacyMaterials.hashCode()
         return h
     }
 
@@ -521,6 +548,7 @@ data class OutfitAppearanceSnapshot(
         const val OFFLINE_ATTACHMENT_BASE_LOCAL_ID: Long = 1_000_100L
         const val MAX_SNAPSHOT_ATTACHMENTS: Int = 256
         const val MAX_SNAPSHOT_ANIMATIONS: Int = 16
+        const val MAX_SNAPSHOT_LEGACY_MATERIALS: Int = 256
 
         /**
          * Captures a self-contained [OutfitAppearanceSnapshot] for [folderId] from the live
@@ -534,6 +562,7 @@ data class OutfitAppearanceSnapshot(
             appearance: AvatarAppearanceState?,
             scene: SceneStore,
             capturedAtMs: Long = System.currentTimeMillis(),
+            legacyMaterialLookup: (UUID) -> LegacyMaterial? = { null },
         ): OutfitAppearanceSnapshot? {
             val avatarFullId = selfAvatar.fullId ?: appearance?.avatarId ?: return null
             val avatarLocalId = selfAvatar.localId
@@ -577,9 +606,21 @@ data class OutfitAppearanceSnapshot(
                 }
             }
 
-            val attachments = collected
-                .take(MAX_SNAPSHOT_ATTACHMENTS)
+            val capturedObjects = collected.take(MAX_SNAPSHOT_ATTACHMENTS)
+            val legacyMaterials = LinkedHashMap<UUID, LegacyMaterial>()
+            fun collectLegacyMaterial(matId: UUID) {
+                if (matId == FaceAppearance.NULL_ID) return
+                if (matId in legacyMaterials || legacyMaterials.size >= MAX_SNAPSHOT_LEGACY_MATERIALS) return
+                legacyMaterialLookup(matId)?.let { legacyMaterials[matId] = it }
+            }
+            val attachments = capturedObjects
                 .map { obj ->
+                    obj.textures?.let { te ->
+                        collectLegacyMaterial(te.default.materialId)
+                        for (faceIdx in te.explicitFaces) {
+                            collectLegacyMaterial(te.face(faceIdx).materialId)
+                        }
+                    }
                     val serializedTe = obj.textures?.let { te ->
                         runCatching { te.serialize() }.getOrElse { ByteArray(0) }
                     } ?: ByteArray(0)
@@ -628,6 +669,7 @@ data class OutfitAppearanceSnapshot(
                 bakedSlotTextures = bakedSlots,
                 animations = anims,
                 attachments = attachments,
+                legacyMaterials = legacyMaterials,
             )
         }
     }
@@ -711,6 +753,28 @@ object OutfitAppearanceSnapshotCodec {
     )
 
     @Serializable
+    private data class LegacyTextureTransformDto(
+        val ou: Double? = null,
+        val ov: Double? = null,
+        val su: Double? = null,
+        val sv: Double? = null,
+        val r: Double? = null,
+    )
+
+    @Serializable
+    private data class LegacyMaterialDto(
+        val am: String? = null,
+        val ac: Int? = null,
+        val nm: String? = null,
+        val nt: LegacyTextureTransformDto? = null,
+        val sm: String? = null,
+        val st: LegacyTextureTransformDto? = null,
+        val sc: List<Double>? = null,
+        val se: Int? = null,
+        val ei: Int? = null,
+    )
+
+    @Serializable
     private data class SnapshotDto(
         val v: Int,
         val folderId: String,
@@ -727,6 +791,7 @@ object OutfitAppearanceSnapshotCodec {
         val bakedSlots: Map<String, String>? = null,
         val animations: List<String>? = null,
         val attachments: List<AttachmentDto>,
+        val legacyMaterials: Map<String, LegacyMaterialDto>? = null,
     )
 
     fun encode(snapshot: OutfitAppearanceSnapshot): String {
@@ -788,6 +853,15 @@ object OutfitAppearanceSnapshotCodec {
                         animesh = if (att.isAnimesh) true else null,
                     )
                 },
+            legacyMaterials = snapshot.legacyMaterials
+                .entries
+                .asSequence()
+                .filter { (id, _) -> id != FaceAppearance.NULL_ID }
+                .take(OutfitAppearanceSnapshot.MAX_SNAPSHOT_LEGACY_MATERIALS)
+                .associateTo(LinkedHashMap()) { (id, mat) ->
+                    id.toString() to encodeLegacyMaterial(mat)
+                }
+                .takeIf { it.isNotEmpty() },
         )
         return json.encodeToString(SnapshotDto.serializer(), dto)
     }
@@ -893,6 +967,10 @@ object OutfitAppearanceSnapshotCodec {
                 }
             }
 
+            val legacyMaterials = (root["legacyMaterials"] as? JsonObject)
+                ?.let(::decodeLegacyMaterials)
+                ?: emptyMap()
+
             OutfitAppearanceSnapshot(
                 schemaVersion = version,
                 folderId = folderId,
@@ -909,6 +987,7 @@ object OutfitAppearanceSnapshotCodec {
                 bakedSlotTextures = bakedSlots,
                 animations = animations,
                 attachments = attachments,
+                legacyMaterials = legacyMaterials,
             )
         }.getOrNull()
     }
@@ -1135,6 +1214,129 @@ object OutfitAppearanceSnapshotCodec {
             ior = o.optNullableFloat("ior"),
             specularFactor = o.optNullableFloat("sf"),
             specularColorFactor = decodeFloatArray("sc", 3),
+        )
+    }
+
+    private fun encodeLegacyTransform(t: TextureTransform): LegacyTextureTransformDto? {
+        if (t == TextureTransform()) return null
+        return LegacyTextureTransformDto(
+            ou = t.offsetU.takeIf { it.isFinite() && it != 0f }?.toDouble(),
+            ov = t.offsetV.takeIf { it.isFinite() && it != 0f }?.toDouble(),
+            su = t.scaleU.takeIf { it.isFinite() && it != 1f }?.toDouble(),
+            sv = t.scaleV.takeIf { it.isFinite() && it != 1f }?.toDouble(),
+            r = t.rotation.takeIf { it.isFinite() && it != 0f }?.toDouble(),
+        )
+    }
+
+    private fun decodeLegacyTransform(o: JsonObject?): TextureTransform {
+        if (o == null) return TextureTransform()
+        return TextureTransform(
+            offsetU = o.optNullableFloat("ou") ?: 0f,
+            offsetV = o.optNullableFloat("ov") ?: 0f,
+            scaleU = o.optNullableFloat("su") ?: 1f,
+            scaleV = o.optNullableFloat("sv") ?: 1f,
+            rotation = o.optNullableFloat("r") ?: 0f,
+        )
+    }
+
+    private fun encodeLegacyMaterial(m: LegacyMaterial): LegacyMaterialDto {
+        val r = m.specColorR.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+        val g = m.specColorG.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+        val b = m.specColorB.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+        val a = m.specColorA.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+        val specColor = if (r == 1f && g == 1f && b == 1f && a == 1f) {
+            null
+        } else {
+            listOf(r.toDouble(), g.toDouble(), b.toDouble(), a.toDouble())
+        }
+        val cutoff = m.alphaMaskCutoff.coerceIn(0, 255)
+        val specExp = m.specExp.coerceIn(0, 255)
+        val envIntensity = m.envIntensity.coerceIn(0, 255)
+        val normMap = m.normMap?.takeUnless { it == FaceAppearance.NULL_ID }
+        val specMap = m.specMap?.takeUnless { it == FaceAppearance.NULL_ID }
+        return LegacyMaterialDto(
+            am = m.diffuseAlphaMode.name,
+            ac = cutoff.takeIf { it != 0 },
+            nm = normMap?.toString(),
+            nt = encodeLegacyTransform(m.normTransform),
+            sm = specMap?.toString(),
+            st = encodeLegacyTransform(m.specTransform),
+            sc = specColor,
+            se = specExp.takeIf { it != LegacyMaterial.DEFAULT_SPEC_EXP },
+            ei = envIntensity.takeIf { it != LegacyMaterial.DEFAULT_ENV_INTENSITY },
+        )
+    }
+
+    private fun decodeLegacyMaterials(obj: JsonObject): Map<UUID, LegacyMaterial> {
+        if (obj.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<UUID, LegacyMaterial>(
+            minOf(obj.size, OutfitAppearanceSnapshot.MAX_SNAPSHOT_LEGACY_MATERIALS),
+        )
+        for ((key, value) in obj) {
+            if (result.size >= OutfitAppearanceSnapshot.MAX_SNAPSHOT_LEGACY_MATERIALS) break
+            val id = runCatching { UUID.fromString(key) }.getOrNull() ?: continue
+            if (id == FaceAppearance.NULL_ID) continue
+            val matObj = value as? JsonObject ?: continue
+            result[id] = decodeLegacyMaterial(matObj)
+        }
+        return result
+    }
+
+    private fun decodeLegacyMaterial(o: JsonObject): LegacyMaterial {
+        val alphaMode = (o["am"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { prim ->
+            if (prim.isString) {
+                LegacyAlphaMode.fromLlsd(prim.content)
+            } else {
+                prim.intOrNull?.let(LegacyAlphaMode::fromWire)
+            }
+        } ?: LegacyAlphaMode.BLEND
+        val cutoff = o.optInt("ac", 0).coerceIn(0, 255)
+        val normMap = o.optString("nm", "")
+            .takeIf { it.isNotEmpty() }
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?.takeUnless { it == FaceAppearance.NULL_ID }
+        val normTransform = decodeLegacyTransform(o["nt"] as? JsonObject)
+        val specMap = o.optString("sm", "")
+            .takeIf { it.isNotEmpty() }
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?.takeUnless { it == FaceAppearance.NULL_ID }
+        val specTransform = decodeLegacyTransform(o["st"] as? JsonObject)
+        val scArr = o["sc"] as? JsonArray
+        val specColorR = if (scArr != null && scArr.size >= 4) {
+            scArr.optDouble(0, 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+        } else {
+            1f
+        }
+        val specColorG = if (scArr != null && scArr.size >= 4) {
+            scArr.optDouble(1, 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+        } else {
+            1f
+        }
+        val specColorB = if (scArr != null && scArr.size >= 4) {
+            scArr.optDouble(2, 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+        } else {
+            1f
+        }
+        val specColorA = if (scArr != null && scArr.size >= 4) {
+            scArr.optDouble(3, 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+        } else {
+            1f
+        }
+        val specExp = o.optInt("se", LegacyMaterial.DEFAULT_SPEC_EXP).coerceIn(0, 255)
+        val envIntensity = o.optInt("ei", LegacyMaterial.DEFAULT_ENV_INTENSITY).coerceIn(0, 255)
+        return LegacyMaterial(
+            diffuseAlphaMode = alphaMode,
+            alphaMaskCutoff = cutoff,
+            normMap = normMap,
+            normTransform = normTransform,
+            specMap = specMap,
+            specTransform = specTransform,
+            specColorR = specColorR,
+            specColorG = specColorG,
+            specColorB = specColorB,
+            specColorA = specColorA,
+            specExp = specExp,
+            envIntensity = envIntensity,
         )
     }
 
