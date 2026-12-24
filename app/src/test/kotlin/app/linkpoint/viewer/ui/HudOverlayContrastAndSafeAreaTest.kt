@@ -725,6 +725,7 @@ class HudOverlayContrastAndSafeAreaTest {
 
     @Test
     fun joystickRingsAndTicksMaintainChromeContrastOverBlackAndWhiteBackdrops() {
+        assertEquals(64, Palettes.ALL.size)
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette)
             val extra = buildLinkpointExtraColors(palette)
@@ -748,6 +749,31 @@ class HudOverlayContrastAndSafeAreaTest {
                     style.outerHalo,
                 )
                 assertDualLayerSceneContrast(
+                    "${palette.key} joystick frosted outer (pressed=$pressed, run=$runDetent)",
+                    style.frostedOuterBorder,
+                    style.frostedOuterHalo,
+                )
+                assertDualLayerSceneContrast(
+                    "${palette.key} joystick frosted outer over tint (pressed=$pressed, run=$runDetent)",
+                    style.frostedOuterBorder,
+                    style.frostedOuterHalo,
+                    baseFill = style.frostedBaseTint,
+                )
+                val frostedEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = style.frostedBaseTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = JOYSTICK_FROSTED_REFRACTION_STRENGTH,
+                )
+                for ((idx, envBg) in frostedEnvelope.withIndex()) {
+                    val borderRatio = ColorContrast.contrastRatio(style.frostedOuterBorder, envBg)
+                    assertTrue(
+                        "${palette.key} joystick frostedOuterBorder (pressed=$pressed, run=$runDetent, env=$idx): " +
+                            "contrast $borderRatio < ${ColorContrast.WCAG_AA_CHROME}",
+                        borderRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+                assertDualLayerSceneContrast(
                     "${palette.key} joystick runGuide (pressed=$pressed, run=$runDetent)",
                     style.runGuideRing,
                     style.guideHalo,
@@ -759,6 +785,28 @@ class HudOverlayContrastAndSafeAreaTest {
                     style.tickHalo,
                     baseFill = style.baseFill,
                 )
+                val knobBackgrounds = when {
+                    runDetent -> listOf(cs.tertiaryContainer)
+
+                    pressed -> listOf(cs.primaryContainer)
+
+                    else -> {
+                        val idleKnobFill = cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
+                        frostedEnvelope.map { envBg -> compositeOver(idleKnobFill, envBg) } +
+                            listOf(Color.Black, Color.White).map { scene ->
+                                compositeOver(idleKnobFill, compositeOver(style.baseFill, scene))
+                            } +
+                            cs.surfaceContainerHigh.copy(alpha = 1f)
+                    }
+                }
+                for ((idx, knobBg) in knobBackgrounds.withIndex()) {
+                    val dotRatio = ColorContrast.contrastRatio(style.knobCenterDot, knobBg)
+                    assertTrue(
+                        "${palette.key} joystick knobCenterDot (pressed=$pressed, run=$runDetent, bg=$idx): " +
+                            "contrast $dotRatio < ${ColorContrast.WCAG_AA_CHROME}",
+                        dotRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
         }
     }

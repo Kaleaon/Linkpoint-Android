@@ -1549,6 +1549,7 @@ object WorldRenderOptimization {
         OPAQUE_LIT,
         MASKED_LIT,
         BLEND_LIT,
+        REFRACTIVE_LIT,
         UNLIT_OPAQUE,
         UNLIT_MASK,
         UNLIT_BLEND,
@@ -1579,6 +1580,8 @@ object WorldRenderOptimization {
         allowLitBlend: Boolean = true,
         allowLit: Boolean = true,
         isUnlit: Boolean = false,
+        transmissionFactor: Float = 0f,
+        allowLitRefraction: Boolean = false,
     ): FilamentFaceShader {
         if (hud) {
             return when {
@@ -1587,17 +1590,25 @@ object WorldRenderOptimization {
                 else -> FilamentFaceShader.UNLIT_OPAQUE
             }
         }
+        val canUseRefractive = !fullbright && !isUnlit && allowLit && allowLitRefraction &&
+            transmissionFactor.isFinite() && transmissionFactor > 0f
         return when (resolvedAlpha.kind) {
             ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN
 
-            ResolvedAlphaKind.OPAQUE ->
-                if (fullbright || isUnlit || !allowLit) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
+            ResolvedAlphaKind.OPAQUE -> when {
+                canUseRefractive -> FilamentFaceShader.REFRACTIVE_LIT
+                fullbright || isUnlit || !allowLit -> FilamentFaceShader.UNLIT_OPAQUE
+                else -> FilamentFaceShader.OPAQUE_LIT
+            }
 
             ResolvedAlphaKind.MASK ->
                 if (fullbright || isUnlit || !allowLit) FilamentFaceShader.UNLIT_MASK else FilamentFaceShader.MASKED_LIT
 
-            ResolvedAlphaKind.BLEND ->
-                if (!fullbright && !isUnlit && allowLit && allowLitBlend) FilamentFaceShader.BLEND_LIT else FilamentFaceShader.UNLIT_BLEND
+            ResolvedAlphaKind.BLEND -> when {
+                canUseRefractive -> FilamentFaceShader.REFRACTIVE_LIT
+                !fullbright && !isUnlit && allowLit && allowLitBlend -> FilamentFaceShader.BLEND_LIT
+                else -> FilamentFaceShader.UNLIT_BLEND
+            }
         }
     }
 
@@ -1650,7 +1661,7 @@ object WorldRenderOptimization {
             )
         ) {
             FilamentFaceShader.HIDDEN, FilamentFaceShader.MASKED_LIT -> !hasMaskedSkinnedShader
-            FilamentFaceShader.BLEND_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
+            FilamentFaceShader.BLEND_LIT, FilamentFaceShader.REFRACTIVE_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
             FilamentFaceShader.UNLIT_OPAQUE, FilamentFaceShader.UNLIT_MASK, FilamentFaceShader.UNLIT_BLEND -> !hasUnlitSkinnedShader
             FilamentFaceShader.OPAQUE_LIT -> false
         }
@@ -1672,6 +1683,7 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_BLEND = "prim_lit_blend"
     const val SHADER_PATH_PRIM_BLEND_2PASS = "prim_blend_2pass"
     const val SHADER_PATH_PRIM_LIT_BLEND_2PASS = "prim_lit_blend_2pass"
+    const val SHADER_PATH_PRIM_LIT_REFRACT = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
     const val SHADER_PATH_PRIM_BLEND_HIGHLIGHT = "prim_blend_highlight"
 
     /**
@@ -1715,6 +1727,22 @@ object WorldRenderOptimization {
         (!litBlendAllowed || primLitBlend2PassReady)
 
     /**
+     * Whether lit screen-space refraction (`prim_lit_refract`) is permitted under the current
+     * post-processing, power, frame-budget, device-tier, and material-readiness state.
+     */
+    fun isLitRefractionAllowed(
+        postProcessingSupported: Boolean,
+        batterySaverActive: Boolean = false,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
+        primLitRefractReady: Boolean = true,
+    ): Boolean = postProcessingSupported &&
+        !batterySaverActive &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+        tierPolicy.allowScreenSpaceRefraction &&
+        primLitRefractReady
+
+    /**
      * Whether attaching the optional or tier-deferred material [materialName] via
      * `WorldRenderer.attachOptionalMaterial` must trigger `forceSync = true` so existing
      * scene faces re-evaluate their shader binding on the next sync pass.
@@ -1724,6 +1752,7 @@ object WorldRenderOptimization {
         RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
         RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
         RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
         -> true
 
         else -> false
@@ -2118,6 +2147,7 @@ object WorldRenderOptimization {
         ) {
             FilamentFaceShader.HIDDEN,
             FilamentFaceShader.BLEND_LIT,
+            FilamentFaceShader.REFRACTIVE_LIT,
             FilamentFaceShader.UNLIT_BLEND,
             -> true
 
