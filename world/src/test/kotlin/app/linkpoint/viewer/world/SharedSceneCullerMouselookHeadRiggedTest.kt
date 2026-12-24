@@ -460,4 +460,112 @@ class SharedSceneCullerMouselookHeadRiggedTest {
             assertEquals(setOf(unriggedSibling.localId), ids)
         }
     }
+
+    @Test
+    fun bothCullerOverloadsKeepNonHeadWornAnimeshVisibleWhileHidingAvatarRiggedHeadAndHeadSlotAnimesh() {
+        val selfAv = avatar(localId = 1L)
+        val headMeshId = UUID(50L, 1L)
+
+        // Avatar-bound rigged head on Avatar Center (non-head slot 40) -> must be culled.
+        val avatarHeadRoot = meshAttachment(
+            localId = 100L,
+            parentId = selfAv.localId,
+            meshAssetId = headMeshId,
+            attachmentPoint = 40,
+        )
+
+        // Non-head worn Animesh companion on Right Shoulder (slot 9): root carries isAnimesh = true,
+        // child prim carries head-weighted mesh (isAnimesh = false), plus an unrigged sibling prim.
+        val animeshRoot = meshAttachment(
+            localId = 200L,
+            parentId = selfAv.localId,
+            meshAssetId = headMeshId,
+            attachmentPoint = 9,
+        ).copy(isAnimesh = true)
+        val animeshHeadChild = meshAttachment(
+            localId = 201L,
+            parentId = animeshRoot.localId,
+            meshAssetId = headMeshId,
+            attachmentPoint = 0,
+        )
+        val animeshPrimSibling = primAttachment(
+            localId = 202L,
+            parentId = animeshRoot.localId,
+        )
+
+        // Head-slot worn Animesh on Skull (slot 2) -> must still be culled by AttachmentPoint.isHeadRegion.
+        val headSlotAnimeshRoot = meshAttachment(
+            localId = 300L,
+            parentId = selfAv.localId,
+            meshAssetId = headMeshId,
+            attachmentPoint = 2,
+        ).copy(isAnimesh = true)
+        val headSlotAnimeshChild = primAttachment(
+            localId = 301L,
+            parentId = headSlotAnimeshRoot.localId,
+        )
+
+        val scene = SceneStore().apply {
+            putForTest(selfAv)
+            putForTest(avatarHeadRoot)
+            putForTest(animeshRoot)
+            putForTest(animeshHeadChild)
+            putForTest(animeshPrimSibling)
+            putForTest(headSlotAnimeshRoot)
+            putForTest(headSlotAnimeshChild)
+        }
+
+        val isHeadRigged: (UUID) -> Boolean = { it == headMeshId }
+        assertEquals(
+            "Only avatar-bound rigged head root must be classified as head-rigged",
+            setOf(avatarHeadRoot.localId),
+            SharedSceneCuller.headRiggedAttachmentRootIds(
+                bodyAttachments = scene.bodyAttachmentsOf(selfAv.localId),
+                scene = scene,
+                isMouselook = true,
+                isHeadRiggedMesh = isHeadRigged,
+            ),
+        )
+
+        val hideHead = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+        val indexed = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = hideHead,
+            selfLocalId = selfAv.localId,
+            isMouselook = true,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            isHeadRiggedMesh = isHeadRigged,
+        ).candidates.map { it.obj.localId }.toSet()
+
+        val linear = SharedSceneCuller.collectCandidates(
+            all = scene.snapshot(),
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = hideHead,
+            selfLocalId = selfAv.localId,
+            isMouselook = true,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            isHeadRiggedMesh = isHeadRigged,
+        ).candidates.map { it.obj.localId }.toSet()
+
+        for (ids in listOf(indexed, linear)) {
+            assertFalse("Avatar-bound rigged head must be culled", avatarHeadRoot.localId in ids)
+            assertTrue("Non-head worn Animesh root must stay visible", animeshRoot.localId in ids)
+            assertTrue("Non-head worn Animesh head-weighted child must stay visible", animeshHeadChild.localId in ids)
+            assertTrue("Non-head worn Animesh unrigged sibling must stay visible", animeshPrimSibling.localId in ids)
+            assertFalse("Head-slot worn Animesh root must be culled", headSlotAnimeshRoot.localId in ids)
+            assertFalse("Head-slot worn Animesh child must be culled", headSlotAnimeshChild.localId in ids)
+        }
+    }
 }
