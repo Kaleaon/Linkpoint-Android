@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
@@ -7893,6 +7894,7 @@ data class ScriptCompileResult(
     val running: Boolean,
     val errors: List<String> = emptyList(),
     val newAssetId: UUID? = null,
+    val preprocessorDiagnostics: List<LslPreprocessorDiagnostic> = emptyList(),
 )
 
 /** Load lifecycle for an in-world object's task inventory Xfer. */

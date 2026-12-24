@@ -388,22 +388,27 @@ fun LinkpointApp(
                         (state != ConnectionState.DISCONNECTED && activeTab == "WORLD") ||
                         (state != ConnectionState.DISCONNECTED && activeTab == "MORE" && activeMore == "MCP_AGENT")
                 if (worldSession == null && mcpPending.isNotEmpty() && !inOwnMcpCard && !isInPip) {
-                    Box(
-                        modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .safeAreaChromePadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.TopCenter,
+                    HingeSafeOverlayFrame(
+                        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                        paneContentAlignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize(),
+                        paneTestTag = "mcp_approval_overlay_pane",
                     ) {
-                        McpApprovalOverlayCard(
-                            pending = mcpPending.first(),
-                            queueCount = mcpPending.size,
-                            onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
-                            onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
-                            onExtend = { id -> host.extendMcpApproval(id) },
-                            modifier = Modifier.widthIn(max = 460.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .safeAreaChromePadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            McpApprovalOverlayCard(
+                                pending = mcpPending.first(),
+                                queueCount = mcpPending.size,
+                                onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
+                                onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
+                                onExtend = { id -> host.extendMcpApproval(id) },
+                                modifier = Modifier.widthIn(max = 460.dp),
+                            )
+                        }
                     }
                 }
                 if (worldSession == null && state == ConnectionState.CONNECTED && !isInPip) {
@@ -1950,25 +1955,39 @@ private fun BoxScope.RootModalAndStatusOverlays(
     }
     val suppressFloatingTeleportError =
         currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name
-    TeleportModalSheet(
-        session = session,
-        modifier = Modifier.align(Alignment.TopCenter),
-        recentLocations = recentTeleportLocations,
-        onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
-        onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
-        onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
-        onOpenMaturitySettings = {
-            session.cancelTeleportSession()
-            host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
-            host.openSettingsRequested.value = true
-            onNavigateToMore()
-        },
-        canSkipAndRetryLater = canSkipAndRetryLater,
-        onSkipAndRetryLater = {
-            val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
-        },
-        suppressErrorBanner = suppressFloatingTeleportError,
-    )
+    HingeSafeOverlayFrame(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        paneContentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize(),
+        paneTestTag = "teleport_banner_overlay_pane",
+    ) { overlayMetrics ->
+        TeleportModalSheet(
+            session = session,
+            recentLocations = recentTeleportLocations,
+            onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
+            onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
+            onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
+            onOpenMaturitySettings = {
+                session.cancelTeleportSession()
+                host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+                host.openSettingsRequested.value = true
+                onNavigateToMore()
+            },
+            canSkipAndRetryLater = canSkipAndRetryLater,
+            onSkipAndRetryLater = {
+                val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
+            },
+            suppressErrorBanner = suppressFloatingTeleportError,
+            maxHeightDp = if (
+                overlayMetrics.isConstrained &&
+                overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+            ) {
+                overlayMetrics.paneHeightDp
+            } else {
+                Dp.Unspecified
+            },
+        )
+    }
     HingeSafeOverlayFrame(
         verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
         paneContentAlignment = Alignment.TopCenter,
