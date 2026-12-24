@@ -260,8 +260,6 @@ internal fun CommandPaletteSheetContent(
     }
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
-    val reducedMotion = rememberReducedMotionEnabled()
-
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(CommandPaletteCategory.ALL) }
     var selectedEntryId by remember { mutableStateOf<String?>(null) }
@@ -487,7 +485,6 @@ internal fun CommandPaletteSheetContent(
                 },
                 isListening = isListening,
                 speechRecognitionAvailable = speechRecognitionAvailable && dictationController != null,
-                reducedMotion = reducedMotion,
                 onVoiceClick = ::startVoiceInput,
             )
 
@@ -810,7 +807,6 @@ private fun CommandPaletteSearchBar(
     onSubmit: () -> Unit,
     isListening: Boolean,
     speechRecognitionAvailable: Boolean,
-    reducedMotion: Boolean,
     onVoiceClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -827,6 +823,7 @@ private fun CommandPaletteSearchBar(
         stringResource(R.string.world_command_palette_voice_state_idle)
     }
 
+    val reducedMotion = rememberReducedMotionEnabled()
     val pulseScale = if (isListening && !reducedMotion) {
         val transition = rememberInfiniteTransition(label = "micPulse")
         val animated by transition.animateFloat(
@@ -938,7 +935,7 @@ private fun CommandPaletteCategoryRow(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     LinkpointHorizontalScrollStrip(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {

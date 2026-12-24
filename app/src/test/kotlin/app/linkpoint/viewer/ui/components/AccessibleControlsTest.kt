@@ -1734,16 +1734,36 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriRoutineTriggerConfirmDialogContent.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriGroupInspectorDialog.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriParcelInspectorDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
             )
         for (relPath in groupFiles) {
             val content = resolveAppFile(relPath).readText()
             assertTrue(
                 "Expected $relPath to wrap tab/radio chip strips in selectableGroup()",
                 content.contains(".selectableGroup()"),
+            )
+        }
+
+        val commandPalette = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt").readText()
+        val categoryStrip = commandPalette.substringAfter("private fun CommandPaletteCategoryRow(").substringBefore("@Composable")
+        assertTrue("Command palette category tabs require their own selectable group", categoryStrip.contains(".selectableGroup()"))
+
+        // These extracted URI dialogs contain independent action buttons, not mutually
+        // exclusive choices. If a selectable control is introduced, require a group.
+        val uriDialogFiles = listOf(
+            "ExternalTeleportConfirmDialog.kt",
+            "UriRoutineTriggerConfirmDialogContent.kt",
+            "UriGroupInspectorDialog.kt",
+            "UriParcelInspectorDialog.kt",
+        )
+        val selectableControl = Regex(
+            """Role\.(?:Tab|RadioButton)|\.(?:audioSelectable|selectable)\s*\(|\b(?:ThemedHudChip|RadioButton|TabRow|Tab|SingleChoiceSegmentedButtonRow)\s*\(""",
+        )
+        for (file in uriDialogFiles) {
+            val content = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$file").readText()
+            assertTrue(
+                "Expected $file to group any introduced tab/radio controls",
+                !selectableControl.containsMatchIn(content) || content.contains(".selectableGroup()"),
             )
         }
     }
