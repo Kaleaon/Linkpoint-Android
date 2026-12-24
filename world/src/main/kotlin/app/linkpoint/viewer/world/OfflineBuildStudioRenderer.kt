@@ -842,6 +842,7 @@ internal fun resolveBuildStudioFaceDecision(
     pbrBaseColorAlpha: Float = 1f,
     transmissionFactor: Float = 0f,
     allowLitRefraction: Boolean = false,
+    isUnlit: Boolean = false,
 ): BuildStudioFaceDecision {
     val effectiveAlpha = (faceApp.color.getOrElse(3) { 1f } * pbrBaseColorAlpha).coerceIn(0f, 1f)
     val resolvedAlpha = AlphaResolver.resolve(
@@ -861,6 +862,7 @@ internal fun resolveBuildStudioFaceDecision(
         hud = false,
         allowLitBlend = true,
         allowLit = allowLit,
+        isUnlit = isUnlit,
         transmissionFactor = transmissionFactor,
         allowLitRefraction = allowLitRefraction,
     )
@@ -872,6 +874,59 @@ internal fun resolveBuildStudioFaceDecision(
 }
 
 private const val BUILD_STUDIO_ALPHA_MASK_CUTOFF = 0.5f
+
+/**
+ * Pure-Kotlin unlit [Materials.face] argument bundle for Offline Build Studio faces.
+ */
+internal data class BuildStudioUnlitFaceArgs<T>(
+    val app: FaceAppearance,
+    val texture: T?,
+    val blend: Boolean,
+    val light: Lighting,
+    val doubleSided: Boolean,
+    val outputLinear: Boolean,
+    val pbr: ResolvedPbr?,
+    val khr: TextureTransform?,
+    val masked: Boolean,
+    val cutoff: Float,
+    val baseTextureRequiresShaderSrgbDecode: Boolean,
+    val emissiveTexture: T?,
+    val emissiveKhr: TextureTransform?,
+    val emissiveTextureRequiresShaderSrgbDecode: Boolean,
+)
+
+internal fun <T> resolveBuildStudioUnlitFaceArgs(
+    faceApp: FaceAppearance,
+    decision: BuildStudioFaceDecision,
+    baseTex: T?,
+    baseNeedsSrgbDecode: Boolean,
+    lighting: Lighting,
+    outputLinear: Boolean,
+    pbr: ResolvedPbr? = null,
+    khr: TextureTransform? = null,
+    emissiveTex: T? = null,
+    emissiveKhr: TextureTransform? = null,
+    emissiveNeedsSrgbDecode: Boolean = false,
+): BuildStudioUnlitFaceArgs<T> {
+    val masked = decision.shader == WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK
+    val blend = decision.shader == WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND
+    return BuildStudioUnlitFaceArgs(
+        app = faceApp,
+        texture = baseTex,
+        blend = blend,
+        light = lighting,
+        doubleSided = pbr?.doubleSided == true,
+        outputLinear = outputLinear,
+        pbr = pbr,
+        khr = khr,
+        masked = masked,
+        cutoff = if (masked) decision.resolvedAlpha.alphaCutoff else BUILD_STUDIO_ALPHA_MASK_CUTOFF,
+        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+        emissiveTexture = emissiveTex,
+        emissiveKhr = emissiveKhr,
+        emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+    )
+}
 
 /**
  * Converts a decoded [TextureData] (top-down or bottom-up RGBA8) to top-row-first RGBA8
@@ -2300,6 +2355,7 @@ class OfflineBuildStudioRenderer(
                     allowLitRefraction = postProcessingSupported &&
                         RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
                         mats.primLitRefract != null,
+                    isUnlit = pbr?.unlit == true,
                 )
                 if (decision.isHidden) return@forEachIndexed
 
@@ -2541,41 +2597,40 @@ class OfflineBuildStudioRenderer(
                 occlusionKhr = occlusionKhr,
             )
 
-        WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
-            mats.face(
-                app = faceApp,
-                texture = baseTex,
-                blend = false,
-                light = lighting,
-                doubleSided = pbr?.doubleSided == true,
-                outputLinear = postProcessingSupported,
-                masked = true,
-                cutoff = decision.resolvedAlpha.alphaCutoff,
-                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-            )
-
-        WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->
-            mats.face(
-                app = faceApp,
-                texture = baseTex,
-                blend = true,
-                light = lighting,
-                doubleSided = pbr?.doubleSided == true,
-                outputLinear = postProcessingSupported,
-                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-            )
-
+        WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+        WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
         WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
         WorldRenderOptimization.FilamentFaceShader.HIDDEN,
-        -> mats.face(
-            app = faceApp,
-            texture = baseTex,
-            blend = false,
-            light = lighting,
-            doubleSided = pbr?.doubleSided == true,
+        -> resolveBuildStudioUnlitFaceArgs(
+            faceApp = faceApp,
+            decision = decision,
+            baseTex = baseTex,
+            baseNeedsSrgbDecode = baseNeedsSrgbDecode,
+            lighting = lighting,
             outputLinear = postProcessingSupported,
-            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-        )
+            pbr = pbr,
+            khr = khr,
+            emissiveTex = emissiveTex,
+            emissiveKhr = emissiveKhr,
+            emissiveNeedsSrgbDecode = emissiveNeedsSrgbDecode,
+        ).let { args ->
+            mats.face(
+                app = args.app,
+                texture = args.texture,
+                blend = args.blend,
+                light = args.light,
+                doubleSided = args.doubleSided,
+                outputLinear = args.outputLinear,
+                pbr = args.pbr,
+                khr = args.khr,
+                masked = args.masked,
+                cutoff = args.cutoff,
+                baseTextureRequiresShaderSrgbDecode = args.baseTextureRequiresShaderSrgbDecode,
+                emissiveTexture = args.emissiveTexture,
+                emissiveKhr = args.emissiveKhr,
+                emissiveTextureRequiresShaderSrgbDecode = args.emissiveTextureRequiresShaderSrgbDecode,
+            )
+        }
     }
 
     private fun createRenderableEntity(

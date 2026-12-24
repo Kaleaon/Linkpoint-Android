@@ -28,11 +28,13 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.GizmoAxis
@@ -1887,6 +1889,265 @@ class OfflineBuildStudioRendererTest {
         )
         assertEquals(WorldRenderOptimization.FilamentFaceShader.BLEND_LIT, pbrBlend.shader)
         assertEquals(0.45f, pbrBlend.effectiveAlpha, 1e-4f)
+    }
+
+    @Test
+    fun resolveBuildStudioFaceDecisionRoutesUnlitPbrAcrossAlphaModesAndOverridesRefraction() {
+        val opaqueFace = FaceAppearance(
+            textureId = UUID.randomUUID(),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val unlitOpaque = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            isUnlit = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE, unlitOpaque.shader)
+
+        val unlitMask = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 0.35f,
+            isUnlit = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK, unlitMask.shader)
+        assertEquals(0.35f, unlitMask.resolvedAlpha.alphaCutoff, 1e-4f)
+
+        val unlitBlend = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+            pbrBaseColorAlpha = 0.45f,
+            isUnlit = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND, unlitBlend.shader)
+        assertEquals(0.45f, unlitBlend.effectiveAlpha, 1e-4f)
+
+        val litTransmissive = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            transmissionFactor = 0.8f,
+            allowLitRefraction = true,
+            isUnlit = false,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT, litTransmissive.shader)
+
+        val unlitTransmissiveOpaque = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            transmissionFactor = 0.8f,
+            allowLitRefraction = true,
+            isUnlit = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE, unlitTransmissiveOpaque.shader)
+
+        val unlitTransmissiveBlend = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+            pbrBaseColorAlpha = 0.6f,
+            transmissionFactor = 0.8f,
+            allowLitRefraction = true,
+            isUnlit = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND, unlitTransmissiveBlend.shader)
+    }
+
+    @Test
+    fun resolveBuildStudioFaceDecisionFallsBackToUnlitWhenAllowLitIsFalse() {
+        val opaqueFace = FaceAppearance(
+            textureId = UUID.randomUUID(),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val opaqueFallback = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE, opaqueFallback.shader)
+
+        val maskFallback = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 0.42f,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK, maskFallback.shader)
+        assertEquals(0.42f, maskFallback.resolvedAlpha.alphaCutoff, 1e-4f)
+
+        val blendFallback = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+            pbrBaseColorAlpha = 0.5f,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND, blendFallback.shader)
+
+        val refractiveFallback = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            transmissionFactor = 0.9f,
+            allowLitRefraction = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE, refractiveFallback.shader)
+    }
+
+    @Test
+    fun resolveBuildStudioUnlitFaceArgsForwardsPbrKhrAndEmissiveArgumentsAcrossUnlitShaders() {
+        val faceApp = FaceAppearance(
+            textureId = UUID.randomUUID(),
+            color = floatArrayOf(0.9f, 0.8f, 0.7f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0.25f,
+        )
+        val baseTexId = UUID.randomUUID()
+        val emissiveTexId = UUID.randomUUID()
+        val baseKhr = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.5f)
+        val emissiveKhr = TextureTransform(offsetU = 0.3f, offsetV = 0.4f, scaleU = 4f, scaleV = 5f, rotation = 0.75f)
+        val pbr = ResolvedPbr(
+            baseColor = floatArrayOf(0.2f, 0.4f, 0.6f, 0.8f),
+            metallic = 0f,
+            roughness = 1f,
+            emissive = floatArrayOf(0.8f, 0.5f, 0.1f),
+            alphaMode = AlphaMode.MASK,
+            alphaCutoff = 0.35f,
+            doubleSided = true,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to baseTexId,
+                TextureSlot.EMISSIVE to emissiveTexId,
+            ),
+            transforms = mapOf(
+                TextureSlot.BASE_COLOR to baseKhr,
+                TextureSlot.EMISSIVE to emissiveKhr,
+            ),
+            unlit = true,
+        )
+        val lighting = Lighting()
+
+        val maskDecision = resolveBuildStudioFaceDecision(
+            faceApp = faceApp,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 0.35f,
+            isUnlit = true,
+        )
+        val maskArgs = resolveBuildStudioUnlitFaceArgs(
+            faceApp = faceApp,
+            decision = maskDecision,
+            baseTex = "base-tex",
+            baseNeedsSrgbDecode = true,
+            lighting = lighting,
+            outputLinear = true,
+            pbr = pbr,
+            khr = baseKhr,
+            emissiveTex = "emissive-tex",
+            emissiveKhr = emissiveKhr,
+            emissiveNeedsSrgbDecode = true,
+        )
+        assertFalse(maskArgs.blend)
+        assertTrue(maskArgs.masked)
+        assertEquals(0.35f, maskArgs.cutoff, 1e-4f)
+        assertTrue(maskArgs.doubleSided)
+        assertTrue(maskArgs.outputLinear)
+        assertSame(pbr, maskArgs.pbr)
+        assertSame(baseKhr, maskArgs.khr)
+        assertEquals("base-tex", maskArgs.texture)
+        assertTrue(maskArgs.baseTextureRequiresShaderSrgbDecode)
+        assertEquals("emissive-tex", maskArgs.emissiveTexture)
+        assertSame(emissiveKhr, maskArgs.emissiveKhr)
+        assertTrue(maskArgs.emissiveTextureRequiresShaderSrgbDecode)
+
+        val blendDecision = resolveBuildStudioFaceDecision(
+            faceApp = faceApp,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+            pbrBaseColorAlpha = 0.5f,
+        )
+        val blendArgs = resolveBuildStudioUnlitFaceArgs(
+            faceApp = faceApp,
+            decision = blendDecision,
+            baseTex = "base-tex",
+            baseNeedsSrgbDecode = false,
+            lighting = lighting,
+            outputLinear = false,
+            pbr = pbr,
+            khr = baseKhr,
+            emissiveTex = "emissive-tex",
+            emissiveKhr = emissiveKhr,
+            emissiveNeedsSrgbDecode = true,
+        )
+        assertTrue(blendArgs.blend)
+        assertFalse(blendArgs.masked)
+        assertEquals(0.5f, blendArgs.cutoff, 1e-4f)
+        assertTrue(blendArgs.doubleSided)
+        assertFalse(blendArgs.outputLinear)
+        assertSame(pbr, blendArgs.pbr)
+        assertSame(baseKhr, blendArgs.khr)
+        assertEquals("emissive-tex", blendArgs.emissiveTexture)
+        assertSame(emissiveKhr, blendArgs.emissiveKhr)
+        assertTrue(blendArgs.emissiveTextureRequiresShaderSrgbDecode)
+
+        val opaqueDecision = resolveBuildStudioFaceDecision(
+            faceApp = faceApp,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+        )
+        val opaqueArgs = resolveBuildStudioUnlitFaceArgs(
+            faceApp = faceApp,
+            decision = opaqueDecision,
+            baseTex = "base-tex",
+            baseNeedsSrgbDecode = true,
+            lighting = lighting,
+            outputLinear = false,
+            pbr = pbr,
+            khr = baseKhr,
+            emissiveTex = "emissive-tex",
+            emissiveKhr = emissiveKhr,
+            emissiveNeedsSrgbDecode = false,
+        )
+        assertFalse(opaqueArgs.blend)
+        assertFalse(opaqueArgs.masked)
+        assertEquals(0.5f, opaqueArgs.cutoff, 1e-4f)
+        assertTrue(opaqueArgs.doubleSided)
+        assertFalse(opaqueArgs.outputLinear)
+        assertSame(pbr, opaqueArgs.pbr)
+        assertSame(baseKhr, opaqueArgs.khr)
+        assertEquals("emissive-tex", opaqueArgs.emissiveTexture)
+        assertSame(emissiveKhr, opaqueArgs.emissiveKhr)
+        assertFalse(opaqueArgs.emissiveTextureRequiresShaderSrgbDecode)
     }
 
     @Test
