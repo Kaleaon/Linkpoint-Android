@@ -8,6 +8,7 @@ import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
@@ -168,8 +169,14 @@ class SharedTextureCacheCoordinator<T : Any>(
         fetcher.addCompletionListener(fetcherCompletionListener)
     }
 
+    // Bakes-on-Mesh sentinel ids name a baked avatar slot, never a fetchable
+    // asset: asset paths fail closed for them exactly like the null UUID.
+    // Media textures keep the null-only rule (media lookup runs first).
+    private fun isNonFetchableTextureId(id: UUID): Boolean =
+        id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
+
     private fun enqueueReadyEvent(id: UUID, usage: TextureUsage) {
-        if (id == FaceAppearance.NULL_ID) return
+        if (isNonFetchableTextureId(id)) return
         val event = HintEventKey(id, usage)
         if (readyEventPending.add(event)) {
             val _ = readyEventQueue.add(event)
@@ -177,7 +184,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     }
 
     private fun enqueueFailedEvent(id: UUID, usage: TextureUsage) {
-        if (id == FaceAppearance.NULL_ID) return
+        if (isNonFetchableTextureId(id)) return
         val event = HintEventKey(id, usage)
         if (failedEventPending.add(event)) {
             val _ = failedEventQueue.add(event)
@@ -294,7 +301,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         allowCompactRgb565: Boolean = true,
         usage: TextureUsage = defaultTextureUsage(colorSpace),
     ) {
-        if (id == FaceAppearance.NULL_ID) return
+        if (isNonFetchableTextureId(id)) return
         val resolvedCs = normalizeColorSpace(colorSpace)
         val set = queuedHints.getOrPut(id) { LinkedHashSet(2) }
         val nonCompactHint = TextureHintKey(resolvedCs, usage, allowCompactRgb565 = false)
@@ -354,7 +361,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         allowCompactRgb565: Boolean = true,
         usage: TextureUsage = defaultTextureUsage(colorSpace),
     ) {
-        if (id == FaceAppearance.NULL_ID) return
+        if (isNonFetchableTextureId(id)) return
         recordHint(id, colorSpace, allowCompactRgb565, usage)
         loadQueue.enqueue(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
     }
@@ -574,7 +581,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         defaultColorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
     ): Boolean {
         val id = req.id
-        if (id == FaceAppearance.NULL_ID) return false
+        if (isNonFetchableTextureId(id)) return false
         if (hasAnyMediaResident(id)) {
             pruneCompletedHints(id)
             return false
@@ -676,6 +683,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.let {
             return backend.resolveMediaTextureView(it, colorSpace)
         }
+        if (AvatarTextureSlots.isBomSentinel(id)) return null
         val resolvedCs = normalizeColorSpace(colorSpace)
         val nonCompact = textures[TextureCacheKey(id, resolvedCs, usage, allowCompactRgb565 = false)]
         if (nonCompact != null || !allowCompactRgb565) return nonCompact
@@ -687,13 +695,16 @@ class SharedTextureCacheCoordinator<T : Any>(
         if (id == FaceAppearance.NULL_ID) return null
         mediaTextures[MediaTextureKey(id, TextureColorSpace.SRGB)]?.let { return it }
         mediaTextures[MediaTextureKey(id, TextureColorSpace.LINEAR)]?.let { return it }
+        if (AvatarTextureSlots.isBomSentinel(id)) return null
         for (variant in ASSET_KEY_VARIANTS) {
             textures[TextureCacheKey(id, variant.colorSpace, variant.usage, variant.allowCompactRgb565)]?.let { return it }
         }
         return null
     }
 
-    fun isResidentFull(id: UUID): Boolean = id != FaceAppearance.NULL_ID && residentFullIds.contains(id)
+    fun isResidentFull(id: UUID): Boolean =
+        id != FaceAppearance.NULL_ID &&
+            (hasAnyMediaResident(id) || (!AvatarTextureSlots.isBomSentinel(id) && residentFullIds.contains(id)))
 
     fun isResidentFull(
         id: UUID,
@@ -703,6 +714,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     ): Boolean {
         if (id == FaceAppearance.NULL_ID) return false
         if (residentMediaKeys.contains(MediaTextureKey(id, normalizeMediaColorSpace(colorSpace)))) return true
+        if (AvatarTextureSlots.isBomSentinel(id)) return false
         val resolvedCs = normalizeColorSpace(colorSpace)
         if (residentFullKeys.contains(TextureCacheKey(id, resolvedCs, usage, allowCompactRgb565 = false))) return true
         return allowCompactRgb565 && residentFullKeys.contains(TextureCacheKey(id, resolvedCs, usage, allowCompactRgb565 = true))
@@ -710,7 +722,7 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     internal val queuedHintCount: Int get() = queuedHints.size
 
-    internal fun hasQueuedHints(id: UUID): Boolean = id != FaceAppearance.NULL_ID && queuedHints.containsKey(id)
+    internal fun hasQueuedHints(id: UUID): Boolean = !isNonFetchableTextureId(id) && queuedHints.containsKey(id)
 
     internal val readyEventQueueSizeForTest: Int get() = readyEventQueue.size
 
@@ -736,7 +748,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         id: UUID,
         usageHint: PredictiveTextureUsageHint,
     ): Boolean {
-        if (id == FaceAppearance.NULL_ID) return false
+        if (isNonFetchableTextureId(id)) return false
         recordPrefetchHint(id, usageHint)
         val targets = queuedHints[id]?.toList() ?: return false
         return warmPreviewMipTargets(id, targets)
@@ -748,7 +760,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         allowCompactRgb565: Boolean = true,
         usage: TextureUsage = defaultTextureUsage(colorSpace),
     ): Boolean {
-        if (id == FaceAppearance.NULL_ID) return false
+        if (isNonFetchableTextureId(id)) return false
         val resolvedCs = normalizeColorSpace(colorSpace)
         return warmPreviewMipTargets(
             id = id,
@@ -833,6 +845,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             lru.recordTouch(LruEntryKey.Media(id))
             return backend.resolveMediaTextureView(it, colorSpace)
         }
+        if (AvatarTextureSlots.isBomSentinel(id)) return null
         val resolvedColorSpace = normalizeColorSpace(colorSpace)
         val nonCompactKey = TextureCacheKey(id, resolvedColorSpace, usage, allowCompactRgb565 = false)
         val requestedKey = TextureCacheKey(id, resolvedColorSpace, usage, allowCompactRgb565)
@@ -1052,7 +1065,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         return upgraded
     }
 
-    fun failed(id: UUID): Boolean = id != FaceAppearance.NULL_ID && fetcher.failure(id) != null
+    fun failed(id: UUID): Boolean = !isNonFetchableTextureId(id) && fetcher.failure(id) != null
 
     /**
      * Return a resident media texture for [id] and refresh its LRU recency and idle timestamp

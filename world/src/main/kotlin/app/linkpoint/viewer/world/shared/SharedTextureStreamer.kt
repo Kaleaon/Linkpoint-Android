@@ -6,6 +6,8 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.viewer.world.NativeBufferPool
 import java.nio.ByteBuffer
@@ -187,6 +189,7 @@ class SharedTextureStreamer internal constructor(
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
         allowCompactRgb565: Boolean = true,
     ): SharedTextureEntry? {
+        if (id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)) return null
         val safeTarget = targetMaxDimension.coerceIn(TextureFetcher.MIN_PRELOAD_MIP_DIM.coerceAtMost(fetcher.maxDimension), fetcher.maxDimension.coerceAtLeast(1))
         val safeDistSq = if (distanceSq.isFinite() && distanceSq >= 0f) distanceSq else 0f
         var currentPooled = pool.peekTexture(id)?.takeIf { it.data.usage == usage }
@@ -312,6 +315,7 @@ class SharedTextureStreamer internal constructor(
         priorityScore: Float = 0f,
         usageHint: PredictiveTextureUsageHint? = null,
     ): Boolean {
+        if (id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)) return false
         if (pool.peekTexture(id) != null) return false
         val existing = tracks[id]
         var mergedUsageHint = usageHint
@@ -454,6 +458,7 @@ class SharedTextureStreamer internal constructor(
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
         usageHint: PredictiveTextureUsageHint? = null,
     ): Boolean {
+        if (id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)) return false
         val entry = pool.peekTexture(id) ?: return false
         val effectiveHint = usageHint ?: tracks[id]?.usageHint
         return enqueueReadyForGpuBounded(
