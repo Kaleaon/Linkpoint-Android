@@ -154,10 +154,11 @@ class PhototoolsExportTest {
         assertEquals("Existing 3 bug-report snapshot callers must remain unchanged", 3, bugReportCalls)
 
         // PhototoolsDrawer keeps format/resolution chips, upload/EEP tags, and no CircularProgressIndicator
+        val eepDialogSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/EepCameraLightingCaptureDialog.kt")
         assertTrue(drawerSrc.contains("phototools_fmt_"))
         assertTrue(drawerSrc.contains("phototools_res_"))
         assertTrue(drawerSrc.contains("phototools_upload_sl"))
-        assertTrue(drawerSrc.contains("phototools_open_eep_studio"))
+        assertTrue((drawerSrc + "\n" + eepDialogSrc).contains("phototools_open_eep_studio"))
         assertFalse(drawerSrc.contains("CircularProgressIndicator"))
     }
 }

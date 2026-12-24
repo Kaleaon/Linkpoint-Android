@@ -1349,7 +1349,7 @@ class WorldChatBarTest {
             assertNotNull(
                 "Non-Stargate nearby chat toast must retain its border",
                 resolveNearbyChatToastBorder(
-                    pack = LayoutPacks.DEFAULT,
+                    pack = LayoutPacks.POLISHED,
                     look = stargateLook,
                     borderAlpha = 0.55f,
                 ),

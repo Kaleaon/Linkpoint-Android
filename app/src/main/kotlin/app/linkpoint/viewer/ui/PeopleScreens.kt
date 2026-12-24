@@ -131,6 +131,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -553,7 +554,7 @@ internal fun PeopleSubScreenFilterStrip(
     val selectedBg = if (isPipBoy) {
         cs.primary
     } else {
-        cs.primaryContainer.copy(alpha = 0.18f).compositeOver(trackColor)
+        cs.subtleContainerTint(ContainerTone.PRIMARY, 0.18f).compositeOver(trackColor)
     }
     val selectedFg = when {
         isPipBoy -> ColorContrast.ensureMinContrast(
@@ -2284,7 +2285,7 @@ internal fun RadarScreenContent(
                         nearbyList(Modifier.weight(1f).fillMaxHeight(), false, availH < 460.dp)
                     }
                 } else {
-                    val isCompactHeight = availH < if (LocalDensity.current.fontScale >= 1.8f) 640.dp else 460.dp
+                    val isCompactHeight = availH < if (currentEffectiveFontScale() >= 1.8f) 640.dp else 460.dp
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2608,7 +2609,7 @@ private fun RadarPlotPanel(
         if (portraitLayout) {
             val portraitGap = minOf(listSpacing, 2.dp)
             val horizontalGap = minOf(look.densityTokens.sectionSpacing, 8.dp)
-            val isScaledText = LocalDensity.current.fontScale > 1.15f
+            val isScaledText = currentEffectiveFontScale() > 1.15f
             Column(
                 modifier = mod.padding(horizontal = 10.dp, vertical = 1.dp),
                 verticalArrangement = Arrangement.spacedBy(portraitGap),
@@ -2636,7 +2637,7 @@ private fun RadarPlotPanel(
                                         .weight(1f)
                                         .testTag("radar_ring_legend"),
                                     shape = MaterialTheme.shapes.small,
-                                    containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                                    containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
                                     borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                                 ) {
                                     FlowRow(
@@ -2669,7 +2670,7 @@ private fun RadarPlotPanel(
                                     .fillMaxWidth()
                                     .testTag("radar_ring_legend"),
                                 shape = MaterialTheme.shapes.small,
-                                containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                                containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
                                 borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                             ) {
                                 FlowRow(
@@ -2698,7 +2699,7 @@ private fun RadarPlotPanel(
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
                             shape = MaterialTheme.shapes.small,
-                            containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                            containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
                             borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                         ) {
                             Text(
@@ -2780,7 +2781,7 @@ private fun RadarPlotPanel(
             }
         } else {
             BoxWithConstraints(modifier = mod) {
-                val fontScale = LocalDensity.current.fontScale
+                val fontScale = currentEffectiveFontScale()
                 val hPad = 10.dp
                 val vPad = 6.dp
                 val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
@@ -2820,7 +2821,7 @@ private fun RadarPlotPanel(
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
                             shape = MaterialTheme.shapes.small,
-                            containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                            containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
                             borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                         ) {
                             Text(
@@ -2838,7 +2839,7 @@ private fun RadarPlotPanel(
                                 .fillMaxWidth()
                                 .testTag("radar_ring_legend"),
                             shape = MaterialTheme.shapes.small,
-                            containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                            containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
                             borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                         ) {
                             FlowRow(
@@ -3126,7 +3127,7 @@ internal fun RadarScope(
                         .padding(4.dp)
                         .testTag("radar_ring_legend"),
                     shape = MaterialTheme.shapes.small,
-                    containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                    containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
                     borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 ) {
                     Column(
@@ -3159,7 +3160,7 @@ internal fun RadarScope(
                         .padding(if (compact) 2.dp else 4.dp)
                         .testTag("radar_nearest_readout"),
                     shape = MaterialTheme.shapes.small,
-                    containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                    containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
                     borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                 ) {
                     Text(

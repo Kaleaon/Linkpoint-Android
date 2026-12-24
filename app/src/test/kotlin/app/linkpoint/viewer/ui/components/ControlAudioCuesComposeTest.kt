@@ -1166,7 +1166,6 @@ class ControlAudioCuesComposeTest {
     }
 
     @Test
-    @Config(qualifiers = "w720dp-h900dp-port")
     fun topBarActionsEmitButtonTap() {
         val captured = mutableListOf<UiInteractionSound>()
         var balanceClicks = 0

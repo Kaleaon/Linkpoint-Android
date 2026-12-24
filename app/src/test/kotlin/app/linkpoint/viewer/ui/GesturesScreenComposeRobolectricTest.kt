@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -200,6 +202,8 @@ class GesturesScreenComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gestures_bulk_activate").assertIsNotEnabled()
 
+        val _ = composeRule.onNodeWithTag("gestures_list")
+            .performScrollToNode(hasTestTag("gesture_inv_select_checkbox_$clapId"))
         val _ = composeRule.onNodeWithTag("gesture_inv_select_checkbox_$clapId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gestures_bulk_activate")

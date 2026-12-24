@@ -60,9 +60,12 @@ import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -752,9 +755,16 @@ private fun BulkUploadQueueRow(
     val canEdit = !busy && !isUploaded && item.skipReason == null && item.kind != null && item.kind != UploadAssetKind.MESH
 
     val rowBackground = when {
-        isSkipped -> cs.tertiaryContainer.copy(alpha = 0.16f)
-        isFailed -> cs.errorContainer.copy(alpha = 0.18f)
-        isUploaded -> lp.ok.copy(alpha = 0.10f)
+        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY, 0.16f)
+
+        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR, 0.18f)
+
+        isUploaded -> AccessibleControlsDefaults.resolveTintedSurfaceColors(
+            parentSurface = cs.surfaceContainerLow,
+            tintSource = lp.ok,
+            blendFraction = 0.10f,
+        ).containerColor
+
         else -> cs.surfaceContainerLow
     }
 
@@ -908,8 +918,8 @@ private fun BulkQueueItemThumbnail(
         else -> cs.outlineVariant
     }
     val boxBg = when {
-        isSkipped -> cs.tertiaryContainer.copy(alpha = 0.25f)
-        isFailed -> cs.errorContainer.copy(alpha = 0.25f)
+        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY, 0.25f)
+        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR, 0.25f)
         else -> cs.surfaceContainerHigh
     }
     Box(

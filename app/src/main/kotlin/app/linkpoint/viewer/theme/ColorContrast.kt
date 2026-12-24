@@ -38,6 +38,8 @@ data class XmbSilkWaveRibbonColors(
  * be exhaustively unit-tested across all 64 palettes × 21 layout packs on the JVM.
  */
 object ColorContrast {
+    val PURE_WHITE = Color.White
+    val PURE_BLACK = Color.Black
     const val WCAG_AA_TEXT = 4.5
     const val WCAG_AA_CHROME = 3.0
     const val XMB_WAVE_BACKDROP_MID_ALPHA: Float = 0.82f

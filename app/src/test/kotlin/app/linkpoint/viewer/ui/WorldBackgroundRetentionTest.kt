@@ -178,10 +178,10 @@ class WorldBackgroundRetentionTest {
             ).readText()
         val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
 
-        assertTrue(Regex("""val worldViewport\s*=\s*remember\(host\)""").containsMatchIn(rootSrc))
+        assertTrue(Regex("""val worldViewport\s*=\s*remember\(host""").containsMatchIn(rootSrc))
         assertTrue(rootSrc.contains("movableContentOf"))
         assertTrue(rootSrc.contains("if (currentDestination != NavDestination.WORLD && mountWorldViewport)"))
-        assertTrue(rootSrc.contains("worldViewport(false, false, toggleZen)"))
+        assertTrue(rootSrc.contains("worldViewport(false, false, toggleZen"))
 
         assertTrue(worldSrc.contains("isActive: Boolean = true"))
         assertTrue(worldSrc.contains("if (isActive) View.VISIBLE else View.GONE"))

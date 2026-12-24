@@ -1583,6 +1583,39 @@
     </plurals>
     <string name="login_reconnect_generic">Переподключиться</string>
     <string name="login_reconnect_region">Переподключиться к %1$s</string>
+    <string name="lsl_bridge_channel_label">Канал моста: %1$s</string>
+    <string name="lsl_bridge_copy_script">Копировать скрипт LSL-моста</string>
+    <string name="lsl_bridge_copy_script_copied">Скрипт LSL-моста скопирован в буфер обмена</string>
+    <string name="lsl_bridge_enable_summary_off">Отключено — надетые мосты Firestorm/Linkpoint не будут подключаться автоматически</string>
+    <string name="lsl_bridge_enable_summary_on">Автоматически подключается к надетым LSL-мостам Firestorm или Linkpoint при входе</string>
+    <string name="lsl_bridge_enable_title">Включить клиентский LSL-мост</string>
+    <string name="lsl_bridge_flight_assist_active_summary">Ускорение активно выше 200 м (до 4096 м)</string>
+    <string name="lsl_bridge_flight_assist_rlva_blocked">Полёт ограничен RLVa (@fly=n)</string>
+    <string name="lsl_bridge_flight_assist_summary">Поддерживает полёт выше лимита симулятора 200 м до 4096 м</string>
+    <string name="lsl_bridge_flight_assist_title">Помощь в полёте (до 4096 м)</string>
+    <string name="lsl_bridge_hide_setup_guide">Скрыть руководство по настройке</string>
+    <string name="lsl_bridge_movelock_active_summary">Аватар закреплён от физических толчков</string>
+    <string name="lsl_bridge_movelock_autorelease_summary">Временно разблокировать при движении и снова блокировать при остановке</string>
+    <string name="lsl_bridge_movelock_autorelease_title">Автоснятие при движении</string>
+    <string name="lsl_bridge_movelock_paused_summary">Временно снято во время движения</string>
+    <string name="lsl_bridge_movelock_summary">Закрепляет ваш аватар от физических толчков гриферов</string>
+    <string name="lsl_bridge_movelock_title">Блокировка движения</string>
+    <string name="lsl_bridge_no_bridge_hint">Ни один объект LSL-моста не ответил. Наденьте существующий LSL-мост Firestorm или следуйте руководству ниже.</string>
+    <string name="lsl_bridge_no_script_parcel_warning">На этом участке скрипты отключены. Помощь в полёте и блокировка движения приостановлены; обычный полёт работает.</string>
+    <string name="lsl_bridge_object_version_label">Объект: %1$s (v%2$s)</string>
+    <string name="lsl_bridge_reconnect_button">Переподключить мост</string>
+    <string name="lsl_bridge_section_title">Клиентский LSL-мост (совместим с Firestorm)</string>
+    <string name="lsl_bridge_setup_guide_body">1. Если на вас уже надет LSL-мост Firestorm, Linkpoint подключится автоматически при входе.\n2. Иначе создайте небольшой прим, добавьте новый скрипт, вставьте скрипт LSL-моста Linkpoint ниже, назовите прим \"#Linkpoint LSL Bridge v1.0\" и наденьте на любую точку HUD или тела.\n3. Нажмите Переподключить мост для проверки связи.</string>
+    <string name="lsl_bridge_setup_guide_title">Руководство по настройке и скрипт установки</string>
+    <string name="lsl_bridge_sheet_title">Клиентский LSL-мост</string>
+    <string name="lsl_bridge_show_setup_guide">Руководство и LSL-скрипт</string>
+    <string name="lsl_bridge_status_connected">Подключено</string>
+    <string name="lsl_bridge_status_connecting">Подключение…</string>
+    <string name="lsl_bridge_status_disconnected">Отключено</string>
+    <string name="lsl_bridge_status_unavailable">Недоступно</string>
+    <string name="lsl_bridge_status_unavailable_no_bridge">Недоступно — Мост не обнаружен</string>
+    <string name="lsl_bridge_status_unavailable_no_script">Недоступно — Участок без скриптов</string>
+    <string name="lsl_bridge_status_unavailable_timeout">Недоступно — Превышено время ожидания</string>
     <string name="media_action_pause">Пауза</string>
     <string name="media_action_play">Воспроизвести</string>
     <string name="media_action_stop">Остановить</string>
@@ -2662,5 +2695,7 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Озвучивать входящий чат, IM и запросы</string>
     <string name="world_release_keys_cd">Освободить управление, перехваченное скриптом</string>
     <string name="world_release_keys_chip">Освободить клавиши</string>
+    <string name="world_tools_lsl_bridge">LSL-мост</string>
+    <string name="world_tools_lsl_bridge_active">Мост вкл.</string>
     <string name="world_traveller_fallback_name">Путешественник</string>
 </resources>

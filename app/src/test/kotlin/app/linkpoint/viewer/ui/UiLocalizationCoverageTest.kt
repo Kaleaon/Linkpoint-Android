@@ -596,7 +596,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt").readText()
+        val engineSrc = resolveAppFile("../viewer-contracts/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendContracts.kt").readText()
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -1451,7 +1451,7 @@ class UiLocalizationCoverageTest {
     )
     private val uriStripRegex = Regex("""(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+""", RegexOption.IGNORE_CASE)
     private val exemptEnglishPhrasesRegex = Regex(
-        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b""",
+        """(?:#Linkpoint LSL Bridge v1\.0|\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b)""",
         RegexOption.IGNORE_CASE,
     )
     private val embeddedEnglishRunRegex = Regex("""\b[A-Za-z]{2,}(?:[\s\-/]+[A-Za-z]{2,}){2,}\b""")

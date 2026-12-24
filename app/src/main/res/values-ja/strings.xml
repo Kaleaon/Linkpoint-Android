@@ -1409,6 +1409,39 @@
     </plurals>
     <string name="login_reconnect_generic">再接続</string>
     <string name="login_reconnect_region">%1$s への再接続</string>
+    <string name="lsl_bridge_channel_label">ブリッジチャンネル: %1$s</string>
+    <string name="lsl_bridge_copy_script">LSL ブリッジスクリプトをコピー</string>
+    <string name="lsl_bridge_copy_script_copied">LSL ブリッジスクリプトをクリップボードにコピーしました</string>
+    <string name="lsl_bridge_enable_summary_off">無効 — 装着中の Firestorm/Linkpoint ブリッジに自動接続しません</string>
+    <string name="lsl_bridge_enable_summary_on">ログイン時に装着中の Firestorm または Linkpoint LSL ブリッジに自動接続します</string>
+    <string name="lsl_bridge_enable_title">LSL クライアントブリッジを有効化</string>
+    <string name="lsl_bridge_flight_assist_active_summary">高度 200m 超でブースト有効（最大 4096m）</string>
+    <string name="lsl_bridge_flight_assist_rlva_blocked">RLVa により飛行が制限されています（@fly=n）</string>
+    <string name="lsl_bridge_flight_assist_summary">シミュレーターの 200m 上限を超えて最大 4096m まで飛行を維持します</string>
+    <string name="lsl_bridge_flight_assist_title">飛行アシスト（最大 4096m）</string>
+    <string name="lsl_bridge_hide_setup_guide">セットアップガイドを隠す</string>
+    <string name="lsl_bridge_movelock_active_summary">物理的な押し出しからアバターを固定中</string>
+    <string name="lsl_bridge_movelock_autorelease_summary">移動中は一時解除し、停止時に自動で再ロックします</string>
+    <string name="lsl_bridge_movelock_autorelease_title">移動時に自動解除</string>
+    <string name="lsl_bridge_movelock_paused_summary">移動中のため一時解除中</string>
+    <string name="lsl_bridge_movelock_summary">物理的な妨害の押し出しからアバターを固定します</string>
+    <string name="lsl_bridge_movelock_title">ムーブブロック</string>
+    <string name="lsl_bridge_no_bridge_hint">LSL ブリッジ装着品から応答がありませんでした。既存の Firestorm LSL ブリッジを装着するか、下のセットアップガイドに従ってください。</string>
+    <string name="lsl_bridge_no_script_parcel_warning">この区画ではスクリプトが無効です。飛行アシストとムーブブロックは一時停止されますが、通常飛行は利用できます。</string>
+    <string name="lsl_bridge_object_version_label">装着品: %1$s (v%2$s)</string>
+    <string name="lsl_bridge_reconnect_button">ブリッジを再接続</string>
+    <string name="lsl_bridge_section_title">LSL クライアントブリッジ（Firestorm 互換）</string>
+    <string name="lsl_bridge_setup_guide_body">1. すでに Firestorm LSL ブリッジを装着している場合、ログイン時に自動接続します。\n2. そうでない場合は小さなプリムを作成し、新しいスクリプトに下の Linkpoint LSL ブリッジスクリプトを貼り付け、プリム名を \"#Linkpoint LSL Bridge v1.0\" にして HUD または体の任意の位置に装着してください。\n3. 「ブリッジを再接続」をタップして接続を確認します。</string>
+    <string name="lsl_bridge_setup_guide_title">セットアップガイドとプロビジョニングスクリプト</string>
+    <string name="lsl_bridge_sheet_title">LSL クライアントブリッジ</string>
+    <string name="lsl_bridge_show_setup_guide">セットアップガイドと LSL スクリプト</string>
+    <string name="lsl_bridge_status_connected">接続済み</string>
+    <string name="lsl_bridge_status_connecting">接続中…</string>
+    <string name="lsl_bridge_status_disconnected">未接続</string>
+    <string name="lsl_bridge_status_unavailable">利用不可</string>
+    <string name="lsl_bridge_status_unavailable_no_bridge">利用不可 — ブリッジ未検出</string>
+    <string name="lsl_bridge_status_unavailable_no_script">利用不可 — スクリプト無効の区画</string>
+    <string name="lsl_bridge_status_unavailable_timeout">利用不可 — タイムアウト</string>
     <string name="media_action_pause">一時停止</string>
     <string name="media_action_play">再生</string>
     <string name="media_action_stop">停止</string>
@@ -2449,5 +2482,7 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">受信チャット・IM・ダイアログを読み上げる</string>
     <string name="world_release_keys_cd">スクリプトをキャプチャしたコントロールを解放する</string>
     <string name="world_release_keys_chip">リリースキー</string>
+    <string name="world_tools_lsl_bridge">LSL ブリッジ</string>
+    <string name="world_tools_lsl_bridge_active">ブリッジ有効</string>
     <string name="world_traveller_fallback_name">旅人</string>
 </resources>

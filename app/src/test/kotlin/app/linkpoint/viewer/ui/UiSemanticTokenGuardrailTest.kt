@@ -95,12 +95,10 @@ class UiSemanticTokenGuardrailTest {
         "BomLayerCards.kt" to 1,
         "BuildStudioAlignUi.kt" to 1,
         "ChatRichContent.kt" to 1,
-        "ChatTranscriptRowStyle.kt" to 1,
         "GestureEditorDialog.kt" to 2,
         "GesturesScreen.kt" to 1,
         "LookCompareOverlay.kt" to 1,
         "MapScreen.kt" to 1,
-        "PeopleScreens.kt" to 2,
         "PhototoolsDrawer.kt" to 2,
         "PresenceAndLogsUi.kt" to 1,
         "Root.kt" to 2,
@@ -113,7 +111,6 @@ class UiSemanticTokenGuardrailTest {
         "WorldMovementPadOverlay.kt" to 1,
         "WorldPhototoolsOverlay.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
-        "components/PipBoyHudPrimitives.kt" to 1,
         "components/TeleportHistoryDropdown.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 1,
     )
@@ -512,11 +509,11 @@ class UiSemanticTokenGuardrailTest {
      * `CardStyle.CHAMFER` or `HudOverlayCornerStyle.CHAMFER`.
      */
     private val drawRoundRectNonChamferAllowlist = mapOf(
-        "AppearancePicker.kt" to 24,
+        "AppearancePicker.kt" to 25,
         "ControllerMappingDiagram.kt" to 1,
         "HudOverlayLayoutControls.kt" to 3,
         "ProjectedWorldLabelOverlay.kt" to 1,
-        "components/LiquidGlassShaders.kt" to 16,
+        "components/LiquidGlassShaders.kt" to 20,
         "components/SegmentedMeter.kt" to 1,
         "components/SkinNativeControls.kt" to 10,
         "components/ThemedControls.kt" to 1,

@@ -1525,6 +1525,39 @@
     </plurals>
     <string name="login_reconnect_generic">Riconnetti</string>
     <string name="login_reconnect_region">Riconnetti a %1$s</string>
+    <string name="lsl_bridge_channel_label">Canale bridge: %1$s</string>
+    <string name="lsl_bridge_copy_script">Copia script LSL Bridge</string>
+    <string name="lsl_bridge_copy_script_copied">Script LSL Bridge copiato negli appunti</string>
+    <string name="lsl_bridge_enable_summary_off">Disattivato — gli allegati bridge Firestorm/Linkpoint non si connetteranno automaticamente</string>
+    <string name="lsl_bridge_enable_summary_on">Si connette automaticamente ai bridge LSL Firestorm o Linkpoint indossati all\'accesso</string>
+    <string name="lsl_bridge_enable_title">Attiva LSL Client Bridge</string>
+    <string name="lsl_bridge_flight_assist_active_summary">Spinta attiva sopra i 200 m (fino a 4096 m)</string>
+    <string name="lsl_bridge_flight_assist_rlva_blocked">Il volo è limitato da RLVa (@fly=n)</string>
+    <string name="lsl_bridge_flight_assist_summary">Mantiene il volo sopra il limite di 200 m del simulatore fino a 4096 m</string>
+    <string name="lsl_bridge_flight_assist_title">Assistenza al volo (fino a 4096 m)</string>
+    <string name="lsl_bridge_hide_setup_guide">Nascondi guida alla configurazione</string>
+    <string name="lsl_bridge_movelock_active_summary">Avatar ancorato contro spinte fisiche</string>
+    <string name="lsl_bridge_movelock_autorelease_summary">Sblocca temporaneamente durante il movimento e riblocca da fermo</string>
+    <string name="lsl_bridge_movelock_autorelease_title">Rilascio automatico in movimento</string>
+    <string name="lsl_bridge_movelock_paused_summary">Rilasciato temporaneamente durante il movimento</string>
+    <string name="lsl_bridge_movelock_summary">Ancora il tuo avatar contro spinte fisiche di griefing</string>
+    <string name="lsl_bridge_movelock_title">Blocco movimento</string>
+    <string name="lsl_bridge_no_bridge_hint">Nessun allegato LSL Bridge ha risposto. Indossa un Firestorm LSL Bridge esistente o segui la guida qui sotto.</string>
+    <string name="lsl_bridge_no_script_parcel_warning">Gli script sono disattivati su questa parcella. Assistenza al volo e Blocco movimento sono in pausa; il volo standard funziona ancora.</string>
+    <string name="lsl_bridge_object_version_label">Allegato: %1$s (v%2$s)</string>
+    <string name="lsl_bridge_reconnect_button">Riconnetti bridge</string>
+    <string name="lsl_bridge_section_title">LSL Client Bridge (compatibile con Firestorm)</string>
+    <string name="lsl_bridge_setup_guide_body">1. Se indossi già un Firestorm LSL Bridge, Linkpoint si connette automaticamente all\'accesso.\n2. Altrimenti, crea una piccola prim, aggiungi un Nuovo Script, incolla lo script Linkpoint LSL Bridge qui sotto, chiama la prim \"#Linkpoint LSL Bridge v1.0\" e indossala su qualsiasi punto HUD o del corpo.\n3. Tocca Riconnetti bridge per verificare il collegamento.</string>
+    <string name="lsl_bridge_setup_guide_title">Guida alla configurazione e script di provisioning</string>
+    <string name="lsl_bridge_sheet_title">Bridge client LSL</string>
+    <string name="lsl_bridge_show_setup_guide">Guida alla configurazione e script LSL</string>
+    <string name="lsl_bridge_status_connected">Connesso</string>
+    <string name="lsl_bridge_status_connecting">Connessione…</string>
+    <string name="lsl_bridge_status_disconnected">Disconnesso</string>
+    <string name="lsl_bridge_status_unavailable">Non disponibile</string>
+    <string name="lsl_bridge_status_unavailable_no_bridge">Non disponibile — Nessun bridge rilevato</string>
+    <string name="lsl_bridge_status_unavailable_no_script">Non disponibile — Parcella senza script</string>
+    <string name="lsl_bridge_status_unavailable_timeout">Non disponibile — Timeout scaduto</string>
     <string name="media_action_pause">Pausa</string>
     <string name="media_action_play">Riproduci</string>
     <string name="media_action_stop">Interrompi</string>
@@ -2591,5 +2624,7 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Leggi ad alta voce chat, IM e avvisi in arrivo</string>
     <string name="world_release_keys_cd">Rilascia controlli catturati da script</string>
     <string name="world_release_keys_chip">Rilascia tasti</string>
+    <string name="world_tools_lsl_bridge">Bridge LSL</string>
+    <string name="world_tools_lsl_bridge_active">Bridge attivo</string>
     <string name="world_traveller_fallback_name">Viaggiatore</string>
 </resources>

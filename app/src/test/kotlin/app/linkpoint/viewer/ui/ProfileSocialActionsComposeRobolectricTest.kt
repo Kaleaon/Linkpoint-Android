@@ -173,10 +173,23 @@ class ProfileSocialActionsComposeRobolectricTest {
         val circuit = activeCircuit ?: return emptyList()
         val queueField = Circuit::class.java.getDeclaredField("sendQueue")
         queueField.isAccessible = true
-        val queue = queueField.get(circuit) as Channel<ByteArray>
+        val queue = queueField.get(circuit) as Channel<Any>
         val packets = mutableListOf<Packet>()
         while (true) {
-            val raw = queue.tryReceive().getOrNull() ?: break
+            val item = queue.tryReceive().getOrNull() ?: break
+            val raw = when (item) {
+                is ByteArray -> item
+
+                else -> {
+                    val bytesField = runCatching { item.javaClass.getDeclaredField("bytes") }.getOrNull()
+                    if (bytesField != null) {
+                        bytesField.isAccessible = true
+                        bytesField.get(item) as? ByteArray
+                    } else {
+                        null
+                    }
+                }
+            } ?: continue
             packets += PacketCodec.decode(raw, raw.size)
         }
         return packets

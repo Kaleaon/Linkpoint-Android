@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -94,7 +95,7 @@ internal fun resolveSwissGridSpacing(
     headerVerticalPadding = spacingUnit * 0.5f,
 )
 
-internal fun resolveSwissGridBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 104.dp else 56.dp
+internal fun resolveSwissGridBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 104.dp else 66.dp
 
 /**
  * International Typographic Style shell: persistent left rail, strict 0dp corners,
@@ -559,16 +560,26 @@ internal fun SkeuomorphShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val railShape = RoundedCornerShape(
-        topEnd = pack.cornerLarge,
-        bottomEnd = pack.cornerLarge,
+    val largeCorner = CornerSize(pack.cornerLarge)
+    val railShape = MaterialTheme.shapes.large.copy(
+        topStart = ZeroCornerSize,
+        bottomStart = ZeroCornerSize,
+        topEnd = largeCorner,
+        bottomEnd = largeCorner,
     )
     val topBarShape = if (compactPolicy.useStartRail) {
-        RoundedCornerShape(bottomEnd = pack.cornerLarge)
+        MaterialTheme.shapes.large.copy(
+            topStart = ZeroCornerSize,
+            topEnd = ZeroCornerSize,
+            bottomStart = ZeroCornerSize,
+            bottomEnd = largeCorner,
+        )
     } else {
-        RoundedCornerShape(
-            bottomStart = pack.cornerLarge,
-            bottomEnd = pack.cornerLarge,
+        MaterialTheme.shapes.large.copy(
+            topStart = ZeroCornerSize,
+            topEnd = ZeroCornerSize,
+            bottomStart = largeCorner,
+            bottomEnd = largeCorner,
         )
     }
 
@@ -812,12 +823,12 @@ internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellC
             Triple(dualSurfaceBorder, cs.primaryContainer, cs.onPrimaryContainer)
         } else {
             val borderAnchor = if (
-                ColorContrast.contrastRatio(Color.White, outerSurface) >=
-                ColorContrast.contrastRatio(Color.Black, outerSurface)
+                ColorContrast.contrastRatio(ColorContrast.PURE_WHITE, outerSurface) >=
+                ColorContrast.contrastRatio(ColorContrast.PURE_BLACK, outerSurface)
             ) {
-                Color.White
+                ColorContrast.PURE_WHITE
             } else {
-                Color.Black
+                ColorContrast.PURE_BLACK
             }
             val adjustedContainer = ColorContrast.ensureMinContrast(
                 cs.primaryContainer,

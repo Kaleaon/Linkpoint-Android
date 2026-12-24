@@ -32,9 +32,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w412dp-h915dp-port")
 class ScriptEditorAssistantComposeRobolectricTest {
 
     @get:Rule
@@ -156,6 +158,12 @@ class ScriptEditorAssistantComposeRobolectricTest {
         val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
         sourceInput.performTextReplacement("default\n{\n    state_entry()\n    {\n        llSay(0);\n    }\n")
         composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(
+                androidx.compose.ui.test.hasTestTag("lsl_lint_badge") and
+                    androidx.compose.ui.test.hasText("No issues", substring = true).not(),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.waitForIdle()
 
         val lintBadge = composeRule.onNodeWithTag("lsl_lint_badge")

@@ -273,7 +273,7 @@ class AdaptiveSplitCockpitTest {
         assertTrue(viewportBlock.contains("splitPaneTab = pane"))
 
         assertTrue(rootSrc.contains("internal fun SubViewBarHost("))
-        assertTrue(rootSrc.contains("isSplitCockpitEligible(currentWindowClass)"))
+        assertTrue(rootSrc.contains("resolveSplitCockpitMode("))
         assertTrue(rootSrc.contains("splitCockpitWeights(currentWindowClass)"))
         assertTrue(rootSrc.contains("resolveShellDestinationSelection("))
         assertTrue(rootSrc.contains("dockedDestination ="))

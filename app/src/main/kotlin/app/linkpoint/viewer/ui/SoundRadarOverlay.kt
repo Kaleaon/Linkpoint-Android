@@ -216,8 +216,8 @@ internal fun resolveSoundRadarContrastColors(
         reducedMotion = reducedMotion,
         highContrast = highContrast,
     )
-    val guideHaloOverBlack = ColorContrast.compositeOver(guideHalo, Color.Black)
-    val guideHaloOverWhite = ColorContrast.compositeOver(guideHalo, Color.White)
+    val guideHaloOverBlack = ColorContrast.compositeOver(guideHalo, ColorContrast.PURE_BLACK)
+    val guideHaloOverWhite = ColorContrast.compositeOver(guideHalo, ColorContrast.PURE_WHITE)
     fun resolveArtDecoOnHalo(tint: Color): Color = ColorContrast.ensureMinContrastAgainstBoth(
         fg = tint,
         bg1 = guideHaloOverBlack,
@@ -345,7 +345,7 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
 ): SoundRadarCaptionPillContrastColors {
-    val fill = colorScheme.surface.copy(alpha = 0.90f)
+    val fill = colorScheme.surface.copy(alpha = 0.95f)
     val darkBackdrop = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
     val brightBackdrop = Color(red = 1f, green = 1f, blue = 1f, alpha = 1f)
     fun compositeOver(fg: Color, bg: Color): Color {
@@ -545,7 +545,7 @@ internal fun SoundRadarOverlayContent(
         )
     }
     val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
-    val aeroRingBase = remember(cs) { cs.surfaceContainerHigh.copy(alpha = 0.86f) }
+    val aeroRingBase = remember(cs) { cs.surfaceContainerHigh.copy(alpha = 0.95f) }
     val pillColors = remember(cs, lp) { resolveSoundRadarCaptionPillContrastColors(cs, lp) }
     val pillFrameStyle = remember(pack, look, cs, lp, glassEnabled) {
         resolveViewportHoverTooltipFrameStyle(

@@ -598,7 +598,7 @@ fun InventoryTexturePreviewDialog(
                     onFailure = { err ->
                         exportStatus = context.getString(
                             R.string.commerce_inv_texture_export_failed,
-                            err.message ?: context.getString(R.string.commerce_inv_texture_export_encode_failed),
+                            err.toUserFacingError(context = context, logTag = "InventoryShoppingTools"),
                         )
                         exportStatusIsError = true
                     },

@@ -1814,7 +1814,15 @@ internal fun QueuedChatBubble(
         QueuedChatStatus.FAILED -> stringResource(R.string.chat_queued_failed)
     }
     val accentColor = if (isFailed) cs.error else lp.warn
-    val bubbleBg = if (isFailed) cs.subtleContainerTint(ContainerTone.ERROR) else lp.warn.copy(alpha = 0.12f)
+    val bubbleBg = if (isFailed) {
+        cs.subtleContainerTint(ContainerTone.ERROR)
+    } else {
+        app.linkpoint.viewer.ui.components.AccessibleControlsDefaults.resolveTintedSurfaceColors(
+            parentSurface = cs.surface,
+            tintSource = lp.warn,
+            blendFraction = 0.12f,
+        ).containerColor
+    }
     val bubbleBorder = accentColor.copy(alpha = 0.50f)
     val locale = Locale.getDefault()
     val time = remember(queued.enqueuedAtMs, locale) {

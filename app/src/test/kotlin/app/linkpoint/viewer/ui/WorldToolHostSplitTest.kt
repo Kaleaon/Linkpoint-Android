@@ -68,9 +68,11 @@ class WorldToolHostSplitTest {
         )
         val modalTools = setOf(
             ActiveWorldTool.TOOLS_MENU,
+            ActiveWorldTool.COMMAND_PALETTE,
             ActiveWorldTool.VOICE_MIXER,
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
+            ActiveWorldTool.LSL_BRIDGE,
             ActiveWorldTool.AVATAR_HEALTH,
             ActiveWorldTool.GRIEF_GUARD_TRAY,
             ActiveWorldTool.GESTURES,

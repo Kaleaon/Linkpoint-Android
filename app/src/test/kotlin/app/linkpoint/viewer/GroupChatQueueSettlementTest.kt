@@ -126,8 +126,12 @@ class GroupChatQueueSettlementTest {
                         val _ = r.uuid() // AgentID
                         val _ = r.uuid() // SessionID
                         val message = r.str2()
-                        localChatsReceived += message
-                        activitySignal.signal()
+                        val _ = r.u8() // Type
+                        val channel = r.u32()
+                        if (channel == 0L) {
+                            localChatsReceived += message
+                            activitySignal.signal()
+                        }
                     }
 
                     Msg.LogoutRequest -> {

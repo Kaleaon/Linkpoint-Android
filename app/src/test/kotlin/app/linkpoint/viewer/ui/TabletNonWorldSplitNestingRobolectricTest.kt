@@ -256,6 +256,7 @@ class TabletNonWorldSplitNestingRobolectricTest {
         val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
         val personId = UUID.fromString("00000000-0000-0000-0000-000000000501")
         setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        ShadowLooper.idleMainLooper()
         host.session.hydrateRecentPeople(
             listOf(
                 RecentPerson(

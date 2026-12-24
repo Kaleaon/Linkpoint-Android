@@ -1615,6 +1615,11 @@ private fun SnapshotPreviewPostcardSection(
                 .testTag("snapshot_preview_postcard_to"),
             enabled = enabled,
             isError = recipientEmailInvalid,
+            errorMessage = if (recipientEmailInvalid) {
+                stringResource(R.string.snapshot_preview_postcard_to_invalid)
+            } else {
+                null
+            },
             label = { Text(stringResource(R.string.snapshot_preview_postcard_to_label)) },
             placeholder = { Text(stringResource(R.string.snapshot_preview_postcard_to_placeholder)) },
             supportingText = if (recipientEmailInvalid) {

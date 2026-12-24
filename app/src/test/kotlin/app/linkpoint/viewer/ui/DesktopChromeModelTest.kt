@@ -1441,7 +1441,7 @@ class DesktopChromeModelTest {
             Triple(Key.M, false, DesktopMenuAction.ToggleWorldMap),
         )
 
-        // All gates clear -> shortcuts resolve normally; Ctrl+K is not a DesktopMenuAction
+        // All gates clear -> shortcuts resolve normally; Ctrl+K opens Command Palette, unmapped Ctrl+J returns null
         for ((key, shift, expected) in expectedByChord) {
             assertEquals(
                 expected,
@@ -1455,10 +1455,21 @@ class DesktopChromeModelTest {
                 ),
             )
         }
-        assertNull(
+        assertEquals(
+            DesktopMenuAction.OpenCommandPalette,
             resolveDesktopChromeFallbackShortcutAction(
                 desktopChrome = state,
                 key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+            ),
+        )
+        assertNull(
+            resolveDesktopChromeFallbackShortcutAction(
+                desktopChrome = state,
+                key = Key.J,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
                 isShiftPressed = false,

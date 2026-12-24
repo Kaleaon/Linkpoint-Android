@@ -421,7 +421,7 @@ internal fun OfflineBuildStudioScreen(
                     statusBanner = BuildStudioStatus(
                         message = ctx.getString(
                             R.string.shell_dest_pfs_failed,
-                            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                            err.toUserFacingError(context = ctx, logTag = "OfflineBuildStudio"),
                         ),
                         isError = true,
                     )
@@ -481,7 +481,7 @@ internal fun OfflineBuildStudioScreen(
                     statusBanner = BuildStudioStatus(
                         message = ctx.getString(
                             R.string.shell_dest_pfs_failed,
-                            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                            err.toUserFacingError(context = ctx, logTag = "OfflineBuildStudio"),
                         ),
                         isError = true,
                     )
@@ -1335,8 +1335,7 @@ internal fun OfflineBuildStudioScreen(
                                                 statusBanner = BuildStudioStatus(
                                                     message = ctx.getString(
                                                         R.string.shell_dest_pfs_failed,
-                                                        err.message?.takeIf { it.isNotBlank() }
-                                                            ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                                        err.toUserFacingError(context = ctx, logTag = "OfflineBuildStudio"),
                                                     ),
                                                     isError = true,
                                                 )
@@ -1831,7 +1830,7 @@ internal fun resolveOfflineBuildStudioSplitMode(
     windowLayoutClass: WindowLayoutClass = WindowLayoutClass.DEFAULT,
     splitSelection: NonWorldSplitSelectionState? = null,
 ): SplitCockpitMode = when {
-    splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+    splitSelection?.isSplitHostPaneVisible == true || splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
     posture.isTabletop -> SplitCockpitMode.TABLETOP
     posture.isBook -> SplitCockpitMode.BOOK
     windowLayoutClass.canUseInternalTwoPaneSplit(maxWidthDp.dp, splitSelection) -> SplitCockpitMode.WIDE_HORIZONTAL

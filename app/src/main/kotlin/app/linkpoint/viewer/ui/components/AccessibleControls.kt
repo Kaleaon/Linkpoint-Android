@@ -70,6 +70,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -901,8 +902,8 @@ object AccessibleControlsDefaults {
         val rawBorder = if (muted) outlineVariant else primary
 
         val safeIcon = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
-            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
+            val darkBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_BLACK)
+            val lightBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_WHITE)
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawIcon,
                 backgrounds = listOf(effectiveBg, darkBackdropBg, lightBackdropBg),
@@ -916,8 +917,8 @@ object AccessibleControlsDefaults {
             )
         }
         val safeBorder = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
-            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
+            val darkBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_BLACK)
+            val lightBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_WHITE)
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawBorder,
                 backgrounds = listOf(surface, effectiveBg, darkBackdropBg, lightBackdropBg),
@@ -1527,7 +1528,11 @@ fun NonModalPanelFocusEffect(
     focusKey: Any? = Unit,
 ) {
     LaunchedEffect(focusKey) {
-        val _ = runCatching { panelFocusRequester.requestFocus() }
+        val result = runCatching { panelFocusRequester.requestFocus() }
+        if (result.isFailure) {
+            withFrameNanos {}
+            val _ = runCatching { panelFocusRequester.requestFocus() }
+        }
     }
     DisposableEffect(restoreFocusRequester) {
         onDispose {
@@ -4404,4 +4409,12 @@ fun ThemedHoldActionButton(
             )
         }
     }
+}
+
+/**
+ * Absorbs tap pointer events on modal dialog/panel surfaces so taps inside the panel do not
+ * fall through to a scrim behind it.
+ */
+fun Modifier.absorbBackdropPointerEvents(): Modifier = pointerInput(Unit) {
+    detectTapGestures {}
 }

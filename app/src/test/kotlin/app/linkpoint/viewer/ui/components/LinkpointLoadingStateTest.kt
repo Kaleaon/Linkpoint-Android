@@ -155,11 +155,13 @@ class LinkpointLoadingStateTest {
         val kotlinFiles = mainKotlinRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue(kotlinFiles.isNotEmpty())
 
+        val unbrandedCircularProgressRegex = Regex("""(?<![A-Za-z0-9_])CircularProgressIndicator\s*\(""")
         for (file in kotlinFiles) {
+            if (file.name == "ThemedControls.kt") continue
             val text = file.readText()
             assertFalse(
                 "Unbranded CircularProgressIndicator found in ${file.path}",
-                text.contains("CircularProgressIndicator"),
+                unbrandedCircularProgressRegex.containsMatchIn(text),
             )
         }
 

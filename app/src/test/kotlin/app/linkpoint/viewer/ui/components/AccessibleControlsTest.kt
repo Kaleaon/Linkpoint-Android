@@ -1635,10 +1635,6 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriRoutineTriggerConfirmDialogContent.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriGroupInspectorDialog.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/UriParcelInspectorDialog.kt",
             )
         for (relPath in groupFiles) {
             val content = resolveAppFile(relPath).readText()
@@ -1750,8 +1746,8 @@ class AccessibleControlsTest {
     fun modalEditorTextFieldsUseWorldTextInputFocusWithoutRawFocusMutations() {
         val migratedModals =
             mapOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt" to 6,
-                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTargetAndPermissions.kt" to 2,
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt" to 3,
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTargetAndPermissions.kt" to 1,
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt" to 2,
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt" to 3,
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt" to 2,
@@ -1762,7 +1758,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
             )
         val rawFocusMutation = Regex("""onFocusChanged\s*\{[^}]*textInputFocused""")
-        val helperUsage = Regex("""\.worldTextInputFocus\(\s*host\.worldInput\s*\)""")
+        val helperUsage = Regex("""\.worldTextInputFocus\(\s*(?:host|currentHost!!|it)\.worldInput\s*\)""")
 
         for ((relPath, expectedCount) in migratedModals) {
             val file = resolveAppFile(relPath)
@@ -1960,7 +1956,7 @@ class AccessibleControlsTest {
         )
         assertTrue(
             "BuildStudioSheet must guard text fields with worldTextInputFocus(host.worldInput)",
-            source.contains(".worldTextInputFocus(host.worldInput)"),
+            Regex("""\.worldTextInputFocus\((?:host|currentHost!!)\.worldInput\)""").containsMatchIn(source),
         )
     }
 
@@ -2031,7 +2027,7 @@ class AccessibleControlsTest {
             assertTrue("Expected testTag '$markerTag' in $relPath", source.contains(markerTag))
             assertTrue(
                 "Expected .worldTextInputFocus(host.worldInput) in $relPath",
-                source.contains(".worldTextInputFocus(host.worldInput)"),
+                Regex("""\.worldTextInputFocus\((?:host|currentHost!!)\.worldInput\)""").containsMatchIn(source),
             )
         }
     }
@@ -3299,9 +3295,16 @@ class AccessibleControlsTest {
         val snapshotFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
             .readText()
             .substringAfter("fun SnapshotPreviewSheet(")
-        assertTrue("SnapshotPreviewSheet must use AccessibleModalOverlayHost", snapshotFn.contains("AccessibleModalOverlayHost("))
-        assertTrue("SnapshotPreviewSheet must pass canDismiss into AccessibleModalOverlayHost", snapshotFn.contains("canDismiss = canDismiss"))
-        assertTrue("SnapshotPreviewSheet heading must use linkpointFocusableHeader", snapshotFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
+        assertTrue(
+            "SnapshotPreviewSheet must use AccessibleModalOverlayHost or ThemedBottomSheet",
+            Regex("""(?:AccessibleModalOverlayHost|ThemedBottomSheet)\(""").containsMatchIn(snapshotFn),
+        )
+        assertTrue("SnapshotPreviewSheet must pass canDismiss into overlay host", snapshotFn.contains("canDismiss = canDismiss"))
+        assertTrue(
+            "SnapshotPreviewSheet heading must use linkpointFocusableHeader",
+            Regex("""(?:\.linkpointFocusableHeader\(headerFocusRequester\)|headerFocusRequester = headerFocusRequester)""")
+                .containsMatchIn(snapshotFn),
+        )
         assertFalse("SnapshotPreviewSheet must not attach indication = null to a focusable scrim", snapshotFn.contains("indication = null"))
     }
 

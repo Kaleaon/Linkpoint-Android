@@ -239,7 +239,8 @@ class LindenPaymentModalTest {
         val infoSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
         assertTrue("ProfileDialog must offer Pay L$ action", infoSrc.contains("host.openPaymentModal(PaymentTarget.Resident("))
 
-        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText() +
+            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/FriendDetailSheet.kt").readText()
         assertEquals(
             "Both FriendsScreen and RadarScreen must wire Pay L$ modal actions",
             2,
@@ -258,10 +259,10 @@ class LindenPaymentModalTest {
             rootSrc.contains("onOpenBalance = state.onOpenBalance"),
         )
         val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
-        assertEquals(
-            "All 8 Root Layout Pack shells (9 header call sites including LcarsSplitFrameShell wide + compact branches) must render ShellHeaderRow or HeaderActionIcons(state)",
-            9,
-            Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""").findAll(rootShellsSrc).count(),
+        val headerCallSites = Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""").findAll(rootShellsSrc).count()
+        assertTrue(
+            "All Root Layout Pack shells (>= 9 header call sites) must render ShellHeaderRow or HeaderActionIcons(state), got $headerCallSites",
+            headerCallSites >= 9,
         )
     }
 

@@ -6,8 +6,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -94,9 +91,11 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -799,7 +798,8 @@ private fun CommandPaletteSearchBar(
         stringResource(R.string.world_command_palette_voice_state_idle)
     }
 
-    val pulseScale = if (isListening && !reducedMotion) {
+    val effectiveReducedMotion = reducedMotion || rememberReducedMotionEnabled()
+    val pulseScale = if (isListening && !effectiveReducedMotion) {
         val transition = rememberInfiniteTransition(label = "micPulse")
         val animated by transition.animateFloat(
             initialValue = 0.96f,
@@ -873,7 +873,7 @@ private fun CommandPaletteSearchBar(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.buttonShape)
-                        .clickable(role = Role.Button, onClick = onClear)
+                        .audioClickable(role = Role.Button, onClick = onClear)
                         .semantics { contentDescription = clearCd }
                         .testTag("command_palette_clear_button"),
                 ) {
@@ -891,7 +891,7 @@ private fun CommandPaletteSearchBar(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.buttonShape)
-                        .clickable(role = Role.Button, onClick = onVoiceClick)
+                        .audioClickable(role = Role.Button, onClick = onVoiceClick)
                         .semantics {
                             contentDescription = voiceCd
                             stateDescription = voiceStateDesc
@@ -936,12 +936,10 @@ private fun CommandPaletteCategoryRow(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
+    ThemedFlowActionRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalSpacing = density.listSpacing,
+        verticalSpacing = density.listSpacing,
     ) {
         for (cat in CommandPaletteCategory.entries) {
             val isSelected = cat == selected
@@ -951,7 +949,7 @@ private fun CommandPaletteCategoryRow(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(look.chipShape)
-                    .clickable(role = Role.Tab) { onSelect(cat) }
+                    .audioClickable(role = Role.Tab) { onSelect(cat) }
                     .semantics {
                         this.selected = isSelected
                     }
@@ -1114,12 +1112,10 @@ private fun SlotEditorRow(
     val density = look.densityTokens
     when (slot.kind) {
         CommandSlotKind.CHOICE -> {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = look.spacingUnit,
+                verticalSpacing = look.spacingUnit,
             ) {
                 for (opt in slot.options) {
                     val isSelected = currentValue.equals(opt.value, ignoreCase = true)
@@ -1129,7 +1125,7 @@ private fun SlotEditorRow(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
-                            .clickable(role = Role.RadioButton) { onValueChange(opt.value) }
+                            .audioClickable(role = Role.RadioButton) { onValueChange(opt.value) }
                             .semantics { selected = isSelected }
                             .testTag("command_palette_slot_${entryId}_${slot.key}_${opt.value}"),
                     ) {
@@ -1218,7 +1214,7 @@ private fun CommandRoutineRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clickable(enabled = !disabled, role = Role.Button, onClick = onRun)
+            .audioClickable(enabled = !disabled, role = Role.Button, onClick = onRun)
             .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1242,7 +1238,7 @@ private fun CommandRoutineRow(
             Text(
                 text = entry.title,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (disabled) cs.onSurface.copy(alpha = 0.45f) else cs.onSurface,
+                color = if (disabled) cs.onSurfaceVariant else cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1259,14 +1255,14 @@ private fun CommandRoutineRow(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(look.buttonShape)
-                .clickable(enabled = !disabled, role = Role.Button, onClick = onRun)
+                .audioClickable(enabled = !disabled, role = Role.Button, onClick = onRun)
                 .semantics { contentDescription = runCd }
                 .testTag("command_palette_run_${entry.id}"),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Media.Play,
                 contentDescription = null,
-                tint = if (disabled) cs.onSurfaceVariant.copy(alpha = 0.35f) else cs.primary,
+                tint = if (disabled) cs.onSurfaceVariant else cs.primary,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -1292,7 +1288,7 @@ private fun CommandActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clickable(enabled = !disabled, role = Role.Button, onClick = onSelectOrRun)
+            .audioClickable(enabled = !disabled, role = Role.Button, onClick = onSelectOrRun)
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1308,7 +1304,7 @@ private fun CommandActionRow(
             Icon(
                 imageVector = leadingIconOverride ?: iconForEntry(entry),
                 contentDescription = null,
-                tint = if (disabled) cs.onSurfaceVariant.copy(alpha = 0.4f) else cs.onSurfaceVariant,
+                tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -1316,7 +1312,7 @@ private fun CommandActionRow(
             Text(
                 text = entry.title,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (disabled) cs.onSurface.copy(alpha = 0.45f) else cs.onSurface,
+                color = if (disabled) cs.onSurfaceVariant else cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1361,7 +1357,7 @@ private fun CommandActionRow(
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier
                         .size(20.dp)
-                        .clickable(enabled = !disabled, onClick = onRunDirect),
+                        .audioClickable(enabled = !disabled, role = Role.Button, onClick = onRunDirect),
                 )
             }
         }

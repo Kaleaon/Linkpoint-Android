@@ -61,8 +61,11 @@ sealed interface MuteDetailSelection {
  */
 @Stable
 class NonWorldSplitSelectionState {
-    /** True when hosted inside a visible wide or foldable [NonWorldSplitHost]. */
+    /** True when hosted inside a visible wide or foldable [NonWorldSplitHost] showing a detail inspector. */
     var isSplitDetailPaneActive: Boolean by mutableStateOf(false)
+
+    /** True when hosted inside any visible [NonWorldSplitHost] secondary pane (detail inspector or persistent Radar/Map). */
+    var isSplitHostPaneVisible: Boolean by mutableStateOf(false)
 
     var selectedChatThread: ChatDetailSelection by mutableStateOf(ChatDetailSelection.Local)
         private set

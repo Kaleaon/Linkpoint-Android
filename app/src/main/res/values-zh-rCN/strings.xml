@@ -1409,6 +1409,39 @@
     </plurals>
     <string name="login_reconnect_generic">重新连接</string>
     <string name="login_reconnect_region">重新连接到 %1$s</string>
+    <string name="lsl_bridge_channel_label">桥接频道：%1$s</string>
+    <string name="lsl_bridge_copy_script">复制 LSL 桥接脚本</string>
+    <string name="lsl_bridge_copy_script_copied">已将 LSL 桥接脚本复制到剪贴板</string>
+    <string name="lsl_bridge_enable_summary_off">已禁用 — 不会自动连接佩戴的 Firestorm/Linkpoint 桥接附件</string>
+    <string name="lsl_bridge_enable_summary_on">登录时自动连接已佩戴的 Firestorm 或 Linkpoint LSL 桥接附件</string>
+    <string name="lsl_bridge_enable_title">启用 LSL 客户端桥接</string>
+    <string name="lsl_bridge_flight_assist_active_summary">200 米以上助推已启用（最高 4096 米）</string>
+    <string name="lsl_bridge_flight_assist_rlva_blocked">RLVa 已限制飞行（@fly=n）</string>
+    <string name="lsl_bridge_flight_assist_summary">突破模拟器 200 米飞行上限，最高支持 4096 米</string>
+    <string name="lsl_bridge_flight_assist_title">飞行辅助（最高 4096 米）</string>
+    <string name="lsl_bridge_hide_setup_guide">隐藏设置指南</string>
+    <string name="lsl_bridge_movelock_active_summary">化身已锚定以防物理推挤</string>
+    <string name="lsl_bridge_movelock_autorelease_summary">移动时暂时解锁，停止后自动重新锁定</string>
+    <string name="lsl_bridge_movelock_autorelease_title">移动时自动释放</string>
+    <string name="lsl_bridge_movelock_paused_summary">移动期间暂时释放</string>
+    <string name="lsl_bridge_movelock_summary">锚定你的化身以抵御恶意物理推挤</string>
+    <string name="lsl_bridge_movelock_title">移动锁定</string>
+    <string name="lsl_bridge_no_bridge_hint">未检测到响应的 LSL 桥接附件。请佩戴现有的 Firestorm LSL 桥接，或按下方设置指南操作。</string>
+    <string name="lsl_bridge_no_script_parcel_warning">此地块禁用了脚本。飞行辅助和移动锁定已暂停；标准飞行仍可正常使用。</string>
+    <string name="lsl_bridge_object_version_label">附件：%1$s (v%2$s)</string>
+    <string name="lsl_bridge_reconnect_button">重新连接桥接</string>
+    <string name="lsl_bridge_section_title">LSL 客户端桥接（兼容 Firestorm）</string>
+    <string name="lsl_bridge_setup_guide_body">1. 如果你已佩戴 Firestorm LSL 桥接，Linkpoint 会在登录时自动连接。\n2. 否则请创建一个小图元，新建脚本并粘贴下方的 Linkpoint LSL 桥接脚本，将图元命名为 \"#Linkpoint LSL Bridge v1.0\"，然后佩戴到任意 HUD 或身体附着点。\n3. 点击重新连接桥接以验证握手。</string>
+    <string name="lsl_bridge_setup_guide_title">设置指南与配置脚本</string>
+    <string name="lsl_bridge_sheet_title">LSL 客户端桥接</string>
+    <string name="lsl_bridge_show_setup_guide">设置指南与 LSL 脚本</string>
+    <string name="lsl_bridge_status_connected">已连接</string>
+    <string name="lsl_bridge_status_connecting">正在连接…</string>
+    <string name="lsl_bridge_status_disconnected">已断开</string>
+    <string name="lsl_bridge_status_unavailable">不可用</string>
+    <string name="lsl_bridge_status_unavailable_no_bridge">不可用 — 未检测到桥接</string>
+    <string name="lsl_bridge_status_unavailable_no_script">不可用 — 地块禁用脚本</string>
+    <string name="lsl_bridge_status_unavailable_timeout">不可用 — 握手超时</string>
     <string name="media_action_pause">暂停</string>
     <string name="media_action_play">播放</string>
     <string name="media_action_stop">停止</string>
@@ -2449,5 +2482,7 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">大声朗读收到的聊天、私聊和提示</string>
     <string name="world_release_keys_cd">发布脚本抓取控制</string>
     <string name="world_release_keys_chip">释放密钥</string>
+    <string name="world_tools_lsl_bridge">LSL 桥接</string>
+    <string name="world_tools_lsl_bridge_active">桥接已开启</string>
     <string name="world_traveller_fallback_name">旅人</string>
 </resources>

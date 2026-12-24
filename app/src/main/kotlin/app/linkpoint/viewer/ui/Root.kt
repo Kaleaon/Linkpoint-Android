@@ -5460,6 +5460,7 @@ private fun RuleAndRailShell(
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp)
                             .railItemModifier(selected = active)
+                            .then(if (isCompressed) Modifier.height(fitMetrics.itemHeight) else Modifier)
                             .clip(navShape)
                             .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
                             .drawBehind {
@@ -5518,7 +5519,7 @@ private fun RuleAndRailShell(
                             val railTabStyle = if (isCompressed) {
                                 baseLabelStyle.copy(
                                     letterSpacing = 0.2.sp,
-                                    lineHeight = if (allowCompressedTwoLines) 13.sp else baseLabelStyle.lineHeight,
+                                    lineHeight = if (allowCompressedTwoLines) baseLabelStyle.lineHeight * 0.85f else baseLabelStyle.lineHeight,
                                 )
                             } else {
                                 baseLabelStyle

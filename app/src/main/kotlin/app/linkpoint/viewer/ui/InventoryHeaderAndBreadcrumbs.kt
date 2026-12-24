@@ -808,7 +808,7 @@ internal fun ClassicInventoryStickyToolbar(
                 .fillMaxWidth()
                 .testTag("inventory_sticky_toolbar"),
         ) {
-            val isCompactToolbar = maxWidth < 460.dp
+            val isCompactToolbar = maxWidth < 680.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

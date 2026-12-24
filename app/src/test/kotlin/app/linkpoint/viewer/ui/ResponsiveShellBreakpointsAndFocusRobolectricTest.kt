@@ -94,6 +94,14 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @org.junit.Before
+    fun ensureNetworkOnline() {
+        testHost().networkMonitor.setOnlineStatus(true)
+        kotlinx.coroutines.runBlocking {
+            testHost().errorRecoveryManager.setOnlineStatus(true)
+        }
+    }
+
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
 
     @Composable

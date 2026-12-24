@@ -181,8 +181,8 @@ internal fun modalChromeTokens(
         style.headerBackground != Color.Transparent &&
         style.headerBackground.alpha < 1f
     ) {
-        val anchorInk = if (isLight) Color.Black else Color.White
-        val anchorTintTarget = if (isLight) Color.White else Color.Black
+        val anchorInk = if (isLight) ColorContrast.PURE_BLACK else ColorContrast.PURE_WHITE
+        val anchorTintTarget = if (isLight) ColorContrast.PURE_WHITE else ColorContrast.PURE_BLACK
         val headerAlpha = style.headerBackground.alpha
         val opaqueHeader = style.headerBackground.copy(alpha = 1f)
         fun isHeaderFeasible(candidate: Color): Boolean = frostedBodyEnvelope.all { bg ->

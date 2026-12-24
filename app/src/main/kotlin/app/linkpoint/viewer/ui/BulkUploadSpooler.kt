@@ -88,8 +88,7 @@ internal object BulkUploadSpooler {
         }
         if (writeResult.isFailure) {
             val _ = runCatching { targetFile.delete() }
-            val err = writeResult.exceptionOrNull()
-            return BulkSpoolWriteResult.Error(err?.message?.takeIf { it.isNotBlank() })
+            return BulkSpoolWriteResult.Error()
         }
         return BulkSpoolWriteResult.Written(file = targetFile, byteSize = payloadSize)
     }

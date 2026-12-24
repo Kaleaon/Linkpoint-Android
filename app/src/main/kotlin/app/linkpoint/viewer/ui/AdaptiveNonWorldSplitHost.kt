@@ -339,10 +339,11 @@ internal fun NonWorldSplitHost(
         if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
     val headerCollapseIcon: ImageVector =
         if (isTabletopMode) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
-    val isSplitDetailActive = splitMode != SplitCockpitMode.NONE &&
-        sidePaneVisible &&
+    val isSplitHostPaneVisible = splitMode != SplitCockpitMode.NONE && sidePaneVisible
+    val isSplitDetailActive = isSplitHostPaneVisible &&
         effectiveDestination.isDetailSplitDestination()
     SideEffect {
+        selectionState.isSplitHostPaneVisible = isSplitHostPaneVisible
         selectionState.isSplitDetailPaneActive = isSplitDetailActive
     }
     val wrappedPrimaryContent: @Composable () -> Unit = {

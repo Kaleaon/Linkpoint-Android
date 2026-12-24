@@ -538,13 +538,24 @@ class RezStudioPlanWizardComposeRobolectricTest {
             },
         )
 
+        val baseProject = complexPlan.toPrimforgeProject()
+        val meshAccountingProject = baseProject.copy(
+            prims = baseProject.prims.map { prim ->
+                prim.copy(
+                    physicsData = app.linkpoint.core.scene.ObjectPhysicsData(
+                        physicsShapeType = app.linkpoint.core.scene.ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL,
+                    ),
+                )
+            },
+        )
+
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 RezStudioPlanWizardDialog(
                     rezSession = session,
                     rlvaAllowsRez = true,
                     onDismiss = {},
-                    initialPlan = complexPlan,
+                    initialProject = meshAccountingProject,
                     initialTargetParcelBudget = 5,
                 )
             }
@@ -590,13 +601,24 @@ class RezStudioPlanWizardComposeRobolectricTest {
             },
         )
 
+        val baseProject = complexPlan.toPrimforgeProject()
+        val meshAccountingProject = baseProject.copy(
+            prims = baseProject.prims.map { prim ->
+                prim.copy(
+                    physicsData = app.linkpoint.core.scene.ObjectPhysicsData(
+                        physicsShapeType = app.linkpoint.core.scene.ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL,
+                    ),
+                )
+            },
+        )
+
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 RezStudioPlanWizardDialog(
                     rezSession = session,
                     rlvaAllowsRez = true,
                     onDismiss = {},
-                    initialPlan = complexPlan,
+                    initialProject = meshAccountingProject,
                 )
             }
         }

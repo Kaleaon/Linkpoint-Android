@@ -636,8 +636,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
-        assertNodeWidthAtMost("adaptive_centered_modal", 360f)
+        val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
+        assertNodeWidthAtMost("adaptive_trailing_side_sheet", 360f)
     }
 
     @Test
@@ -2704,17 +2704,17 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w720dp-h900dp-port")
+    @Config(qualifiers = "w840dp-h1200dp-port")
     fun loginScreenTransitionsLiveAcrossFlatBookTabletopAndBackToFlatAt720dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
-            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            hingeBoundsPx = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 1200),
             isSeparating = true,
         )
         val tabletopPosture = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
-            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 590, right = 840, bottom = 610),
             isSeparating = true,
         )
         var activePosture by mutableStateOf(WindowPostureState.FLAT)

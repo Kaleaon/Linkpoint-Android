@@ -1699,6 +1699,39 @@
     </plurals>
     <string name="login_reconnect_generic">إعادة الاتصال</string>
     <string name="login_reconnect_region">إعادة الاتصال بـ %1$s</string>
+    <string name="lsl_bridge_channel_label">قناة الجسر: %1$s</string>
+    <string name="lsl_bridge_copy_script">نسخ نص جسر LSL البرمجي</string>
+    <string name="lsl_bridge_copy_script_copied">تم نسخ نص جسر LSL البرمجي إلى الحافظة</string>
+    <string name="lsl_bridge_enable_summary_off">معطّل — لن تتصل ملحقات جسر Firestorm/Linkpoint تلقائياً</string>
+    <string name="lsl_bridge_enable_summary_on">يتصل تلقائياً بجسور Firestorm أو Linkpoint LSL المرتداة عند تسجيل الدخول</string>
+    <string name="lsl_bridge_enable_title">تفعيل جسر عميل LSL</string>
+    <string name="lsl_bridge_flight_assist_active_summary">الدفع نشط فوق 200 متر (حتى 4096 متراً)</string>
+    <string name="lsl_bridge_flight_assist_rlva_blocked">الطيران مقيّد بواسطة RLVa (@fly=n)</string>
+    <string name="lsl_bridge_flight_assist_summary">يحافظ على الطيران فوق سقف المحاكي البالغ 200 متر حتى 4096 متراً</string>
+    <string name="lsl_bridge_flight_assist_title">مساعد الطيران (حتى 4096 متراً)</string>
+    <string name="lsl_bridge_hide_setup_guide">إخفاء دليل الإعداد</string>
+    <string name="lsl_bridge_movelock_active_summary">الشخصية مثبتة ضد الدفع الفيزيائي</string>
+    <string name="lsl_bridge_movelock_autorelease_summary">فك القفل مؤقتاً أثناء الحركة وإعادة القفل عند التوقف</string>
+    <string name="lsl_bridge_movelock_autorelease_title">تحرير تلقائي عند الحركة</string>
+    <string name="lsl_bridge_movelock_paused_summary">محرر مؤقتاً أثناء الحركة</string>
+    <string name="lsl_bridge_movelock_summary">يثبت شخصيتك ضد محاولات الدفع الفيزيائي المزعجة</string>
+    <string name="lsl_bridge_movelock_title">قفل الحركة</string>
+    <string name="lsl_bridge_no_bridge_hint">لم يستجب أي ملحق لجسر LSL. ارتدِ جسر Firestorm LSL موجوداً أو اتبع دليل الإعداد أدناه.</string>
+    <string name="lsl_bridge_no_script_parcel_warning">النصوص البرمجية معطّلة في هذه القطعة. مساعد الطيران وقفل الحركة متوقفان مؤقتاً؛ الطيران العادي لا يزال يعمل.</string>
+    <string name="lsl_bridge_object_version_label">الملحق: %1$s (v%2$s)</string>
+    <string name="lsl_bridge_reconnect_button">إعادة اتصال الجسر</string>
+    <string name="lsl_bridge_section_title">جسر عميل LSL (متوافق مع Firestorm)</string>
+    <string name="lsl_bridge_setup_guide_body">1. إذا كنت ترتدي بالفعل جسر Firestorm LSL، يتصل Linkpoint تلقائياً عند تسجيل الدخول.\n2. بخلاف ذلك، أنشئ مجسماً صغيراً وأضف نصاً برمجياً جديداً والصق نص جسر Linkpoint LSL أدناه وسمِّ المجسم \"#Linkpoint LSL Bridge v1.0\" وارتده على أي نقطة HUD أو جسم.\n3. اضغط إعادة اتصال الجسر للتحقق من الاتصال.</string>
+    <string name="lsl_bridge_setup_guide_title">دليل الإعداد ونص التجهيز البرمجي</string>
+    <string name="lsl_bridge_sheet_title">جسر عميل LSL</string>
+    <string name="lsl_bridge_show_setup_guide">دليل الإعداد ونص LSL البرمجي</string>
+    <string name="lsl_bridge_status_connected">متصل</string>
+    <string name="lsl_bridge_status_connecting">جارٍ الاتصال…</string>
+    <string name="lsl_bridge_status_disconnected">غير متصل</string>
+    <string name="lsl_bridge_status_unavailable">غير متاح</string>
+    <string name="lsl_bridge_status_unavailable_no_bridge">غير متاح — لم يتم العثور على جسر</string>
+    <string name="lsl_bridge_status_unavailable_no_script">غير متاح — قطعة بدون نصوص برمجية</string>
+    <string name="lsl_bridge_status_unavailable_timeout">غير متاح — انتهت مهلة المصافحة</string>
     <string name="media_action_pause">إيقاف مؤقت</string>
     <string name="media_action_play">تشغيل</string>
     <string name="media_action_stop">إيقاف</string>
@@ -2804,5 +2837,7 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">قراءة الدردشة والرسائل والتنبيهات الواردة بصوت عالٍ</string>
     <string name="world_release_keys_cd">الضوابط المجهزة بالكتاب</string>
     <string name="world_release_keys_chip">مفاتيح الإطلاق</string>
+    <string name="world_tools_lsl_bridge">جسر LSL</string>
+    <string name="world_tools_lsl_bridge_active">الجسر نشط</string>
     <string name="world_traveller_fallback_name">مسافر</string>
 </resources>

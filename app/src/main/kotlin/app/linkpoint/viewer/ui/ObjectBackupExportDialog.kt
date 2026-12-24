@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -712,8 +713,9 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
                         maxMb,
                     )
                 } else {
-                    stringResource(
-                        R.string.world_oxp_backup_limit_exceeded_summary,
+                    pluralStringResource(
+                        R.plurals.world_oxp_backup_limit_exceeded_summary,
+                        outcome.totalAssetsCount,
                         maxMb,
                         outcome.downloadedAssetsCount,
                         outcome.totalAssetsCount,

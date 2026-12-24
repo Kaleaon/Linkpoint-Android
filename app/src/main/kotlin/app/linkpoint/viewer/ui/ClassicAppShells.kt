@@ -101,7 +101,7 @@ internal fun resolveWinampRailChromeBudget(
         WinampRailChromeBudget(
             baseHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
             minHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
-            extraFixedHeight = 0.dp,
+            extraFixedHeight = 16.dp,
         )
     }
 }
@@ -537,7 +537,9 @@ private fun WinampTransportTabButton(
                     .padding(top = 6.dp)
                     .testTag("winamp_tab_content_${destination.testTagKey}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                verticalArrangement = Arrangement.spacedBy(
+                    (LocalLinkpointLook.current.densityTokens.microSpacing * 0.5f).coerceAtMost(2.dp),
+                ),
             ) {
                 ShellBadgedTabIcon(
                     destination = destination,
@@ -1469,7 +1471,7 @@ internal fun FrutigerAeroShell(
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                     textAlign = TextAlign.Center,
@@ -1606,7 +1608,9 @@ internal fun FrutigerAeroShell(
                                 .padding(vertical = 2.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            verticalArrangement = Arrangement.spacedBy(
+                                (LocalLinkpointLook.current.densityTokens.microSpacing * 0.5f).coerceAtMost(2.dp),
+                            ),
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,

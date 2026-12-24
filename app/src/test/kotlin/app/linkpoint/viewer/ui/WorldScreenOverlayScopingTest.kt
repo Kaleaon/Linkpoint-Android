@@ -334,6 +334,10 @@ class WorldScreenOverlayScopingTest {
         forbiddenRootSnippets.forEach { snippet ->
             assertFalse("WorldScreen root must not contain $snippet", rootBody.contains(snippet))
         }
+        val topOverlaySrc = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt"),
+        ).first { it.exists() }.readText()
         val requiredRootSnippets =
             listOf(
                 "WorldStatsAndPerformanceOverlay(",
@@ -342,7 +346,10 @@ class WorldScreenOverlayScopingTest {
                 "host.updateLatestWorldStats(renderer.stats)",
             )
         requiredRootSnippets.forEach { snippet ->
-            assertTrue("WorldScreen root must contain $snippet", rootBody.contains(snippet))
+            assertTrue(
+                "WorldScreen root must contain $snippet",
+                rootBody.contains(snippet) || (snippet == "WorldStatsAndPerformanceOverlay(" && snippet in topOverlaySrc),
+            )
         }
 
         val hudStart = minimapSrc.indexOf("fun BoxScope.WorldMinimapHud(")

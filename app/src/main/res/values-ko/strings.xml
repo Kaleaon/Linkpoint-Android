@@ -1409,6 +1409,39 @@
     </plurals>
     <string name="login_reconnect_generic">연결하기</string>
     <string name="login_reconnect_region">%1$s에 다시 연결</string>
+    <string name="lsl_bridge_channel_label">브리지 채널: %1$s</string>
+    <string name="lsl_bridge_copy_script">LSL 브리지 스크립트 복사</string>
+    <string name="lsl_bridge_copy_script_copied">LSL 브리지 스크립트를 클립보드에 복사했습니다</string>
+    <string name="lsl_bridge_enable_summary_off">비활성화됨 — 착용한 Firestorm/Linkpoint 브리지에 자동 연결하지 않습니다</string>
+    <string name="lsl_bridge_enable_summary_on">로그인 시 착용 중인 Firestorm 또는 Linkpoint LSL 브리지에 자동 연결합니다</string>
+    <string name="lsl_bridge_enable_title">LSL 클라이언트 브리지 활성화</string>
+    <string name="lsl_bridge_flight_assist_active_summary">200m 이상에서 부스트 활성(최대 4096m)</string>
+    <string name="lsl_bridge_flight_assist_rlva_blocked">RLVa에 의해 비행이 제한되었습니다(@fly=n)</string>
+    <string name="lsl_bridge_flight_assist_summary">시뮬레이터 200m 한도를 넘어 최대 4096m까지 비행을 유지합니다</string>
+    <string name="lsl_bridge_flight_assist_title">비행 보조(최대 4096m)</string>
+    <string name="lsl_bridge_hide_setup_guide">설정 가이드 숨기기</string>
+    <string name="lsl_bridge_movelock_active_summary">물리적 밀치기로부터 아바타 고정됨</string>
+    <string name="lsl_bridge_movelock_autorelease_summary">이동 중에는 일시 해제하고 멈추면 다시 잠급니다</string>
+    <string name="lsl_bridge_movelock_autorelease_title">이동 시 자동 해제</string>
+    <string name="lsl_bridge_movelock_paused_summary">이동 중 일시 해제됨</string>
+    <string name="lsl_bridge_movelock_summary">물리적 방해 밀치기로부터 아바타를 고정합니다</string>
+    <string name="lsl_bridge_movelock_title">이동 잠금</string>
+    <string name="lsl_bridge_no_bridge_hint">응답한 LSL 브리지 부착물이 없습니다. 기존 Firestorm LSL 브리지를 착용하거나 아래 설정 가이드를 따르세요.</string>
+    <string name="lsl_bridge_no_script_parcel_warning">이 토지에서는 스크립트가 비활성화되어 있습니다. 비행 보조와 이동 잠금이 일시 중지되며 일반 비행은 계속 작동합니다.</string>
+    <string name="lsl_bridge_object_version_label">부착물: %1$s (v%2$s)</string>
+    <string name="lsl_bridge_reconnect_button">브리지 다시 연결</string>
+    <string name="lsl_bridge_section_title">LSL 클라이언트 브리지(Firestorm 호환)</string>
+    <string name="lsl_bridge_setup_guide_body">1. 이미 Firestorm LSL 브리지를 착용 중이면 로그인 시 Linkpoint가 자동으로 연결됩니다.\n2. 그렇지 않다면 작은 프림을 만들고 새 스크립트에 아래 Linkpoint LSL 브리지 스크립트를 붙여넣은 뒤 프림 이름을 \"#Linkpoint LSL Bridge v1.0\"으로 지정하고 HUD 또는 신체 부위에 착용하세요.\n3. 브리지 다시 연결을 눌러 연결을 확인하세요.</string>
+    <string name="lsl_bridge_setup_guide_title">설정 가이드 및 프로비저닝 스크립트</string>
+    <string name="lsl_bridge_sheet_title">LSL 클라이언트 브리지</string>
+    <string name="lsl_bridge_show_setup_guide">설정 가이드 및 LSL 스크립트</string>
+    <string name="lsl_bridge_status_connected">연결됨</string>
+    <string name="lsl_bridge_status_connecting">연결 중…</string>
+    <string name="lsl_bridge_status_disconnected">연결 해제됨</string>
+    <string name="lsl_bridge_status_unavailable">사용 불가</string>
+    <string name="lsl_bridge_status_unavailable_no_bridge">사용 불가 — 브리지 감지되지 않음</string>
+    <string name="lsl_bridge_status_unavailable_no_script">사용 불가 — 스크립트 비활성 토지</string>
+    <string name="lsl_bridge_status_unavailable_timeout">사용 불가 — 연결 시간 초과</string>
     <string name="media_action_pause">일시중지</string>
     <string name="media_action_play">재생</string>
     <string name="media_action_stop">정지</string>
@@ -2449,5 +2482,7 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">수신 채팅, IM 및 알림을 음성으로 읽기</string>
     <string name="world_release_keys_cd">script-captured 컨트롤 릴리스</string>
     <string name="world_release_keys_chip">출시 키</string>
+    <string name="world_tools_lsl_bridge">LSL 브리지</string>
+    <string name="world_tools_lsl_bridge_active">브리지 켜짐</string>
     <string name="world_traveller_fallback_name">여행자</string>
 </resources>
