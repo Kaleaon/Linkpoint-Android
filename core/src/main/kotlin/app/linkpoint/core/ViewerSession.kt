@@ -16301,11 +16301,10 @@ class ViewerSession(
     // poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
     // for it. Same sentinel set the mesh/material/anim/settings/sound
     // fetchers refuse.
-    private fun isSentinelTextAssetId(assetId: UUID): Boolean =
-        assetId == Messages.NULL_UUID ||
-            assetId == FaceAppearance.BLANK_ID ||
-            AvatarTextureSlots.isInvisibleTexture(assetId) ||
-            AvatarTextureSlots.isBomSentinel(assetId)
+    private fun isSentinelTextAssetId(assetId: UUID): Boolean = assetId == Messages.NULL_UUID ||
+        assetId == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        AvatarTextureSlots.isBomSentinel(assetId)
 
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
         if (isSentinelTextAssetId(assetId)) {
@@ -16492,7 +16491,7 @@ class ViewerSession(
 
             !preserveExistingEmbeddedItems -> null
 
-            resolved.assetId != null && resolved.assetId != Messages.NULL_UUID -> {
+            resolved.assetId != null && !isSentinelTextAssetId(resolved.assetId) -> {
                 try {
                     NotecardParser.parse(fetchNotecardBytesByAssetId(resolved.assetId)).embeddedItemsBlock
                 } catch (e: CancellationException) {
@@ -16540,7 +16539,7 @@ class ViewerSession(
             val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Notecard save failed ($state)."
             throw java.io.IOException(err)
         }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
@@ -20798,6 +20797,15 @@ class ViewerSession(
         }
     }
 
+    // A script/notecard save whose new_asset comes back as a blank/invisible/
+    // BoM texture sentinel is masked exactly like the null UUID: it names no
+    // readable text asset, so it must never be cached under a sentinel
+    // script/notecard key, stamped onto the inventory/task item, or handed
+    // back as the new asset id. (Texture uploads keep parseNonNilLlsdUuid:
+    // blank/invisible are real texture assets there.)
+    private fun parseReadableTextAssetId(raw: Any?): UUID? =
+        parseNonNilLlsdUuid(raw)?.takeUnless { isSentinelTextAssetId(it) }
+
     private fun parseNonNilLlsdUuid(raw: Any?): UUID? = when (raw) {
         is UUID -> raw
 
@@ -20848,7 +20856,17 @@ class ViewerSession(
                             null
                         } else {
                             val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-                            parseNonNilLlsdUuid(m2?.get("new_asset")) ?: parseNonNilLlsdUuid(m2?.get("asset_id"))
+                            // A BoM sentinel (IMG_USE_BAKED_*) in the completion
+                            // reply names no minted bake: mask it like the null
+                            // UUID so the asset_id fallback (or UDP upload) runs
+                            // instead of committing the sentinel as the baked
+                            // layer id and caching its hash. Blank/invisible
+                            // stay real texture assets, as on texture uploads.
+                            parseNonNilLlsdUuid(m2?.get("new_asset"))?.takeUnless {
+                                AvatarTextureSlots.isBomSentinel(it)
+                            } ?: parseNonNilLlsdUuid(m2?.get("asset_id"))?.takeUnless {
+                                AvatarTextureSlots.isBomSentinel(it)
+                            }
                         }
                     }
                 }
@@ -20877,7 +20895,9 @@ class ViewerSession(
             } catch (_: Exception) {
                 null
             }
-            if (uploaded != null && uploaded != Messages.NULL_UUID) return uploaded
+            if (uploaded != null && uploaded != Messages.NULL_UUID &&
+                !AvatarTextureSlots.isBomSentinel(uploaded)
+            ) return uploaded
         }
         return null
     }
@@ -31887,8 +31907,17 @@ class ViewerSession(
             }
             throw java.io.IOException(err)
         }
-        val rawAssetId = parseNonNilLlsdUuid(m2["new_asset"])
-        val rawItemId = parseNonNilLlsdUuid(m2["new_inventory_item"])
+        // A sentinel id in the completion reply names no minted asset/item:
+        // a blank/invisible/BoM new_asset on a non-texture upload (or a BoM
+        // sentinel on any upload) and any sentinel new_inventory_item are
+        // masked like the null UUID, so the surviving real id is used and a
+        // sentinel is never inserted into inventory or handed back as the
+        // upload result. Blank/invisible stay real on texture uploads.
+        val rawAssetId = parseNonNilLlsdUuid(m2["new_asset"])?.takeUnless {
+            AvatarTextureSlots.isBomSentinel(it) ||
+                (quote.assetType != "texture" && isSentinelTextAssetId(it))
+        }
+        val rawItemId = parseReadableTextAssetId(m2["new_inventory_item"])
         if (rawAssetId == null && rawItemId == null) {
             val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
                 ?: "Asset upload completed without returning an asset or inventory item ID"
@@ -34103,7 +34132,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         val success = m2["state"]?.toString() == "complete" || compiled
         val finalControlledRunning = compiled && running
         synchronized(scriptRunningStatesLock) {
@@ -34263,7 +34292,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(

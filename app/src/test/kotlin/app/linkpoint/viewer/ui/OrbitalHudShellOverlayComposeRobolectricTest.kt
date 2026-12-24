@@ -2143,6 +2143,83 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         )
     }
 
+    @Test
+    fun portraitTablet840x1280_orbitalHudCanopyDoesNotCapTo56PercentInPortraitStacked() {
+        RuntimeEnvironment.setQualifiers("w840dp-h1280dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val windowClass = classifyLinkpointWindowClass(
+            widthDp = 840f,
+            heightDp = 1280f,
+            posture = WindowPostureState.FLAT,
+        )
+        // With the Orbital HUD start rail (~76dp), post-rail width (< 840dp) resolves to PORTRAIT_STACKED.
+        val postRailSplitState = resolveRootPostRailSplitState(
+            windowClass = windowClass,
+            containerWidthDp = 764f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, postRailSplitState.worldSplitMode)
+
+        var splitMode by mutableStateOf(postRailSplitState.worldSplitMode)
+        lateinit var hostView: View
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "Second Life Main Grid — Ahern Orientation Sandbox",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = splitMode,
+                            isSplitCockpitOpen = true,
+                            viewportWidthDp = 840.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = 24f,
+                cutoutLeftDp = 48f,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val portraitStackedCanopy = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        assertEquals(
+            "PORTRAIT_STACKED canopy must keep full ORBITAL_WIDE_CANOPY_MAX_WIDTH",
+            ORBITAL_WIDE_CANOPY_MAX_WIDTH.value,
+            portraitStackedCanopy.width.value,
+            2f,
+        )
+
+        // Contrast against the buggy pre-rail WIDE_HORIZONTAL mode that caps canopy to 56%.
+        composeRule.runOnUiThread { splitMode = SplitCockpitMode.WIDE_HORIZONTAL }
+        composeRule.waitForIdle()
+        val wideHorizontalCanopy = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "PORTRAIT_STACKED canopy (${portraitStackedCanopy.width}) must exceed 56%-capped WIDE_HORIZONTAL canopy (${wideHorizontalCanopy.width})",
+            portraitStackedCanopy.width.value > wideHorizontalCanopy.width.value + 16f,
+        )
+    }
+
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
