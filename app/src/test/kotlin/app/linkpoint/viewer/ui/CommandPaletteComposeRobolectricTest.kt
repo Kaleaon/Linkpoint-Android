@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
@@ -42,8 +43,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
@@ -976,6 +979,80 @@ class CommandPaletteComposeRobolectricTest {
         composeRule.waitUntil(timeoutMillis = 5_000) { bridge.calls.isNotEmpty() }
         assertEquals("set_weather", bridge.calls.single().first)
         assertEquals("light_rain", bridge.calls.single().second["preset"]?.jsonPrimitive?.content)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun hardwareEnterAndNumPadEnterSubmitSearchAndSlotInputs() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = killed,
+                    pendingApprovals = pending,
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args ->
+                        policy.authorizeAndExecuteTool(
+                            clientName = CommandPaletteRegistry.CLIENT_NAME,
+                            toolName = toolName,
+                            arguments = args,
+                            bridge = bridge,
+                            userInitiated = true,
+                        )
+                    },
+                    onStartRoutine = {},
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { id, choice -> val _ = policy.resolveApproval(id, choice) },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+
+        val searchInput = composeRule.onNodeWithTag("command_palette_search_input")
+            .assertHeightIsAtLeast(48.dp)
+        searchInput.performTextInput("set weather rain")
+        composeRule.waitForIdle()
+
+        searchInput.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { bridge.calls.size == 1 }
+        assertEquals("set_weather", bridge.calls[0].first)
+
+        searchInput.performKeyInput { pressKey(Key.NumPadEnter) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { bridge.calls.size == 2 }
+        assertEquals("set_weather", bridge.calls[1].first)
+
+        composeRule.onNodeWithTag("command_palette_clear_button").performClick()
+        composeRule.waitForIdle()
+        searchInput.performTextInput("search scene objects")
+        composeRule.waitForIdle()
+
+        val slotInput = composeRule.onNodeWithTag("command_palette_slot_input_tool:search_scene_objects_query")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        slotInput.performTextClearance()
+        slotInput.performTextInput("chair")
+        composeRule.waitForIdle()
+
+        slotInput.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { bridge.calls.size == 3 }
+        assertEquals("search_scene_objects", bridge.calls[2].first)
+        assertEquals("chair", bridge.calls[2].second["query"]?.jsonPrimitive?.content)
+
+        slotInput.performKeyInput { pressKey(Key.NumPadEnter) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { bridge.calls.size == 4 }
+        assertEquals("search_scene_objects", bridge.calls[3].first)
+        assertEquals("chair", bridge.calls[3].second["query"]?.jsonPrimitive?.content)
     }
 
     @Test
