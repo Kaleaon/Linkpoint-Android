@@ -29,12 +29,17 @@ import app.linkpoint.core.scene.TextureSlot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -47,6 +52,7 @@ import java.io.File
 import java.lang.management.ManagementFactory
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.min
 
 /**
  * End-to-end live benchmark runner for the four deterministic self-contained OAR reference workload profiles:
@@ -323,20 +329,101 @@ class OpenSimWorkloadBenchmarkTest {
         val totalAsset404Count: Int,
     )
 
+    private suspend fun warmUpSharedAllocations(
+        profile: String,
+        seed: Long,
+        regions: List<String>,
+        accounts: List<AccountCredential>,
+    ) {
+        // Initialize one-time coroutine dispatcher threads, JSON serializers, and LLSD/HTTP
+        // classes in a separate stack frame before heapBefore is sampled so cold JVM
+        // initialization overhead is not attributed to retained workload heapDeltaMb.
+        withContext(Dispatchers.Default) {
+            yield()
+        }
+        val probeEncoded = LlsdBinary.encode(mapOf("profile" to profile, "seed" to seed.toString()))
+        check(probeEncoded.isNotEmpty())
+        val probeHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        check(probeHttp.toString().isNotEmpty())
+        val probeReport =
+            WorkloadBenchmarkReport(
+                profile = profile,
+                seed = seed,
+                regions = regions,
+                accountsProvisioned = accounts.size,
+                accountsConnected = 0,
+                loginDurationMs = 0L,
+                streamSettleDurationMs = 0L,
+                sceneObjectsTotal = 0,
+                avatarObjectsCount = 0,
+                nonAvatarObjectsCount = 0,
+                rootObjectsCount = 0,
+                childObjectsCount = 0,
+                animeshObjectsCount = 0,
+                pbrMaterialObjectsCount = 0,
+                primGeometryBuildMs = 0L,
+                primTriangles = 0L,
+                primGeometryFailures = 0,
+                texturesRequested = 0,
+                texturesDecoded = 0,
+                texturesFailed = 0,
+                texture404Count = 0,
+                textureDecodeTotalMs = 0L,
+                meshesRequested = 0,
+                meshesDecoded = 0,
+                meshesFailed = 0,
+                mesh404Count = 0,
+                meshDecodeTotalMs = 0L,
+                meshTriangles = 0L,
+                riggedMeshesDecoded = 0,
+                multiLodVerifiedCount = 0,
+                sculptsRequested = 0,
+                sculptsDecoded = 0,
+                sculptsFailed = 0,
+                sculpt404Count = 0,
+                materialsRequested = 0,
+                materialsDecoded = 0,
+                materialsFailed = 0,
+                material404Count = 0,
+                teleportCyclesCompleted = 0,
+                teleportCount = 0,
+                teleportTotalDurationMs = 0L,
+                teleportTextureFetches = 0,
+                teleportDistinctTexturesSeen = 0,
+                teleportCacheEvictions = 0,
+                totalAsset404Count = 0,
+                heapUsedBeforeMb = 0.0,
+                heapUsedAfterMb = 0.0,
+                heapDeltaMb = 0.0,
+            )
+        check(prettyJson.encodeToString(probeReport).isNotEmpty())
+        check(compactJson.encodeToString(probeReport).isNotEmpty())
+    }
+
     private suspend fun settledHeapUsedMb(): Double {
         val memoryBean = ManagementFactory.getMemoryMXBean()
         var previous = Double.NaN
         var latest = 0.0
-        repeat(5) {
+        var minAfterWarmCycles = Double.POSITIVE_INFINITY
+        var stableReadings = 0
+        for (cycle in 1..MAX_GC_SETTLE_CYCLES) {
             System.gc()
-            delay(50)
+            delay(GC_SETTLE_DELAY_MS)
             latest = memoryBean.heapMemoryUsage.used.toDouble() / (1024.0 * 1024.0)
-            if (!previous.isNaN() && abs(latest - previous) <= 0.25) {
-                return latest
+            if (cycle >= MIN_GC_SETTLE_CYCLES) {
+                minAfterWarmCycles = min(minAfterWarmCycles, latest)
+            }
+            if (!previous.isNaN() && abs(latest - previous) <= GC_SETTLE_TOLERANCE_MB) {
+                stableReadings++
+                if (cycle >= MIN_GC_SETTLE_CYCLES && stableReadings >= REQUIRED_STABLE_READINGS) {
+                    return latest
+                }
+            } else {
+                stableReadings = 0
             }
             previous = latest
         }
-        return latest
+        return if (minAfterWarmCycles.isFinite()) minAfterWarmCycles else latest
     }
 
     private fun round2(v: Double): Double = kotlin.math.round(v * 100.0) / 100.0
@@ -356,7 +443,18 @@ class OpenSimWorkloadBenchmarkTest {
             } catch (_: Throwable) {
                 // Best-effort logout during teardown.
             }
-            account.scope.cancel()
+            val scopeJob = account.scope.coroutineContext[Job]
+            if (scopeJob != null) {
+                val joined = withTimeoutOrNull(2_000L) {
+                    scopeJob.cancelAndJoin()
+                    true
+                }
+                if (joined == null) {
+                    account.scope.cancel()
+                }
+            } else {
+                account.scope.cancel()
+            }
         }
         connected.clear()
         cancellation?.let { throw it }
@@ -813,8 +911,9 @@ class OpenSimWorkloadBenchmarkTest {
         val regions = parseRegions()
         val accounts = parseAccounts()
         val startRegion = regions.first()
-        val heapBefore = settledHeapUsedMb()
         val recorder = LiveLatencyRecorder(suite = "OpenSimWorkloadBenchmarkTest", testName = profile)
+        warmUpSharedAllocations(profile = profile, seed = seed, regions = regions, accounts = accounts)
+        val heapBefore = settledHeapUsedMb()
 
         val accountsToConnect =
             if (profile == "crowded-avatars") {
@@ -971,5 +1070,13 @@ class OpenSimWorkloadBenchmarkTest {
             val _ = recorder.writeReportIfNeeded()
         }
         val _ = recorder.finishAndEnforce()
+    }
+
+    companion object {
+        private const val MIN_GC_SETTLE_CYCLES = 3
+        private const val MAX_GC_SETTLE_CYCLES = 12
+        private const val REQUIRED_STABLE_READINGS = 2
+        private const val GC_SETTLE_DELAY_MS = 100L
+        private const val GC_SETTLE_TOLERANCE_MB = 0.25
     }
 }

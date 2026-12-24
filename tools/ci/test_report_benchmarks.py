@@ -2810,6 +2810,39 @@ jobs:
         self.assertEqual(baseline["defaults"]["minSamples"], 30)
         self.assertEqual(baseline["defaults"]["maxP95ToMedianRatio"], 4.0)
 
+    def test_committed_opensim_workload_baseline_is_valid_and_aligned_with_refresh_workflow(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        baseline_path = os.path.join(repo_root, "tools", "ci", "opensim_workload_baseline.json")
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "benchmark-baseline-refresh.yml")
+        baseline = report_benchmarks.load_baseline(
+            baseline_path,
+            require_commit=True,
+            require_max_spread=True,
+        )
+        assert baseline is not None
+        report_benchmarks.validate_baseline_workflow_alignment(
+            baseline,
+            workflow_path,
+            baseline_source=baseline_path,
+        )
+        self.assertEqual(baseline["defaults"]["softThresholdPct"], 35.0)
+        self.assertEqual(baseline["defaults"]["hardThresholdPct"], 100.0)
+        self.assertEqual(baseline["defaults"]["p95SoftThresholdPct"], 50.0)
+        self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 125.0)
+        self.assertEqual(baseline["defaults"]["minDeltaAbsByUnit"]["MiB"], 8.0)
+        self.assertEqual(baseline["defaults"]["minSamples"], 5)
+        self.assertEqual(baseline["defaults"]["maxP95ToMedianRatio"], 4.0)
+
+        # Drift in OpenSim defaults must fail alignment against refresh-opensim-baseline.
+        drifted = json.loads(json.dumps(baseline))
+        drifted["defaults"]["hardThresholdPct"] = 50.0
+        with self.assertRaisesRegex(ValueError, r"drifted from.*opensim_hard_threshold_pct|hardThresholdPct"):
+            report_benchmarks.validate_baseline_workflow_alignment(
+                drifted,
+                workflow_path,
+                baseline_source=baseline_path,
+            )
+
     def test_validate_baseline_rejects_bimodal_spread_ratio_and_supports_opt_out(self) -> None:
         base_commit = {"sha": "bafe9badf29ab64d635da8c22f3a71fd60d666f1", "ref": "main"}
         valid_doc = {
