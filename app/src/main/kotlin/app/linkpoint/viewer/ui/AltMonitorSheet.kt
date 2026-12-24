@@ -497,6 +497,17 @@ fun AltMonitorSheetContent(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
+                    accessibilityLabel = if (replyPeerId != null) {
+                        stringResource(
+                            R.string.alt_monitor_reply_placeholder,
+                            LocaleFormatters.isolateBidi(selectedAlt.profile.residentName),
+                        )
+                    } else {
+                        stringResource(
+                            R.string.alt_monitor_reply_no_thread,
+                            LocaleFormatters.isolateBidi(selectedAlt.profile.residentName),
+                        )
+                    },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { submitReply() }),
                     modifier = Modifier
