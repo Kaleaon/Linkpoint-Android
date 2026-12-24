@@ -94,6 +94,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
@@ -1191,6 +1192,12 @@ internal fun previewCardUsesEditorialInkRules(
     navChrome: NavChrome,
 ): Boolean = previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE && navChrome == NavChrome.BOTTOM_EDITORIAL
 
+internal fun previewCardUsesHairlineInnerFrame(
+    previewCardChrome: PreviewCardChrome,
+    navChrome: NavChrome,
+): Boolean = previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE &&
+    (navChrome == NavChrome.SWISS_GRID || navChrome == NavChrome.BOTTOM_EDITORIAL)
+
 internal fun previewCardInnerContainerColor(
     useEditorialInkRules: Boolean,
     colorScheme: ColorScheme,
@@ -1264,6 +1271,7 @@ internal fun LiveDesignPreviewCard(
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
+    val useHairlineInnerFrame = previewCardUsesHairlineInnerFrame(previewLook.previewCardChrome, chrome)
     val cardColor = previewCardContainerColor(
         previewCardChrome = previewLook.previewCardChrome,
         cardSurface = previewLook.cardSurface,
@@ -1335,11 +1343,21 @@ internal fun LiveDesignPreviewCard(
                 )
         }
 
+        PreviewCardChrome.CYBERPUNK_CHAMFER -> {
+            Modifier
+                .fillMaxWidth()
+                .cyberpunkTacticalFrameForSurface(
+                    accentColor = cs.primary,
+                    containerColor = cardColor,
+                    colorScheme = cs,
+                    cutSize = activeLayout.cornerMedium.coerceAtLeast(6.dp),
+                )
+        }
+
         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
         PreviewCardChrome.PSP_XMB_FROSTED,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
-        PreviewCardChrome.CYBERPUNK_CHAMFER,
         PreviewCardChrome.LCARS_CAP,
         PreviewCardChrome.CRT_TERMINAL,
         PreviewCardChrome.METRO_FLAT,
@@ -1357,6 +1375,7 @@ internal fun LiveDesignPreviewCard(
     val cardElevation = when (previewLook.previewCardChrome) {
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.STARGATE_COMMAND,
+        PreviewCardChrome.CYBERPUNK_CHAMFER,
         -> previewLook.cardElevation
 
         else -> 0.dp
@@ -1421,15 +1440,17 @@ internal fun LiveDesignPreviewCard(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.CARD,
                                 shape = previewLook.cardShape,
-                                containerColor = previewCardInnerContainerColor(useEditorialInkRules, cs),
-                                border = previewCardInnerBorder(useEditorialInkRules, previewLook, cs),
+                                containerColor = previewCardInnerContainerColor(useHairlineInnerFrame, cs),
+                                border = previewCardInnerBorder(useHairlineInnerFrame, previewLook, cs),
                                 useDefaultBorder = false,
-                                applySurfaceTreatment = !useEditorialInkRules,
+                                applySurfaceTreatment = !useHairlineInnerFrame,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(
                                         if (useEditorialInkRules) {
                                             Modifier.testTag("appearance_live_preview_editorial_frame")
+                                        } else if (useHairlineInnerFrame) {
+                                            Modifier.testTag("appearance_live_preview_swiss_frame")
                                         } else {
                                             Modifier
                                         },

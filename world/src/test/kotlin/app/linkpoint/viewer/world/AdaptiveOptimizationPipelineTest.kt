@@ -2484,20 +2484,23 @@ class AdaptiveOptimizationPipelineTest {
         }
 
         // Frame 2: unchanged members + clean bounds => zero Geometry.transform and zero transformsDiffer.
-        val unchanged = StaticInstancingPolicy.anyMemberTransformInputChanged(
-            storedInputs = storedInputs,
-            items = members,
-            posX = { it.px },
-            posY = { it.py },
-            posZ = { it.pz },
-            rotX = { it.rx },
-            rotY = { it.ry },
-            rotZ = { it.rz },
-            rotW = { it.rw },
-            scaleX = { it.sx },
-            scaleY = { it.sy },
-            scaleZ = { it.sz },
-        )
+        val unchanged = members.indices.any { idx ->
+            val m = members[idx]
+            !StaticInstancingPolicy.memberTransformInputMatches(
+                stored = storedInputs,
+                index = idx,
+                px = m.px,
+                py = m.py,
+                pz = m.pz,
+                rx = m.rx,
+                ry = m.ry,
+                rz = m.rz,
+                rw = m.rw,
+                sx = m.sx,
+                sy = m.sy,
+                sz = m.sz,
+            )
+        }
         assertFalse(unchanged)
         assertFalse(StaticInstancingPolicy.shouldRecomputeReusedBatchTransforms(anyMemberTransformChanged = unchanged, boundsDirty = false))
 
@@ -2510,20 +2513,23 @@ class AdaptiveOptimizationPipelineTest {
             members[1].copy(px = 99f),
             members[2],
         )
-        val changed = StaticInstancingPolicy.anyMemberTransformInputChanged(
-            storedInputs = storedInputs,
-            items = movedMembers,
-            posX = { it.px },
-            posY = { it.py },
-            posZ = { it.pz },
-            rotX = { it.rx },
-            rotY = { it.ry },
-            rotZ = { it.rz },
-            rotW = { it.rw },
-            scaleX = { it.sx },
-            scaleY = { it.sy },
-            scaleZ = { it.sz },
-        )
+        val changed = movedMembers.indices.any { idx ->
+            val m = movedMembers[idx]
+            !StaticInstancingPolicy.memberTransformInputMatches(
+                stored = storedInputs,
+                index = idx,
+                px = m.px,
+                py = m.py,
+                pz = m.pz,
+                rx = m.rx,
+                ry = m.ry,
+                rz = m.rz,
+                rw = m.rw,
+                sx = m.sx,
+                sy = m.sy,
+                sz = m.sz,
+            )
+        }
         assertTrue(changed)
         assertTrue(StaticInstancingPolicy.shouldRecomputeReusedBatchTransforms(anyMemberTransformChanged = changed, boundsDirty = false))
     }

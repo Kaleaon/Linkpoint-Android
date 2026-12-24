@@ -5649,7 +5649,7 @@ class LocalGridServerTest {
     fun rotatedLinksetChildColliderResolvesTeleportLandingWithoutIntersection() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-rotated-linkset-tp").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
