@@ -851,7 +851,7 @@ internal fun FloaterWindowFrame(
                                             text = { Text(text = minimiseCd) },
                                             leadingIcon = {
                                                 Icon(
-                                                    imageVector = Icons.Filled.Remove,
+                                                    imageVector = LinkpointIcons.Action.Decrease,
                                                     contentDescription = null,
                                                 )
                                             },
