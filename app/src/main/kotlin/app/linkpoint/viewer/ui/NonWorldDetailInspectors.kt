@@ -945,6 +945,11 @@ internal fun ObjectsDetailInspector(
             }
 
             val selectedFullId = selected.fullId
+            val selectedSceneObj = remember(sceneRevision, selected.localId, selectedFullId) {
+                selectedFullId?.let { host.session.scene.findByFullId(it) } ?: host.session.scene.get(selected.localId)
+            }
+            val canSitSelected = !selected.isAvatar && !selected.isAttachment &&
+                (selectedSceneObj == null || host.session.scene.canSitOn(selectedSceneObj))
             val isolatedObjectName = LocaleFormatters.isolateBidi(selected.name.ifBlank { "—" })
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -1001,7 +1006,7 @@ internal fun ObjectsDetailInspector(
                 ) {
                     Text(stringResource(R.string.world_action_touch_fallback))
                 }
-                if (selectedFullId != null) {
+                if (selectedFullId != null && canSitSelected) {
                     ThemedButton(
                         onClick = {
                             if (isConnected) {

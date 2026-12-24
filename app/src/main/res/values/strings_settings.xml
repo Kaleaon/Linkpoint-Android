@@ -472,6 +472,24 @@
     <string name="settings_appearance_preview_chip_friends">Friends</string>
     <string name="settings_appearance_preview_chip_groups">Groups</string>
     <string name="settings_appearance_preview_chip_nearby">Nearby</string>
+    <string name="settings_audio_voice_3d_ambient_summary">In-world object and environment audio</string>
+    <string name="settings_audio_voice_3d_ambient_title">3D Ambient Sounds</string>
+    <string name="settings_audio_voice_head_tracked_summary_off">Fixed stereo spatialization without head tracking</string>
+    <string name="settings_audio_voice_head_tracked_summary_on">Head-tracked spatial audio enabled for supported headsets</string>
+    <string name="settings_audio_voice_master_note">Controls world audio, music, and parcel media.</string>
+    <string name="settings_audio_voice_master_volume_label">Master Volume</string>
+    <string name="settings_audio_voice_open_mixer_button">Open Live Sound Mixer</string>
+    <string name="settings_audio_voice_panel_title">Audio &amp; Voice</string>
+    <string name="settings_audio_voice_parcel_media_summary">Play shared parcel video and web media</string>
+    <string name="settings_audio_voice_parcel_media_title">Autoplay Parcel Media (MOAP)</string>
+    <string name="settings_audio_voice_parcel_music_summary">Auto-play parcel music URLs on entry</string>
+    <string name="settings_audio_voice_parcel_music_title">Parcel Music Stream</string>
+    <string name="settings_audio_voice_spatial_avatar_summary">Ears follow avatar body position instead of camera</string>
+    <string name="settings_audio_voice_spatial_camera_summary">Ears follow camera position instead of avatar</string>
+    <string name="settings_audio_voice_spatial_camera_title">Spatialize from Camera</string>
+    <string name="settings_audio_voice_subtitle_active">Master %1$d%% · Spatial audio on</string>
+    <string name="settings_audio_voice_subtitle_muted" formatted="false">Master 0% · Muted</string>
+    <string name="settings_audio_voice_subtitle_spatial_off">Master %1$d%% · Spatial audio off</string>
     <string name="settings_auto_replace_add_entry">Add Entry</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Add Auto-Replace Entry</string>
     <string name="settings_auto_replace_back_cd">Back</string>
@@ -2019,6 +2037,7 @@
     <string name="settings_overhead_chat_bubbles_toggle_title">Show overhead chat bubbles</string>
     <string name="settings_panel_category_account_safety">Account &amp; Safety</string>
     <string name="settings_panel_category_appearance">Appearance</string>
+    <string name="settings_panel_category_audio_voice">Audio &amp; Voice</string>
     <string name="settings_panel_category_chat_alerts">Chat &amp; Alerts</string>
     <string name="settings_panel_category_connections_integrations">Connections &amp; Integrations</string>
     <string name="settings_panel_category_graphics_controls">Graphics &amp; Controls</string>
@@ -2247,6 +2266,7 @@
     <string name="settings_search_empty_title">No matching settings</string>
     <string name="settings_search_keywords_advanced">advanced rlva rlv restrained love restrictions owners commands</string>
     <string name="settings_search_keywords_appearance">appearance theme layout palette color colour crt dark light style</string>
+    <string name="settings_search_keywords_audio_voice">audio volume mute voice spatial vivox sound music parcel media moap autoplay</string>
     <string name="settings_search_keywords_backup_restore_reset">backup restore reset export import json defaults storage</string>
     <string name="settings_search_keywords_brand_header">linkpoint overview version channel palette layout app info</string>
     <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>
