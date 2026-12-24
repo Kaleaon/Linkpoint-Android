@@ -58,6 +58,7 @@ import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.UnreadSliceCapture
 import app.linkpoint.core.classifyDeviceTier
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.AvatarComplexitySummary
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
@@ -2359,6 +2360,11 @@ class ViewerHost(
     /** Monotonic signal incremented on [trimMemory] so active HUD loupe sessions release their snapshot bitmap. */
     internal val hudLoupeTrimSignal: StateFlow<Long> = _hudLoupeTrimSignal.asStateFlow()
 
+    private val _cameraPassthroughTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on [trimMemory] so active CameraX 2D passthrough pauses under memory pressure. */
+    internal val cameraPassthroughTrimSignal: StateFlow<Long> = _cameraPassthroughTrimSignal.asStateFlow()
+
     data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
@@ -4389,7 +4395,8 @@ class ViewerHost(
             engine.onSelfComplexityUpdated = ::updateSelfAvatarComplexity
             _selfAvatarComplexity.value = engine.selfComplexityReport()
             engine.onNearbyComplexityUpdated = ::updateNearbyAvatarComplexity
-            _nearbyAvatarComplexity.value = engine.nearbyComplexityReports()
+            @Suppress("USELESS_ELVIS")
+            _nearbyAvatarComplexity.value = engine.nearbyComplexityReports() ?: emptyMap()
         } else {
             _selfAvatarComplexity.value = null
             _nearbyAvatarComplexity.value = emptyMap()
@@ -16262,6 +16269,7 @@ class ViewerHost(
             networkTelemetry = networkTelemetrySnapshot(),
             streamerStats = textureStreamerTelemetrySnapshot(),
             simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
+            avatarComplexity = avatarComplexitySummarySnapshot(),
         )
         return CapturedWorldSceneBundle(
             sceneReportMarkdown = SceneDiagnosticsFormatter.toFullSceneMarkdown(snapshotObj),
@@ -16279,6 +16287,13 @@ class ViewerHost(
         materials = materials.telemetrySnapshot(),
         sculpts = sculpts.telemetrySnapshot(),
         texturePreloadPending = textures.preloadPending,
+    )
+
+    /** Compute an immutable snapshot of nearby and self Avatar Rendering Cost (ARC) telemetry. */
+    fun avatarComplexitySummarySnapshot(): AvatarComplexitySummary? = AvatarComplexitySummary.fromReports(
+        nearbyReports = _nearbyAvatarComplexity.value,
+        selfReport = _selfAvatarComplexity.value,
+        maxComplexityLimit = maxAvatarComplexity.value,
     )
 
     /** Compute an on-demand snapshot of shared texture streamer queue depth and GPU staging counts. */
@@ -16371,6 +16386,7 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         _meshScanTrimSignal.value += 1L
         _hudLoupeTrimSignal.value += 1L
+        _cameraPassthroughTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)

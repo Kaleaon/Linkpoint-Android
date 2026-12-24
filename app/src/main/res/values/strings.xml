@@ -474,6 +474,7 @@
     <string name="diagnostics_copy_system_info">Copy System Info</string>
     <string name="diagnostics_copy_telemetry">Copy Telemetry Snapshot</string>
     <string name="diagnostics_frame_time_label">Frame time</string>
+    <string name="diagnostics_http_asset_inbound_label">HTTP assets inbound</string>
     <string name="diagnostics_live_telemetry_title">Live Simulator Telemetry</string>
     <string name="diagnostics_network_panel_subtitle">UDP circuit throughput &amp; simulator host</string>
     <string name="diagnostics_network_panel_title">Network &amp; Protocol Stack</string>

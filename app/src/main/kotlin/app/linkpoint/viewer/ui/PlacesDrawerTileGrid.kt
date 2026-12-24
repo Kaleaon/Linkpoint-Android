@@ -140,7 +140,7 @@ internal fun PlacesHistoryRow(
         enabled = canTeleport,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)

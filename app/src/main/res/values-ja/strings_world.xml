@@ -87,6 +87,7 @@
     <string name="automation_match_parcel_label">区画名フィルター（空欄で全て）</string>
     <string name="automation_match_region_label">リージョン名フィルター（空欄で全て）</string>
     <string name="automation_maturity_adult">アダルト</string>
+    <string name="automation_maturity_any">すべてのレーティング</string>
     <string name="automation_maturity_general">一般</string>
     <string name="automation_maturity_moderate">モデレート</string>
     <string name="automation_maturity_tiers_label">リージョン区分を選択</string>
@@ -1358,6 +1359,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">スタジオプランをRezする前にリージョンへ再接続してください。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">このスタジオプランにはRezするプリムが含まれていません。</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">リンクセットのプリム数（%1$d）が許容上限（%2$d）を超えています。</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">Rezする前にリージョン内の現在位置を取得しています。</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">シミュレーターから現在の区画情報を待機しています。</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">現在RLVaによってオブジェクトのRezが制限されています。</string>
     <string name="world_build_rez_studio_plan_budget_label">目標予算: %1$d LI (残り %2$d)</string>
@@ -2607,6 +2609,20 @@
         <item quantity="other">%1$d 件のスクリプトをリセットしました</item>
     </plurals>
     <string name="world_inspector_uuid_label">オブジェクト UUID</string>
+    <string name="world_inventory_restore_no_copy_blocked">コピー不可アイテム「%1$s」の元の位置への復元は、永久消失を防ぐためSecond Lifeではブロックされています。代わりに「世界にレズ」を使用してください。</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="other">Second Lifeでコピー不可オブジェクトを元の位置に復元すると、リージョンが配置を拒否した場合に永久に失われる可能性があります。選択した%1$d件はコピー不可です（%2$s）。</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Second Lifeでコピー不可オブジェクトを元の位置に復元すると、リージョンが配置を拒否した場合に永久に失われる可能性があります。%1$sはコピー不可です。</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Second Lifeでコピー不可アイテムを保護</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="other">コピー可能な%1$d件を復元</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">代わりに世界にレズ</string>
+    <string name="world_inventory_restore_to_last_position">元の位置に復元</string>
+    <string name="world_inventory_restore_to_last_position_desc">オブジェクトを以前のリージョン座標と回転に戻す</string>
+    <string name="world_inventory_restore_to_world">世界に復元</string>
+    <string name="world_inventory_restored_to_last_position">%1$sを元の位置に復元しました</string>
     <string name="world_inventory_rez_in_world">世界のレズ</string>
     <string name="world_inventory_rez_in_world_desc">アバターの前にオブジェクトを配置する</string>
     <string name="world_joystick_mode_strafe">シュトラフ</string>
@@ -3400,6 +3416,8 @@
     <string name="world_phototools_panel_title">フォトツールスタジオ</string>
     <string name="world_phototools_passthrough_camera_error">カメラプレビューを開始できませんでした。</string>
     <string name="world_phototools_passthrough_hint">傾けて構図調整、ドラッグで回転・上下、ピンチで拡大縮小、タップで中央に戻す。</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">バッテリーセーバー有効中はカメラパススルーを一時停止します。</string>
+    <string name="world_phototools_passthrough_paused_memory">メモリ解放のためカメラパススルーを一時停止しました。</string>
     <string name="world_phototools_passthrough_paused_thermal">端末温度が高いためカメラパススルーを一時停止しました。</string>
     <string name="world_phototools_passthrough_recenter">中央に戻す</string>
     <string name="world_phototools_passthrough_switch_camera_front">前面カメラ</string>
