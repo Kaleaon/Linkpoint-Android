@@ -1,21 +1,32 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.ChromeElevation
 import app.linkpoint.viewer.ui.components.PanelDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.chromeElevationFor
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.resolveLayoutPackTileBorder
+import app.linkpoint.viewer.ui.resolveMaterialYouPaletteTileBorder
 import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
+import app.linkpoint.viewer.ui.resolvePaletteRowBorder
+import app.linkpoint.viewer.ui.resolvePresetGroupCardBorder
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveWorldChatBarBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import app.linkpoint.viewer.ui.resolveWorldChatBarTonalElevation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -236,6 +247,21 @@ class TonalBorderlessSurfaceContractTest {
                         "STARGATE_COMMAND NearbyChatOverlayStrip toast pills must be borderless (framed by stargateTacticalFrame)",
                         toastBorder,
                     )
+                } else if (pack.navChrome == NavChrome.LEFT_RAIL) {
+                    assertNotNull("${pack.key} WorldChatMiniFeed unfocused border must be preserved", unfocusedBorder)
+                    assertNotNull("${pack.key} WorldChatMiniFeed focused border must be preserved", focusedBorder)
+                    assertNull(
+                        "LEFT_RAIL WorldChatBar surface config unfocused border must be null (framed by artDecoSteppedFrame)",
+                        unfocusedSurface.border,
+                    )
+                    assertNull(
+                        "LEFT_RAIL WorldChatBar surface config focused border must be null (framed by artDecoSteppedFrame)",
+                        focusedSurface.border,
+                    )
+                    assertNull(
+                        "LEFT_RAIL NearbyChatOverlayStrip toast pills must be borderless (framed by artDecoSteppedFrame)",
+                        toastBorder,
+                    )
                 } else {
                     assertNotNull("${pack.key} WorldChatBar unfocused border must be preserved", unfocusedBorder)
                     assertNotNull("${pack.key} WorldChatBar focused border must be preserved", focusedBorder)
@@ -251,6 +277,260 @@ class TonalBorderlessSurfaceContractTest {
                 }
                 assertEquals("${pack.key} WorldChatBar tonalElevation", expectedTonal, tonalElevation)
             }
+        }
+    }
+
+    @Test
+    fun tonalInputContainerUsesSurfaceContainerHighestAndNonTonalPacksPreserveExistingContainers() {
+        for (palette in Palettes.ALL) {
+            for (pack in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, cs, extra)
+
+                when (pack.look.card) {
+                    CardStyle.TONAL -> {
+                        assertEquals(
+                            "${palette.key}/${pack.key} tonal inputContainer must use surfaceContainerHighest",
+                            cs.surfaceContainerHighest,
+                            resolved.inputContainer,
+                        )
+                    }
+
+                    CardStyle.CAP -> {
+                        assertEquals(
+                            "${palette.key}/${pack.key} CAP inputContainer must remain surfaceContainerLow",
+                            cs.surfaceContainerLow,
+                            resolved.inputContainer,
+                        )
+                    }
+
+                    CardStyle.BOX -> {
+                        val expected = if (!pack.uppercaseHeaders) cs.surfaceContainerLow else cs.background
+                        assertEquals("${palette.key}/${pack.key} BOX inputContainer", expected, resolved.inputContainer)
+                    }
+
+                    CardStyle.CRT -> {
+                        assertEquals("${palette.key}/${pack.key} CRT inputContainer", cs.background, resolved.inputContainer)
+                    }
+
+                    else -> {
+                        assertEquals(
+                            "${palette.key}/${pack.key} non-tonal inputContainer must remain surfaceContainerLowest",
+                            cs.surfaceContainerLowest,
+                            resolved.inputContainer,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun activeThemedIconButtonOmitsBorderForTonalAndPreservesPrimaryBorderForNonTonalPacks() {
+        val palette = Palettes.ALL.first()
+        val transparentColors = IconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = Color(0xFFEEEEEE),
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color(0x61EEEEEE),
+        )
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val enabledStyle = resolveThemedIconButtonContainerStyle(
+                look = resolved,
+                enabled = true,
+                activeContainer = true,
+                baseColors = transparentColors,
+                defaultColors = transparentColors,
+                hasCustomColors = false,
+                secondaryContainer = cs.secondaryContainer,
+                onSecondaryContainer = cs.onSecondaryContainer,
+                primary = cs.primary,
+            )
+            val disabledStyle = resolveThemedIconButtonContainerStyle(
+                look = resolved,
+                enabled = false,
+                activeContainer = true,
+                baseColors = transparentColors,
+                defaultColors = transparentColors,
+                hasCustomColors = false,
+                secondaryContainer = cs.secondaryContainer,
+                onSecondaryContainer = cs.onSecondaryContainer,
+                primary = cs.primary,
+            )
+
+            assertEquals("${pack.key} active icon button must fill with secondaryContainer", cs.secondaryContainer, enabledStyle.containerColor)
+            assertEquals("${pack.key} active icon button must use onSecondaryContainer", cs.onSecondaryContainer, enabledStyle.contentColor)
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} enabled active icon button must omit border", enabledStyle.borderColor)
+                assertNull("${pack.key} disabled active icon button must omit border", disabledStyle.borderColor)
+            } else {
+                assertEquals("${pack.key} enabled active icon button must preserve primary border", cs.primary, enabledStyle.borderColor)
+                assertEquals(
+                    "${pack.key} disabled active icon button must preserve dimmed primary border",
+                    cs.primary.copy(alpha = 0.38f),
+                    disabledStyle.borderColor,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun appearancePickerCardsAndTilesAreBorderlessForTonalAndPreserveBordersForNonTonalPacks() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+
+            val presetExpandedBorder = resolvePresetGroupCardBorder(
+                look = resolved,
+                containsActive = false,
+                isExpanded = true,
+                groupAccent = cs.primary,
+            )
+            val presetActiveBorder = resolvePresetGroupCardBorder(
+                look = resolved,
+                containsActive = true,
+                isExpanded = false,
+                groupAccent = cs.primary,
+            )
+            val presetIdleBorder = resolvePresetGroupCardBorder(
+                look = resolved,
+                containsActive = false,
+                isExpanded = false,
+                groupAccent = cs.primary,
+            )
+            val layoutTileSelectedBorder = resolveLayoutPackTileBorder(pack, resolved, selected = true, colorScheme = cs)
+            val layoutTileUnselectedBorder = resolveLayoutPackTileBorder(pack, resolved, selected = false, colorScheme = cs)
+            val materialYouSelectedBorder = resolveMaterialYouPaletteTileBorder(resolved, selected = true, colorScheme = cs)
+            val materialYouUnselectedBorder = resolveMaterialYouPaletteTileBorder(resolved, selected = false, colorScheme = cs)
+            val paletteRowSelectedBorder = resolvePaletteRowBorder(pack, resolved, selected = true, groupAccent = cs.primary)
+            val paletteRowUnselectedBorder = resolvePaletteRowBorder(pack, resolved, selected = false, groupAccent = cs.primary)
+
+            assertNull("${pack.key} idle preset group card border must be null", presetIdleBorder)
+            assertNull("${pack.key} unselected palette row border must be null", paletteRowUnselectedBorder)
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} expanded preset group card must be borderless", presetExpandedBorder)
+                assertNull("${pack.key} active preset group card must be borderless", presetActiveBorder)
+                assertNull("${pack.key} selected LayoutPackTile must be borderless", layoutTileSelectedBorder)
+                assertNull("${pack.key} unselected LayoutPackTile must be borderless", layoutTileUnselectedBorder)
+                assertNull("${pack.key} selected MaterialYouPaletteTile must be borderless", materialYouSelectedBorder)
+                assertNull("${pack.key} unselected MaterialYouPaletteTile must be borderless", materialYouUnselectedBorder)
+                assertNull("${pack.key} selected PaletteRow must be borderless", paletteRowSelectedBorder)
+            } else {
+                assertNotNull("${pack.key} expanded preset group card must keep border", presetExpandedBorder)
+                assertNotNull("${pack.key} active preset group card must keep border", presetActiveBorder)
+                assertNotNull("${pack.key} selected LayoutPackTile must keep border", layoutTileSelectedBorder)
+                assertNotNull("${pack.key} unselected LayoutPackTile must keep border", layoutTileUnselectedBorder)
+                assertNotNull("${pack.key} selected MaterialYouPaletteTile must keep border", materialYouSelectedBorder)
+                assertNotNull("${pack.key} unselected MaterialYouPaletteTile must keep border", materialYouUnselectedBorder)
+                assertNotNull("${pack.key} selected PaletteRow must keep border", paletteRowSelectedBorder)
+            }
+        }
+    }
+
+    @Test
+    fun tonalOverlayChromeParcelAudioBarAndSnackbarSuppressTonalElevationWhilePreservingShadows() {
+        val palette = Palettes.byKey("material_design")
+        val typography = Typography()
+
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        val m3Cs = buildLinkpointColorScheme(palette, m3Pack)
+        val m3Extra = buildLinkpointExtraColors(palette, m3Pack)
+        val m3Look = LookResolver.resolve(m3Pack, m3Cs, m3Extra)
+        val m3Style = panelChromeStyle(
+            pack = m3Pack,
+            accentColor = m3Cs.primary,
+            colorScheme = m3Cs,
+            typography = typography,
+            extra = m3Extra,
+            resolvedLook = m3Look,
+        )
+
+        assertTrue("M3_EXPRESSIVE panel style must set suppressTonalElevation", m3Style.suppressTonalElevation)
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 8.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 10.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 10.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 12.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            "M3_EXPRESSIVE ParcelAudioBar tonal elevation must resolve to 0.dp",
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = m3Look.shadowPolicy,
+                cardElevation = m3Look.cardTonalElevation,
+                surfaceTreatment = m3Look.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            "M3_EXPRESSIVE ParcelAudioBar shadow elevation must preserve 4.dp",
+            4.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = m3Look.shadowPolicy,
+                cardElevation = m3Look.cardElevation,
+                surfaceTreatment = m3Look.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+        val m3Snackbar = resolveLinkpointSnackbarStyle(m3Look, m3Cs)
+        assertEquals("M3_EXPRESSIVE snackbar tonalElevation must be 0.dp", 0.dp, m3Snackbar.tonalElevation)
+        assertTrue("M3_EXPRESSIVE snackbar shadow elevation must remain >= 6.dp", m3Snackbar.elevation >= 6.dp)
+
+        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = resolved,
+            )
+            assertFalse("${pack.key} must not suppress tonal elevation", style.suppressTonalElevation)
+            assertEquals(
+                "${pack.key} dialog chrome elevation must preserve 6.dp tonal and 12.dp shadow",
+                ChromeElevation(tonal = 6.dp, shadow = 12.dp),
+                chromeElevationFor(
+                    shadowPolicy = style.shadowPolicy,
+                    elevatedShadow = 12.dp,
+                    bevelShadow = 3.dp,
+                    flatOverlayChrome = style.flatOverlayChrome,
+                    suppressTonalElevation = style.suppressTonalElevation,
+                ),
+            )
         }
     }
 }

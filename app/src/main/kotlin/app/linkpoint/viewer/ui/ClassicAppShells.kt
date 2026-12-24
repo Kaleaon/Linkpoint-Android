@@ -370,6 +370,7 @@ internal fun WinampClassicShell(
                         ) {
                             DesktopMenuButtonsRow(
                                 desktopChrome = state.desktopChrome,
+                                isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
                                 modifier = Modifier.weight(1f),
                             )
                             DesktopMenuTelemetryStrip(state = state)
@@ -764,6 +765,7 @@ internal fun Win95ClassicShell(
                                 if (state.isDesktopMode) {
                                     DesktopMenuButtonsRow(
                                         desktopChrome = state.desktopChrome,
+                                        isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 28.dp),
@@ -1467,7 +1469,7 @@ internal fun FrutigerAeroShell(
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                     textAlign = TextAlign.Center,

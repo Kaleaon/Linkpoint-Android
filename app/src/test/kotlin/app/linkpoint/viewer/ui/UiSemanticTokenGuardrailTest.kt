@@ -84,7 +84,8 @@ class UiSemanticTokenGuardrailTest {
      * `.copy(alpha = ...)` usages under `viewer/ui/` (verified non-text decorative, sheet, or
      * legacy fills).
      *
-     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface()` (`0.95f` alpha floor) to
+     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` (`0.95f` alpha floor,
+     * `1.0f` in Brutalist mode) to
      * preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes over `#000000`
      * and `#FFFFFF` scenes. Do not add new files or increase ceilings here; lower or remove entries
      * as remaining usages are migrated.
@@ -95,12 +96,10 @@ class UiSemanticTokenGuardrailTest {
         "BomLayerCards.kt" to 1,
         "BuildStudioAlignUi.kt" to 1,
         "ChatRichContent.kt" to 1,
-        "ChatTranscriptRowStyle.kt" to 1,
         "GestureEditorDialog.kt" to 2,
         "GesturesScreen.kt" to 1,
         "LookCompareOverlay.kt" to 1,
         "MapScreen.kt" to 1,
-        "PeopleScreens.kt" to 2,
         "PhototoolsDrawer.kt" to 2,
         "PresenceAndLogsUi.kt" to 1,
         "Root.kt" to 2,
@@ -112,8 +111,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldGesturesSheet.kt" to 1,
         "WorldMovementPadOverlay.kt" to 1,
         "WorldPhototoolsOverlay.kt" to 1,
-        "WorldRadialPieMenu.kt" to 2,
-        "components/PipBoyHudPrimitives.kt" to 1,
+        "WorldRadialPieMenu.kt" to 1,
         "components/TeleportHistoryDropdown.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 1,
     )
@@ -140,6 +138,7 @@ class UiSemanticTokenGuardrailTest {
     private val iconTintAssignmentLineRegex = Regex("""\btint\s*=""")
     private val selfTintedSemanticFillHelperExemptFiles = setOf(
         "components/AccessibleControls.kt",
+        "components/ThemedInlineStatusBanner.kt",
     )
 
     /**
@@ -431,7 +430,7 @@ class UiSemanticTokenGuardrailTest {
 
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
-        "components/AccessibleControls.kt",
+        "components/AccessibleModalOverlayHost.kt",
     )
 
     private val rawDropdownMenuExemptFiles = setOf(
@@ -456,6 +455,9 @@ class UiSemanticTokenGuardrailTest {
      * - Skin-native circular controls & shells (`components/LiquidGlassShaders.kt`,
      *   `components/SkinNativeControls.kt`, `ClassicAppShells.kt`, `FloaterWindowFrame.kt`,
      *   `components/DesktopChromeControls.kt`, `WorldChatBarSupport.kt`)
+     *
+     * No structural `ThemedClickableSurface`, `Surface`, or `ThemedSurface` CircleShape
+     * exemptions remain.
      */
     private val circularClickableSurfaceAllowlist = emptySet<String>()
     private val circularSurfaceAllowlist = emptySet<String>()
@@ -467,20 +469,20 @@ class UiSemanticTokenGuardrailTest {
      */
     private val circularBoxAllowlist = mapOf(
         // Geometric viewport optics (3 files)
-        "VirtualTouchJoystick.kt" to 2,
+        "VirtualTouchJoystick.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
         "ClassicAppShells.kt" to 2,
         "FloaterWindowFrame.kt" to 2,
         "components/LiquidGlassShaders.kt" to 1,
-        "components/SkinNativeControls.kt" to 18,
+        "components/SkinNativeControls.kt" to 16,
     )
 
     /**
      * Narrow allowlist for any non-comment, non-import [CircleShape] reference (including helper
      * functions and property assignments outside direct composable arguments). Restricted strictly
-     * to the 3 geometric optics files and 7 shell / skin-native / core control files.
+     * to the 3 geometric optics files and 7 shell / skin-native / core shape-inspection files.
      */
     private val circleShapeExpressionAllowlist = setOf(
         // Geometric viewport optics
@@ -1822,7 +1824,7 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Found translucent surface/surfaceContainer/surfaceContainerLow/surfaceContainerHigh .copy(alpha = ...) " +
                 "fills below HUD_OVERLAY_SURFACE_ALPHA ($HUD_OVERLAY_SURFACE_ALPHA) under viewer/ui/ " +
-                "(use cs.hudOverlaySurface() on floating HUD overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast " +
+                "(use cs.hudOverlaySurface(look) on floating HUD overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast " +
                 "across all 128 canonical palette modes):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -1836,7 +1838,7 @@ class UiSemanticTokenGuardrailTest {
             "val b = cs.surfaceContainer.copy(alpha = 0.92f)",
             "val c = cs.surfaceContainerLow.copy(alpha = 0.85f)",
             "val d = cs.surfaceContainerHigh.copy(alpha = 0.94f)",
-            "val e = cs.hudOverlaySurface()",
+            "val e = cs.hudOverlaySurface(look)",
             "val f = cs.surfaceContainer.copy(alpha = 0.95f)",
             "val g = cs.surface.copy(alpha = 1.0f)",
             "val h = cs.surface.copy(alpha = 0f)",

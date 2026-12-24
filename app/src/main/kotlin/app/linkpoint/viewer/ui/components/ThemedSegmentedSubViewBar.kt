@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -92,9 +93,11 @@ internal fun shouldScrollSegmentedSubViewBar(
     fontScale: Float,
     largeTypeEnabled: Boolean = false,
     panelWidthDp: Dp = windowWidthDp,
+    wideTrackedText: Boolean = false,
 ): Boolean = explicitScrollable ||
     entryCount > 3 ||
     segStyle == SegStyle.PIVOT ||
+    (segStyle == SegStyle.TEXT && wideTrackedText) ||
     panelWidthDp < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP ||
     shouldScrollCompactNavBar(
         windowWidthDp = windowWidthDp,
@@ -115,10 +118,10 @@ internal fun segmentedSubViewLetterSpacing(
 
         SegStyle.FILL -> if (uppercaseLabels) 0.8.sp else 0.sp
 
-        SegStyle.TEXT -> when {
-            uppercaseLabels && headerLetterSpacing > 0f -> 0.8.sp
-            headerLetterSpacing != 0f -> headerLetterSpacing.sp
-            else -> 0.sp
+        SegStyle.TEXT -> if (headerLetterSpacing != 0f) {
+            headerLetterSpacing.sp
+        } else {
+            0.sp
         }
     }
 }
@@ -212,6 +215,7 @@ fun ThemedSegmentedSubViewBar(
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
 
     val segStyle = look.look.seg
@@ -379,8 +383,13 @@ fun ThemedSegmentedSubViewBar(
                         measuredWidthDp = with(density) { size.width.toDp() }
                     },
             ) {
+                val isWideTrackedText = !isPipBoy &&
+                    segStyle == SegStyle.TEXT &&
+                    look.uppercaseLabels &&
+                    look.headerLetterSpacing > 0.8f
                 val useScroll = scrollable ||
                     (!isPipBoy && segStyle == SegStyle.PIVOT) ||
+                    isWideTrackedText ||
                     adaptiveScroll ||
                     (measuredWidthDp?.let { it < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP } ?: false)
                 val scrollState = rememberScrollState()
@@ -427,14 +436,36 @@ fun ThemedSegmentedSubViewBar(
                             else -> if (look.uppercaseLabels) rawLabel.uppercase(currentLocale) else rawLabel
                         }
                         val displayLabel = if (isPipBoy && selected) "> $baseLabel" else baseLabel
+                        val stateTokens = rememberThemedControlStateTokens()
+                        val macAquaTabGel = if (isMacAquaFill && selected) {
+                            resolveMacAquaSegmentedTabGel(
+                                containerColor = activeContainer,
+                                contentColor = activeContent,
+                                primary = cs.primary,
+                                scrim = cs.scrim,
+                                onSurface = cs.onSurface,
+                                specularHighlight = lp.specularHighlight,
+                                enabled = enabled,
+                                surface = cs.surface,
+                            )
+                        } else {
+                            null
+                        }
                         val segBg = if (selected) {
-                            if (enabled) activeContainer else activeContainer.copy(alpha = 0.38f)
+                            if (enabled) activeContainer else stateTokens.chipDisabledSelectedContainerColor
                         } else {
                             inactiveContainer
                         }
                         val baseFg = if (selected) activeContent else inactiveContent
-                        val segFg = if (enabled) baseFg else baseFg.copy(alpha = 0.38f)
-                        val underlineColor = if (enabled) activeContent else activeContent.copy(alpha = 0.38f)
+                        val segFg = macAquaTabGel?.contentColor
+                            ?: if (enabled) {
+                                baseFg
+                            } else if (selected) {
+                                stateTokens.chipDisabledSelectedContentColor
+                            } else {
+                                stateTokens.chipDisabledContentColor
+                            }
+                        val underlineColor = if (enabled) activeContent else stateTokens.chipDisabledSelectedBorderColor
                         val minTouchHeight = if (isPipBoy) {
                             densityTokens.minTouchTarget.coerceAtLeast(48.dp)
                         } else {
@@ -577,7 +608,11 @@ fun ThemedSegmentedSubViewBar(
 
                             isFrostedFill -> Modifier.background(segBg.copy(alpha = 1f))
 
-                            isMacAquaFill && selected -> Modifier.macAquaGel(tint = segBg, cornerRadius = 999.dp)
+                            macAquaTabGel != null -> Modifier.macAquaGel(
+                                base = macAquaTabGel.base,
+                                highlight = macAquaTabGel.highlight,
+                                cornerRadius = macAquaTabGel.cornerRadius,
+                            )
 
                             useAeroSegmentGloss -> Modifier.frutigerAeroGloss(
                                 cornerRadius = layout.cornerSmall,
@@ -652,6 +687,55 @@ fun ThemedSegmentedSubViewBar(
             }
         }
     }
+}
+
+internal fun resolveMacAquaSegmentedTabGel(
+    containerColor: Color,
+    contentColor: Color,
+    primary: Color,
+    scrim: Color,
+    onSurface: Color,
+    specularHighlight: Color,
+    enabled: Boolean = true,
+    surface: Color = Color.Unspecified,
+): MacAquaGelStyle {
+    val resolved = resolveMacAquaGelStyle(
+        containerColor = containerColor.copy(alpha = 1f),
+        primary = primary,
+        scrim = scrim,
+        specularHighlight = specularHighlight,
+        foreground = contentColor,
+        alternateForeground = onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+        cornerRadius = 999.dp,
+    )
+    if (enabled) return resolved
+    val blendTarget = if (surface != Color.Unspecified) {
+        surface.copy(alpha = 1f)
+    } else if (ColorContrast.relativeLuminance(resolved.base) > 0.5) {
+        Color(0xFFF2F2F2)
+    } else {
+        Color(0xFF1C1C1C)
+    }
+    val disabledBase = ColorContrast.blend(
+        blendTarget,
+        resolved.base.copy(alpha = 1f),
+        ThemedControlStateTokens.DISABLED_ALPHA,
+    )
+    return resolveMacAquaGelStyle(
+        containerColor = disabledBase,
+        primary = primary,
+        scrim = scrim,
+        specularHighlight = specularHighlight.copy(alpha = specularHighlight.alpha * 0.55f),
+        foreground = ColorContrast.blend(
+            resolved.contentColor ?: onSurface,
+            disabledBase,
+            0.32f,
+        ),
+        alternateForeground = onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 999.dp,
+    )
 }
 
 internal data class HairlineChipTabTokens(

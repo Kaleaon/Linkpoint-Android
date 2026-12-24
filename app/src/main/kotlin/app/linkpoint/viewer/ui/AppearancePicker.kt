@@ -1200,9 +1200,30 @@ internal fun previewCardTitleStyle(
     typography.labelLarge
 }
 
+@Composable
+internal fun LiveDesignPreviewCardForTest(
+    activeLayout: LayoutPack,
+    activePalette: PaletteDef,
+    crtEffectsEnabled: Boolean,
+    glassEffectsEnabled: Boolean,
+    crtPausedByPowerPolicy: Boolean = false,
+    glassPausedByPowerPolicy: Boolean = false,
+    largeTypeEnabled: Boolean = false,
+) {
+    LiveDesignPreviewCard(
+        activeLayout = activeLayout,
+        activePalette = activePalette,
+        crtEffectsEnabled = crtEffectsEnabled,
+        glassEffectsEnabled = glassEffectsEnabled,
+        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+        glassPausedByPowerPolicy = glassPausedByPowerPolicy,
+        largeTypeEnabled = largeTypeEnabled,
+    )
+}
+
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @Composable
-private fun LiveDesignPreviewCard(
+internal fun LiveDesignPreviewCard(
     activeLayout: LayoutPack,
     activePalette: PaletteDef,
     crtEffectsEnabled: Boolean,
@@ -1242,10 +1263,16 @@ private fun LiveDesignPreviewCard(
             Modifier.fillMaxWidth()
         }
 
-        PreviewCardChrome.BEVEL_3D ->
+        PreviewCardChrome.BEVEL_3D -> {
+            val retroBevel = previewLook.retroControlBevel
             Modifier
                 .fillMaxWidth()
-                .bevel3DFrame(raised = true, thickness = 2.dp)
+                .bevel3DFrame(
+                    raised = retroBevel.raisedPolarity,
+                    thickness = if (retroBevel.enabled) retroBevel.thickness else 2.dp,
+                    doubleBevel = retroBevel.doubleBevel,
+                )
+        }
 
         PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
             Modifier
@@ -1333,6 +1360,7 @@ private fun LiveDesignPreviewCard(
                     border = cardBorder,
                     useDefaultBorder = false,
                     tonalElevation = cardElevation,
+                    applySurfaceTreatment = false,
                     modifier = cardModifier.testTag("appearance_live_preview_card"),
                 ) {
                     val clippedBackdropModifier = if (
@@ -2095,18 +2123,17 @@ private fun AppearanceColourPackSection(
                     }
                 }
 
+                val groupLook = LocalLinkpointLook.current
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (isExpanded) cs.surfaceContainer else cs.surfaceContainerLow,
                     contentColor = cs.onSurface,
-                    border = if (containsActive || isExpanded) {
-                        LocalLinkpointLook.current.borderStroke(
-                            color = groupAccent.copy(alpha = 0.72f),
-                            width = 1.5.dp,
-                        )
-                    } else {
-                        null
-                    },
+                    border = resolvePresetGroupCardBorder(
+                        look = groupLook,
+                        containsActive = containsActive,
+                        isExpanded = isExpanded,
+                        groupAccent = groupAccent,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
@@ -2221,6 +2248,60 @@ internal fun layoutPackTileBorderWidth(
 
 internal fun paletteRowSelectedBorderWidth(activeLayout: LayoutPack): Dp = if (activeLayout.navChrome == NavChrome.BRUTALIST) activeLayout.borderWidth else 2.dp
 
+internal fun resolvePresetGroupCardBorder(
+    look: ResolvedLook,
+    containsActive: Boolean,
+    isExpanded: Boolean,
+    groupAccent: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL || (!containsActive && !isExpanded)) {
+    null
+} else {
+    look.borderStroke(
+        color = groupAccent.copy(alpha = 0.72f),
+        width = 1.5.dp,
+    )
+}
+
+internal fun resolveLayoutPackTileBorder(
+    activeLayout: LayoutPack,
+    look: ResolvedLook,
+    selected: Boolean,
+    colorScheme: ColorScheme,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
+    look.borderStroke(borderColor, width = layoutPackTileBorderWidth(activeLayout, selected))
+}
+
+internal fun resolveMaterialYouPaletteTileBorder(
+    look: ResolvedLook,
+    selected: Boolean,
+    colorScheme: ColorScheme,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
+    look.borderStroke(
+        color = borderColor,
+        width = if (selected) 2.dp else 1.dp,
+    )
+}
+
+internal fun resolvePaletteRowBorder(
+    activeLayout: LayoutPack,
+    look: ResolvedLook,
+    selected: Boolean,
+    groupAccent: Color,
+): BorderStroke? = if (!selected || look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    look.borderStroke(
+        color = groupAccent,
+        width = paletteRowSelectedBorderWidth(activeLayout),
+    )
+}
+
 @Composable
 private fun LayoutPackTile(
     pack: LayoutPack,
@@ -2230,13 +2311,11 @@ private fun LayoutPackTile(
 ) {
     val activeLayout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
-    val borderColor = if (selected) cs.primary else cs.outlineVariant
     val containerColor = when {
         selected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
         activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
         else -> cs.surfaceContainerLow
     }
-    val borderWidth = layoutPackTileBorderWidth(activeLayout, selected)
 
     val tileLook = LocalLinkpointLook.current
     ThemedSurface(
@@ -2253,7 +2332,12 @@ private fun LayoutPackTile(
             .testTag("layout_pack_${pack.key}"),
         containerColor = containerColor,
         contentColor = cs.onSurface,
-        border = LocalLinkpointLook.current.borderStroke(borderColor, width = borderWidth),
+        border = resolveLayoutPackTileBorder(
+            activeLayout = activeLayout,
+            look = tileLook,
+            selected = selected,
+            colorScheme = cs,
+        ),
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -2831,12 +2915,35 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.SKEUOMORPH -> {
-                // Soft tactile rounded pill header + twin rounded surface cards
-                drawRoundRect(color = accent.copy(alpha = 0.75f), topLeft = Offset(3f, 3f), size = Size(w - 6f, 6f), cornerRadius = CornerRadius(6f, 6f))
-                val cardW = (w - 9f) / 2f
-                val cardH = h - 14f
-                drawRoundRect(color = surface, topLeft = Offset(3f, 11f), size = Size(cardW, cardH), cornerRadius = CornerRadius(5f, 5f))
-                drawRoundRect(color = surface, topLeft = Offset(6f + cardW, 11f), size = Size(cardW, cardH), cornerRadius = CornerRadius(5f, 5f))
+                // Tactile rounded top header + rounded content surface + filled segmented bottom dock
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.7f),
+                    topLeft = Offset(3f, 2.5f),
+                    size = Size(w - 6f, 5f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
+                drawRoundRect(
+                    color = surface,
+                    topLeft = Offset(3f, 9.5f),
+                    size = Size(w - 6f, (h - 19f).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius(5f, 5f),
+                )
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.55f),
+                    topLeft = Offset(3f, h - 7.5f),
+                    size = Size(w - 6f, 5.5f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
+                val segGap = 1.5f
+                val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)
+                for (i in 0..2) {
+                    drawRoundRect(
+                        color = if (i == 0) accent else surface.copy(alpha = 0.85f),
+                        topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
+                        size = Size(segW, 3.5f),
+                        cornerRadius = CornerRadius(2.5f, 2.5f),
+                    )
+                }
             }
 
             NavChrome.CYBERPUNK -> {
@@ -2905,9 +3012,9 @@ private fun MaterialYouPaletteTile(
     onClick: () -> Unit,
 ) {
     val activeLayout = LocalLinkpointLayout.current
+    val tileLook = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val systemDarkTheme = isSystemInDarkTheme()
-    val borderColor = if (selected) cs.primary else cs.outlineVariant
     val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
 
     ThemedSurface(
@@ -2917,9 +3024,10 @@ private fun MaterialYouPaletteTile(
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,
         contentColor = cs.onSurface,
-        border = LocalLinkpointLook.current.borderStroke(
-            color = borderColor,
-            width = if (selected) 2.dp else 1.dp,
+        border = resolveMaterialYouPaletteTileBorder(
+            look = tileLook,
+            selected = selected,
+            colorScheme = cs,
         ),
     ) {
         ThemedRadioRow(
@@ -2967,8 +3075,8 @@ private fun PaletteRow(
     onClick: () -> Unit,
 ) {
     val activeLayout = LocalLinkpointLayout.current
+    val tileLook = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val borderColor = if (selected) groupAccent else cs.outlineVariant
     val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
 
     ThemedSurface(
@@ -2978,14 +3086,12 @@ private fun PaletteRow(
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,
         contentColor = cs.onSurface,
-        border = if (selected) {
-            LocalLinkpointLook.current.borderStroke(
-                borderColor,
-                width = paletteRowSelectedBorderWidth(activeLayout),
-            )
-        } else {
-            null
-        },
+        border = resolvePaletteRowBorder(
+            activeLayout = activeLayout,
+            look = tileLook,
+            selected = selected,
+            groupAccent = groupAccent,
+        ),
     ) {
         ThemedRadioRow(
             title = SettingsThemeStyle.formatTitle(palette.localizedName(), activeLayout),

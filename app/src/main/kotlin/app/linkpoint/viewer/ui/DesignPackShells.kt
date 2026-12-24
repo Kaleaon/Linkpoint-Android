@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -80,7 +79,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -89,6 +90,7 @@ import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -570,7 +572,7 @@ internal fun PipBoyConsoleShell(
                                         .align(Alignment.TopCenter)
                                         .fillMaxWidth()
                                         .onSizeChanged { floatingTelemetryHeightPx = it.height }
-                                        .background(cs.surface.copy(alpha = 0.88f)),
+                                        .background(cs.hudOverlaySurface(state.look)),
                                 ) {
                                     PipBoyTelemetryStrip(
                                         agentPosition = agentPosition,
@@ -615,6 +617,7 @@ private fun PipBoyWorldTelemetryToggleButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val activeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
     val buttonShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     val toggleDescription = stringResource(
@@ -626,7 +629,7 @@ private fun PipBoyWorldTelemetryToggleButton(
             .semantics {
                 contentDescription = toggleDescription
             }
-            .toggleable(
+            .audioToggleable(
                 value = expanded,
                 role = Role.Button,
                 onValueChange = { onToggle() },
@@ -699,6 +702,7 @@ private fun PipBoyTelemetryStrip(
     val crtValue = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val telemetryGap = (LocalLinkpointLook.current.densityTokens.listSpacing * 0.625f).coerceIn(4.dp, 6.dp)
         if (shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = maxWidth, effectiveFontScale = scale)) {
             Column(
                 modifier = Modifier
@@ -1466,14 +1470,7 @@ internal fun resolveStargateTabChromeColors(
         ) {
             Triple(dualSurfaceBorder, activeBg, defaultActiveContent)
         } else {
-            val borderAnchor = if (
-                ColorContrast.contrastRatio(Color.White, outerBg) >=
-                ColorContrast.contrastRatio(Color.Black, outerBg)
-            ) {
-                Color.White
-            } else {
-                Color.Black
-            }
+            val borderAnchor = ColorContrast.highestContrastAnchor(outerBg)
             val adjustedContainer = ColorContrast.ensureMinContrast(
                 fg = activeBg,
                 bg = borderAnchor,
@@ -2411,6 +2408,7 @@ internal fun M3ExpressiveShell(
                 ThemedSurface(
                     shape = bodySheetShape,
                     containerColor = cs.background,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .keyboardSafeScaffoldBody(pad)
                         .testTag("shell_m3_expressive_body_sheet"),
