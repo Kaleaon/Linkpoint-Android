@@ -1262,6 +1262,7 @@ plurals:commerce_upload_materials_count[one]
 string:world_command_palette_category_navigation
 string:world_target_picker_type_avatar
 string:cmd_palette_slot_apply_avatar_pose_preset_label
+string:world_build_studio_filter_limit_distance_on_chip
 [values-it]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label

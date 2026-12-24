@@ -617,44 +617,6 @@ object StaticInstancingPolicy {
             stored[base + 9] == sz
     }
 
-    fun <T> anyMemberTransformInputChanged(
-        storedInputs: FloatArray,
-        items: List<T>,
-        posX: (T) -> Float,
-        posY: (T) -> Float,
-        posZ: (T) -> Float,
-        rotX: (T) -> Float,
-        rotY: (T) -> Float,
-        rotZ: (T) -> Float,
-        rotW: (T) -> Float,
-        scaleX: (T) -> Float,
-        scaleY: (T) -> Float,
-        scaleZ: (T) -> Float,
-    ): Boolean {
-        if (storedInputs.size < items.size * TRANSFORM_INPUT_STRIDE) return true
-        for (idx in items.indices) {
-            val item = items[idx]
-            if (!memberTransformInputMatches(
-                    stored = storedInputs,
-                    index = idx,
-                    px = posX(item),
-                    py = posY(item),
-                    pz = posZ(item),
-                    rx = rotX(item),
-                    ry = rotY(item),
-                    rz = rotZ(item),
-                    rw = rotW(item),
-                    sx = scaleX(item),
-                    sy = scaleY(item),
-                    sz = scaleZ(item),
-                )
-            ) {
-                return true
-            }
-        }
-        return false
-    }
-
     fun shouldRecomputeReusedBatchTransforms(
         anyMemberTransformChanged: Boolean,
         boundsDirty: Boolean,
@@ -778,13 +740,6 @@ data class StaticCandidateFingerprintPlan(
     val fingerprint: StaticCandidateInputFingerprint,
 )
 
-data class PreparedStaticCandidateFaceSummary(
-    val matSig: Int,
-    val shaderPaths: Array<String>,
-    val referencedTextures: Set<UUID>,
-    val eligibleForStaticInstancing: Boolean,
-)
-
 fun computeStaticCandidateFingerprintPlan(
     scale: Vec3,
     localHalfExtents: Vec3,
@@ -833,58 +788,6 @@ fun computeStaticCandidateFingerprintPlan(
             pbrMaterialVersion = pbrMaterialVersion,
             legacyMaterialVersion = legacyMaterialVersion,
         ),
-    )
-}
-
-fun prepareStaticCandidateFaceSummary(
-    obj: SimObject,
-    faceCount: Int,
-    allowSecondaryMaps: Boolean,
-): PreparedStaticCandidateFaceSummary {
-    val shaderPaths = Array(faceCount) { "prim_lit" }
-    val referencedTextures = HashSet<UUID>(faceCount)
-    var matSig = faceCount
-    val te = obj.textures
-    for (faceIdx in 0 until faceCount) {
-        val app = te?.face(faceIdx)
-        val faceTexId = if (app?.hasTexture == true) app.textureId else null
-        val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(faceTexId, hasOwnerAvatar = false)
-        val faceAlpha = app?.color?.getOrElse(3) { 1f } ?: 1f
-        val staticHidden = WorldRenderOptimization.shouldHideTransparentFace(
-            hud = false,
-            isInvisibleTexture = resolvedBase.isInvisible,
-            alpha = faceAlpha,
-            isBom = resolvedBase.isBom,
-            pbrAlphaMode = null,
-            textureFullyTransparent = false,
-            legacyAlphaMode = null,
-        )
-        val shaderLabel = if (staticHidden) {
-            "hidden"
-        } else {
-            val effectiveId = resolvedBase.textureId
-            if (effectiveId != null) {
-                val _ = referencedTextures.add(effectiveId)
-                matSig = matSig * 31 + effectiveId.hashCode()
-            }
-            if (allowSecondaryMaps) {
-                val legacyId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
-                val secondaryId = AvatarAppearanceResolver.resolveSecondaryTexture(legacyId, hasOwnerAvatar = false)
-                if (secondaryId != null) {
-                    val _ = referencedTextures.add(secondaryId)
-                    matSig = matSig * 31 + secondaryId.hashCode()
-                }
-            }
-            if (app?.fullbright == true) "prim_unlit" else "prim_lit"
-        }
-        shaderPaths[faceIdx] = shaderLabel
-        matSig = matSig * 31 + shaderLabel.hashCode()
-    }
-    return PreparedStaticCandidateFaceSummary(
-        matSig = matSig,
-        shaderPaths = shaderPaths,
-        referencedTextures = referencedTextures,
-        eligibleForStaticInstancing = StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(shaderPaths),
     )
 }
 
@@ -2569,6 +2472,12 @@ class WorldRenderer(
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    /** Optional build-mode candidate predicate evaluated during viewport ray picking. */
+    @Volatile override var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)? = null
+
+    /** Callback invoked on the main thread when a build-mode tap matches only filtered-out objects. */
+    @Volatile override var onBuildPickFilteredOut: ((PickHit) -> Unit)? = null
+
     @Volatile override var onStylusContextMenu: ((PickHit) -> Unit)? = null
 
     /** When true, viewport touch controller defers single-tap confirmation to detect double-taps. */
@@ -3350,6 +3259,8 @@ class WorldRenderer(
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
+        buildPickCandidateFilterProvider = { buildPickCandidateFilter },
+        onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
     )
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
@@ -5494,7 +5405,14 @@ class WorldRenderer(
         val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
             snap.trackedGpuMemoryMb
         } else {
-            ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes()) / (1024L * 1024L)).toInt()
+            (
+                (
+                    gpuTextures.textureBytesUsed +
+                        gpuTextures.mediaTextureBytesUsed +
+                        splitSpecularGpuBytes() +
+                        terrain.estimatedGpuTextureBytes
+                    ) / (1024L * 1024L)
+                ).toInt()
         }
         stats = stats.copy(
             fps = frameCount,
@@ -6333,7 +6251,11 @@ class WorldRenderer(
             swapNanos = frameSwapPhaseNs,
             drawCalls = drawLoad.drawCalls,
             triangleCount = drawLoad.triangleCount,
-            textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes(),
+            textureBytes =
+            gpuTextures.textureBytesUsed +
+                gpuTextures.mediaTextureBytesUsed +
+                splitSpecularGpuBytes() +
+                terrain.estimatedGpuTextureBytes,
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
             gpuWaitNanos = frameResult.measuredGpuDurationNanos,
@@ -6640,6 +6562,7 @@ class WorldRenderer(
         val regionHandleForFrame = session.region.value?.handle ?: 0L
         if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
             forceSync = true
+            terrain.onRegionChanged()
         }
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)
@@ -6747,6 +6670,7 @@ class WorldRenderer(
                 region.terrain,
                 textureCapabilityUrl = session.capabilities.value["GetTexture"],
                 pbrEnabled = terrainPbrEnabled,
+                nowNanos = now,
             )
         }
         val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
@@ -15413,7 +15337,10 @@ class WorldRenderer(
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
         return app.linkpoint.viewer.RendererMemoryResidency(
-            gpuTextureBytes = gpuTextures.textureBytesUsed + splitSpecularGpuBytes(),
+            gpuTextureBytes =
+            gpuTextures.textureBytesUsed +
+                splitSpecularGpuBytes() +
+                terrain.estimatedGpuTextureBytes,
             gpuGeometryBytes = geometryBytes,
             pendingTrim = pendingTrim.isPending,
             drawnCount = drawn.size,
@@ -15599,7 +15526,11 @@ class WorldRenderer(
     }
 
     private fun refreshGpuMemoryStatsAfterTrim() {
-        val textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes()
+        val textureBytes =
+            gpuTextures.textureBytesUsed +
+                gpuTextures.mediaTextureBytesUsed +
+                splitSpecularGpuBytes() +
+                terrain.estimatedGpuTextureBytes
         val geometryBytes =
             primCache.totalEstimatedBytes +
                 foliageCache.totalEstimatedBytes +

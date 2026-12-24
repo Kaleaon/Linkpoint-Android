@@ -388,22 +388,27 @@ fun LinkpointApp(
                         (state != ConnectionState.DISCONNECTED && activeTab == "WORLD") ||
                         (state != ConnectionState.DISCONNECTED && activeTab == "MORE" && activeMore == "MCP_AGENT")
                 if (worldSession == null && mcpPending.isNotEmpty() && !inOwnMcpCard && !isInPip) {
-                    Box(
-                        modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .safeAreaChromePadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.TopCenter,
+                    HingeSafeOverlayFrame(
+                        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                        paneContentAlignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize(),
+                        paneTestTag = "mcp_approval_overlay_pane",
                     ) {
-                        McpApprovalOverlayCard(
-                            pending = mcpPending.first(),
-                            queueCount = mcpPending.size,
-                            onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
-                            onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
-                            onExtend = { id -> host.extendMcpApproval(id) },
-                            modifier = Modifier.widthIn(max = 460.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .safeAreaChromePadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            McpApprovalOverlayCard(
+                                pending = mcpPending.first(),
+                                queueCount = mcpPending.size,
+                                onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
+                                onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
+                                onExtend = { id -> host.extendMcpApproval(id) },
+                                modifier = Modifier.widthIn(max = 460.dp),
+                            )
+                        }
                     }
                 }
                 if (worldSession == null && state == ConnectionState.CONNECTED && !isInPip) {
@@ -969,6 +974,7 @@ internal fun Main(
         if (!zenMode && activeSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
             handleDesktopFloatersDestinationSelection(
                 tapped = tapped,
+                currentDestination = destination,
                 isMoreModalOpen = desktopMoreModalOpen,
                 performUiAudio = currentPerformUiAudio,
                 performHaptic = currentPerformHaptic,
@@ -1178,12 +1184,14 @@ internal fun Main(
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
                         val shellNavChrome = LocalLinkpointLayout.current.navChrome
-                        val shellIsWide = currentLinkpointWindowClass().useWideRail
+                        val shellUseStartRail = LocalShellCompactHeightPolicy.current.useStartRail
+                        val shellInSplitPane = LocalInSplitCockpitPane.current
                         val shellImeVisible = rememberImeVisible()
                         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
                             navChrome = shellNavChrome,
                             screenKey = shellSubViewKey,
-                            isWide = shellIsWide,
+                            useStartRail = shellUseStartRail,
+                            inSplitPane = shellInSplitPane,
                         )
                         if (!isZen && !suppressTopSubViewBar) {
                             SubViewBarHost(
@@ -1378,7 +1386,8 @@ internal fun Main(
                         val dockBottomSubViewBar = shouldDockBottomSubViewBar(
                             navChrome = shellNavChrome,
                             screenKey = shellSubViewKey,
-                            isWide = shellIsWide,
+                            useStartRail = shellUseStartRail,
+                            inSplitPane = shellInSplitPane,
                         )
                         if (!isZen && dockBottomSubViewBar && !shellImeVisible) {
                             Box(
@@ -1753,6 +1762,7 @@ internal fun Main(
                     CompositionLocalProvider(
                         LocalShellTopOverlayInsetReporter provides { shellTopOverlayInsetDp = it },
                         LocalMoreSubscreenHeaderHost provides moreSubscreenHeaderHost,
+                        LocalShellCompactHeightPolicy provides compactPolicy,
                     ) {
                         LinkpointNavChromeShell(
                             navChrome = layout.navChrome,
@@ -1852,6 +1862,7 @@ private fun RootPendingNavigationEffects(
 
 internal fun handleDesktopFloatersDestinationSelection(
     tapped: NavDestination,
+    currentDestination: NavDestination,
     isMoreModalOpen: Boolean,
     performUiAudio: (UiInteractionSound) -> Unit,
     performHaptic: (HapticEffect) -> Unit,
@@ -1860,26 +1871,38 @@ internal fun handleDesktopFloatersDestinationSelection(
     onOpenMoreHubModal: () -> Unit,
     onDismissMoreModal: () -> Unit,
 ) {
-    performUiAudio(UiInteractionSound.TAB_SWITCH)
-    performHaptic(HapticEffect.SELECTION_TICK)
     onPinWorldDestination()
     val floaterPanelId = tapped.toDesktopFloaterPanelId()
     when {
         tapped == NavDestination.MORE -> {
             if (isMoreModalOpen) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                performHaptic(HapticEffect.SELECTION_TICK)
                 onDismissMoreModal()
             } else {
+                performHaptic(HapticEffect.SELECTION_TICK)
                 onOpenMoreHubModal()
             }
         }
 
         floaterPanelId != null -> {
-            onDismissMoreModal()
+            performUiAudio(UiInteractionSound.TAB_SWITCH)
+            performHaptic(HapticEffect.SELECTION_TICK)
+            if (isMoreModalOpen) {
+                onDismissMoreModal()
+            }
             onOpenFloater(floaterPanelId)
         }
 
         else -> {
-            onDismissMoreModal()
+            if (isMoreModalOpen) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                performHaptic(HapticEffect.SELECTION_TICK)
+                onDismissMoreModal()
+            } else if (currentDestination != NavDestination.WORLD) {
+                performUiAudio(UiInteractionSound.TAB_SWITCH)
+                performHaptic(HapticEffect.SELECTION_TICK)
+            }
         }
     }
 }
@@ -1936,25 +1959,39 @@ private fun BoxScope.RootModalAndStatusOverlays(
     }
     val suppressFloatingTeleportError =
         currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name
-    TeleportModalSheet(
-        session = session,
-        modifier = Modifier.align(Alignment.TopCenter),
-        recentLocations = recentTeleportLocations,
-        onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
-        onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
-        onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
-        onOpenMaturitySettings = {
-            session.cancelTeleportSession()
-            host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
-            host.openSettingsRequested.value = true
-            onNavigateToMore()
-        },
-        canSkipAndRetryLater = canSkipAndRetryLater,
-        onSkipAndRetryLater = {
-            val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
-        },
-        suppressErrorBanner = suppressFloatingTeleportError,
-    )
+    HingeSafeOverlayFrame(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        paneContentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize(),
+        paneTestTag = "teleport_banner_overlay_pane",
+    ) { overlayMetrics ->
+        TeleportModalSheet(
+            session = session,
+            recentLocations = recentTeleportLocations,
+            onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
+            onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
+            onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
+            onOpenMaturitySettings = {
+                session.cancelTeleportSession()
+                host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+                host.openSettingsRequested.value = true
+                onNavigateToMore()
+            },
+            canSkipAndRetryLater = canSkipAndRetryLater,
+            onSkipAndRetryLater = {
+                val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
+            },
+            suppressErrorBanner = suppressFloatingTeleportError,
+            maxHeightDp = if (
+                overlayMetrics.isConstrained &&
+                overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+            ) {
+                overlayMetrics.paneHeightDp
+            } else {
+                Dp.Unspecified
+            },
+        )
+    }
     HingeSafeOverlayFrame(
         verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
         paneContentAlignment = Alignment.TopCenter,
@@ -6963,30 +7000,35 @@ private fun CompactDockShell(
 /**
  * Returns true when the shell should suppress the top [SubViewBarHost] because the active screen
  * or compact Pip-Boy shell docks sub-view tabs in the bottom thumb zone (for example, Pip-Boy
- * Inventory owns [PipBoyInventoryThumbTabs] across compact and wide layouts, and compact Pip-Boy
- * live shell screens dock [SubViewBarHost] above `shell_pipboy_bottom_dock`).
+ * Inventory owns [PipBoyInventoryThumbTabs] across compact and wide layouts, and Pip-Boy live
+ * shell screens dock [SubViewBarHost] above `shell_pipboy_bottom_dock` only when neither a left
+ * start rail nor a split-cockpit pane is active).
  */
 internal fun shouldSuppressTopSubViewBar(
     navChrome: NavChrome,
     screenKey: String?,
-    isWide: Boolean = false,
+    useStartRail: Boolean = false,
+    inSplitPane: Boolean = false,
 ): Boolean {
     if (navChrome != NavChrome.PIP_BOY || screenKey == null) return false
     if (screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY) return true
-    return !isWide && ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)
+    return !useStartRail && !inSplitPane && ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)
 }
 
 /**
  * Returns true when the shell should dock a shared bottom [SubViewBarHost] directly above
- * `shell_pipboy_bottom_dock` in compact Pip-Boy mode. Excludes [ScreenSubViewRegistry.SCREEN_INVENTORY]
- * because Pip-Boy Inventory renders its own [PipBoyInventoryThumbTabs] bar.
+ * `shell_pipboy_bottom_dock` in compact Pip-Boy mode (when neither a start rail nor a split pane
+ * is active). Excludes [ScreenSubViewRegistry.SCREEN_INVENTORY] because Pip-Boy Inventory renders
+ * its own [PipBoyInventoryThumbTabs] bar.
  */
 internal fun shouldDockBottomSubViewBar(
     navChrome: NavChrome,
     screenKey: String?,
-    isWide: Boolean,
+    useStartRail: Boolean,
+    inSplitPane: Boolean = false,
 ): Boolean = navChrome == NavChrome.PIP_BOY &&
-    !isWide &&
+    !useStartRail &&
+    !inSplitPane &&
     screenKey != null &&
     screenKey != ScreenSubViewRegistry.SCREEN_INVENTORY &&
     ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)
