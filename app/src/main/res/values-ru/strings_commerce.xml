@@ -739,6 +739,12 @@
         <item quantity="many">Загружено \"%1$s\", обновлено примов: %2$d, с UUID текстуры сервера.</item>
         <item quantity="other">Загружено \"%1$s\", обновлено примов: %2$d, с UUID текстуры сервера.</item>
     </plurals>
+    <plurals name="upload_local_texture_promotion_shortfall_status">
+        <item quantity="one">Загружено \"%1$s\", но UUID текстуры сервера отправлен только %2$d из %3$d связанных примов — остальные не обновлены в гриде.</item>
+        <item quantity="few">Загружено \"%1$s\", но UUID текстуры сервера отправлен только %2$d из %3$d связанных примов — остальные не обновлены в гриде.</item>
+        <item quantity="many">Загружено \"%1$s\", но UUID текстуры сервера отправлен только %2$d из %3$d связанных примов — остальные не обновлены в гриде.</item>
+        <item quantity="other">Загружено \"%1$s\", но UUID текстуры сервера отправлен только %2$d из %3$d связанных примов — остальные не обновлены в гриде.</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Записать звуковой клип</string>
     <string name="upload_mic_discard_body">Закрытие удалит несохранённую аудиозапись.</string>

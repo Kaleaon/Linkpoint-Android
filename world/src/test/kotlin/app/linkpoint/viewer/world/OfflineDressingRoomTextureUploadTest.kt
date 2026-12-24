@@ -513,4 +513,93 @@ class OfflineDressingRoomTextureUploadTest {
             events,
         )
     }
+
+    @Test
+    fun trimDispatcherRetriesTimedOutDressingRoomTrimUntilFlushSucceedsOrCapReached() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val coordinator = DressingRoomTrimCoordinator(cache)
+        val pendingTrim = PendingTrimSignal()
+        val immediateQueue = ArrayList<Runnable>()
+        val delayedQueue = ArrayList<Pair<Runnable, Long>>()
+        var flushCalls = 0
+        var reclaimCalls = 0
+        var succeedOnCall = 3
+
+        lateinit var dispatcher: RenderThreadTrimDispatcher
+        dispatcher = RenderThreadTrimDispatcher(
+            pendingTrim = pendingTrim,
+            postToMain = { runnable -> val _ = immediateQueue.add(runnable) },
+            removeFromMain = { runnable ->
+                val _ = immediateQueue.removeAll { it === runnable }
+                val _ = delayedQueue.removeAll { it.first === runnable }
+            },
+            isStarted = { false },
+            isDestroyed = { false },
+            onDrainStopped = {
+                val tier = pendingTrim.consumeTier() ?: return@RenderThreadTrimDispatcher
+                val completed = coordinator.executeTrim(
+                    tier = tier,
+                    nonEssentialPbrTextureIds = emptySet(),
+                    fromStoppedHandler = true,
+                    isFrameCallbackScheduled = false,
+                    clearDrawnScene = {},
+                    flushAndWait = {
+                        flushCalls++
+                        flushCalls >= succeedOnCall
+                    },
+                    onBeforeDestroyTexture = {},
+                    destroyTexture = {},
+                    trimMaterials = {},
+                    reclaimRetiredMaterials = { reclaimCalls++ },
+                    markSceneDirty = {},
+                    clearStagingPool = {},
+                )
+                if (!completed) {
+                    val _ = dispatcher.scheduleRetry(tier)
+                } else {
+                    dispatcher.resetRetries()
+                }
+            },
+            postDelayedToMain = { runnable, delayMs -> val _ = delayedQueue.add(runnable to delayMs) },
+            maxRetryAttempts = 3,
+            initialRetryDelayMs = 200L,
+        )
+
+        // Initial stopped normal trim without PBR cache times out twice, then succeeds on 2nd delayed retry.
+        dispatcher.requestTrim(MemoryTrimTier.NORMAL)
+        assertEquals(1, immediateQueue.size)
+        immediateQueue.removeAt(0).run()
+        assertEquals(1, flushCalls)
+        assertEquals(0, reclaimCalls)
+        assertEquals(listOf(200L), delayedQueue.map { it.second })
+
+        delayedQueue.removeAt(0).first.run()
+        assertEquals(2, flushCalls)
+        assertEquals(0, reclaimCalls)
+        assertEquals(listOf(400L), delayedQueue.map { it.second })
+
+        delayedQueue.removeAt(0).first.run()
+        assertEquals(3, flushCalls)
+        assertEquals(1, reclaimCalls)
+        assertTrue(delayedQueue.isEmpty())
+        assertEquals(0, dispatcher.retryAttemptCount)
+        assertFalse(pendingTrim.isPending)
+
+        // When flush never succeeds, retries stop cleanly after maxRetryAttempts (3).
+        flushCalls = 0
+        reclaimCalls = 0
+        succeedOnCall = Int.MAX_VALUE
+        dispatcher.requestTrim(MemoryTrimTier.NORMAL)
+        immediateQueue.removeAt(0).run()
+        var delayedRuns = 0
+        while (delayedQueue.isNotEmpty()) {
+            delayedQueue.removeAt(0).first.run()
+            delayedRuns++
+        }
+        assertEquals(3, delayedRuns)
+        assertEquals(4, flushCalls) // 1 initial + 3 bounded retries
+        assertEquals(0, reclaimCalls)
+        assertEquals(3, dispatcher.retryAttemptCount)
+        assertFalse(pendingTrim.isPending)
+    }
 }

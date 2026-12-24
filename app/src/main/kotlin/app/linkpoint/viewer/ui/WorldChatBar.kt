@@ -126,9 +126,9 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -1982,11 +1982,6 @@ fun WorldChatBar(
                         drawRim = false,
                     )
 
-            NavChrome.MAC_AQUA ->
-                Modifier
-                    .fillMaxWidth()
-                    .macAquaGel(tint = cs.surfaceContainerHigh, cornerRadius = pack.cornerSmall.coerceAtLeast(10.dp))
-
             NavChrome.PIP_BOY ->
                 Modifier
                     .fillMaxWidth()
@@ -2047,7 +2042,6 @@ fun WorldChatBar(
             tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
             shadowElevation = when (pack.navChrome) {
                 NavChrome.SKEUOMORPH -> look.cardElevation
-                NavChrome.MAC_AQUA -> 0.dp
                 else -> null
             },
             applySurfaceTreatment = chatBarSurfaceConfig.applySurfaceTreatment,
@@ -2411,6 +2405,7 @@ private fun WorldChatTrailingActions(
     onOverflowOpenHaptic: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val historyPrevLabel = stringResource(R.string.social_chat_history_prev_cd)
 
     if (compactLayout) {
@@ -2558,7 +2553,7 @@ private fun WorldChatTrailingActions(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
-                        .clip(LocalLinkpointLook.current.buttonShape)
+                        .clip(look.buttonShape)
                         .combinedClickable(
                             role = Role.Button,
                             onClick = onDictateClick,
@@ -2837,20 +2832,32 @@ private fun WorldChatMiniFeed(
         items = scrollItems,
         animateScroll = false,
     )
-    val frameModifier = if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
-        val tactical = stargateTacticalColors(
-            colorScheme = cs,
-            accentColor = cs.primary,
-            surfaceBackground = containerColor,
-        )
-        Modifier.stargateTacticalFrame(
-            borderColor = tactical.border,
-            chevronColor = tactical.chevronActive,
-            chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
-            showChevronNotches = false,
-        )
-    } else {
-        Modifier
+    val frameModifier = when (pack.navChrome) {
+        NavChrome.STARGATE_COMMAND -> {
+            val tactical = stargateTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.primary,
+                surfaceBackground = containerColor,
+            )
+            Modifier.stargateTacticalFrame(
+                borderColor = tactical.border,
+                chevronColor = tactical.chevronActive,
+                chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                showChevronNotches = false,
+            )
+        }
+
+        NavChrome.CYBERPUNK -> {
+            Modifier.cyberpunkTacticalFrameForSurface(
+                accentColor = cs.primary,
+                containerColor = containerColor,
+                colorScheme = cs,
+                cutSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                showTopEdgeTicks = false,
+            )
+        }
+
+        else -> Modifier
     }
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,

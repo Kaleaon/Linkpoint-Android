@@ -1505,4 +1505,34 @@ class BuildManifestIntegrityTest {
                 Regex("""test\.timeout\.set\(Duration\.ofMinutes\(appUnitTestTimeoutMinutes\)\)""").find(appBuild) != null,
         )
     }
+
+    @Test
+    fun worldAndMediaAudioOmitUnusedSerializationPlugin() {
+        val root = repoRoot()
+        val serializablePattern = Regex("""@Serializable\b""")
+        val serializationPluginPattern = Regex("""libs\.plugins\.kotlin\.serialization\b""")
+        val serializationJsonDepPattern = Regex("""libs\.kotlinx\.serialization\.json\b""")
+
+        for (module in listOf("world", "media-audio")) {
+            val srcDir = File(root, "$module/src")
+            assertTrue("$module/src directory must exist", srcDir.isDirectory)
+            val kotlinFiles = srcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+            assertTrue("$module/src must contain Kotlin source files", kotlinFiles.isNotEmpty())
+            val hasSerializableAnnotation =
+                kotlinFiles.any { file ->
+                    serializablePattern.find(stripGradleComments(Files.readString(file.toPath()))) != null
+                }
+            if (!hasSerializableAnnotation) {
+                val buildScript = stripGradleComments(Files.readString(File(root, "$module/build.gradle.kts").toPath()))
+                assertTrue(
+                    "$module/build.gradle.kts must omit libs.plugins.kotlin.serialization while $module/src has no @Serializable annotations",
+                    serializationPluginPattern.find(buildScript) == null,
+                )
+                assertTrue(
+                    "$module/build.gradle.kts must omit redundant libs.kotlinx.serialization.json (already exposed via api(project(\":core\")))",
+                    serializationJsonDepPattern.find(buildScript) == null,
+                )
+            }
+        }
+    }
 }
