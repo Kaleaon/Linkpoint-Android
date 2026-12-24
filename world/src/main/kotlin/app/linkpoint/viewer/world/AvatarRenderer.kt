@@ -137,6 +137,7 @@ internal class AvatarRenderer(
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
+        gpuMorphTargetsSupported: Boolean = false,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -162,6 +163,7 @@ internal class AvatarRenderer(
         exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
         maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
         avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
+        gpuMorphTargetsSupported = gpuMorphTargetsSupported,
     )
 
     fun updatePoses(
@@ -190,6 +192,7 @@ internal class AvatarRenderer(
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
+        gpuMorphTargetsSupported: Boolean = false,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -216,6 +219,7 @@ internal class AvatarRenderer(
         exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
         maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
         avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
+        gpuMorphTargetsSupported = gpuMorphTargetsSupported,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)
@@ -286,37 +290,47 @@ internal class AvatarRenderer(
         }
     }
 
+    private val morphWeightsScratch = FloatArray(ClassicVertexMorphWeights.TARGET_COUNT)
+
+    /** Apply classic facial [weights] to a single Filament renderable [entity] via `setMorphWeights`. */
+    fun applyMorphWeightsToEntity(
+        entity: Int,
+        weights: ClassicVertexMorphWeights,
+        rm: RenderableManager,
+    ) {
+        if (entity == 0) return
+        val inst = rm.getInstance(entity)
+        if (inst == 0) return
+        weights.writeToFloatArray(morphWeightsScratch)
+        rm.setMorphWeights(inst, morphWeightsScratch, 0)
+    }
+
     /**
-     * Upload ONLY the morphable bind-pose system avatar faces (`FACE_HEAD_LOWER`, `FACE_HEAD_UPPER`,
-     * `FACE_EYES`) into a dedicated consolidated Filament [VertexBuffer]/[IndexBuffer] so unmorphed
-     * `FACE_UPPER` and `FACE_LOWER` buffers can be shared from `riggedMeshCache`.
+     * Apply classic facial [weights] to both the primary opaque renderable and any companion blend
+     * renderable of [drawn] via `RenderableManager.setMorphWeights`.
      */
-    fun buildDedicatedMorphableAvatarBodyFaces(
-        compacted: MeshSkinner.CompactedRiggedMesh = AvatarBodyMesh.COMPACTED_MESH,
-    ): List<GpuFace> {
-        val maxIdx = (compacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
-        val morphableFaces = compacted.faces.filter { AvatarBodyMesh.isMorphableFaceIndex(it.faceIndex) }
-        if (morphableFaces.isEmpty()) return emptyList()
-        return if (sharedPool != null) {
-            Geometry.uploadConsolidatedRigged(engine, morphableFaces, maxIdx, sharedPool.geometryScratchPool)
-        } else {
-            Geometry.uploadConsolidatedRigged(engine, morphableFaces, maxIdx)
+    fun uploadAvatarBodyMorphWeights(
+        weights: ClassicVertexMorphWeights,
+        drawn: WorldRenderer.Drawn,
+        rm: RenderableManager,
+    ) {
+        weights.writeToFloatArray(morphWeightsScratch)
+        WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
+            val inst = rm.getInstance(ent)
+            if (inst != 0) {
+                rm.setMorphWeights(inst, morphWeightsScratch, 0)
+            }
         }
     }
 
     /**
      * Upload bind-pose compacted [compacted] with GPU bone weights for hardware skinning.
-     *
-     * When [dedicated] is true (or [compacted] carries active vertex morphs), uploads a dedicated
-     * [VertexBuffer] owned by the avatar so in-place vertex morph updates never mutate the shared
-     * neutral system avatar geometry cache.
      */
     fun buildGpuSkinnedAvatarBodyFaces(
         compacted: MeshSkinner.CompactedRiggedMesh = AvatarBodyMesh.COMPACTED_MESH,
-        dedicated: Boolean = false,
     ): List<GpuFace> {
         val maxIdx = (compacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
-        if (dedicated || compacted !== AvatarBodyMesh.COMPACTED_MESH) {
+        if (compacted !== AvatarBodyMesh.COMPACTED_MESH) {
             return if (sharedPool != null) {
                 Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx, sharedPool.geometryScratchPool)
             } else {
@@ -848,8 +862,9 @@ internal class AvatarRenderer(
     }
 
     /**
-     * Update an existing system avatar body's GPU bone palette, morphed bind-pose vertex buffer,
-     * or CPU vertex buffers if its pose or classic vertex morphs changed.
+     * Update an existing system avatar body's GPU bone palette and shared `MorphTargetBuffer`
+     * weights (or CPU-skinned vertex buffers when GPU skinning is disabled) if its pose or classic
+     * vertex morphs changed.
      */
     fun reskinAvatarBodyIfNeeded(
         avatarLocalId: Long,
@@ -860,18 +875,13 @@ internal class AvatarRenderer(
         syncFilamentAvatarBodyState(
             state = st,
             isGpuSkinned = drawn.isGpuSkinned,
-            ownsFaces = drawn.hasOwnedFaces,
             faceCount = drawn.faces.size,
             appliedPoseRevision = drawn.appliedPoseRevision,
             appliedVertexMorphRevision = drawn.appliedVertexMorphRevision,
-            uploadMorphedBindVertices = { morphedFaces ->
-                val _ = Geometry.updateConsolidatedVertices(
-                    engine,
-                    drawn.faces,
-                    morphedFaces,
-                    sharedPool?.geometryScratchPool,
-                    ownedFaces = drawn.ownedFaces,
-                )
+            updateGpuMorphWeights = { weights ->
+                if (drawn.morphTargetBuffer != null) {
+                    uploadAvatarBodyMorphWeights(weights, drawn, rm)
+                }
             },
             uploadGpuBonePalette = { pose ->
                 uploadBonePalette(AvatarBodyMesh.SKIN, pose, drawn, rm)
@@ -1119,19 +1129,17 @@ internal class SharedBoneStagingBuffer {
  * Pure-Kotlin Filament system-avatar body sync helper invoked by
  * [AvatarRenderer.reskinAvatarBodyIfNeeded].
  *
- * Updates morphed bind-pose vertices on GPU-skinned avatars ONLY when [state.vertexMorphRevision]
- * changes (never on steady animation frames), and skins CPU-skinned avatars from
- * [SharedAvatarPoseCoordinator.AvatarState.cachedBodyCompactedMesh] without per-frame morph
- * rebuilds.
+ * Updates per-instance GPU `MorphTargetBuffer` weights via [updateGpuMorphWeights] ONLY when
+ * [state.vertexMorphRevision] changes (zero CPU mesh rebuilds or vertex buffer uploads), and skins
+ * CPU-skinned avatars from [SharedAvatarPoseCoordinator.AvatarState.cachedBodyCompactedMesh].
  */
 internal inline fun syncFilamentAvatarBodyState(
     state: SharedAvatarPoseCoordinator.AvatarState,
     isGpuSkinned: Boolean,
-    ownsFaces: Boolean,
     faceCount: Int,
     appliedPoseRevision: Long,
     appliedVertexMorphRevision: Long,
-    uploadMorphedBindVertices: (List<MeshFace>) -> Unit,
+    updateGpuMorphWeights: (ClassicVertexMorphWeights) -> Unit,
     uploadGpuBonePalette: (AvatarPose) -> Unit,
     skinCpuBody: (MeshSkinner.CompactedRiggedMesh, AvatarPose) -> Unit,
     onApplied: (poseRevision: Long, vertexMorphRevision: Long, vertexMorphs: ClassicVertexMorphWeights) -> Unit,
@@ -1142,19 +1150,13 @@ internal inline fun syncFilamentAvatarBodyState(
     if (!poseChanged && !morphChanged) return
 
     if (isGpuSkinned) {
-        if (morphChanged && ownsFaces) {
-            uploadMorphedBindVertices(state.cachedBodyCompactedMesh.faces)
+        if (morphChanged) {
+            updateGpuMorphWeights(state.effectiveVertexMorphs)
         }
         if (poseChanged) {
             uploadGpuBonePalette(state.pose)
         }
-        val nextMorphRev = if (morphChanged && !ownsFaces) appliedVertexMorphRevision else state.vertexMorphRevision
-        val nextMorphWeights = if (morphChanged && !ownsFaces) {
-            ClassicVertexMorphWeights.NEUTRAL
-        } else {
-            state.effectiveVertexMorphs
-        }
-        onApplied(state.poseRevision, nextMorphRev, nextMorphWeights)
+        onApplied(state.poseRevision, state.vertexMorphRevision, state.effectiveVertexMorphs)
         return
     }
 

@@ -49,6 +49,7 @@ import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
+import app.linkpoint.viewer.world.shared.SharedMorphTargetBufferCache
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
@@ -428,6 +429,7 @@ class WorldRenderer(
         val isGpuSkinned: Boolean = false,
         val boneCount: Int = 0,
         var skinningBuffer: SkinningBuffer? = null,
+        val morphTargetBuffer: MorphTargetBuffer? = null,
         val activeJointIndices: IntArray? = null,
         var appliedCastShadows: Boolean = true,
         val isSelfAvatar: Boolean = false,
@@ -754,12 +756,16 @@ class WorldRenderer(
     )
     internal val riggedCompactedActiveJoints = HashMap<RiggedMeshCacheKey, IntArray>()
     internal val riggedCompactedJointBounds = HashMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>()
+    internal val sharedAvatarMorphTargetBufferCache = SharedMorphTargetBufferCache<MorphTargetBuffer>()
     internal val riggedMeshCache = BoundedGpuGeometryCache<RiggedMeshCacheKey, GpuFace>(
         maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
         onEvictKey = { key ->
             val _ = riggedCompactedActiveJoints.remove(key)
             val _ = riggedCompactedJointBounds.remove(key)
+            if (key.assetId == SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID) {
+                val _ = sharedAvatarMorphTargetBufferCache.evict()
+            }
         },
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
@@ -3318,7 +3324,8 @@ class WorldRenderer(
         meshLod: String? = null,
         geometryKind: String = "Prim",
         pendingSceneAdditions: EntityBatchBuffer? = null,
-    ): Drawn? = sceneSyncDelegate.buildDrawn(o, sig, faces, target, hud, ownsFaces, ownedFaces, isRiggedAttachment, isAnimesh, animeshRootLocalId, ownerAvatarLocalId, riggedSkin, jointBounds, initialPosedBounds, cpuSkinningFaces, baseFlexMesh, isGpuSkinned, boneCount, activeJointIndices, castShadows, isSelfAvatar, isBodyAttachment, isSelfAttachment, attachmentPointName, meshAssetId, meshLod, geometryKind, pendingSceneAdditions)
+        morphTargetBuffer: MorphTargetBuffer? = null,
+    ): Drawn? = sceneSyncDelegate.buildDrawn(o, sig, faces, target, hud, ownsFaces, ownedFaces, isRiggedAttachment, isAnimesh, animeshRootLocalId, ownerAvatarLocalId, riggedSkin, jointBounds, initialPosedBounds, cpuSkinningFaces, baseFlexMesh, isGpuSkinned, boneCount, activeJointIndices, castShadows, isSelfAvatar, isBodyAttachment, isSelfAttachment, attachmentPointName, meshAssetId, meshLod, geometryKind, pendingSceneAdditions, morphTargetBuffer)
 
     internal fun totalTrackedGeometryBytes(): Long = primCache.totalEstimatedBytes +
         foliageCache.totalEstimatedBytes +
@@ -3642,6 +3649,7 @@ class WorldRenderer(
                 foliageCache.destroyAll { it.destroy(engine) }
                 meshCache.destroyAll { it.destroy(engine) }
                 riggedMeshCache.destroyAll { it.destroy(engine) }
+                sharedAvatarMorphTargetBufferCache.destroyAll { engine.destroyMorphTargetBuffer(it) }
                 riggedCompactedActiveJoints.clear()
                 riggedCompactedJointBounds.clear()
                 sculptCache.destroyAll { it.destroy(engine) }
