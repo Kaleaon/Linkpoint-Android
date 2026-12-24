@@ -13,6 +13,8 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
@@ -20,6 +22,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.StudioJournalEntry
 import app.linkpoint.core.sim.StudioProjectStore
@@ -27,6 +30,7 @@ import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.BuildEditKind
 import app.linkpoint.viewer.ui.BuildFeaturesSnapshot
+import app.linkpoint.viewer.ui.BuildLegacyMaterialSnapshot
 import app.linkpoint.viewer.ui.BuildObjectFlagsSnapshot
 import app.linkpoint.viewer.ui.BuildObjectSnapshot
 import app.linkpoint.viewer.ui.BuildSaleSnapshot
@@ -257,6 +261,11 @@ internal class BuildStudioUndoJournal(
                 salePrice = s.sale.salePrice,
             ),
             kind = s.kind.name,
+            legacyMaterial = JournalLegacyMaterialSnapshotDto(
+                faces = s.legacyMaterial.faces.entries.associate { (k, v) ->
+                    k.toString() to legacyMaterialToDto(v)
+                },
+            ),
             sculpt = s.sculpt?.let { JournalSculptDto(it.assetId.toString(), it.type) },
         )
 
@@ -332,9 +341,65 @@ internal class BuildStudioUndoJournal(
                 salePrice = dto.sale.salePrice,
             ),
             kind = runCatching { BuildEditKind.valueOf(dto.kind) }.getOrDefault(BuildEditKind.TRANSFORM),
+            legacyMaterial = BuildLegacyMaterialSnapshot(
+                faces = dto.legacyMaterial.faces.entries.mapNotNull { (k, v) ->
+                    k.toIntOrNull()?.let { idx -> idx to dtoToLegacyMaterial(v) }
+                }.toMap(),
+            ),
             sculpt = dto.sculpt?.let {
                 runCatching { SculptInfo(UUID.fromString(it.assetId), it.type) }.getOrNull()
             },
+        )
+
+        private fun legacyMaterialToDto(m: LegacyMaterial): JournalLegacyMaterialDto = JournalLegacyMaterialDto(
+            normalMapId = m.normMap?.toString(),
+            normalTransform = JournalLegacyTextureTransformDto(
+                repeatU = m.normTransform.scaleU,
+                repeatV = m.normTransform.scaleV,
+                offsetU = m.normTransform.offsetU,
+                offsetV = m.normTransform.offsetV,
+                rotation = m.normTransform.rotation,
+            ),
+            specularMapId = m.specMap?.toString(),
+            specularTransform = JournalLegacyTextureTransformDto(
+                repeatU = m.specTransform.scaleU,
+                repeatV = m.specTransform.scaleV,
+                offsetU = m.specTransform.offsetU,
+                offsetV = m.specTransform.offsetV,
+                rotation = m.specTransform.rotation,
+            ),
+            specularColor = listOf(m.specColorR, m.specColorG, m.specColorB, m.specColorA),
+            specularExponent = m.specExp,
+            environmentIntensity = m.envIntensity,
+            diffuseAlphaMode = m.diffuseAlphaMode.wireValue,
+            alphaMaskCutoff = m.alphaMaskCutoff,
+        )
+
+        private fun dtoToLegacyMaterial(dto: JournalLegacyMaterialDto): LegacyMaterial = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.fromWire(dto.diffuseAlphaMode),
+            alphaMaskCutoff = dto.alphaMaskCutoff,
+            normMap = dto.normalMapId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+            normTransform = TextureTransform(
+                offsetU = dto.normalTransform.offsetU,
+                offsetV = dto.normalTransform.offsetV,
+                scaleU = dto.normalTransform.repeatU,
+                scaleV = dto.normalTransform.repeatV,
+                rotation = dto.normalTransform.rotation,
+            ),
+            specMap = dto.specularMapId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+            specTransform = TextureTransform(
+                offsetU = dto.specularTransform.offsetU,
+                offsetV = dto.specularTransform.offsetV,
+                scaleU = dto.specularTransform.repeatU,
+                scaleV = dto.specularTransform.repeatV,
+                rotation = dto.specularTransform.rotation,
+            ),
+            specColorR = dto.specularColor.getOrNull(0) ?: 1f,
+            specColorG = dto.specularColor.getOrNull(1) ?: 1f,
+            specColorB = dto.specularColor.getOrNull(2) ?: 1f,
+            specColorA = dto.specularColor.getOrNull(3) ?: 1f,
+            specExp = dto.specularExponent,
+            envIntensity = dto.environmentIntensity,
         )
 
         private fun faceToDto(f: FaceAppearance): JournalFaceDto = JournalFaceDto(
@@ -635,6 +700,33 @@ private data class JournalSaleDto(
 )
 
 @Serializable
+private data class JournalLegacyTextureTransformDto(
+    val repeatU: Float = 1f,
+    val repeatV: Float = 1f,
+    val offsetU: Float = 0f,
+    val offsetV: Float = 0f,
+    val rotation: Float = 0f,
+)
+
+@Serializable
+private data class JournalLegacyMaterialDto(
+    val normalMapId: String? = null,
+    val normalTransform: JournalLegacyTextureTransformDto = JournalLegacyTextureTransformDto(),
+    val specularMapId: String? = null,
+    val specularTransform: JournalLegacyTextureTransformDto = JournalLegacyTextureTransformDto(),
+    val specularColor: List<Float> = listOf(1f, 1f, 1f, 1f),
+    val specularExponent: Int = 51,
+    val environmentIntensity: Int = 0,
+    val diffuseAlphaMode: Int = LegacyAlphaMode.BLEND.wireValue,
+    val alphaMaskCutoff: Int = 0,
+)
+
+@Serializable
+private data class JournalLegacyMaterialSnapshotDto(
+    val faces: Map<String, JournalLegacyMaterialDto> = emptyMap(),
+)
+
+@Serializable
 private data class JournalSculptDto(
     val assetId: String,
     val type: Int,
@@ -651,6 +743,7 @@ private data class JournalBuildObjectSnapshotDto(
     val flags: JournalFlagsDto,
     val sale: JournalSaleDto,
     val kind: String,
+    val legacyMaterial: JournalLegacyMaterialSnapshotDto = JournalLegacyMaterialSnapshotDto(),
     val sculpt: JournalSculptDto? = null,
 )
 
@@ -661,6 +754,7 @@ internal class BuildStudioExtendedFields(
     initialTexture: BuildTextureSnapshot,
     initialFeatures: BuildFeaturesSnapshot,
     initialSnapshot: BuildObjectSnapshot?,
+    initialLegacyMaterial: BuildLegacyMaterialSnapshot = BuildLegacyMaterialSnapshot(),
 ) {
     var historyRevision by mutableIntStateOf(0)
     var physics by mutableStateOf(initialFlags.physics)
@@ -671,6 +765,7 @@ internal class BuildStudioExtendedFields(
     var salePrice by mutableStateOf(initialSalePrice.toString())
     var textureSnapshot by mutableStateOf(initialTexture)
     var featuresSnapshot by mutableStateOf(initialFeatures)
+    var legacyMaterialSnapshot by mutableStateOf(initialLegacyMaterial)
     var lastAppliedSnapshot by mutableStateOf(initialSnapshot)
 
     fun currentFlags(): BuildObjectFlagsSnapshot = BuildObjectFlagsSnapshot(
@@ -689,6 +784,7 @@ internal class BuildStudioExtendedFields(
         salePrice = snapshot.sale.salePrice.toString()
         textureSnapshot = snapshot.texture
         featuresSnapshot = snapshot.features
+        legacyMaterialSnapshot = snapshot.legacyMaterial
         lastAppliedSnapshot = snapshot
     }
 
@@ -717,6 +813,7 @@ internal class BuildStudioExtendedFields(
                     salePrice = salePrice.toIntOrNull() ?: 0,
                 ),
                 kind = kind,
+                legacyMaterial = legacyMaterialSnapshot,
                 sculpt = sculpt,
             )
         } ?: return

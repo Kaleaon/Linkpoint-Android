@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -10,10 +11,13 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -22,6 +26,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
@@ -29,11 +34,20 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.NoticeAttachmentState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -461,5 +475,362 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
             "Z width (${zBounds.width}) should exceed X width (${xBounds.width}) in 2+1 layout",
             zBounds.width > xBounds.width * 1.5f,
         )
+    }
+
+    @Test
+    fun profileHeroBannerContainsScaledTextAndStacksActionBarAt320dpAnd360dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val targetId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val longName = "Alexandria Montclair-Kensington Resident"
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+
+        val viewportWidthState = mutableStateOf(320.dp)
+        val fontScaleState = mutableFloatStateOf(1.5f)
+
+        composeRule.setContent {
+            WithFontScale(fontScale = fontScaleState.floatValue) {
+                Box(Modifier.size(width = viewportWidthState.value, height = 800.dp)) {
+                    ProfileScreen(
+                        host = host,
+                        targetId = targetId,
+                        targetName = longName,
+                        selfIdOverride = selfId,
+                        loadProfile = {
+                            AvatarProfile(
+                                id = targetId,
+                                about = "Builder and explorer",
+                                bornOn = "01/01/2020",
+                                partnerId = null,
+                                profileUrl = "",
+                                flags = ProfileFlagBits.ONLINE or ProfileFlagBits.ALLOW_PUBLISH,
+                            )
+                        },
+                        loadPicks = { emptyList() },
+                    )
+                }
+            }
+        }
+
+        for (widthDp in listOf(320, 360)) {
+            for (fontScale in listOf(1.5f, 2.0f)) {
+                composeRule.runOnIdle {
+                    viewportWidthState.value = widthDp.dp
+                    fontScaleState.floatValue = fontScale
+                }
+                composeRule.waitForIdle()
+
+                val bannerBounds = composeRule.onNodeWithTag("profile_hero_banner", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+                val nameBounds = composeRule.onNodeWithTag("profile_display_name", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+                val statusBounds = composeRule.onNodeWithTag("profile_status_line", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+
+                assertTrue(
+                    "profile_display_name ($nameBounds) must stay inside profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
+                    nameBounds.top >= bannerBounds.top - 1f &&
+                        nameBounds.bottom <= bannerBounds.bottom + 1f &&
+                        nameBounds.left >= bannerBounds.left - 1f &&
+                        nameBounds.right <= bannerBounds.right + 1f,
+                )
+                assertTrue(
+                    "profile_status_line ($statusBounds) must stay inside profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
+                    statusBounds.top >= bannerBounds.top - 1f &&
+                        statusBounds.bottom <= bannerBounds.bottom + 1f &&
+                        statusBounds.left >= bannerBounds.left - 1f &&
+                        statusBounds.right <= bannerBounds.right + 1f,
+                )
+
+                assertNodeWithinHorizontalViewport("profile_im_btn", widthDp.toFloat())
+                assertNodeWithinHorizontalViewport("profile_offer_tp_btn", widthDp.toFloat())
+                assertNodeWithinHorizontalViewport("profile_overflow_btn", widthDp.toFloat())
+
+                val _ = composeRule.onNodeWithTag("profile_im_btn").assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("profile_offer_tp_btn").assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("profile_overflow_btn")
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+
+                val imBounds = composeRule.onNodeWithTag("profile_im_btn").fetchSemanticsNode().boundsInRoot
+                val tpBounds = composeRule.onNodeWithTag("profile_offer_tp_btn").fetchSemanticsNode().boundsInRoot
+                assertTrue(
+                    "profile_offer_tp_btn (top=${tpBounds.top}) should stack below profile_im_btn (bottom=${imBounds.bottom}) at ${widthDp}dp/${fontScale}x",
+                    tpBounds.top >= imBounds.bottom - 1f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun mapPortraitActionFooterStacksWithoutClippingAt320dpAnd360dp() {
+        val viewportWidthState = mutableStateOf(320.dp)
+        val fontScaleState = mutableFloatStateOf(1.5f)
+        var teleportClicks = 0
+        var bookmarkClicks = 0
+
+        composeRule.setContent {
+            WithFontScale(fontScale = fontScaleState.floatValue) {
+                Box(Modifier.width(viewportWidthState.value)) {
+                    MapPortraitActionFooter(
+                        isConnected = true,
+                        canTeleport = true,
+                        onTeleport = { teleportClicks++ },
+                        onBookmark = { bookmarkClicks++ },
+                    )
+                }
+            }
+        }
+
+        var expectedClicks = 0
+        for (widthDp in listOf(320, 360)) {
+            for (fontScale in listOf(1.5f, 2.0f)) {
+                composeRule.runOnIdle {
+                    viewportWidthState.value = widthDp.dp
+                    fontScaleState.floatValue = fontScale
+                }
+                composeRule.waitForIdle()
+
+                assertNodeWithinHorizontalViewport("map_teleport_button", widthDp.toFloat())
+                assertNodeWithinHorizontalViewport("map_create_landmark_button", widthDp.toFloat())
+
+                val _ = composeRule.onNodeWithTag("map_teleport_button")
+                    .assertHeightIsAtLeast(48.dp)
+                    .performSemanticsAction(SemanticsActions.OnClick)
+                val _ = composeRule.onNodeWithTag("map_create_landmark_button")
+                    .assertHeightIsAtLeast(48.dp)
+                    .performSemanticsAction(SemanticsActions.OnClick)
+                composeRule.waitForIdle()
+                expectedClicks++
+                assertTrue("Teleport must remain clickable at ${widthDp}dp/${fontScale}x", teleportClicks == expectedClicks)
+                assertTrue("Bookmark must remain clickable at ${widthDp}dp/${fontScale}x", bookmarkClicks == expectedClicks)
+
+                val teleportBounds = composeRule.onNodeWithTag("map_teleport_button").fetchSemanticsNode().boundsInRoot
+                val bookmarkBounds = composeRule.onNodeWithTag("map_create_landmark_button").fetchSemanticsNode().boundsInRoot
+                assertTrue(
+                    "Bookmark (top=${bookmarkBounds.top}) should stack below Teleport (bottom=${teleportBounds.bottom}) at ${widthDp}dp/${fontScale}x",
+                    bookmarkBounds.top >= teleportBounds.bottom - 1f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun notificationCenterDrawerKeepsDndSwitchAndGroupNoticeActionsInsideDrawerAt320dpAnd360dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val noticeId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val groupId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val recordId = "group_notice_$noticeId"
+        val now = System.currentTimeMillis()
+
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_groupNotices",
+            listOf(
+                GroupNotice(
+                    id = noticeId,
+                    groupId = groupId,
+                    groupName = "Linkpoint Builders Guild",
+                    senderName = "Aria Resident",
+                    subject = "Weekly Build Contest Pack",
+                    body = "Grab the attachment to join the event.",
+                    timestampMs = now,
+                    hasAttachment = true,
+                    attachmentAssetType = 6,
+                    attachmentName = "Contest Kit Box",
+                    attachmentState = NoticeAttachmentState.AVAILABLE,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_notifications",
+            listOf(
+                NotificationRecord(
+                    id = recordId,
+                    category = NotificationCategory.ACTIONABLE,
+                    kind = NotificationKind.GROUP_NOTICE,
+                    title = "Weekly Build Contest Pack",
+                    subtitle = "Linkpoint Builders Guild",
+                    body = "Grab the attachment to join the event.",
+                    timestampMs = now,
+                    status = NotificationStatus.UNREAD,
+                    referenceId = noticeId.toString(),
+                    groupId = groupId.toString(),
+                    hasAttachment = true,
+                    attachmentName = "Contest Kit Box",
+                    attachmentTypeLabel = "Object",
+                    attachmentAssetType = 6,
+                ),
+            ),
+        )
+
+        val viewportWidthState = mutableStateOf(320.dp)
+        val fontScaleState = mutableFloatStateOf(1.5f)
+
+        composeRule.setContent {
+            WithFontScale(fontScale = fontScaleState.floatValue) {
+                Box(Modifier.size(width = viewportWidthState.value, height = 900.dp)) {
+                    NotificationCenterDrawer(
+                        host = host,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        for (widthDp in listOf(320, 360)) {
+            for (fontScale in listOf(1.5f, 2.0f)) {
+                composeRule.runOnIdle {
+                    viewportWidthState.value = widthDp.dp
+                    fontScaleState.floatValue = fontScale
+                }
+                composeRule.waitForIdle()
+
+                val drawerBounds = composeRule.onNodeWithTag("notification_center_drawer", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+                val switchBounds = composeRule.onNodeWithTag("notification_dnd_switch", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+                assertTrue(
+                    "notification_dnd_switch right (${switchBounds.right}) must stay within drawer right (${drawerBounds.right}) at ${widthDp}dp/${fontScale}x",
+                    switchBounds.right <= drawerBounds.right + 1f && switchBounds.left >= drawerBounds.left - 1f,
+                )
+                val _ = composeRule.onNodeWithTag("notification_dnd_row").assertHeightIsAtLeast(48.dp)
+
+                val saveTag = "notif_group_notice_save_$recordId"
+                val declineTag = "notif_group_notice_decline_$recordId"
+                val _ = composeRule.onNodeWithTag("notification_hub_list")
+                    .performScrollToNode(hasTestTag("notification_card_group_notice"))
+                composeRule.waitForIdle()
+
+                val saveBounds = composeRule.onNodeWithTag(saveTag, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(48.dp)
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+                val declineBounds = composeRule.onNodeWithTag(declineTag, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(48.dp)
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+
+                assertTrue(
+                    "$saveTag ($saveBounds) must stay inside drawer ($drawerBounds) at ${widthDp}dp/${fontScale}x",
+                    saveBounds.left >= drawerBounds.left - 1f && saveBounds.right <= drawerBounds.right + 1f,
+                )
+                assertTrue(
+                    "$declineTag ($declineBounds) must stay inside drawer ($drawerBounds) at ${widthDp}dp/${fontScale}x",
+                    declineBounds.left >= drawerBounds.left - 1f && declineBounds.right <= drawerBounds.right + 1f,
+                )
+                assertTrue(
+                    "$declineTag (top=${declineBounds.top}) should stack below $saveTag (bottom=${saveBounds.bottom}) at ${widthDp}dp/${fontScale}x",
+                    declineBounds.top >= saveBounds.bottom - 1f,
+                )
+            }
+        }
+    }
+
+    private fun assertInventoryFilterSheetFitsAtWidth(qualifiers: String, widthDp: Int) {
+        val widthLabel = "${widthDp}dp"
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val filtersTitle = app.getString(R.string.commerce_grid_search_filters)
+        val fontScaleState = mutableFloatStateOf(1.5f)
+
+        composeRule.setContent {
+            WithFontScale(fontScale = fontScaleState.floatValue) {
+                InventoryFilterSheet(
+                    filterState = InventoryFilterState(),
+                    selectedAssetTypes = emptySet(),
+                    enabled = true,
+                    onSelectAssetFilter = {},
+                    onToggleExtraAssetType = {},
+                    onTogglePermissionFilter = {},
+                    onToggleIncludeTrash = {},
+                    onToggleDemosOnly = {},
+                    onReset = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        for (fontScale in listOf(1.5f, 2.0f)) {
+            composeRule.runOnIdle { fontScaleState.floatValue = fontScale }
+            composeRule.waitForIdle()
+
+            val sheetBounds = composeRule.onNodeWithTag("inventory_filter_sheet", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+            val headingSemantics = composeRule.onNodeWithText(filtersTitle, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val headingBounds = headingSemantics.boundsInRoot
+            val headingLayouts = mutableListOf<TextLayoutResult>()
+            val getTextLayout = headingSemantics.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            val _ = getTextLayout?.invoke(headingLayouts)
+            assertTrue(
+                "Filters heading ($headingBounds) must stay inside sheet ($sheetBounds) with non-zero width at $widthLabel/${fontScale}x",
+                headingBounds.left >= sheetBounds.left - 1f &&
+                    headingBounds.right <= sheetBounds.right + 1f &&
+                    headingBounds.width > 0f,
+            )
+            val expectedInnerWidthPx = (widthDp - 32) * composeRule.density.density
+            assertTrue(
+                "Filters heading must receive full uncrushed inner width (>= $expectedInnerWidthPx) and stay single-line at $widthLabel/${fontScale}x",
+                headingLayouts.isNotEmpty() &&
+                    headingLayouts.first().layoutInput.constraints.maxWidth >= expectedInnerWidthPx - 1f &&
+                    headingLayouts.first().lineCount == 1,
+            )
+
+            for (tag in listOf("inventory_filter_sheet_reset", "inventory_filter_sheet_done")) {
+                val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(48.dp)
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+                assertTrue(
+                    "$tag ($bounds) must stay inside sheet ($sheetBounds) at $widthLabel/${fontScale}x",
+                    bounds.left >= sheetBounds.left - 1f && bounds.right <= sheetBounds.right + 1f,
+                )
+            }
+
+            for (tag in listOf("inventory_filter_date_newer_than", "inventory_filter_date_older_than")) {
+                val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(48.dp)
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+                assertTrue(
+                    "$tag ($bounds) must stay inside sheet ($sheetBounds) at $widthLabel/${fontScale}x",
+                    bounds.left >= sheetBounds.left - 1f && bounds.right <= sheetBounds.right + 1f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun inventoryFilterSheetKeepsHeaderAndDateDirectionChipsWithinBoundsAt320dp() {
+        assertInventoryFilterSheetFitsAtWidth(qualifiers = "w320dp-h800dp", widthDp = 320)
+    }
+
+    @Test
+    fun inventoryFilterSheetKeepsHeaderAndDateDirectionChipsWithinBoundsAt360dp() {
+        assertInventoryFilterSheetFitsAtWidth(qualifiers = "w360dp-h800dp", widthDp = 360)
     }
 }
