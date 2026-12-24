@@ -52,6 +52,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -2687,6 +2688,7 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.LCARS_SPLIT_FRAME -> {
+                val isRtl = layoutDirection == LayoutDirection.Rtl
                 val pad = 2f
                 val elbowW = (w - pad * 2f).coerceAtLeast(0f)
                 val elbowH = (h * 0.48f).coerceAtLeast(0f)
@@ -2701,6 +2703,7 @@ internal fun LayoutWireframePreview(
                     barHeightPx = barH,
                     outerRadiusPx = outerR,
                     innerRadiusPx = innerR,
+                    mirrorHorizontal = isRtl,
                 )
                 translate(left = pad, top = pad) {
                     drawPath(topElbow, color = accent)
@@ -2708,24 +2711,29 @@ internal fun LayoutWireframePreview(
                 val lowerTop = pad + elbowH + 2f
                 val lowerH = (h - lowerTop - pad).coerceAtLeast(0f)
                 if (lowerH > 0f) {
+                    val lowerW = (spineW + innerR).coerceAtMost(elbowW)
                     val lowerElbow = buildLcarsElbowPath(
-                        widthPx = spineW + innerR,
+                        widthPx = lowerW,
                         heightPx = lowerH,
                         spineWidthPx = spineW,
                         barHeightPx = barH * 0.65f,
                         outerRadiusPx = outerR * 0.7f,
                         innerRadiusPx = innerR * 0.6f,
                         flipVertical = true,
+                        mirrorHorizontal = isRtl,
                     )
-                    translate(left = pad, top = lowerTop) {
+                    val lowerLeft = if (isRtl) (w - pad - lowerW).coerceAtLeast(pad) else pad
+                    translate(left = lowerLeft, top = lowerTop) {
                         drawPath(lowerElbow, color = cs.tertiary)
                     }
                 }
+                val surfaceWidth = (w - pad * 2f - spineW - 3f).coerceAtLeast(0f)
+                val surfaceLeft = if (isRtl) pad else pad + spineW + 3f
                 drawRect(
                     color = surface,
-                    topLeft = Offset(pad + spineW + 3f, pad + barH + 3f),
+                    topLeft = Offset(surfaceLeft, pad + barH + 3f),
                     size = Size(
-                        (w - pad * 2f - spineW - 3f).coerceAtLeast(0f),
+                        surfaceWidth,
                         (h - pad * 2f - barH - 3f).coerceAtLeast(0f),
                     ),
                 )

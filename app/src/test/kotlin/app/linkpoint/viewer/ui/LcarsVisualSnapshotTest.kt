@@ -18,9 +18,11 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -78,6 +80,8 @@ object LcarsVisualSnapshotSpec {
     const val SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE = "lcars_tablet_1024dp_tng_desktop_workspace.png"
     const val SNAPSHOT_PHONE_TNG_LOGIN_HEADER = "lcars_phone_360dp_tng_login_header.png"
     const val SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150 = "lcars_phone_360dp_tng_shell_font_scale_150.png"
+    const val SNAPSHOT_PHONE_TNG_SHELL_RTL = "lcars_phone_360dp_tng_shell_rtl.png"
+    const val SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL = "lcars_phone_360dp_tng_login_header_rtl.png"
 
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_PHONE_TNG_SHELL,
@@ -93,6 +97,8 @@ object LcarsVisualSnapshotSpec {
         SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE,
         SNAPSHOT_PHONE_TNG_LOGIN_HEADER,
         SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150,
+        SNAPSHOT_PHONE_TNG_SHELL_RTL,
+        SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL,
     )
 }
 
@@ -179,11 +185,13 @@ class LcarsVisualSnapshotTest {
     private fun LcarsDeterministicFixture(
         palette: PaletteDef,
         fontScale: Float = 1.0f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
         CompositionLocalProvider(
             LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            LocalLayoutDirection provides layoutDirection,
             LocalDecorativeMotionAllowed provides false,
             LocalReduceMotionPreference provides true,
         ) {
@@ -200,11 +208,16 @@ class LcarsVisualSnapshotTest {
         isWide: Boolean,
         selectedDestination: NavDestination = NavDestination.CHAT,
         fontScale: Float = 1.0f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         title: String = "Local Chat",
         subtitle: String = "Sector 001 · 128,128",
         content: @Composable () -> Unit,
     ) {
-        LcarsDeterministicFixture(palette = palette, fontScale = fontScale) {
+        LcarsDeterministicFixture(
+            palette = palette,
+            fontScale = fontScale,
+            layoutDirection = layoutDirection,
+        ) {
             val state = ShellChromeState(
                 title = title,
                 subtitle = subtitle,
@@ -600,6 +613,45 @@ class LcarsVisualSnapshotTest {
             }
         }
         captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsTngShellRtl() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsTngPalette,
+                isWide = false,
+                layoutDirection = LayoutDirection.Rtl,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS TNG RTL",
+                    subtitle = "Mirrored Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_SHELL_RTL)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsTngLoginHeaderRtl() {
+        val host = seedOnlineHost()
+        host.setLayout(lcarsPack.key)
+        host.setPalette(lcarsTngPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsDeterministicFixture(
+                palette = lcarsTngPalette,
+                layoutDirection = LayoutDirection.Rtl,
+            ) {
+                LoginScreen(host = host)
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL)
     }
 
     private companion object {
