@@ -799,28 +799,30 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     self.assertFalse(flags["benchmarks"], flags)
 
     def test_install_ccache_script_triggers_app_build_and_instrumentation_only(self) -> None:
-        flags = detector.classify_changed_files(["tools/ci/install_ccache.sh"])
-        self.assertEqual(
-            flags,
-            {
-                "code": True,
-                "ci_helpers": True,
-                "spotless": False,
-                "spotless_full": False,
-                "core": False,
-                "mockgrid": False,
-                "jvm_gradle": False,
-                "jvm_tests": False,
-                "app": False,
-                "wear": False,
-                "filament_matc": False,
-                "app_build": True,
-                "app_instrumentation": True,
-                "import_build": False,
-                "benchmarks": False,
-                "opensim": False,
-            },
-        )
+        for path in ("tools/ci/install_ccache.sh", "tools/ci/ccache.sha256"):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": True,
+                        "spotless": False,
+                        "spotless_full": False,
+                        "core": False,
+                        "mockgrid": False,
+                        "jvm_gradle": False,
+                        "jvm_tests": False,
+                        "app": False,
+                        "wear": False,
+                        "filament_matc": False,
+                        "app_build": True,
+                        "app_instrumentation": True,
+                        "import_build": False,
+                        "benchmarks": False,
+                        "opensim": False,
+                    },
+                )
 
     def test_world_renderer_and_core_viewport_ui_paths_trigger_app_instrumentation(self) -> None:
         for path in (
@@ -993,6 +995,34 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(ccache_flags["wear"])
         self.assertFalse(ccache_flags["filament_matc"])
         self.assertFalse(ccache_flags["jvm_gradle"])
+
+        for config_cache_path in (
+            ".github/actions/setup-gradle-config-cache/action.yml",
+            ".github/actions/setup-gradle-config-cache/helper.sh",
+        ):
+            with self.subTest(config_cache_path=config_cache_path):
+                config_cache_flags = detector.classify_changed_files([config_cache_path])
+                self.assertTrue(config_cache_flags["code"])
+                self.assertTrue(config_cache_flags["ci_helpers"])
+                self.assertTrue(config_cache_flags["spotless"])
+                self.assertTrue(config_cache_flags["core"])
+                self.assertTrue(config_cache_flags["mockgrid"])
+                self.assertTrue(config_cache_flags["jvm_gradle"])
+                self.assertTrue(config_cache_flags["jvm_tests"])
+                self.assertTrue(config_cache_flags["app"])
+                self.assertTrue(config_cache_flags["wear"])
+                self.assertTrue(config_cache_flags["app_build"])
+                self.assertTrue(config_cache_flags["app_instrumentation"])
+                self.assertTrue(config_cache_flags["import_build"])
+                self.assertTrue(config_cache_flags["benchmarks"])
+                self.assertFalse(config_cache_flags["filament_matc"])
+                self.assertFalse(config_cache_flags["spotless_full"])
+                self.assertFalse(config_cache_flags["opensim"])
+
+        config_cache_doc_flags = detector.classify_changed_files(
+            [".github/actions/setup-gradle-config-cache/README.md"]
+        )
+        self.assertEqual(config_cache_doc_flags, detector.ALL_FALSE_FLAGS)
 
     def test_wear_paths_trigger_wear_without_app_or_matc(self) -> None:
         for path in (
@@ -1221,6 +1251,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ".github/workflows/sync-branches.yml",
             ".github/actions/setup-android-sdk/action.yml",
             ".github/actions/setup-filament-matc/action.yml",
+            ".github/actions/setup-gradle-config-cache/action.yml",
             ".github/workflows/ci.yml",
             ".github/workflows/reusable-verify.yml",
             "tools/ci/detect_ci_changes.py",
@@ -3019,8 +3050,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             ci_text,
         )
         self.assertIn(
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}",
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
             ci_text,
+        )
+        self.assertNotIn(
+            "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+            ci_text.split("jobs:", 1)[0],
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(

@@ -30,7 +30,6 @@ import androidx.compose.material.icons.automirrored.filled.PhoneMissed
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Security
@@ -90,6 +89,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ContrastSafeContainerColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -1593,6 +1593,28 @@ internal fun resolveNotificationCardSurfaceStyle(
 
         else -> colorScheme.surfaceContainerHigh
     }
+    if (look.look.card == CardStyle.FLAT) {
+        val rawAccentColor = when {
+            isCautionCard && isActive -> colorScheme.error
+            severityAccentColor != null && isActive -> severityAccentColor
+            isUnread -> colorScheme.primary
+            else -> null
+        }
+        val effectiveCardBg = ColorContrast.compositeOver(cardBg, colorScheme.background)
+        val resolvedAccentColor = rawAccentColor?.let { raw ->
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = raw,
+                bg1 = colorScheme.background,
+                bg2 = effectiveCardBg,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        } ?: Color.Transparent
+        return NotificationCardSurfaceStyle(
+            containerColor = cardBg,
+            border = null,
+            accentBarColor = resolvedAccentColor,
+        )
+    }
     val cardBorderWidth = if (isActive) 1.dp else 0.5.dp
     val cardBorder = when {
         isCautionCard && isActive -> colorScheme.error
@@ -1706,7 +1728,7 @@ private fun NotificationCard(
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             verticalAlignment = Alignment.Top,
         ) {
-            if (severityAccentColor != null) {
+            if (severityAccentColor != null && look.look.card != CardStyle.FLAT) {
                 Box(
                     modifier = Modifier
                         .width(4.dp)
@@ -1719,7 +1741,7 @@ private fun NotificationCard(
             val icon = when (item.kind) {
                 NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) LinkpointIcons.Status.SecurityAlert else Icons.Filled.Security
                 NotificationKind.EXPERIENCE_PERMISSION -> Icons.Filled.Security
-                NotificationKind.WEB_LINK -> Icons.Filled.Link
+                NotificationKind.WEB_LINK -> LinkpointIcons.Action.LinkSlurl
                 NotificationKind.OFFER -> offerNotificationIcon(liveOffer, item.offerSubtype)
                 NotificationKind.SCRIPT_DIALOG -> Icons.Filled.Menu
                 NotificationKind.SIMULATOR_ALERT -> LinkpointIcons.Status.Warning
