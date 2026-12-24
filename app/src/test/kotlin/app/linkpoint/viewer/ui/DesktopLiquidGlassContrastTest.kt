@@ -268,7 +268,7 @@ class DesktopLiquidGlassContrastTest {
 
             val resolvedText = resolveDesktopSurfaceForegroundColor(
                 surfaceTreatment = SurfaceTreatment.FROSTED,
-                containerColor = cs.surface,
+                containerColor = look.inputContainer,
                 colorScheme = cs,
                 specularHighlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -283,7 +283,7 @@ class DesktopLiquidGlassContrastTest {
             )
             val resolvedPlaceholder = resolveDesktopSurfaceForegroundColor(
                 surfaceTreatment = SurfaceTreatment.FROSTED,
-                containerColor = cs.surface,
+                containerColor = look.inputContainer,
                 colorScheme = cs,
                 specularHighlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -297,7 +297,7 @@ class DesktopLiquidGlassContrastTest {
                 paletteOverlayBlendMode = overlayBlendMode,
             )
             val envelope = ColorContrast.frostedControlCompositeEnvelope(
-                baseSurface = cs.surface,
+                baseSurface = look.inputContainer,
                 alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -320,7 +320,7 @@ class DesktopLiquidGlassContrastTest {
             )
 
             val tint = drawCache.resolvedLiquidGlassTint(
-                baseTint = cs.surface,
+                baseTint = look.inputContainer,
                 paletteOverlayEnabled = look.paletteOverlayEnabled,
                 overlayColor = look.paletteOverlayColor,
                 overlayOpacity = look.paletteOverlayOpacity,
@@ -333,7 +333,7 @@ class DesktopLiquidGlassContrastTest {
             val defaultBorder = drawCache.resolvedLiquidGlassBorderColor(
                 explicitBorderColor = null,
                 outlineVariant = cs.outlineVariant,
-                opaqueSurfaceColor = cs.surface.copy(alpha = 1f),
+                opaqueSurfaceColor = look.inputContainer.copy(alpha = 1f),
                 tint = tint,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -349,7 +349,7 @@ class DesktopLiquidGlassContrastTest {
             val clampedExplicitBorder = drawCache.resolvedLiquidGlassBorderColor(
                 explicitBorderColor = cs.outlineVariant,
                 outlineVariant = cs.outlineVariant,
-                opaqueSurfaceColor = cs.surface.copy(alpha = 1f),
+                opaqueSurfaceColor = look.inputContainer.copy(alpha = 1f),
                 tint = tint,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,

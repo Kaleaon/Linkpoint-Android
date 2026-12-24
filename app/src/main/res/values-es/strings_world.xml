@@ -3019,11 +3019,15 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Se excedió la profundidad máxima de #include (%1$d) al incluir \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Se superó el máximo total de expansiones de #include (%1$d) al incluir \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Se superó el máximo de expansiones de macro (%1$d) al expandir %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">El tamaño del script preprocesado (%1$d bytes) supera el límite de carga de %2$d bytes (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">El tamaño del script preprocesado (%1$d byte) supera el límite de carga de %2$d bytes (64 KiB)</item>
+        <item quantity="many">El tamaño del script preprocesado (%1$d bytes) supera el límite de carga de %2$d bytes (64 KiB)</item>
+        <item quantity="other">El tamaño del script preprocesado (%1$d bytes) supera el límite de carga de %2$d bytes (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Etiqueta default: duplicada en switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Se esperaba \'{\' después de switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Bloque switch sin cerrar (falta \'}\')</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expresión switch(...) sin cerrar</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expresión switch(…) sin cerrar</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">#elif inesperado sin un #if correspondiente</string>
     <string name="world_lsl_preproc_diag_unexpected_else">#else inesperado sin un #if correspondiente</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">#endif inesperado sin un #if correspondiente</string>

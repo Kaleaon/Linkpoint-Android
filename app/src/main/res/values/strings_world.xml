@@ -2915,11 +2915,14 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Maximum #include depth (%1$d) exceeded while including \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Maximum total #include expansions (%1$d) exceeded while including \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Maximum macro expansions (%1$d) exceeded while expanding %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Preprocessed script size (%1$d bytes) exceeds the %2$d-byte (64 KiB) upload limit</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">Preprocessed script size (%1$d byte) exceeds the %2$d-byte (64 KiB) upload limit</item>
+        <item quantity="other">Preprocessed script size (%1$d bytes) exceeds the %2$d-byte (64 KiB) upload limit</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Duplicate default: label in switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Expected \'{\' after switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Unterminated switch block (missing \'}\')</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Unterminated switch(...) expression</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Unterminated switch(…) expression</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">Unexpected #elif without matching #if</string>
     <string name="world_lsl_preproc_diag_unexpected_else">Unexpected #else without matching #if</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">Unexpected #endif without matching #if</string>
@@ -2995,7 +2998,7 @@
     <string name="world_lsl_script_editor_lint_missing_semicolon">Missing \';\' at end of statement</string>
     <string name="world_lsl_script_editor_lint_severity_error">ERROR</string>
     <string name="world_lsl_script_editor_lint_severity_warning">WARNING</string>
-    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">\'repeat\' block at line %1$d must be closed with \'until\', not \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end" tools:ignore="PluralsCandidate">\'repeat\' block at line %1$d must be closed with \'until\', not \'end\'</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">Unclosed \'%1$s\' block (missing \'%2$s\')</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">Unexpected \'end\' without a matching block opener</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">Unexpected \'until\' without matching \'repeat\'</string>
