@@ -268,7 +268,7 @@ class PspXmbFrostedContrastTest {
             )
             assertEquals(look.liquidGlassForeground, frostedColors.primaryForeground)
             assertEquals(look.liquidGlassSecondaryForeground, frostedColors.secondaryForeground)
-            assertEquals(look.liquidGlassAccent, frostedColors.accentForeground)
+            assertEquals(look.liquidGlassAccentForeground, frostedColors.accentForeground)
 
             val barEnvelope = pspXmbFrostedChromeEnvelope(
                 look = look,

@@ -808,7 +808,7 @@ data class ResolvedLook(
     // Liquid Glass translucent + damped AGSL contrast-verified tokens
     val liquidGlassForeground: Color,
     val liquidGlassSecondaryForeground: Color,
-    val liquidGlassAccent: Color,
+    val liquidGlassAccentForeground: Color,
     val liquidGlassRimBorder: Color,
     val liquidGlassActivePillBorder: Color,
     // Profile, login, preview card, and shared chrome tokens
@@ -1379,6 +1379,135 @@ object LookResolver {
         CardStyle.TONAL -> RoundedCornerShape(layout.cornerLarge)
     }
 
+    /** Resolves pack-matched top sheet corner geometry for bottom sheets across all 21 packs. */
+    fun sheetTopShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
+        CardStyle.FLAT -> RectangleShape
+
+        CardStyle.CAP -> RoundedCornerShape(
+            topStart = 24.dp,
+            topEnd = 10.dp,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+
+        CardStyle.CHAMFER -> CutCornerShape(
+            topStart = 8.dp,
+            topEnd = 8.dp,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+
+        CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerMedium,
+                topEnd = layout.cornerMedium,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            )
+        }
+
+        CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerMedium,
+                topEnd = layout.cornerMedium,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            )
+        }
+
+        CardStyle.BEVEL -> if (isSharpBevel(layout)) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerLarge,
+                topEnd = layout.cornerLarge,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            )
+        }
+
+        CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> if (layout.isSharpCorners) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerLarge,
+                topEnd = layout.cornerLarge,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            )
+        }
+    }
+
+    /** Resolves leading-edge sheet corner geometry (`topStart`/`bottomStart` shaped, trailing flat) for trailing side sheets. */
+    fun sheetLeadingEdgeShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
+        CardStyle.FLAT -> RectangleShape
+
+        CardStyle.CAP -> RoundedCornerShape(
+            topStart = 24.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 10.dp,
+        )
+
+        CardStyle.CHAMFER -> CutCornerShape(
+            topStart = 8.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 8.dp,
+        )
+
+        CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerMedium,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = layout.cornerMedium,
+            )
+        }
+
+        CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerMedium,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = layout.cornerMedium,
+            )
+        }
+
+        CardStyle.BEVEL -> if (isSharpBevel(layout)) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerLarge,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = layout.cornerLarge,
+            )
+        }
+
+        CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> if (layout.isSharpCorners) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerLarge,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = layout.cornerLarge,
+            )
+        }
+    }
+
+    /** Canonical chamfered drag handle shape for `CardStyle.CHAMFER` bottom sheets. */
+    val sheetChamferDragHandleShape: Shape = CutCornerShape(2.dp)
+
     /** Resolves input field shape modeled on `look.js` and the Stitch LCARS mockup. */
     fun inputShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
@@ -1612,6 +1741,8 @@ object LookResolver {
     fun radioShapeFor(layout: LayoutPack): Shape = when (layout.navChrome) {
         NavChrome.SWISS_GRID,
         NavChrome.BRUTALIST,
+        NavChrome.TOP_PIVOT,
+        NavChrome.WINAMP_CLASSIC,
         NavChrome.LEFT_RAIL,
         -> RectangleShape
 
@@ -1621,14 +1752,13 @@ object LookResolver {
 
         NavChrome.LCARS_SPLIT_FRAME -> PILL_CORNER_SHAPE
 
-        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
+        NavChrome.PIP_BOY,
+        NavChrome.BOTTOM_EDITORIAL,
+        -> RoundedCornerShape(2.dp)
 
         NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
 
         NavChrome.SKEUOMORPH,
-        NavChrome.PIP_BOY,
-        NavChrome.TOP_PIVOT,
-        NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
         NavChrome.FRUTIGER_AERO,
         NavChrome.MAC_AQUA,
@@ -3455,6 +3585,29 @@ object LookResolver {
         val liquidGlassChromeBaseTint = withPaletteOverlay(colorScheme.surfaceContainerHigh)
         val liquidGlassChromeEnvelope = buildList {
             add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+            if (isFrosted) {
+                addAll(frostedCardEnvelope)
+                val sectionTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = liquidGlassChromeBaseTint,
+                    alpha = 0.78f,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.85f,
+                )
+                val sectionEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = sectionTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.85f,
+                )
+                addAll(sectionEnvelope)
+                val insetOverlay = resolveFrostedInsetContainerColor(
+                    colorScheme = colorScheme,
+                    isLight = extra.isLight,
+                )
+                addAll(sectionEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
+                addAll(frostedCardEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
+            }
             val railTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = liquidGlassChromeBaseTint,
                 alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
@@ -3511,7 +3664,7 @@ object LookResolver {
             liquidGlassChromeEnvelope,
             ColorContrast.WCAG_AA_TEXT,
         )
-        val liquidGlassAccent = ColorContrast.ensureMinContrastAgainstAll(
+        val liquidGlassAccentForeground = ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.primary,
             liquidGlassChromeEnvelope,
             ColorContrast.WCAG_AA_TEXT,
@@ -3961,7 +4114,7 @@ object LookResolver {
             focusRingExtraInset = focusRingExtraInsetFor(layout),
             liquidGlassForeground = liquidGlassForeground,
             liquidGlassSecondaryForeground = liquidGlassSecondaryForeground,
-            liquidGlassAccent = liquidGlassAccent,
+            liquidGlassAccentForeground = liquidGlassAccentForeground,
             liquidGlassRimBorder = liquidGlassRimBorder,
             liquidGlassActivePillBorder = liquidGlassActivePillBorder,
             avatarClipShape = avatarClipShapeFor(layout),

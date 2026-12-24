@@ -133,6 +133,7 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
@@ -693,6 +694,7 @@ internal fun PeopleSubScreenFilterStrip(
                                     indication = LocalIndication.current,
                                     role = Role.Tab,
                                     sound = UiInteractionSound.TAB_SWITCH,
+                                    hapticEffect = if (isPipBoy) HapticEffect.SELECTION_TICK else null,
                                     onClick = { host.subViews.select(screenKey, entry.id) },
                                 )
                                 .testTag(peopleSubScreenFilterTabTag(screenKey, entry.id)),

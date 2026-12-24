@@ -175,7 +175,7 @@ class LandAndEstateExperiencesTest {
 
                     url.startsWith("https://caps.test/eq") -> eq.pollResponse()
 
-                    url.startsWith("https://caps.test/exp-info") -> HttpResponse(
+                    url.startsWith("https://caps.test/exp-info/id/") && url.contains("public_id=") -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(

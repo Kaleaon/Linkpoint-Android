@@ -1677,7 +1677,7 @@ internal fun resolvePspXmbChromeColors(
     PspXmbChromeColors(
         primaryForeground = look.liquidGlassForeground,
         secondaryForeground = look.liquidGlassSecondaryForeground,
-        accentForeground = look.liquidGlassAccent,
+        accentForeground = look.liquidGlassAccentForeground,
     )
 } else {
     PspXmbChromeColors(
