@@ -28,6 +28,7 @@ object Msg {
 
     val PacketAck = fixed(0xFB)
     val OpenCircuit = fixed(0xFC)
+    val CloseCircuit = fixed(0xFD)
     val StartPingCheck = high(1)
     val CompletePingCheck = high(2)
 
@@ -105,21 +106,22 @@ object Msg {
 
     /** PlacesReply: Low 30, Trusted, Zerocoded (message_template.msg). Simulator reply listing matching parcels. */
     val PlacesReply = low(30)
+
+    /** DirFindQuery: Low 31, NotTrusted, Zerocoded (message_template.msg). Directory search for people, events, and groups via QueryFlags. */
+    val DirFindQuery = low(31)
     val DirPlacesQuery = low(33)
     val DirPlacesReply = low(35)
-    val DirPeopleQuery = low(36)
-    val DirPeopleReply = low(37)
-    val DirEventsQuery = low(38)
-    val DirEventsReply = low(39)
-    val DirGroupsQuery = low(40)
-    val DirGroupsReply = low(41)
-    val DirClassifiedQuery = low(42)
-    val DirClassifiedReply = low(43)
-    val AvatarClassifiedReply = low(44)
-    val ClassifiedInfoRequest = low(45)
-    val ClassifiedInfoReply = low(46)
-    val ClassifiedInfoUpdate = low(47)
-    val ClassifiedDelete = low(48)
+    val DirPeopleReply = low(36)
+    val DirEventsReply = low(37)
+    val DirGroupsReply = low(38)
+    val DirClassifiedQuery = low(39)
+    val DirClassifiedReply = low(41)
+    val AvatarClassifiedReply = low(42)
+    val ClassifiedInfoRequest = low(43)
+    val ClassifiedInfoReply = low(44)
+    val ClassifiedInfoUpdate = low(45)
+    val ClassifiedDelete = low(46)
+    val ClassifiedGodDelete = low(47)
 
     /** DirLandQuery: Low 48, NotTrusted, Zerocoded (message_template.msg). Land sales directory search request. */
     val DirLandQuery = low(48)
@@ -490,6 +492,9 @@ class Packet(
 object PacketCodec {
     private const val HEADER = 6
 
+    /** Maximum decoded UDP payload size (message number + body), well above the 1,200-byte SL MTU. */
+    const val MAX_DECODED_PACKET_BYTES = 8_192
+
     fun encode(
         sequence: Int,
         flags: Int,
@@ -543,7 +548,7 @@ object PacketCodec {
         data: ByteArray,
         length: Int = data.size,
     ): Packet {
-        require(length >= HEADER + 1) { "Packet too short" }
+        require(length in (HEADER + 1)..data.size) { "Packet too short" }
         val flags = data[0].toInt() and 0xFF
         val seq =
             ((data[1].toInt() and 0xFF) shl 24) or ((data[2].toInt() and 0xFF) shl 16) or
@@ -567,11 +572,12 @@ object PacketCodec {
         val start = HEADER + extra
         require(start < end) { "Packet has no message" }
         val payload =
-            if (flags and PacketFlags.ZEROCODE !=
-                0
-            ) {
+            if (flags and PacketFlags.ZEROCODE != 0) {
                 zeroDecode(data, start, end)
             } else {
+                require(end - start <= MAX_DECODED_PACKET_BYTES) {
+                    "Packet payload exceeds maximum of $MAX_DECODED_PACKET_BYTES bytes"
+                }
                 data.copyOfRange(start, end)
             }
         val (id, used) = readMessageNumber(payload)
@@ -630,17 +636,30 @@ object PacketCodec {
         src: ByteArray,
         from: Int,
         to: Int,
+        maxBytes: Int = MAX_DECODED_PACKET_BYTES,
     ): ByteArray {
-        val out = ByteArrayOutputStream((to - from) * 2)
+        require(maxBytes >= 0) { "maxBytes must be non-negative" }
+        require(from in 0..to && to <= src.size) { "Invalid zero-decode range [$from, $to) for size ${src.size}" }
+        val initialCapacity = minOf((to - from).toLong() * 2L, maxBytes.toLong()).toInt()
+        val out = ByteArrayOutputStream(initialCapacity)
+        var outSize = 0
         var i = from
         while (i < to) {
             val b = src[i++]
             if (b.toInt() == 0) {
                 // A zero is followed by a repeat count; a missing count means one zero.
                 val n = if (i < to) src[i++].toInt() and 0xFF else 1
+                require(n <= maxBytes - outSize) {
+                    "Zero-decoded payload exceeds maximum of $maxBytes bytes"
+                }
                 repeat(n) { out.write(0) }
+                outSize += n
             } else {
+                require(outSize < maxBytes) {
+                    "Zero-decoded payload exceeds maximum of $maxBytes bytes"
+                }
                 out.write(b.toInt())
+                outSize += 1
             }
         }
         return out.toByteArray()

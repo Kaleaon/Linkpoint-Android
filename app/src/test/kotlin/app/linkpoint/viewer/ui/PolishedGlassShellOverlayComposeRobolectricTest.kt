@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -43,6 +45,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -619,6 +622,19 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 overflowEndBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
         )
 
+        val endChevronNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron")
+        val _ = endChevronNode.assertIsDisplayed()
+        val endChevronBounds = endChevronNode.getUnclippedBoundsInRoot()
+        val endChevronInsetDp = dockBounds.right.value - endChevronBounds.right.value
+        assertTrue(
+            "End overflow chevron must be inset from the 999dp capsule edge (inset=${endChevronInsetDp}dp)",
+            endChevronInsetDp >= 7.5f &&
+                endChevronBounds.left.value >= dockBounds.left.value - 0.5f &&
+                endChevronBounds.right.value <= dockBounds.right.value + 0.5f &&
+                endChevronBounds.top.value >= dockBounds.top.value - 0.5f &&
+                endChevronBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+        )
+
         // Verify touch targets are preserved in scrollable mode.
         val chatTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
         assertTrue(
@@ -644,6 +660,181 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 "(${scheme.surfaceContainerHigh}, dist=$distToContainerHigh) closer than surface " +
                 "(${scheme.surface}, dist=$distToSurface)",
             distToContainerHigh <= 0.08f && distToContainerHigh <= distToSurface,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactDockAtLargeFontScaleWithGlassEnabledUsesFrostedMaskAndInsetsChevron() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        val viewportWidth = 360.dp
+        val viewportHeight = 800.dp
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, polishedPack)
+        val vividBackdrop = Color(0xFF00E5FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.CHAT,
+                                destinationBadges = mapOf(NavDestination.CHAT to 7),
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().background(vividBackdrop))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        val overflowEndNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+        val _ = overflowEndNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+
+        val overflowEndBounds = overflowEndNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Frosted overflow end overlay ($overflowEndBounds) must sit inside outer dock bounds ($dockBounds)",
+            overflowEndBounds.left.value >= dockBounds.left.value - 0.5f &&
+                overflowEndBounds.right.value <= dockBounds.right.value + 0.5f &&
+                overflowEndBounds.top.value >= dockBounds.top.value - 0.5f &&
+                overflowEndBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+        )
+
+        val endChevronNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron")
+        val _ = endChevronNode.assertIsDisplayed()
+        val endChevronBounds = endChevronNode.getUnclippedBoundsInRoot()
+        val endChevronInsetDp = dockBounds.right.value - endChevronBounds.right.value
+        assertTrue(
+            "Frosted end overflow chevron ($endChevronBounds) must clear the 999dp capsule edge (inset=${endChevronInsetDp}dp)",
+            endChevronInsetDp >= 7.5f &&
+                endChevronBounds.left.value >= dockBounds.left.value - 0.5f &&
+                endChevronBounds.right.value <= dockBounds.right.value + 0.5f &&
+                endChevronBounds.top.value >= dockBounds.top.value - 0.5f &&
+                endChevronBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+        )
+
+        val chatTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Frosted scrollable tab width (${chatTab.width}) must meet 48.dp minimum",
+            chatTab.width.value >= 48f - 0.5f,
+        )
+        assertTrue(
+            "Frosted scrollable tab height (${chatTab.height}) must meet 48.dp minimum",
+            chatTab.height.value >= 48f - 0.5f,
+        )
+
+        // In frosted mode with LocalGlassEffectsEnabled = true, AdaptiveNavBarOverflowOverlay must
+        // not paint an opaque surfaceContainerHigh slab over the translucent glass pill.
+        val fadeBitmap = captureNodeBitmap(rootView, "adaptive_nav_overflow_end")
+        val sampleX = (fadeBitmap.width * 0.72f).roundToInt().coerceIn(0, fadeBitmap.width - 1)
+        val sampleY = (fadeBitmap.height * 0.25f).roundToInt().coerceIn(0, fadeBitmap.height - 1)
+        val sampledColor = Color(fadeBitmap.getPixel(sampleX, sampleY))
+        val distToContainerHigh = colorDistance(sampledColor, scheme.surfaceContainerHigh)
+        assertTrue(
+            "Frosted overflow end pixel ($sampledColor) must not be an opaque surfaceContainerHigh slab " +
+                "(${scheme.surfaceContainerHigh}, dist=$distToContainerHigh)",
+            distToContainerHigh > 0.20f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactDockAtLargeFontScaleInRtlMirrorsFrostedMaskAndChevronInset() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        val viewportWidth = 360.dp
+        val viewportHeight = 800.dp
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, polishedPack)
+        val vividBackdrop = Color(0xFF00E5FF)
+        var selected by mutableStateOf(NavDestination.COMPACT_ITEMS.first())
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = polishedPack) {
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides LayoutDirection.Rtl,
+                    LocalGlassEffectsEnabled provides true,
+                ) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = selected,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().background(vividBackdrop))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        val overflowEndNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+        val _ = overflowEndNode.assertIsDisplayed()
+        val overflowEndBounds = overflowEndNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "RTL overflow end overlay ($overflowEndBounds) must align to physical left edge of dock ($dockBounds)",
+            abs(overflowEndBounds.left.value - dockBounds.left.value) <= 1.5f,
+        )
+
+        val endChevronNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron")
+        val _ = endChevronNode.assertIsDisplayed()
+        val endChevronBounds = endChevronNode.getUnclippedBoundsInRoot()
+        val endChevronInsetDp = endChevronBounds.left.value - dockBounds.left.value
+        assertTrue(
+            "RTL end overflow chevron ($endChevronBounds) must be inset inward from physical left edge (inset=${endChevronInsetDp}dp)",
+            endChevronInsetDp >= 7.5f &&
+                endChevronBounds.left.value >= dockBounds.left.value - 0.5f &&
+                endChevronBounds.right.value <= dockBounds.right.value + 0.5f,
+        )
+
+        val fadeBitmap = captureNodeBitmap(rootView, "adaptive_nav_overflow_end")
+        val sampleX = (fadeBitmap.width * 0.28f).roundToInt().coerceIn(0, fadeBitmap.width - 1)
+        val sampleY = (fadeBitmap.height * 0.25f).roundToInt().coerceIn(0, fadeBitmap.height - 1)
+        val sampledColor = Color(fadeBitmap.getPixel(sampleX, sampleY))
+        val distToContainerHigh = colorDistance(sampledColor, scheme.surfaceContainerHigh)
+        assertTrue(
+            "RTL frosted overflow end pixel ($sampledColor) must not be an opaque surfaceContainerHigh slab " +
+                "(${scheme.surfaceContainerHigh}, dist=$distToContainerHigh)",
+            distToContainerHigh > 0.20f,
+        )
+
+        // Scroll to the last tab so start overflow appears on the physical right edge in RTL.
+        composeRule.runOnUiThread {
+            selected = NavDestination.COMPACT_ITEMS.last()
+        }
+        composeRule.waitForIdle()
+
+        val overflowStartNode = composeRule.onNodeWithTag("adaptive_nav_overflow_start")
+        val _ = overflowStartNode.assertIsDisplayed()
+        val overflowStartBounds = overflowStartNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "RTL overflow start overlay ($overflowStartBounds) must align to physical right edge of dock ($dockBounds)",
+            abs(overflowStartBounds.right.value - dockBounds.right.value) <= 1.5f,
+        )
+
+        val startChevronNode = composeRule.onNodeWithTag("adaptive_nav_overflow_start_chevron")
+        val _ = startChevronNode.assertIsDisplayed()
+        val startChevronBounds = startChevronNode.getUnclippedBoundsInRoot()
+        val startChevronInsetDp = dockBounds.right.value - startChevronBounds.right.value
+        assertTrue(
+            "RTL start overflow chevron ($startChevronBounds) must be inset inward from physical right edge (inset=${startChevronInsetDp}dp)",
+            startChevronInsetDp >= 7.5f &&
+                startChevronBounds.left.value >= dockBounds.left.value - 0.5f &&
+                startChevronBounds.right.value <= dockBounds.right.value + 0.5f,
         )
     }
 

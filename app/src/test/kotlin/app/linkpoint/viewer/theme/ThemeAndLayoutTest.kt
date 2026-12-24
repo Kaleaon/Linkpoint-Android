@@ -125,7 +125,7 @@ class ThemeAndLayoutTest {
     @Test
     fun d206WarnOnSurf2LiftAndPriEscapes() {
         val expected = mapOf(
-            "aero" to mapOf("pri" to 0xFF12729FL, "onpri" to 0xFFFFFFFFL),
+            "aero" to mapOf("pri" to 0xFF106289L, "onpri" to 0xFFFFFFFFL),
             "nouveau" to mapOf("sec2" to 0xFF8C502FL, "info" to 0xFF8C502FL, "warn" to 0xFF8C502FL, "onwarn" to 0xFFFFFFFFL),
             "calm" to mapOf("sec2" to 0xFF345968L, "info" to 0xFF345968L, "warn" to 0xFF506E87L, "onwarn" to 0xFFFFFFFFL),
             "forest" to mapOf("sec2" to 0xFFA4B99DL, "info" to 0xFFA4B99DL, "warn" to 0xFFA4B99DL, "onwarn" to 0xFF000000L),
@@ -538,6 +538,12 @@ class ThemeAndLayoutTest {
         }
         assertNotNull("Expected Art Deco (RULE_RAIL + deco) in FEATURED_COMBOS", artDecoCombo)
         assertEquals("Art Deco", artDecoCombo?.label)
+
+        val skeuomorphCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull {
+            it.layoutKey == LayoutPacks.SKEUOMORPH.key && it.paletteKey == "cassette"
+        }
+        assertNotNull("Expected Skeuomorph (SKEUOMORPH + cassette) in FEATURED_COMBOS", skeuomorphCombo)
+        assertEquals("Skeuomorph", skeuomorphCombo?.label)
 
         val decoExtra = buildLinkpointExtraColors(Palettes.byKey("deco"), LayoutPacks.RULE_RAIL)
         val decoMetallic = requireNotNull(decoExtra.metallic) {
@@ -2126,17 +2132,17 @@ class ThemeAndLayoutTest {
                     assertEquals(0.dp, pack.desktopAdaptation.windowChrome.panelRadius)
                     assertEquals(0.dp, pack.desktopAdaptation.windowChrome.controlRadius)
                     assertEquals(1.dp, pack.desktopAdaptation.windowChrome.borderWidth)
-                    assertFalse(pack.desktopAdaptation.windowChrome.shadow.enabled)
+                    assertFalse("METRO windowChrome shadow must be disabled", pack.desktopAdaptation.windowChrome.shadow.enabled)
                     assertEquals(DesktopTextTransform.LOWERCASE, pack.desktopAdaptation.menuBar.textTransform)
                     assertEquals(0.02f, pack.desktopAdaptation.menuBar.letterSpacingEm, 0.0001f)
                     assertEquals(0.dp, pack.desktopAdaptation.menuBar.dropdownRadius)
-                    assertFalse(pack.desktopAdaptation.menuBar.dropdownShadow.enabled)
+                    assertFalse("METRO menuBar dropdownShadow must be disabled", pack.desktopAdaptation.menuBar.dropdownShadow.enabled)
                     assertEquals(0.dp, pack.desktopAdaptation.taskbar.buttonRadius)
                     assertEquals(0.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
                     assertEquals(0.dp, pack.desktopAdaptation.cameraHud.panelRadius)
                     assertEquals(0.dp, pack.desktopAdaptation.cameraHud.buttonRadius)
-                    assertFalse(pack.desktopAdaptation.cameraHud.shadow.enabled)
-                    assertFalse(pack.desktopAdaptation.sweep.showElbowBar)
+                    assertFalse("METRO cameraHud shadow must be disabled", pack.desktopAdaptation.cameraHud.shadow.enabled)
+                    assertFalse("METRO sweep must disable elbow bar", pack.desktopAdaptation.sweep.showElbowBar)
                 }
 
                 LayoutPacks.FRUTIGER_AERO.key -> {
@@ -2199,6 +2205,24 @@ class ThemeAndLayoutTest {
                     assertFalse("PRESS layout must disable LCARS sweep elbow bar", pressDa.sweep.showElbowBar)
                 }
 
+                LayoutPacks.LIQUID_GLASS.key -> {
+                    val lgDa = pack.desktopAdaptation
+                    assertEquals(
+                        "LIQUID_GLASS layout must set windowChrome.headerStyle to GLASS",
+                        DesktopHeaderStyle.GLASS,
+                        lgDa.windowChrome.headerStyle,
+                    )
+                    assertEquals(28.dp, lgDa.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.ROUNDED, lgDa.windowChrome.cornerStyle)
+                    assertEquals(22.dp, lgDa.windowChrome.panelRadius)
+                    assertEquals(999.dp, lgDa.windowChrome.controlRadius)
+                    assertEquals(32.dp, lgDa.menuBar.height)
+                    assertEquals(999.dp, lgDa.taskbar.buttonRadius)
+                    assertEquals(999.dp, lgDa.taskbar.quickChatBorderRadius)
+                    assertEquals(22.dp, lgDa.cameraHud.panelRadius)
+                    assertEquals(999.dp, lgDa.cameraHud.buttonRadius)
+                }
+
                 else -> {
                     assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
                 }
@@ -2241,17 +2265,15 @@ class ThemeAndLayoutTest {
         )
         assertEquals(pack.desktopAdaptation, resolvedFallback.desktopAdaptation)
 
-        // Verify LayoutPacks.byKey("metro") and LookResolver.resolve() preserve canonical Metro
-        // DesktopAdaptation across every palette in Palettes.ALL (including rounded/shadowed palettes).
-        val metroPack = LayoutPacks.byKey("metro")
-        assertEquals(LayoutPacks.METRO, metroPack)
+        // Verify LayoutPacks.byKey("metro") returns updated METRO and LookResolver preserves it across all palettes
+        assertEquals(LayoutPacks.METRO, LayoutPacks.byKey("metro"))
         val expectedMetroDa = requireNotNull(Palettes.byKey("metro").desktopAdaptation)
-        assertEquals(expectedMetroDa, metroPack.desktopAdaptation)
+        assertEquals(expectedMetroDa, LayoutPacks.byKey("metro").desktopAdaptation)
         for (palette in Palettes.ALL) {
-            val metroScheme = buildLinkpointColorScheme(palette, metroPack)
-            val metroExtra = buildLinkpointExtraColors(palette, metroPack, metroScheme)
+            val metroScheme = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+            val metroExtra = buildLinkpointExtraColors(palette, LayoutPacks.METRO, metroScheme)
             val resolvedMetro = LookResolver.resolve(
-                layout = metroPack,
+                layout = LayoutPacks.METRO,
                 colorScheme = metroScheme,
                 extra = metroExtra,
                 paletteEffects = palette.effects,

@@ -12,6 +12,7 @@ import java.io.File
 import java.io.OutputStreamWriter
 import java.io.Writer
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -140,6 +141,7 @@ object PrimToColladaExporter {
         val authoringTool: String = "Linkpoint PrimToColladaExporter",
         val assetName: String = "LinkpointPrim",
         val timestampIso: String = "2026-01-01T00:00:00Z",
+        val textureFileResolver: ((UUID) -> String?)? = null,
     ) {
         internal fun effectiveValidationMode(): ValidationMode = when {
             !validateOutput && validationMode == ValidationMode.INLINE -> ValidationMode.NONE
@@ -214,6 +216,7 @@ object PrimToColladaExporter {
         val materialName: String,
         val effectId: String,
         val appearance: FaceAppearance,
+        val imageId: String? = null,
     )
 
     /** Lightweight per-geometry-part metadata and transform plan with no geometry buffer references. */
@@ -223,11 +226,11 @@ object PrimToColladaExporter {
         val nodeId: String,
         val nodeName: String,
         val sourceNodeIndex: Int,
+        val rootNodeIndex: Int,
         val faces: List<PreparedFaceMeta>,
         val scale: Vec3,
         val worldPos: Vec3,
         val worldRot: Quat,
-        val isRoot: Boolean,
     )
 
     private val DEFAULT_APPEARANCE = FaceAppearance(
@@ -467,7 +470,8 @@ object PrimToColladaExporter {
 
         val warnings = ArrayList<String>()
         val worldTransforms = computeWorldTransforms(nodes)
-        val rootIndex = findRootNodeIndex(nodes)
+        val rootIndices = resolveRootNodeIndices(nodes)
+        val resolvedImages = LinkedHashMap<UUID, Pair<String, String>>()
 
         // Pass 1: Collect lightweight part & material metadata only (no vertex/normal/UV/index buffers retained).
         val parts = ArrayList<PreparedGeometryPartMeta>()
@@ -478,7 +482,7 @@ object PrimToColladaExporter {
             if (validFaceIndices.isEmpty()) continue
 
             val (worldPos, worldRot) = worldTransforms[nodeIdx]
-            val isRoot = nodeIdx == rootIndex
+            val rootNodeIndex = rootIndices[nodeIdx]
             val baseId = sanitizeXmlId(node.id.ifBlank { "prim_$nodeIdx" }) + "_$nodeIdx"
 
             val faceIndexGroups: List<Pair<String, List<Int>>> = when {
@@ -515,6 +519,24 @@ object PrimToColladaExporter {
 
                 for ((slotIdx, faceIndex) in groupFaceIndices.withIndex()) {
                     val appearance = node.textures?.face(faceIndex) ?: DEFAULT_APPEARANCE
+                    val resolvedImageId = if (appearance.hasTexture && options.textureFileResolver != null) {
+                        val existing = resolvedImages[appearance.textureId]
+                        if (existing != null) {
+                            existing.first
+                        } else {
+                            val relativePath = options.textureFileResolver.invoke(appearance.textureId)
+                                ?.takeIf { it.isNotBlank() }
+                            if (relativePath != null) {
+                                val imgId = sanitizeXmlId("img_${appearance.textureId}")
+                                resolvedImages[appearance.textureId] = imgId to relativePath
+                                imgId
+                            } else {
+                                null
+                            }
+                        }
+                    } else {
+                        null
+                    }
                     val matId = "mat_${baseId}${suffix}_f$slotIdx"
                     val effId = "eff_${baseId}${suffix}_f$slotIdx"
                     val matName = "${geomName}_Face_$faceIndex"
@@ -524,6 +546,7 @@ object PrimToColladaExporter {
                         materialName = matName,
                         effectId = effId,
                         appearance = appearance,
+                        imageId = resolvedImageId,
                     )
                     totalFaces++
                 }
@@ -534,11 +557,11 @@ object PrimToColladaExporter {
                     nodeId = nodeId,
                     nodeName = geomName,
                     sourceNodeIndex = nodeIdx,
+                    rootNodeIndex = rootNodeIndex,
                     faces = preparedFaces,
                     scale = node.scale,
                     worldPos = worldPos,
                     worldRot = worldRot,
-                    isRoot = isRoot,
                 )
             }
         }
@@ -555,8 +578,8 @@ object PrimToColladaExporter {
             out = out,
             nodes = nodes,
             parts = parts,
-            rootWorldTransform = worldTransforms[rootIndex],
-            rootName = nodes[rootIndex].name,
+            worldTransforms = worldTransforms,
+            resolvedImages = resolvedImages.values.toList(),
             options = options,
             meshProvider = meshProvider,
             onPrimMeshResolved = onPrimMeshResolved,
@@ -1133,8 +1156,8 @@ object PrimToColladaExporter {
         out: BufferedWriter,
         nodes: List<PrimExportNode>,
         parts: List<PreparedGeometryPartMeta>,
-        rootWorldTransform: Pair<Vec3, Quat>,
-        rootName: String,
+        worldTransforms: List<Pair<Vec3, Quat>>,
+        resolvedImages: List<Pair<String, String>>,
         options: ColladaExportOptions,
         meshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
         onPrimMeshResolved: ((Int, PrimMesh) -> Unit)?,
@@ -1155,6 +1178,19 @@ object PrimToColladaExporter {
         out.write("    <unit name=\"meter\" meter=\"1.0\"/>\n")
         out.write("    <up_axis>Z_UP</up_axis>\n")
         out.write("  </asset>\n")
+
+        // <library_images>
+        if (resolvedImages.isNotEmpty()) {
+            out.write("  <library_images>\n")
+            for ((imageId, relativePath) in resolvedImages) {
+                val idAttr = XmlSupport.escapeXml(imageId, escapeQuotes = true)
+                val pathXml = XmlSupport.escapeXml(relativePath)
+                out.write("    <image id=\"$idAttr\" name=\"$idAttr\">\n")
+                out.write("      <init_from>$pathXml</init_from>\n")
+                out.write("    </image>\n")
+            }
+            out.write("  </library_images>\n")
+        }
 
         // <library_effects>
         out.write("  <library_effects>\n")
@@ -1188,16 +1224,19 @@ object PrimToColladaExporter {
             while (partEnd < parts.size && parts[partEnd].sourceNodeIndex == nodeIdx) {
                 partEnd++
             }
+            val node = nodes[nodeIdx]
             val nodeParts = parts.subList(partCursor, partEnd)
-            val rawMesh = meshProvider(nodeIdx, nodes[nodeIdx], options.detail)
+            val rawMesh = meshProvider(nodeIdx, node, options.detail)
             onPrimMeshResolved?.invoke(nodeIdx, rawMesh)
             val normalizedFaces = extractNormalizedFaces(rawMesh)
-            val faceGroups = partitionFacesForPolicy(normalizedFaces, options.faceLimitPolicy)
+            val planarFaces = PlanarUvProjector.applyIfNeeded(normalizedFaces, node.scale, node.textures)
+            val transformedFaces = applyFaceAppearanceUvTransforms(planarFaces, node.textures)
+            val faceGroups = partitionFacesForPolicy(transformedFaces, options.faceLimitPolicy)
             check(faceGroups.size == nodeParts.size) {
                 "Geometry part count mismatch for node $nodeIdx: expected ${nodeParts.size}, got ${faceGroups.size}"
             }
 
-            val primCentroid = if (inlineFaceReports != null) computeFacesCentroid(normalizedFaces) else null
+            val primCentroid = if (inlineFaceReports != null) computeFacesCentroid(transformedFaces) else null
             for (i in nodeParts.indices) {
                 val partMeta = nodeParts[i]
                 val groupFaces = faceGroups[i]
@@ -1225,7 +1264,7 @@ object PrimToColladaExporter {
         // <library_visual_scenes>
         out.write("  <library_visual_scenes>\n")
         out.write("    <visual_scene id=\"Scene\" name=\"Scene\">\n")
-        writeVisualSceneNodes(out, parts, rootWorldTransform, rootName, options)
+        writeVisualSceneNodes(out, nodes, parts, worldTransforms, options)
         out.write("    </visual_scene>\n")
         out.write("  </library_visual_scenes>\n")
 
@@ -1259,12 +1298,31 @@ object PrimToColladaExporter {
             else -> 0f
         }
         val effId = XmlSupport.escapeXml(face.effectId, escapeQuotes = true)
+        val imageId = face.imageId?.let { XmlSupport.escapeXml(it, escapeQuotes = true) }
+        val surfaceSid = if (imageId != null) "$effId-surface" else null
+        val samplerSid = if (imageId != null) "$effId-sampler" else null
         out.write("    <effect id=\"$effId\">\n")
         out.write("      <profile_COMMON>\n")
+        if (imageId != null && surfaceSid != null && samplerSid != null) {
+            out.write("        <newparam sid=\"$surfaceSid\">\n")
+            out.write("          <surface type=\"2D\">\n")
+            out.write("            <init_from>$imageId</init_from>\n")
+            out.write("          </surface>\n")
+            out.write("        </newparam>\n")
+            out.write("        <newparam sid=\"$samplerSid\">\n")
+            out.write("          <sampler2D>\n")
+            out.write("            <source>$surfaceSid</source>\n")
+            out.write("          </sampler2D>\n")
+            out.write("        </newparam>\n")
+        }
         out.write("        <technique sid=\"common\">\n")
         out.write("          <phong>\n")
         out.write("            <emission><color sid=\"emission\">${fmt(er)} ${fmt(eg)} ${fmt(eb)} 1</color></emission>\n")
-        out.write("            <diffuse><color sid=\"diffuse\">${fmt(r)} ${fmt(g)} ${fmt(b)} ${fmt(a)}</color></diffuse>\n")
+        if (samplerSid != null) {
+            out.write("            <diffuse><texture texture=\"$samplerSid\" texcoord=\"UVMap\"/></diffuse>\n")
+        } else {
+            out.write("            <diffuse><color sid=\"diffuse\">${fmt(r)} ${fmt(g)} ${fmt(b)} ${fmt(a)}</color></diffuse>\n")
+        }
         out.write(
             "            <specular><color sid=\"specular\">" +
                 "${fmt(specStrength)} ${fmt(specStrength)} ${fmt(specStrength)} 1" +
@@ -1403,36 +1461,94 @@ object PrimToColladaExporter {
 
     private fun writeVisualSceneNodes(
         out: BufferedWriter,
+        nodes: List<PrimExportNode>,
         parts: List<PreparedGeometryPartMeta>,
-        rootWorldTransform: Pair<Vec3, Quat>,
-        rootName: String,
+        worldTransforms: List<Pair<Vec3, Quat>>,
         options: ColladaExportOptions,
     ) {
-        val (rootWorldPos, rootWorldRot) = rootWorldTransform
-        val rootInvRot = rootWorldRot.inverse()
-        val useHierarchy = options.transformMode == TransformMode.LOCAL_HIERARCHY && parts.size > 1
+        val primaryRootIndex = parts.first().rootNodeIndex
+        val (primaryRootPos, primaryRootRot) = worldTransforms[primaryRootIndex]
+        val primaryInvRot = primaryRootRot.inverse()
 
-        if (useHierarchy) {
-            val framePos = if (options.centerLinksetAtRoot) Vec3.ZERO else rootWorldPos
-            val frameRot = if (options.centerLinksetAtRoot) Quat.IDENTITY else rootWorldRot
-            val frameName = XmlSupport.escapeXml("${rootName}_LinksetRoot", escapeQuotes = true)
-            out.write("      <node id=\"linkset_root\" name=\"$frameName\" type=\"NODE\">\n")
-            writeColladaMatrix(out, "        ", framePos, frameRot, Vec3(1f, 1f, 1f))
+        if (options.transformMode == TransformMode.LOCAL_HIERARCHY) {
+            val partsByRoot = LinkedHashMap<Int, ArrayList<PreparedGeometryPartMeta>>()
             for (part in parts) {
-                val localPos = if (part.isRoot) Vec3.ZERO else rootInvRot.rotate(part.worldPos - rootWorldPos)
-                val localRot = if (part.isRoot) Quat.IDENTITY else (rootInvRot * part.worldRot).normalized()
-                writeGeometryNode(out, "        ", part, localPos, localRot, part.scale)
+                val group = partsByRoot.getOrPut(part.rootNodeIndex) { ArrayList() }
+                val _ = group.add(part)
             }
-            out.write("      </node>\n")
+            val linksetGroupCount = partsByRoot.values.count { it.size > 1 }
+            for ((groupRootIdx, groupParts) in partsByRoot) {
+                if (groupParts.size > 1) {
+                    val rootNode = nodes[groupRootIdx]
+                    val (groupRootPos, groupRootRot) = worldTransforms[groupRootIdx]
+                    val groupRootInvRot = groupRootRot.inverse()
+                    val framePos = if (options.centerLinksetAtRoot) {
+                        if (groupRootIdx == primaryRootIndex) {
+                            Vec3.ZERO
+                        } else {
+                            primaryInvRot.rotate(groupRootPos - primaryRootPos)
+                        }
+                    } else {
+                        groupRootPos
+                    }
+                    val frameRot = if (options.centerLinksetAtRoot) {
+                        if (groupRootIdx == primaryRootIndex) {
+                            Quat.IDENTITY
+                        } else {
+                            (primaryInvRot * groupRootRot).normalized()
+                        }
+                    } else {
+                        groupRootRot
+                    }
+                    val rawFrameId = if (linksetGroupCount == 1) {
+                        "linkset_root"
+                    } else {
+                        val baseRootId = sanitizeXmlId(rootNode.id.ifBlank { "prim_$groupRootIdx" })
+                        "linkset_root_${baseRootId}_$groupRootIdx"
+                    }
+                    val frameId = XmlSupport.escapeXml(rawFrameId, escapeQuotes = true)
+                    val frameName = XmlSupport.escapeXml("${rootNode.name}_LinksetRoot", escapeQuotes = true)
+                    out.write("      <node id=\"$frameId\" name=\"$frameName\" type=\"NODE\">\n")
+                    writeColladaMatrix(out, "        ", framePos, frameRot, Vec3(1f, 1f, 1f))
+                    for (part in groupParts) {
+                        val isGroupRoot = part.sourceNodeIndex == groupRootIdx
+                        val localPos = if (isGroupRoot) Vec3.ZERO else groupRootInvRot.rotate(part.worldPos - groupRootPos)
+                        val localRot = if (isGroupRoot) Quat.IDENTITY else (groupRootInvRot * part.worldRot).normalized()
+                        writeGeometryNode(out, "        ", part, localPos, localRot, part.scale)
+                    }
+                    out.write("      </node>\n")
+                } else {
+                    val part = groupParts[0]
+                    val pos = if (options.centerLinksetAtRoot) {
+                        if (part.sourceNodeIndex == primaryRootIndex) {
+                            Vec3.ZERO
+                        } else {
+                            primaryInvRot.rotate(part.worldPos - primaryRootPos)
+                        }
+                    } else {
+                        part.worldPos
+                    }
+                    val rot = if (options.centerLinksetAtRoot) {
+                        if (part.sourceNodeIndex == primaryRootIndex) {
+                            Quat.IDENTITY
+                        } else {
+                            (primaryInvRot * part.worldRot).normalized()
+                        }
+                    } else {
+                        part.worldRot
+                    }
+                    writeGeometryNode(out, "      ", part, pos, rot, part.scale)
+                }
+            }
         } else {
             for (part in parts) {
                 val pos = if (options.centerLinksetAtRoot) {
-                    rootInvRot.rotate(part.worldPos - rootWorldPos)
+                    primaryInvRot.rotate(part.worldPos - primaryRootPos)
                 } else {
                     part.worldPos
                 }
                 val rot = if (options.centerLinksetAtRoot) {
-                    (rootInvRot * part.worldRot).normalized()
+                    (primaryInvRot * part.worldRot).normalized()
                 } else {
                     part.worldRot
                 }
@@ -1606,6 +1722,59 @@ object PrimToColladaExporter {
             )
         }
         return out
+    }
+
+    private fun applyFaceAppearanceUvTransforms(
+        faces: List<MeshFace>,
+        textures: TextureEntry?,
+    ): List<MeshFace> {
+        if (textures == null || faces.isEmpty()) return faces
+        var anyChanged = false
+        val out = ArrayList<MeshFace>(faces.size)
+        val tmpUv = FloatArray(2)
+        for (face in faces) {
+            val appearance = textures.face(face.faceIndex)
+            val repeatU = if (appearance.repeatU.isFinite()) appearance.repeatU else 1f
+            val repeatV = if (appearance.repeatV.isFinite()) appearance.repeatV else 1f
+            val offsetU = if (appearance.offsetU.isFinite()) appearance.offsetU else 0f
+            val offsetV = if (appearance.offsetV.isFinite()) appearance.offsetV else 0f
+            val rotation = if (appearance.rotation.isFinite()) appearance.rotation else 0f
+            if (repeatU == 1f && repeatV == 1f && offsetU == 0f && offsetV == 0f && rotation == 0f) {
+                val _ = out.add(face)
+                continue
+            }
+            val vCount = face.vertexCount
+            val transformedUvs = FloatArray(vCount * 2)
+            for (v in 0 until vCount) {
+                val u = sanitizeFloat(face.uvs.getOrElse(v * 2) { 0f })
+                val w = sanitizeFloat(face.uvs.getOrElse(v * 2 + 1) { 0f })
+                PlanarUvProjector.applyTextureEntryTransform(
+                    u = u,
+                    v = w,
+                    repeatU = repeatU,
+                    repeatV = repeatV,
+                    offsetU = offsetU,
+                    offsetV = offsetV,
+                    rotation = rotation,
+                    outUv = tmpUv,
+                )
+                transformedUvs[v * 2] = sanitizeFloat(tmpUv[0])
+                transformedUvs[v * 2 + 1] = sanitizeFloat(tmpUv[1])
+            }
+            anyChanged = true
+            val _ = out.add(
+                MeshFace(
+                    faceIndex = face.faceIndex,
+                    positions = face.positions,
+                    normals = face.normals,
+                    uvs = transformedUvs,
+                    indices = face.indices,
+                    skinJoints = face.skinJoints,
+                    skinWeights = face.skinWeights,
+                ),
+            )
+        }
+        return if (anyChanged) out else faces
     }
 
     private fun sanitizeOrComputeNormals(
@@ -2038,15 +2207,26 @@ object PrimToColladaExporter {
         }
     }
 
-    private fun findRootNodeIndex(nodes: List<PrimExportNode>): Int {
-        val localIds = HashSet<Long>(nodes.size)
-        for (n in nodes) {
+    private fun resolveRootNodeIndices(nodes: List<PrimExportNode>): IntArray {
+        val indexByLocalId = HashMap<Long, Int>(nodes.size)
+        for ((idx, n) in nodes.withIndex()) {
             if (n.localId != 0L) {
-                val _ = localIds.add(n.localId)
+                indexByLocalId[n.localId] = idx
             }
         }
-        val rootIdx = nodes.indexOfFirst { it.parentId == 0L || it.parentId !in localIds }
-        return if (rootIdx >= 0) rootIdx else 0
+        return IntArray(nodes.size) { nodeIdx ->
+            var curIdx = nodeIdx
+            var depth = 0
+            while (depth < 8) {
+                val parentId = nodes[curIdx].parentId
+                if (parentId == 0L) break
+                val parentIdx = indexByLocalId[parentId] ?: break
+                if (parentIdx == curIdx) break
+                curIdx = parentIdx
+                depth++
+            }
+            curIdx
+        }
     }
 
     // ---- Formatting & ID helpers -----------------------------------------------------------------

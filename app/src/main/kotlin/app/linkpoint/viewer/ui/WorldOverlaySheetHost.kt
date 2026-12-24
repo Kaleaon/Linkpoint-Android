@@ -62,6 +62,7 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LayoutPack
@@ -175,8 +176,19 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
-                            onCommitPosition = host::setHud2dClusterPosition,
-                            onResetClusterPosition = host::clearHud2dClusterPosition,
+                            onCommitPosition = { id, pos ->
+                                host.setHud2dClusterPosition(
+                                    clusterId = id,
+                                    position = pos,
+                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                )
+                            },
+                            onResetClusterPosition = { id ->
+                                host.clearHud2dClusterPosition(
+                                    clusterId = id,
+                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                )
+                            },
                             onDragGuideChange = { active2dDragGuide = it },
                         ) {
                             if (showMovementPadForMode) {
@@ -212,8 +224,19 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
-                            onCommitPosition = host::setHud2dClusterPosition,
-                            onResetClusterPosition = host::clearHud2dClusterPosition,
+                            onCommitPosition = { id, pos ->
+                                host.setHud2dClusterPosition(
+                                    clusterId = id,
+                                    position = pos,
+                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                )
+                            },
+                            onResetClusterPosition = { id ->
+                                host.clearHud2dClusterPosition(
+                                    clusterId = id,
+                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                )
+                            },
                             onDragGuideChange = { active2dDragGuide = it },
                         ) {
                             if (hudVisibility.showActionCluster) {
@@ -431,8 +454,19 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds,
                     suspendCustomPositions = isOneHandedActive,
                     onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
-                    onCommitPosition = host::setHud2dClusterPosition,
-                    onResetClusterPosition = host::clearHud2dClusterPosition,
+                    onCommitPosition = { id, pos ->
+                        host.setHud2dClusterPosition(
+                            clusterId = id,
+                            position = pos,
+                            orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                        )
+                    },
+                    onResetClusterPosition = { id ->
+                        host.clearHud2dClusterPosition(
+                            clusterId = id,
+                            orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                        )
+                    },
                     onDragGuideChange = { active2dDragGuide = it },
                 ) {
                     if (showBottomChatColumn) {
@@ -512,6 +546,12 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                         applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
                                     },
                                     onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
+                                    onOpenCommandPaletteVoice = {
+                                        selectedPick = null
+                                        camControlsExpanded = false
+                                        commandPaletteStartVoice = true
+                                        activeTool = ActiveWorldTool.COMMAND_PALETTE
+                                    },
                                     modifier = Modifier
                                         .then(
                                             if (chatMiniFeedExpanded) {
@@ -1372,7 +1412,29 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
         with(metrics) {
             // Bottom Sheet: Camera Modes & Categorized World Tools Modal Sheets (never top-anchored)
             if (!zenMode && pick == null) {
-                if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
+                if (!showSnapshotPreview && activeTool == ActiveWorldTool.COMMAND_PALETTE) {
+                    WorldCommandPaletteSheet(
+                        host = host,
+                        startVoiceOnOpen = commandPaletteStartVoice,
+                        onDismiss = {
+                            commandPaletteStartVoice = false
+                            activeTool = ActiveWorldTool.NONE
+                        },
+                        onDispatchShortcutAction = { actionId ->
+                            dispatchCommandPaletteShortcut(
+                                actionId = actionId,
+                                host = host,
+                                onOpenMoreDestination = onOpenMoreDestination,
+                                onOpenWorldMap = onOpenWorldMap,
+                                onOpenWorldTool = { tool -> openTool(tool) },
+                            )
+                        },
+                        modifier = Modifier.predictiveBackSheetPreview(
+                            progress = worldBackPreviewState.progress,
+                            reducedMotion = worldReducedMotion,
+                        ),
+                    )
+                } else if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
                     val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                     val isToolsMenu = activeTool == ActiveWorldTool.TOOLS_MENU
                     val modalToolPaneTitle = when (activeTool) {
@@ -1380,6 +1442,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.VOICE_MIXER -> stringResource(R.string.social_voice_title)
                         ActiveWorldTool.RLVA_AUDIT -> "RLVa Status & Audit"
                         ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
+                        ActiveWorldTool.LSL_BRIDGE -> stringResource(R.string.lsl_bridge_sheet_title)
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
@@ -1425,6 +1488,14 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     rlvaRestrictionsCount = rlvaRestrictions.size,
                                     lovenseEnabled = lovenseConfig.enabled,
                                     lovensePanicStopped = lovenseStatus.panicStopped,
+                                    lslBridgeActive = host.lslBridgeStatus.collectAsStateWithLifecycle().value.let {
+                                        it.flightAssistBoostActive || it.moveLockActive
+                                    },
+                                    complexityXRayEnabled = complexityXRayEnabled,
+                                    onToggleComplexityXRay = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.setComplexityXRayEnabled(!complexityXRayEnabled)
+                                    },
                                     mcpActiveOrKilled = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
                                     griefPanicShieldActive = griefPanicShield.active,
                                     griefGuardIncidentCount = griefGuardState.activeIncidentCount,
@@ -1438,6 +1509,9 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     isOffline = connectionState != ConnectionState.CONNECTED,
                                     onSelectTool = { tool ->
                                         selectedPick = null
+                                        if (tool == ActiveWorldTool.COMMAND_PALETTE) {
+                                            commandPaletteStartVoice = false
+                                        }
                                         activeTool = tool
                                     },
                                     onCaptureSnapshot = {
@@ -1546,6 +1620,13 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     )
 
                                     ActiveWorldTool.LOVENSE_CONTROL -> LovenseControlSheet(
+                                        host = host,
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        embeddedInSheet = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.LSL_BRIDGE -> LslBridgeControlSheet(
                                         host = host,
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         embeddedInSheet = true,

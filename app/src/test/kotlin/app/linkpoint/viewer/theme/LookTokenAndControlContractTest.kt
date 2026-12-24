@@ -41,8 +41,10 @@ import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
+import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
@@ -4958,7 +4960,11 @@ class LookTokenAndControlContractTest {
     @Test
     fun flatWireframeOverlayElevationCentralizedAcrossAll21LayoutPacks() {
         val palette = Palettes.ALL.first()
-        val expectedFlatOverlayKeys = setOf(LayoutPacks.TERMINAL.key, LayoutPacks.BRUTALIST.key, LayoutPacks.METRO.key)
+        val expectedFlatOverlayKeys = setOf(
+            LayoutPacks.TERMINAL.key,
+            LayoutPacks.BRUTALIST.key,
+            LayoutPacks.METRO.key,
+        )
         val expectedWireframeHudKeys = setOf(LayoutPacks.TERMINAL.key, LayoutPacks.BRUTALIST.key)
 
         for (pack in LayoutPacks.ALL) {
@@ -5017,63 +5023,66 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
-    fun metroDesktopChromeStaysSharpFlatShadowFreeWithWcagBordersAcrossAllPalettes() {
-        val metroPack = LayoutPacks.METRO
-        assertTrue("METRO must resolve isFlatWireframeOverlay = true", LookResolver.isFlatWireframeOverlay(metroPack))
-        assertFalse(
-            "METRO must keep usesWireframeHudChrome = false to preserve TOP_PIVOT HUD chip policy",
-            LookResolver.usesWireframeHudChrome(metroPack),
-        )
+    fun metroDesktopChromePreservesSharpFlatShadowFreeContractAcrossAllPalettes() {
+        val metro = LayoutPacks.METRO
+        val expectedDa = requireNotNull(Palettes.byKey("metro").desktopAdaptation)
+
+        assertTrue("METRO must resolve isFlatWireframeOverlay = true", LookResolver.isFlatWireframeOverlay(metro))
+        assertFalse("METRO must keep usesWireframeHudChrome = false for TOP_PIVOT HUD chips", LookResolver.usesWireframeHudChrome(metro))
 
         for (palette in Palettes.ALL) {
-            val scheme = buildLinkpointColorScheme(palette, metroPack)
-            val extra = buildLinkpointExtraColors(palette, metroPack, scheme)
-            val look = LookResolver.resolve(metroPack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            val scheme = buildLinkpointColorScheme(palette, metro)
+            val extra = buildLinkpointExtraColors(palette, metro, scheme)
+            val look = LookResolver.resolve(metro, scheme, extra, palette.effects, palette.desktopAdaptation)
 
-            assertTrue("${palette.key}/metro flatOverlayChrome must be true", look.flatOverlayChrome)
-            assertEquals("${palette.key}/metro hudChipActiveBorderWidth must stay 3.dp", 3.dp, look.hudChipActiveBorderWidth)
+            assertEquals("METRO/${palette.key} must preserve canonical desktopAdaptation", expectedDa, look.desktopAdaptation)
+            assertTrue("METRO/${palette.key} must set flatOverlayChrome = true", look.flatOverlayChrome)
+            assertEquals("METRO/${palette.key} must retain TOP_PIVOT 3.dp HUD chip cue", 3.dp, look.hudChipActiveBorderWidth)
 
             for (isActive in listOf(true, false)) {
-                for (isShaded in listOf(false, true)) {
-                    val tag = "${palette.key}/metro active=$isActive shaded=$isShaded"
-                    val floater = look.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
-                    assertEquals("$tag shape must be RectangleShape", RectangleShape, floater.shape)
-                    assertEquals("$tag elevation must be 0.dp", 0.dp, floater.elevation)
-                    assertEquals("$tag shadow must be DesktopShadowSpec.NONE", DesktopShadowSpec.NONE, floater.shadow)
-                    assertEquals("$tag headerStyle must be FLAT", DesktopHeaderStyle.FLAT, floater.headerStyle)
-                    assertEquals("$tag actionButtonShape must be RectangleShape", RectangleShape, floater.actionButtonShape)
-                    val border = requireNotNull(floater.border) { "$tag must emit non-null WCAG AA border" }
-                    assertTrue("$tag border width must be >= 1.dp", border.width >= 1.dp)
-                    val borderBrushColor = (border.brush as? androidx.compose.ui.graphics.SolidColor)?.value
-                    assertNotNull("$tag border must use SolidColor brush", borderBrushColor)
+                for (isShaded in listOf(true, false)) {
+                    val chrome = look.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    val tag = "METRO/${palette.key} active=$isActive shaded=$isShaded"
+                    assertEquals("$tag shape must be RectangleShape", RectangleShape, chrome.shape)
+                    assertEquals("$tag elevation must be 0.dp", 0.dp, chrome.elevation)
+                    assertEquals("$tag shadow must be DesktopShadowSpec.NONE", DesktopShadowSpec.NONE, chrome.shadow)
+                    assertEquals("$tag headerStyle must be FLAT", DesktopHeaderStyle.FLAT, chrome.headerStyle)
+                    assertEquals("$tag cornerStyle must be SHARP", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                    assertEquals("$tag actionButtonShape must be RectangleShape", RectangleShape, chrome.actionButtonShape)
+                    val border = chrome.border
+                    assertNotNull("$tag must retain WCAG AA contrast border", border)
+                    assertTrue("$tag border width must be >= 1.dp", border!!.width >= 1.dp)
+                    val borderColor = (border.brush as androidx.compose.ui.graphics.SolidColor).value
                     assertMinContrast(
-                        "$tag floater border on window surface",
-                        borderBrushColor!!,
-                        scheme.surface,
+                        "$tag border on windowSurface",
+                        borderColor,
+                        chrome.windowSurface,
                         ColorContrast.WCAG_AA_CHROME,
                     )
                 }
             }
 
-            val cameraHud = LookResolver.resolveDesktopCameraHudChrome(
+            val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
                 desktopAdaptation = look.desktopAdaptation,
                 isBevel = false,
                 flatOverlayChrome = look.flatOverlayChrome,
             )
-            assertEquals("${palette.key}/metro cameraHud panelShape must be RectangleShape", RectangleShape, cameraHud.panelShape)
-            assertEquals("${palette.key}/metro cameraHud buttonShape must be RectangleShape", RectangleShape, cameraHud.buttonShape)
-            assertEquals("${palette.key}/metro cameraHud shadow must be NONE", DesktopShadowSpec.NONE, cameraHud.shadow)
-            assertEquals("${palette.key}/metro cameraHud shadowElevation must be 0.dp", 0.dp, cameraHud.shadowElevation)
+            assertEquals("METRO/${palette.key} cameraHud panelRadius must be 0.dp", 0.dp, hudChrome.panelRadius)
+            assertEquals("METRO/${palette.key} cameraHud buttonRadius must be 0.dp", 0.dp, hudChrome.buttonRadius)
+            assertEquals("METRO/${palette.key} cameraHud panelShape must be RectangleShape", RectangleShape, hudChrome.panelShape)
+            assertEquals("METRO/${palette.key} cameraHud buttonShape must be RectangleShape", RectangleShape, hudChrome.buttonShape)
+            assertEquals("METRO/${palette.key} cameraHud shadow must be NONE", DesktopShadowSpec.NONE, hudChrome.shadow)
+            assertEquals("METRO/${palette.key} cameraHud shadowElevation must be 0.dp", 0.dp, hudChrome.shadowElevation)
 
             val menuBar = LookResolver.resolveDesktopMenuBarChrome(desktopAdaptation = look.desktopAdaptation)
-            assertEquals("${palette.key}/metro menuBar textTransform must be LOWERCASE", DesktopTextTransform.LOWERCASE, menuBar.textTransform)
-            assertEquals("${palette.key}/metro menuBar controlShape must be RectangleShape", RectangleShape, menuBar.controlShape)
-            assertEquals("${palette.key}/metro menuBar dropdownShape must be RectangleShape", RectangleShape, menuBar.dropdownShape)
-            assertEquals("${palette.key}/metro menuBar dropdownShadowElevation must be 0.dp", 0.dp, menuBar.dropdownShadowElevation)
+            assertEquals("METRO/${palette.key} menuBar textTransform must be LOWERCASE", DesktopTextTransform.LOWERCASE, menuBar.textTransform)
+            assertEquals("METRO/${palette.key} menuBar controlShape must be RectangleShape", RectangleShape, menuBar.controlShape)
+            assertEquals("METRO/${palette.key} menuBar dropdownShape must be RectangleShape", RectangleShape, menuBar.dropdownShape)
+            assertEquals("METRO/${palette.key} menuBar dropdownShadowElevation must be 0.dp", 0.dp, menuBar.dropdownShadowElevation)
 
             val taskbar = LookResolver.resolveDesktopTaskbarChrome(desktopAdaptation = look.desktopAdaptation)
-            assertEquals("${palette.key}/metro taskbar buttonShape must be RectangleShape", RectangleShape, taskbar.buttonShape)
-            assertEquals("${palette.key}/metro taskbar quickChatShape must be RectangleShape", RectangleShape, taskbar.quickChatShape)
+            assertEquals("METRO/${palette.key} taskbar buttonShape must be RectangleShape", RectangleShape, taskbar.buttonShape)
+            assertEquals("METRO/${palette.key} taskbar quickChatShape must be RectangleShape", RectangleShape, taskbar.quickChatShape)
         }
     }
 
@@ -5367,7 +5376,8 @@ class LookTokenAndControlContractTest {
                     assertMinContrast("$tag inputUnfocusedBorder", look.inputUnfocusedBorder, bg, ColorContrast.WCAG_AA_CHROME)
                 }
 
-                // Verify frosted control surface tint + rim border resolution for controls & segmented bar
+                // Verify frosted control surface tint, surface polarity, overlay-before-calibration,
+                // foreground calibration, and rim border resolution across all frosted controls
                 val controlSpecs = listOf(
                     Triple("textField", look.inputContainer, ColorContrast.LIQUID_GLASS_CARD_ALPHA),
                     Triple("chip", look.chipInactiveContainer, 0.76f),
@@ -5385,14 +5395,205 @@ class LookTokenAndControlContractTest {
                         highlight = extra.specularHighlight,
                         isLight = extra.isLight,
                     )
+                    assertEquals("$tag $controlName pre-overlaid tint must equal effectiveTint", spec.tint, spec.effectiveTint)
+                    assertEquals(
+                        "$tag $controlName polarity must derive from baseContainer",
+                        ColorContrast.isLightSurface(baseContainer),
+                        spec.isLight,
+                    )
                     for (bg in spec.compositeEnvelope) {
                         assertMinContrast("$tag $controlName rimBorder", spec.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
                     }
+                }
+
+                // Selected ThemedChip: derives polarity from primary active container and calibrates foreground >= 4.5:1
+                val selectedChipSpec = resolveFrostedControlSurface(
+                    baseContainer = look.chipActiveContainer,
+                    alpha = 0.88f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = look.chipBorderColor,
+                    look = look,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                assertEquals(
+                    "$tag selectedChip polarity must match ColorContrast.isLightSurface(chipActiveContainer)",
+                    ColorContrast.isLightSurface(look.chipActiveContainer),
+                    selectedChipSpec.isLight,
+                )
+                val selectedChipFg = selectedChipSpec.calibrateForeground(look.chipActiveContent)
+                for (bg in selectedChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag selectedChip fg", selectedChipFg, bg, ColorContrast.WCAG_AA_TEXT)
+                }
+
+                // Inactive ThemedChip: text >= 4.5:1 and rim border >= 3.0:1
+                val inactiveChipSpec = resolveFrostedControlSurface(
+                    baseContainer = look.chipInactiveContainer,
+                    alpha = 0.76f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = look.chipBorderColor,
+                    look = look,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                val inactiveChipFg = inactiveChipSpec.calibrateForeground(look.chipInactiveContent)
+                for (bg in inactiveChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag inactiveChip fg", inactiveChipFg, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag inactiveChip rimBorder", inactiveChipSpec.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+
+                // ThemedFilledTonalIconButton: calibrated onSecondaryContainer >= 4.5:1 and rim >= 3.0:1
+                val tonalIconSpec = resolveFrostedControlSurface(
+                    baseContainer = cs.secondaryContainer,
+                    alpha = 0.80f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = cs.outlineVariant,
+                    look = look,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                val tonalIconFg = tonalIconSpec.calibrateForeground(cs.onSecondaryContainer)
+                for (bg in tonalIconSpec.compositeEnvelope) {
+                    assertMinContrast("$tag tonalIconBtn fg", tonalIconFg, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag tonalIconBtn rimBorder", tonalIconSpec.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+
+                // ThemedButton(OUTLINED): text >= 4.5:1 and rim border >= 3.0:1
+                val outlinedBtnSpec = resolveFrostedControlSurface(
+                    baseContainer = cs.surfaceContainerHigh,
+                    alpha = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+                    rawBorderColor = look.outlinedButtonBorder,
+                    look = look,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                val outlinedBtnFg = outlinedBtnSpec.calibrateForeground(look.outlinedButtonContent)
+                for (bg in outlinedBtnSpec.compositeEnvelope) {
+                    assertMinContrast("$tag outlinedBtn fg", outlinedBtnFg, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag outlinedBtn rimBorder", outlinedBtnSpec.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+
+                // Elevated frosted surface (Modifier.themedSurfaceTreatment): cardContentColor, onSurface, onSurfaceVariant >= 4.5:1, rim >= 3.0:1
+                val elevatedSurfaceSpec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = cs.surfaceContainerHigh,
+                    isLight = extra.isLight,
+                    colorScheme = cs,
+                    frostedRimBorderColor = cs.outlineVariant,
+                    rawContentColor = look.cardContentColor,
+                    overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                    overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                )
+                for (bg in elevatedSurfaceSpec.compositeEnvelope) {
+                    assertMinContrast("$tag elevatedSurface cardContentColor", elevatedSurfaceSpec.contentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag elevatedSurface onSurface", elevatedSurfaceSpec.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag elevatedSurface onSurfaceVariant", elevatedSurfaceSpec.onSurfaceVariant, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag elevatedSurface rimBorder", elevatedSurfaceSpec.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+
+                // ParcelAudioBar: title >= 4.5:1, icons >= 4.5:1, and rim border >= 3.0:1
+                val parcelAudioHighlight = if (extra.isLight) cs.surfaceContainerLowest else extra.specularHighlight
+                val parcelAudioSpec = resolveParcelAudioBarFrostedSurface(
+                    colorScheme = cs,
+                    look = look,
+                    highlight = parcelAudioHighlight,
+                    isLight = extra.isLight,
+                )
+                for (bg in parcelAudioSpec.surface.compositeEnvelope) {
+                    assertMinContrast("$tag parcelAudioBar title", parcelAudioSpec.titleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag parcelAudioBar secondaryIcon", parcelAudioSpec.secondaryIconColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag parcelAudioBar liveIcon", parcelAudioSpec.liveIconColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag parcelAudioBar rimBorder", parcelAudioSpec.surface.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
                 }
             }
         }
 
         // MAC_AQUA must remain SurfaceTreatment.AQUA_PORCELAIN (excluded from frosted clamping)
         assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+    }
+
+    @Test
+    fun resolveFloaterChromeLiquidGlassEnforcesGlassAdaptationShapesAndContrastAcrossAllPalettes() {
+        val pack = LayoutPacks.LIQUID_GLASS
+        val da = pack.desktopAdaptation
+        assertEquals(DesktopHeaderStyle.GLASS, da.windowChrome.headerStyle)
+        assertEquals(DesktopCornerStyle.ROUNDED, da.windowChrome.cornerStyle)
+        assertEquals(22.dp, da.windowChrome.panelRadius)
+        assertEquals(999.dp, da.windowChrome.controlRadius)
+        assertEquals(999.dp, da.taskbar.buttonRadius)
+        assertEquals(999.dp, da.taskbar.quickChatBorderRadius)
+        assertEquals(pack, LayoutPacks.byKey(pack.key))
+        assertTrue(pack in LayoutPacks.ALL)
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val resolvedLook = LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            assertEquals(da, resolvedLook.desktopAdaptation)
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    val tag = "${palette.key}/liquid_glass active=$isActive shaded=$isShaded"
+                    assertTrue("$tag must resolve isGlassChrome", chrome.isGlassChrome)
+                    assertEquals(DesktopHeaderStyle.GLASS, chrome.headerStyle)
+                    assertEquals(DesktopCornerStyle.ROUNDED, chrome.cornerStyle)
+                    assertEquals(
+                        "$tag shape",
+                        RoundedCornerShape(if (isShaded) 14.dp else 22.dp),
+                        chrome.shape,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on opaque fallback",
+                        chrome.titleBarForeground,
+                        chrome.titleBarBackground.copy(alpha = 1f),
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val compositedBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+                    assertMinContrast(
+                        "$tag titleBarForeground on composited titlebar",
+                        chrome.titleBarForeground,
+                        compositedBg,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val borderColor = (chrome.border?.brush as? SolidColor)?.value
+                    assertNotNull("$tag border must be present", borderColor)
+                    assertMinContrast(
+                        "$tag border on windowSurface",
+                        borderColor!!,
+                        chrome.windowSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+
+        // Direct resolveFloaterChrome call with DEFAULT_DESKTOP_ADAPTATION still enables glass chrome for LIQUID_GLASS
+        val defaultScheme = buildLinkpointColorScheme(Palettes.byKey("liquid_glass"), pack)
+        val directExpanded = LookResolver.resolveFloaterChrome(
+            layout = pack,
+            colorScheme = defaultScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = CanonicalLayoutPacks.DEFAULT_DESKTOP_ADAPTATION,
+        )
+        val directShaded = LookResolver.resolveFloaterChrome(
+            layout = pack,
+            colorScheme = defaultScheme,
+            isActive = true,
+            isShaded = true,
+            desktopAdaptation = CanonicalLayoutPacks.DEFAULT_DESKTOP_ADAPTATION,
+        )
+        assertTrue(directExpanded.isGlassChrome)
+        assertTrue(directShaded.isGlassChrome)
+        assertEquals(RoundedCornerShape(22.dp), directExpanded.shape)
+        assertEquals(RoundedCornerShape(14.dp), directShaded.shape)
     }
 }

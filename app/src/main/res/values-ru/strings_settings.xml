@@ -485,6 +485,24 @@
     <string name="settings_appearance_preview_chip_friends">Друзья</string>
     <string name="settings_appearance_preview_chip_groups">Группы</string>
     <string name="settings_appearance_preview_chip_nearby">Рядом</string>
+    <string name="settings_audio_voice_3d_ambient_summary">Звуки объектов и окружения в мире</string>
+    <string name="settings_audio_voice_3d_ambient_title">Объёмные звуки окружения 3D</string>
+    <string name="settings_audio_voice_head_tracked_summary_off">Фиксированное стерео без отслеживания положения головы</string>
+    <string name="settings_audio_voice_head_tracked_summary_on">Пространственный звук с отслеживанием головы для совместимых наушников</string>
+    <string name="settings_audio_voice_master_note">Управляет звуком мира, музыкой и медиа участка.</string>
+    <string name="settings_audio_voice_master_volume_label">Общая громкость</string>
+    <string name="settings_audio_voice_open_mixer_button">Открыть аудиомикшер</string>
+    <string name="settings_audio_voice_panel_title">Звук и голос</string>
+    <string name="settings_audio_voice_parcel_media_summary">Воспроизводить общее видео и веб-медиа участка</string>
+    <string name="settings_audio_voice_parcel_media_title">Автовоспроизведение медиа участка (MOAP)</string>
+    <string name="settings_audio_voice_parcel_music_summary">Автоматически включать музыкальный поток участка при входе</string>
+    <string name="settings_audio_voice_parcel_music_title">Музыкальный поток участка</string>
+    <string name="settings_audio_voice_spatial_avatar_summary">Позиция слушателя следует за аватаром, а не за камерой</string>
+    <string name="settings_audio_voice_spatial_camera_summary">Позиция слушателя следует за камерой, а не за аватаром</string>
+    <string name="settings_audio_voice_spatial_camera_title">Пространственный звук от камеры</string>
+    <string name="settings_audio_voice_subtitle_active">Общий %1$d%% · Пространственный звук вкл.</string>
+    <string name="settings_audio_voice_subtitle_muted" formatted="false">Общий 0% · Без звука</string>
+    <string name="settings_audio_voice_subtitle_spatial_off">Общий %1$d%% · Пространственный звук выкл.</string>
     <string name="settings_auto_replace_add_entry">Добавить запись</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Добавить запись автозамены</string>
     <string name="settings_auto_replace_back_cd">Назад</string>
@@ -708,6 +726,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Миниатюры журнала путешествий</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s совместно для всех гридов</string>
     <string name="settings_cache_shared_storage_title">Общее хранилище приложения</string>
+    <string name="settings_cache_shared_studio_build_sync_label">Манифесты синхронизации Build Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Локальные текстуры Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Журнал треков</string>
     <string name="settings_cache_shared_translation_models_label">Офлайн-пакеты языков перевода (ML Kit)</string>
@@ -2123,6 +2142,7 @@
     <string name="settings_overhead_chat_bubbles_toggle_title">Показывать облачка чата над головами</string>
     <string name="settings_panel_category_account_safety">Аккаунт и безопасность</string>
     <string name="settings_panel_category_appearance">Внешний вид</string>
+    <string name="settings_panel_category_audio_voice">Звук и голос</string>
     <string name="settings_panel_category_chat_alerts">Чат и оповещения</string>
     <string name="settings_panel_category_connections_integrations">Подключения и интеграции</string>
     <string name="settings_panel_category_graphics_controls">Графика и управление</string>
@@ -2353,6 +2373,7 @@
     <string name="settings_search_empty_title">Совпадений не найдено</string>
     <string name="settings_search_keywords_advanced">расширенные ограничения владельцы команды</string>
     <string name="settings_search_keywords_appearance">внешний вид тема макет палитра цвет тёмная светлая стиль</string>
+    <string name="settings_search_keywords_audio_voice">аудио громкость без звука голос пространственный vivox звук музыка участок медиа moap автовоспроизведение</string>
     <string name="settings_search_keywords_backup_restore_reset">резервная копия восстановить сбросить экспорт импорт по умолчанию хранилище</string>
     <string name="settings_search_keywords_brand_header">обзор версия канал палитра макет приложение информация</string>
     <string name="settings_search_keywords_chat_ai">чат ии сводка быстрые ответы aicore локально</string>
@@ -2451,6 +2472,7 @@
     <string name="settings_theme_combo_mojave_amber_label">Янтарь Мохаве</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
+    <string name="settings_theme_combo_skeuomorph_cassette_label">Скевоморфизм</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Атлантида</string>
     <string name="settings_theme_combo_terminal_ink_label">Чернильный терминал</string>
     <string name="settings_theme_combo_win95_desktop_label">Windows 95</string>

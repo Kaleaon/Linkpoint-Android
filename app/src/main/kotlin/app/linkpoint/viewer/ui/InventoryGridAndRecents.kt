@@ -19,12 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -108,7 +107,7 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 
     InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
 
-    InventoryActionLogic.ASSET_SOUND -> Icons.AutoMirrored.Filled.VolumeUp
+    InventoryActionLogic.ASSET_SOUND -> LinkpointIcons.Media.VolumeOn
 
     InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
 
@@ -122,7 +121,7 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 
     InventoryActionLogic.ASSET_LINK_FOLDER -> LinkpointIcons.Inventory.Folder
 
-    InventoryActionLogic.ASSET_SETTINGS -> Icons.Filled.WbSunny
+    InventoryActionLogic.ASSET_SETTINGS -> LinkpointIcons.World.EnvironmentSun
 
     else -> null
 }
@@ -142,6 +141,7 @@ internal fun InventoryQuickRecentsStrip(
     onToggleCollapsed: () -> Unit,
     onItemTap: (InventoryItem) -> Unit,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 12.dp,
 ) {
     if (recentItems.isEmpty()) return
     val toggleCd = stringResource(
@@ -154,7 +154,7 @@ internal fun InventoryQuickRecentsStrip(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .padding(horizontal = horizontalPadding, vertical = 2.dp)
             .testTag("inventory_quick_recents_strip"),
     ) {
         Row(
