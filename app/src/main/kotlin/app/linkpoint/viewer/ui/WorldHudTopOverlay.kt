@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -489,6 +490,14 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 modifier = Modifier.testTag("world_top_essentials_bar"),
                 verticalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
                 horizontalAlignment = horizontalAlignment,
+            ) {
+                chipsContent()
+            }
+        } else if (maxWidth < 360.dp || maxHeight < 520.dp || density.fontScale > 1.3f) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 chipsContent()
             }
@@ -1043,13 +1052,31 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 oneHandedLayout = oneHandedLayout,
                 measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
             )
+            val bottomClusterClearance = if (zenMode || imeVisible) {
+                hudBottomClearance
+            } else {
+                hudBottomClearance + maxOf(
+                    with(density) { movementPadHeightPx.toDp() },
+                    with(density) { actionClusterHeightPx.toDp() },
+                )
+            }
+            val effectiveTopClearance = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance
+            val rawAvailableBannerHeight = maxHeight - effectiveTopClearance - bottomClusterClearance - 8.dp
+            val topBannerMaxHeight = rawAvailableBannerHeight.coerceAtLeast(48.dp)
+            val topBannerStartPadding = if (rawAvailableBannerHeight < 48.dp && movementPadHeightPx > 0) {
+                64.dp
+            } else {
+                12.dp
+            }
             if (activeTopBanner != null) {
                 WorldTopCenterBannerSlot(
                     activeTopBanner = activeTopBanner,
                     zenMode = zenMode,
                     hudTopClearance = hudTopClearance,
                     topBannerMaxWidth = topBannerLayout.maxWidthDp,
+                    topBannerStartPadding = topBannerStartPadding,
                     topBannerEndPadding = topBannerLayout.endPaddingDp,
+                    topBannerMaxHeight = topBannerMaxHeight,
                     anchorAboveThumbDock = isOneHandedActive,
                     thumbDockBottomPadding = thumbDockBottomPadding,
                     onHeightChanged = { topBannerHeightPx = it },

@@ -60,6 +60,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPack
@@ -432,11 +433,31 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(0.94f, lgLook.hudOverlaySurfaceAlpha, 0.0001f)
         assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgLook.hudBannerSurfaceAlpha, 0.0001f)
         assertEquals(0.82f, lgLook.hudMacroStripSurfaceAlpha, 0.0001f)
-        assertEquals(0.85f, lgLook.hudBannerBorderAlpha, 0.0001f)
-        assertEquals(0.55f, lgLook.hudOverlayBorderAlpha, 0.0001f)
+        assertTrue(
+            "Non-Brutalist hudBannerBorderAlpha must be in [0.85f, 1.0f], got ${lgLook.hudBannerBorderAlpha}",
+            lgLook.hudBannerBorderAlpha in 0.85f..1.0f,
+        )
+        assertTrue(
+            "Non-Brutalist hudOverlayBorderAlpha must be in [0.55f, 1.0f], got ${lgLook.hudOverlayBorderAlpha}",
+            lgLook.hudOverlayBorderAlpha in 0.55f..1.0f,
+        )
+        assertTrue(
+            "Non-Brutalist hudBannerBorder must meet 3.0:1 contrast",
+            ColorContrast.compositedContrastRatio(
+                lgScheme.outlineVariant.copy(alpha = lgLook.hudBannerBorderAlpha),
+                lgLook.cardContrastSurface,
+            ) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        assertTrue(
+            "Non-Brutalist hudOverlayBorder must meet 3.0:1 contrast",
+            ColorContrast.compositedContrastRatio(
+                lgScheme.outlineVariant.copy(alpha = lgLook.hudOverlayBorderAlpha),
+                lgLook.cardContrastSurface,
+            ) >= ColorContrast.WCAG_AA_CHROME,
+        )
         assertEquals(CircleShape, lgLook.hudStatusIndicatorShape)
         assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgScheme.hudOverlaySurface(lgLook).alpha, 0.005f)
-        assertEquals(0.55f, lgScheme.hudOverlayBorderColor(lgLook).alpha, 0.005f)
+        assertEquals(lgLook.hudOverlayBorderAlpha, lgScheme.hudOverlayBorderColor(lgLook).alpha, 0.005f)
     }
 
     @Test
@@ -746,7 +767,7 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(1.0f, brutalistTooltip.borderColor.alpha, 0.0001f)
         val polishedTooltip = resolveViewportHoverTooltipFrameStyle(polishedPack, polishedLook, polishedScheme)
         assertEquals(HUD_OVERLAY_SURFACE_ALPHA, polishedTooltip.fillColor.alpha, 0.005f)
-        assertEquals(0.65f, polishedTooltip.borderColor.alpha, 0.005f)
+        assertEquals(polishedLook.hudOverlayBorderAlpha.coerceAtLeast(0.65f), polishedTooltip.borderColor.alpha, 0.005f)
 
         val brutalistCallout = resolveMinimapResidentCalloutChrome(brutalistPack, brutalistLook, brutalistScheme)
         assertEquals(1.0f, brutalistCallout.containerColor.alpha, 0.0001f)
@@ -776,7 +797,17 @@ class BrutalistLayoutContractRobolectricTest {
         assertNotNull(polishedToastBorder)
         val polishedToastBorderColor = (polishedToastBorder!!.brush as? SolidColor)?.value
         assertNotNull(polishedToastBorderColor)
-        assertEquals(0.35f, polishedToastBorderColor!!.alpha, 0.005f)
+        assertTrue(
+            "Polished toast border alpha should be contrast-clamped in [0.35f, 1.0f], got ${polishedToastBorderColor!!.alpha}",
+            polishedToastBorderColor.alpha in 0.35f..1.0f,
+        )
+        assertTrue(
+            "Polished toast border must meet 3.0:1 contrast",
+            ColorContrast.compositedContrastRatio(
+                polishedToastBorderColor,
+                polishedLook.cardContrastSurface,
+            ) >= ColorContrast.WCAG_AA_CHROME,
+        )
 
         // Compose render smoke check for Brutalist status banners
         var resumeClicks = 0
@@ -1027,6 +1058,14 @@ class BrutalistLayoutContractRobolectricTest {
         val lgToastBorder = requireNotNull(
             resolveNearbyChatToastBorder(liquidGlassPack, lgLook, borderAlpha = 0.35f),
         )
-        assertEquals(0.35f, (lgToastBorder.brush as? SolidColor)?.value?.alpha ?: 0f, 0.005f)
+        val lgToastBorderColor = requireNotNull((lgToastBorder.brush as? SolidColor)?.value)
+        assertTrue(
+            "Non-Brutalist toast border alpha must be clamped into [0.35f, 1.0f], got ${lgToastBorderColor.alpha}",
+            lgToastBorderColor.alpha in 0.35f..1.0f,
+        )
+        assertTrue(
+            "Non-Brutalist toast border must meet 3.0:1 contrast",
+            ColorContrast.compositedContrastRatio(lgToastBorderColor, lgLook.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+        )
     }
 }
