@@ -661,13 +661,13 @@ class ProjectorShadowPassTest {
     @Test
     fun worldRendererDirtyGatesProjectorShadowPassAndInvalidatesWhenDisabled() {
         val src = worldFile("WorldRenderer.kt")
-        val doFrameBody = src.substringAfter("private fun runPreViewFramePasses(").substringBefore("private fun syncMonoOffscreenTargetSize(")
+        val doFrameBody = src.substringAfter("private fun runPreViewFramePasses(").substringBefore("fun syncMonoOffscreenTargetSize(")
         assertTrue(
             "doFrame must gate ProjectorShadowPass via FilamentRenderPolicy.shouldRedrawProjectorShadowPass",
             doFrameBody.contains("FilamentRenderPolicy.shouldRedrawProjectorShadowPass("),
         )
         val renderIdx = doFrameBody.indexOf("projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)")
-        val rebindIdx = doFrameBody.indexOf("materials.bindProjectorShadowMap(\n                    shadowTexture = projectorShadowPass.depthTexture,")
+        val rebindIdx = doFrameBody.indexOf("shadowTexture = projectorShadowPass.depthTexture,", startIndex = renderIdx.coerceAtLeast(0))
         val unbindIdx = doFrameBody.lastIndexOf("materials.bindProjectorShadowMap(null, null)")
         assertTrue(
             "Active redraw must render -> rebind without a preceding unbind; inactive branch retains unbind",

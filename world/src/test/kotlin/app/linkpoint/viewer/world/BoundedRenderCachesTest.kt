@@ -676,7 +676,7 @@ class BoundedRenderCachesTest {
         assertTrue("WorldRenderer uses BoundedGpuGeometryCache", worldRenderer.contains("BoundedGpuGeometryCache<PrimCacheKey, GpuFace>"))
         assertTrue("WorldRenderer sweeps active HUD faces", worldRenderer.contains("hudRenderer.collectActiveFaces(active)"))
         assertTrue("HudRenderer exposes collectActiveFaces", hud.contains("fun collectActiveFaces("))
-        assertTrue("WorldRenderer uses PendingTrimSignal", worldRenderer.contains("private val pendingTrim = PendingTrimSignal()"))
+        assertTrue("WorldRenderer uses PendingTrimSignal", worldRenderer.contains("internal val pendingTrim = PendingTrimSignal()"))
         assertTrue("WorldRenderer evicts inactive caches on region change", worldRenderer.contains("evictInactiveCachesOnRegionChange()"))
         assertTrue("WorldRenderer clears shared sculptFaceCache on trim/region change", worldRenderer.contains("pickingSupport.clearSculptFaceCache()"))
 
@@ -705,7 +705,7 @@ class BoundedRenderCachesTest {
         )
         assertTrue(
             "WorldRenderer uses PendingGpuCacheFlushSignal and drains it on the render thread",
-            worldRenderer.contains("private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
+            worldRenderer.contains("internal val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
                 worldRenderer.contains("drainPendingGpuCacheFlush()") &&
                 worldRenderer.contains("gpuTextures.flushCachedTextures()") &&
                 "gpuTextures.clearMediaTextures()" in worldRenderer,

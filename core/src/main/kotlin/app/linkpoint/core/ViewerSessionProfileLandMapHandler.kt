@@ -11,14 +11,14 @@ import app.linkpoint.core.ViewerSession.Companion.sortRegionSearchResults
 import app.linkpoint.core.ViewerSession.GroupSessionTransport
 import app.linkpoint.core.chat.ChatOutboundPipeline
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.MaterialUpdate
 import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.applyMaterialIdUpdates
 import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.LandmarkParser
 import app.linkpoint.core.tools.MapTiles
@@ -1214,53 +1214,6 @@ internal class ViewerSessionProfileLandMapHandler(
         }
     }
 
-    /**
-     * Commit 4 PBR terrain materials and their UV transforms via the `ModifyRegion` HTTPS capability.
-     * Returns `false` cleanly when the grid does not advertise `ModifyRegion` or rejects the request.
-     */
-    suspend fun setTerrainPbrMaterials(
-        materialIds: List<UUID?>,
-        transforms: List<TextureTransform>,
-    ): Boolean {
-        with(session) {
-            requireConnected()
-            val capUrl = _capabilities.value["ModifyRegion"]
-            if (capUrl.isNullOrBlank()) return false
-            val entries = List(4) { idx ->
-                val assetId = materialIds.getOrNull(idx) ?: Messages.NULL_UUID
-                val xf = transforms.getOrNull(idx) ?: TextureTransform()
-                val scaleU = if (xf.scaleU.isFinite() && xf.scaleU != 0f) xf.scaleU else 1f
-                val scaleV = if (xf.scaleV.isFinite() && xf.scaleV != 0f) xf.scaleV else 1f
-                val offsetU = if (xf.offsetU.isFinite()) xf.offsetU else 0f
-                val offsetV = if (xf.offsetV.isFinite()) xf.offsetV else 0f
-                val rotation = if (xf.rotation.isFinite()) xf.rotation else 0f
-                linkedMapOf<String, Any>(
-                    "asset_id" to assetId,
-                    "scale_u" to scaleU.toDouble(),
-                    "scale_v" to scaleV.toDouble(),
-                    "offset_u" to offsetU.toDouble(),
-                    "offset_v" to offsetV.toDouble(),
-                    "rotation" to rotation.toDouble(),
-                )
-            }
-            val payload = linkedMapOf<String, Any>("terrain_materials" to entries)
-            return try {
-                val resp = http.post(
-                    capUrl,
-                    Llsd.toXml(payload).toByteArray(Charsets.UTF_8),
-                    "application/llsd+xml",
-                    mapOf("Accept" to "application/llsd+xml"),
-                    30_000,
-                )
-                resp.ok
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                false
-            }
-        }
-    }
-
     /** Bake the region's current terrain heightmap as the revert baseline via `EstateOwnerMessage("terrain", ["bake"])`. */
     fun bakeTerrain() {
         with(session) {
@@ -2034,7 +1987,27 @@ internal class ViewerSessionProfileLandMapHandler(
     suspend fun flushMaterialUpdates(): Boolean {
         with(session) {
             requireConnected()
-            return materialWriter.flush()
+            val applied = materialWriter.flushAndReturnApplied() ?: return false
+            applyOptimisticMaterialIds(applied)
+            return true
+        }
+    }
+
+    private fun applyOptimisticMaterialIds(updates: List<MaterialUpdate>) {
+        with(session) {
+            if (updates.isEmpty()) return
+            val byObject = LinkedHashMap<UUID, ArrayList<Pair<Int, UUID>>>()
+            for (update in updates) {
+                if (update is MaterialUpdate.Apply) {
+                    byObject.getOrPut(update.objectId) { ArrayList() } += update.side to update.assetId
+                }
+            }
+            for ((objectId, faceUpdates) in byObject) {
+                val liveObj = scene.findByFullId(objectId) ?: continue
+                scene.updateObjectLocal(liveObj.localId) { obj ->
+                    obj.copy(materialIds = applyMaterialIdUpdates(obj.materialIds, faceUpdates))
+                }
+            }
         }
     }
 

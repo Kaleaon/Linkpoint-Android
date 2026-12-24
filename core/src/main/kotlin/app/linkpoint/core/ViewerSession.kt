@@ -16,6 +16,7 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.PromotionDispatchStatus
 import app.linkpoint.core.inventory.DirectDeliverySessionDelegate
 import app.linkpoint.core.inventory.DirectDeliveryTransport
 import app.linkpoint.core.inventory.InventoryLinkScanner
@@ -764,7 +765,12 @@ class ViewerSession(
     internal var lastOutfitsFoldersRef: Map<UUID, InventoryFolder>? = null
     internal var lastOutfitsItemsRef: Map<UUID, List<InventoryItem>>? = null
     internal var lastOutfitsLibraryRootId: UUID? = null
-    internal var lastOutfitsLinkTargetMap: Map<UUID, InventoryItem?> = emptyMap()
+    internal data class TrackedOutfitsLinkTarget(
+        val item: InventoryItem?,
+        val inTrash: Boolean,
+    )
+
+    internal var lastOutfitsLinkTargetMap: Map<UUID, TrackedOutfitsLinkTarget> = emptyMap()
 
     internal val landmarkPublishLock = Any()
     internal var favoriteLandmarkOrder: List<UUID> = emptyList()
@@ -1721,6 +1727,15 @@ class ViewerSession(
 
     /** Live friend map tracking state from `FindAgent` (Low 256), or null when no friend is tracked. */
     val trackedFriendLocation: StateFlow<TrackedFriendLocation?> = _trackedFriendLocation
+    internal val friendLocationsLock = Any()
+    internal val friendLocationsBacking = LinkedHashMap<UUID, TrackedFriendLocation>(64, 0.75f, true)
+    internal val friendLocationLastQueriedMs = LinkedHashMap<UUID, Long>(64, 0.75f, true)
+    internal var lastAutoFindAgentBatchMs: Long = 0L
+    internal val _friendLocations = MutableStateFlow<Map<UUID, TrackedFriendLocation>>(emptyMap())
+
+    /** Bounded per-friend live location cache populated by `FindAgent` (Low 256) replies. */
+    val friendLocations: StateFlow<Map<UUID, TrackedFriendLocation>> = _friendLocations.asStateFlow()
+    internal var maxFriendLocationCacheEntries: Int = MAX_FRIEND_LOCATION_CACHE_ENTRIES
     internal val _terrainVersion = MutableStateFlow(0)
 
     /** Monotonic terrain version updated whenever `LayerData` heightmap patches arrive or reset. */
@@ -2554,6 +2569,9 @@ class ViewerSession(
     fun clearTrackedFriendLocation() {
         _trackedFriendLocation.value = null
     }
+
+    fun requestFriendLocations(candidateIds: Collection<UUID>): Int = messageSyncHandler.requestFriendLocations(candidateIds)
+    internal fun clearFriendLocations() = messageSyncHandler.clearFriendLocations()
 
     fun setHomeHere(): Boolean = messageSyncHandler.setHomeHere()
     fun createLandmarkHere(
@@ -3399,6 +3417,9 @@ class ViewerSession(
     /** Standard SL Current Outfit Folder (`FT_CURRENT_OUTFIT = 46`). */
     fun currentOutfitFolderId(): UUID? = _inventory.value.personalSystemFolderId(FT_CURRENT_OUTFIT)
 
+    /** OpenSim Hypergrid My Suitcase folder (`FT_SUITCASE = 100`). */
+    fun suitcaseFolderId(): UUID? = _inventory.value.personalSystemFolderId(FT_SUITCASE)
+
     /** Standard SL My Outfits folder (`typeDefault == 48`). */
     fun myOutfitsFolderId(): UUID? = _inventory.value.personalSystemFolderId(48)
 
@@ -3552,9 +3573,6 @@ class ViewerSession(
      */
     fun wearItem(item: InventoryItem, replace: Boolean = false): Boolean = wearItemResult(item, replace).isSuccess
 
-    /** Alias for [takeOffWearable]. */
-    fun removeWearable(type: WearableType): Boolean = takeOffWearable(type)
-
     fun takeOffWearableResult(wearableType: WearableType): OutfitActionResult = outfitAppearanceHandler.takeOffWearableResult(wearableType)
 
     /**
@@ -3566,9 +3584,6 @@ class ViewerSession(
 
     fun takeOffWearableItemResult(itemId: UUID): OutfitActionResult = outfitAppearanceHandler.takeOffWearableItemResult(itemId)
     internal fun takeOffWearableItemResultInternal(itemId: UUID): OutfitActionResult = outfitAppearanceHandler.takeOffWearableItemResultInternal(itemId)
-
-    /** Remove a currently worn wearable identified by its inventory [itemId]. */
-    fun takeOffWearableItem(itemId: UUID): Boolean = takeOffWearableItemResult(itemId).isSuccess
 
     fun moveWearableLayerResult(itemId: UUID, delta: Int): OutfitActionResult = outfitAppearanceHandler.moveWearableLayerResult(itemId, delta)
     internal fun buildStackableOrderBySlot(
@@ -3860,7 +3875,6 @@ class ViewerSession(
         item: InventoryItem,
         payload: ByteArray,
     ): Pair<UUID, Boolean> = shapeAppearanceHandler.uploadWearableAsset(item, payload)
-    suspend fun saveWornShape(visualParams: ByteArray): ShapeSaveResult = shapeAppearanceHandler.saveWornShape(visualParams)
     suspend fun saveWornShapeAs(
         name: String,
         visualParams: ByteArray,
@@ -4104,7 +4118,6 @@ class ViewerSession(
         rayEndIsIntersection: Boolean = false,
     ): Vec3 = groupNotecardHandler.rezInventoryItem(item, targetPosition, rayStart, rayTargetId, rayEndIsIntersection)
     suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult = groupNotecardHandler.wearFolderOutfitItemsResult(folderId)
-    fun wearFolderOutfitItems(folderId: UUID): Int = groupNotecardHandler.wearFolderOutfitItems(folderId)
     internal fun transmitBatchAttachments(
         attachmentItems: List<InventoryItem>,
         inv: InventoryState,
@@ -4542,7 +4555,7 @@ class ViewerSession(
     fun promoteLocalTextureToServerAsset(
         localTextureId: UUID,
         serverAssetId: UUID,
-    ): Int = buildStudioHandler.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
+    ): PromotionDispatchStatus = buildStudioHandler.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
 
     /**
      * Clear only transient online prim-face and BoM local texture bindings without deleting
@@ -4560,13 +4573,7 @@ class ViewerSession(
     fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) = buildStudioHandler.updateObjectReflectionProbe(localId, params)
     fun updateObjectAnimesh(localId: Long, enabled: Boolean) = buildStudioHandler.updateObjectAnimesh(localId, enabled)
     suspend fun requestObjectPhysicsData(objectId: UUID): ObjectPhysicsData? = buildStudioHandler.requestObjectPhysicsData(objectId)
-    suspend fun requestObjectCosts(objectIds: List<UUID>): Map<UUID, ObjectCostData> = buildStudioHandler.requestObjectCosts(objectIds)
     suspend fun requestObjectCostResult(objectId: UUID): CapabilityResourceResult<ObjectCostData> = buildStudioHandler.requestObjectCostResult(objectId)
-
-    /**
-     * Convenience wrapper returning the parsed [ObjectCostData] or `null` on missing capability or error.
-     */
-    suspend fun requestObjectCost(objectId: UUID): ObjectCostData? = (requestObjectCostResult(objectId) as? CapabilityResourceResult.Available)?.data
 
     suspend fun requestAttachmentResources(): CapabilityResourceResult<AttachmentResourcesReport> = buildStudioHandler.requestAttachmentResources()
     suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo? = _parcel.value): UUID? = buildStudioHandler.resolveParcelIdForLandResources(parcel)
@@ -4823,10 +4830,6 @@ class ViewerSession(
         heightRanges: FloatArray,
     ) = profileLandMapHandler.setTerrainElevationRanges(startHeights, heightRanges)
     fun commitTerrainTextures() = profileLandMapHandler.commitTerrainTextures()
-    suspend fun setTerrainPbrMaterials(
-        materialIds: List<UUID?>,
-        transforms: List<TextureTransform>,
-    ): Boolean = profileLandMapHandler.setTerrainPbrMaterials(materialIds, transforms)
     fun bakeTerrain() = profileLandMapHandler.bakeTerrain()
     suspend fun downloadTerrainRaw(
         filename: String = defaultTerrainRawFilename(),
@@ -5388,6 +5391,11 @@ class ViewerSession(
 
     @Volatile internal var bodyYaw = 0f
 
+    internal val headingTracker = ThrottledHeadingTracker(
+        initialYawRadians = bodyYaw,
+        monotonicClock = monotonicClock,
+    )
+
     @Volatile internal var lastAutoPilotEmittedYaw = Float.NaN
 
     internal fun applySessionBodyYaw(yawRadians: Float) = autopilotMovementHandler.applySessionBodyYaw(yawRadians)
@@ -5466,6 +5474,12 @@ class ViewerSession(
 
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw
+
+    /**
+     * Throttled north-up integer compass heading (`0..359`, `0` = North, `90` = East), updated
+     * only when the rounded degree changes and at most once per 100 ms.
+     */
+    val headingDegrees: StateFlow<Int?> get() = headingTracker.headingDegrees
 
     fun updateCameraPose(eye: Vec3, center: Vec3, up: Vec3 = Vec3(0f, 0f, 1f)) = autopilotMovementHandler.updateCameraPose(eye, center, up)
 
@@ -5561,6 +5575,7 @@ class ViewerSession(
         const val FT_MARKETPLACE_LISTINGS = 53
         const val FT_MARKETPLACE_STOCK = 54
         const val FT_MARKETPLACE_VERSION = 55
+        const val FT_SUITCASE = 100
         const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
@@ -5769,6 +5784,10 @@ class ViewerSession(
         internal const val MAX_AUTO_SCRIPT_RUNNING_QUERIES = 32
         internal const val SCRIPT_RUNNING_QUERY_BATCH_SIZE = 8
         internal const val SCRIPT_RUNNING_QUERY_BATCH_DELAY_MS = 50L
+        const val MAX_FRIEND_LOCATION_CACHE_ENTRIES = 256
+        const val FRIEND_LOCATION_STALE_TTL_MS = 30_000L
+        const val AUTO_FIND_AGENT_MAX_BATCH_SIZE = 4
+        const val AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS = 2_000L
         internal const val MUTE_XFER_TIMEOUT_MS = 10_000L
         internal const val MAX_ACTIVE_MUTE_XFERS = 8
         internal const val MAX_TASK_INVENTORY_XFER_BYTES = 4 * 1024 * 1024

@@ -2622,7 +2622,7 @@ class WorldRenderOptimizationTest {
     @Test
     fun `WorldRenderer configures Filament AA, SSAO, and SSR options via syncQualityPostOptions`() {
         val src = readWorldSource("WorldRenderer.kt")
-        assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("private fun syncQualityPostOptions()"))
+        assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("fun syncQualityPostOptions()"))
         assertTrue("WorldRenderer must map FSR 1.0 to View.QualityLevel.ULTRA", src.contains("FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA"))
         assertTrue("WorldRenderer must configure opts.sharpness", src.contains("opts.sharpness = profile.upscalingSharpness"))
         assertTrue("WorldRenderer must configure view.antiAliasing", src.contains("view.antiAliasing ="))

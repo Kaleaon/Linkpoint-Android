@@ -1219,7 +1219,7 @@ internal class WorldRendererFrameLoopDelegate(
             val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
                 snap.trackedGpuMemoryMb
             } else {
-                ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed) / (1024L * 1024L)).toInt()
+                ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes()) / (1024L * 1024L)).toInt()
             }
             stats = stats.copy(
                 fps = frameCount,
@@ -2065,7 +2065,7 @@ internal class WorldRendererFrameLoopDelegate(
                 swapNanos = frameSwapPhaseNs,
                 drawCalls = drawLoad.drawCalls,
                 triangleCount = drawLoad.triangleCount,
-                textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed,
+                textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes(),
                 geometryBytes = geometryBytes,
                 shadowBufferBytes = estimateShadowAndPassBufferBytes(),
                 gpuWaitNanos = frameResult.measuredGpuDurationNanos,

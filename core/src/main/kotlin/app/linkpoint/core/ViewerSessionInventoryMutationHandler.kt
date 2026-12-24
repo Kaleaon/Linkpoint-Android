@@ -8,11 +8,13 @@ import app.linkpoint.core.ViewerSession.Companion.FT_FAVORITES
 import app.linkpoint.core.ViewerSession.Companion.FT_INBOX
 import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
 import app.linkpoint.core.ViewerSession.Companion.FT_MARKETPLACE_LISTINGS
+import app.linkpoint.core.ViewerSession.Companion.FT_SUITCASE
 import app.linkpoint.core.ViewerSession.Companion.LIBRARY_OUTFIT_COPY_CONCURRENCY
 import app.linkpoint.core.ViewerSession.Companion.UDP_BULK_THROTTLE_MS
 import app.linkpoint.core.ViewerSession.Companion.extractAllLandmarks
 import app.linkpoint.core.ViewerSession.Companion.extractFavoriteLandmarks
 import app.linkpoint.core.ViewerSession.PendingInventoryCreation
+import app.linkpoint.core.ViewerSession.TrackedOutfitsLinkTarget
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
@@ -240,7 +242,7 @@ internal class ViewerSessionInventoryMutationHandler(
                     var linkTargetsChanged = false
                     if (!outfitsChanged && effective.items !== lastOutfitsItemsRef && lastOutfitsLinkTargetMap.isNotEmpty()) {
                         for ((targetId, prevTarget) in lastOutfitsLinkTargetMap) {
-                            if (findOutfitsLinkTarget(effective, targetId) != prevTarget) {
+                            if (findOutfitsLinkTarget(effective, targetId) != prevTarget.item) {
                                 linkTargetsChanged = true
                                 break
                             }
@@ -306,21 +308,13 @@ internal class ViewerSessionInventoryMutationHandler(
                         }
                     }
                 }
-                val nextLinkTargetMap = LinkedHashMap<UUID, InventoryItem?>()
+                val nextLinkTargetMap = LinkedHashMap<UUID, TrackedOutfitsLinkTarget>()
                 for (item in cofItems) {
-                    if (item.assetType != AT_LINK) continue
-                    val targetId = item.assetId?.takeUnless { it == Messages.NULL_UUID } ?: continue
-                    if (targetId !in nextLinkTargetMap) {
-                        nextLinkTargetMap[targetId] = findOutfitsLinkTarget(effective, targetId)
-                    }
+                    recordOutfitsLinkChain(effective, item, nextLinkTargetMap)
                 }
                 for (items in outfitFolderItems.values) {
                     for (item in items) {
-                        if (item.assetType != AT_LINK) continue
-                        val targetId = item.assetId?.takeUnless { it == Messages.NULL_UUID } ?: continue
-                        if (targetId !in nextLinkTargetMap) {
-                            nextLinkTargetMap[targetId] = findOutfitsLinkTarget(effective, targetId)
-                        }
+                        recordOutfitsLinkChain(effective, item, nextLinkTargetMap)
                     }
                 }
                 val nextLinkTargetRevision = if (lastOutfitsInventoryState != null && nextLinkTargetMap != lastOutfitsLinkTargetMap) {
@@ -350,6 +344,30 @@ internal class ViewerSessionInventoryMutationHandler(
                     _outfitsInventorySnapshot.value = next
                 }
             }
+        }
+    }
+
+    private fun recordOutfitsLinkChain(
+        effective: InventoryState,
+        rootItem: InventoryItem,
+        out: MutableMap<UUID, TrackedOutfitsLinkTarget>,
+    ) {
+        if (rootItem.assetType != AT_LINK) return
+        var cur = rootItem
+        val visited = HashSet<UUID>()
+        val _ = visited.add(cur.id)
+        while (cur.assetType == AT_LINK) {
+            val targetId = cur.assetId?.takeUnless { it == Messages.NULL_UUID } ?: break
+            if (!visited.add(targetId)) break
+            val existing = out[targetId]
+            val target = if (existing != null) existing.item else findOutfitsLinkTarget(effective, targetId)
+            if (existing == null) {
+                out[targetId] = TrackedOutfitsLinkTarget(
+                    item = target,
+                    inTrash = effective.isItemOrTargetInTrash(rootItem, resolved = target ?: rootItem),
+                )
+            }
+            cur = target ?: break
         }
     }
 
@@ -440,7 +458,8 @@ internal class ViewerSessionInventoryMutationHandler(
                 type == FT_INBOX ||
                 type == FT_MARKETPLACE_LISTINGS ||
                 type == FT_FAVORITES ||
-                type == FT_LANDMARK
+                type == FT_LANDMARK ||
+                type == FT_SUITCASE
         }
     }
 

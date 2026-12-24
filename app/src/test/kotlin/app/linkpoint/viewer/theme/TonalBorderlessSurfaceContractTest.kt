@@ -4,15 +4,21 @@ import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.ChromeElevation
 import app.linkpoint.viewer.ui.components.PanelDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.chromeElevationFor
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.resolveDesktopBarBorder
+import app.linkpoint.viewer.ui.resolveDesktopCameraHudBorder
 import app.linkpoint.viewer.ui.resolveLayoutPackTileBorder
 import app.linkpoint.viewer.ui.resolveMaterialYouPaletteTileBorder
 import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
@@ -23,6 +29,7 @@ import app.linkpoint.viewer.ui.resolveWorldChatBarBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import app.linkpoint.viewer.ui.resolveWorldChatBarTonalElevation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -427,6 +434,144 @@ class TonalBorderlessSurfaceContractTest {
                 assertNotNull("${pack.key} unselected MaterialYouPaletteTile must keep border", materialYouUnselectedBorder)
                 assertNotNull("${pack.key} selected PaletteRow must keep border", paletteRowSelectedBorder)
             }
+        }
+    }
+
+    @Test
+    fun desktopBarsCameraHudTaskbarControlsAndFloatersAreBorderlessForTonalAndPreserveNonTonalPacks() {
+        val palette = Palettes.byKey("lcars_tng")
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val resolved = LookResolver.resolve(pack, cs, extra, palette.effects, palette.desktopAdaptation)
+            val barBorder = resolveDesktopBarBorder(resolved, cs.outlineVariant)
+            val cameraHudBorder = resolveDesktopCameraHudBorder(pack.cameraHud, pack, cs.outlineVariant)
+            val activeTaskbarWidth = resolveDesktopTaskbarControlBorderWidth(resolved, isActive = true)
+            val inactiveTaskbarWidth = resolveDesktopTaskbarControlBorderWidth(resolved, isActive = false)
+            val activeFloater = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} desktop bar border must be null", barBorder)
+                assertNull("${pack.key} desktop camera HUD border must be null", cameraHudBorder)
+                assertEquals("${pack.key} active taskbar control border width must be 0.dp", 0.dp, activeTaskbarWidth)
+                assertEquals("${pack.key} inactive taskbar control border width must be 0.dp", 0.dp, inactiveTaskbarWidth)
+                assertNull("${pack.key} floater outer border must be null", activeFloater.border)
+                assertEquals("${pack.key} floater actionButtonBorderWidth must be 0.dp", 0.dp, activeFloater.actionButtonBorderWidth)
+                assertEquals("${pack.key} floater windowSurface must be surfaceContainerHigh", cs.surfaceContainerHigh, activeFloater.windowSurface)
+            } else {
+                if (LookResolver.isSharpBevel(pack)) {
+                    assertNull("${pack.key} sharp bevel desktop bar border must be null", barBorder)
+                } else {
+                    assertNotNull("${pack.key} non-tonal desktop bar border must be preserved", barBorder)
+                }
+                if (pack.cameraHud.shadow == ShadowPolicy.BEVEL) {
+                    assertNull("${pack.key} bevel camera HUD border must be null", cameraHudBorder)
+                } else {
+                    assertNotNull("${pack.key} non-tonal camera HUD border must be preserved", cameraHudBorder)
+                }
+                assertTrue("${pack.key} active taskbar control border width must remain > 0.dp", activeTaskbarWidth > 0.dp)
+                assertTrue("${pack.key} inactive taskbar control border width must remain > 0.dp", inactiveTaskbarWidth > 0.dp)
+            }
+        }
+    }
+
+    @Test
+    fun tonalOverlayChromeParcelAudioBarAndSnackbarSuppressTonalElevationWhilePreservingShadows() {
+        val palette = Palettes.byKey("material_design")
+        val typography = Typography()
+
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        val m3Cs = buildLinkpointColorScheme(palette, m3Pack)
+        val m3Extra = buildLinkpointExtraColors(palette, m3Pack)
+        val m3Look = LookResolver.resolve(m3Pack, m3Cs, m3Extra)
+        val m3Style = panelChromeStyle(
+            pack = m3Pack,
+            accentColor = m3Cs.primary,
+            colorScheme = m3Cs,
+            typography = typography,
+            extra = m3Extra,
+            resolvedLook = m3Look,
+        )
+
+        assertTrue("M3_EXPRESSIVE panel style must set suppressTonalElevation", m3Style.suppressTonalElevation)
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 8.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 10.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 10.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 12.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            "M3_EXPRESSIVE ParcelAudioBar tonal elevation must resolve to 0.dp",
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = m3Look.shadowPolicy,
+                cardElevation = m3Look.cardTonalElevation,
+                surfaceTreatment = m3Look.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            "M3_EXPRESSIVE ParcelAudioBar shadow elevation must preserve 4.dp",
+            4.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = m3Look.shadowPolicy,
+                cardElevation = m3Look.cardElevation,
+                surfaceTreatment = m3Look.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+        val m3Snackbar = resolveLinkpointSnackbarStyle(m3Look, m3Cs)
+        assertEquals("M3_EXPRESSIVE snackbar tonalElevation must be 0.dp", 0.dp, m3Snackbar.tonalElevation)
+        assertTrue("M3_EXPRESSIVE snackbar shadow elevation must remain >= 6.dp", m3Snackbar.elevation >= 6.dp)
+
+        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = resolved,
+            )
+            assertFalse("${pack.key} must not suppress tonal elevation", style.suppressTonalElevation)
+            assertEquals(
+                "${pack.key} dialog chrome elevation must preserve 6.dp tonal and 12.dp shadow",
+                ChromeElevation(tonal = 6.dp, shadow = 12.dp),
+                chromeElevationFor(
+                    shadowPolicy = style.shadowPolicy,
+                    elevatedShadow = 12.dp,
+                    bevelShadow = 3.dp,
+                    flatOverlayChrome = style.flatOverlayChrome,
+                    suppressTonalElevation = style.suppressTonalElevation,
+                ),
+            )
         }
     }
 }

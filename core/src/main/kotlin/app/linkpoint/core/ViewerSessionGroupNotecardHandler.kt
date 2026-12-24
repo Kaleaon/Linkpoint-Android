@@ -1923,74 +1923,6 @@ internal class ViewerSessionGroupNotecardHandler(
         }
     }
 
-    fun wearFolderOutfitItems(folderId: UUID): Int {
-        with(session) {
-            requireConnected()
-            validateFolderForOutfitWear(folderId)?.let { return 0 }
-            outfitMutationBusyResult()?.let { return 0 }
-            val inv = _inventory.value
-            val rawItems = inv.items[folderId].orEmpty()
-            val unresolvedLinks = unresolvedFolderOutfitLinks(rawItems, inv)
-            val estimatedCount = rawItems.count { item ->
-                if (inv.isItemInTrash(item)) return@count false
-                val resolved = inv.resolveItem(item)
-                if (inv.isItemInTrash(resolved)) return@count false
-                val eff = inv.effectiveAssetType(item)
-                resolveWearableSlot(item, inv) != null || eff == 5 || eff == 13 || eff == 6 || eff == 49
-            }
-            fun estimateAttachmentCount(): Int = rawItems.count { item ->
-                if (inv.isItemInTrash(item)) return@count false
-                val resolved = inv.resolveItem(item)
-                if (inv.isItemInTrash(resolved)) return@count false
-                val eff = inv.effectiveAssetTypeForResolved(resolved)
-                resolveWearableSlot(item, inv) == null && (eff == 6 || eff == 49)
-            }
-            if (unresolvedLinks.isNotEmpty() && hasItemFetchCapability()) {
-                if (!wornWearablesStore.isSyncedFromServer) {
-                    wearablesRequestSent.set(true)
-                    circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-                    val _ = _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment", typedReason = SessionNoticeReason.WearablesSyncingFromServer))
-                    val hasUnresolvedAttachmentLinks = unresolvedLinks.any {
-                        it.invType == 6 || it.invType == 17 || it.invType == 22
-                    }
-                    if (hasUnresolvedAttachmentLinks || hasResolvedLibraryOutfitItems(folderId, inv)) {
-                        scope.launch {
-                            if (hasUnresolvedAttachmentLinks) {
-                                ensureLinkTargetsLoaded(unresolvedLinks)
-                                if (!isConnectedForOutfitAction()) return@launch
-                                if (validateFolderForOutfitWear(folderId) != null) return@launch
-                            }
-                            val _ = applyFolderOutfitItemsAsync(
-                                folderId = folderId,
-                                notifyUnsyncedWearables = false,
-                            )
-                        }
-                        return estimateAttachmentCount()
-                    }
-                    return tryWithOutfitMutationLock(folderId = folderId, onBusy = { 0 }) {
-                        applyFolderOutfitItems(folderId, notifyUnsyncedWearables = false)
-                    }
-                }
-                scope.launch {
-                    ensureLinkTargetsLoaded(unresolvedLinks)
-                    if (!isConnectedForOutfitAction()) return@launch
-                    if (validateFolderForOutfitWear(folderId) != null) return@launch
-                    val _ = applyFolderOutfitItemsAsync(folderId)
-                }
-                return estimatedCount
-            }
-            if (hasResolvedLibraryOutfitItems(folderId, inv)) {
-                scope.launch {
-                    val _ = applyFolderOutfitItemsAsync(folderId)
-                }
-                return if (wornWearablesStore.isSyncedFromServer) estimatedCount else estimateAttachmentCount()
-            }
-            return tryWithOutfitMutationLock(folderId = folderId, onBusy = { 0 }) {
-                applyFolderOutfitItems(folderId)
-            }
-        }
-    }
-
     private fun prepareFolderOutfitItems(
         folderId: UUID,
         notifyUnsyncedWearables: Boolean = true,
@@ -2315,28 +2247,6 @@ internal class ViewerSessionGroupNotecardHandler(
         }
     }
 
-    private fun applyFolderOutfitItems(
-        folderId: UUID,
-        notifyUnsyncedWearables: Boolean = true,
-    ): Int {
-        with(session) {
-            val prepared = prepareFolderOutfitItems(
-                folderId = folderId,
-                notifyUnsyncedWearables = notifyUnsyncedWearables,
-            )
-            return commitFolderOutfitItems(
-                folderId = folderId,
-                updatedWearables = prepared.updatedWearables,
-                appliedWearables = prepared.appliedWearables,
-                appliedWearableSlots = prepared.appliedWearableEntries.mapTo(HashSet()) { it.first },
-                attachments = prepared.attachments,
-                replacedIds = prepared.replacedIds,
-                modifiedStackableSlots = prepared.modifiedStackableSlots,
-                rlvaBlocked = prepared.rlvaBlocked,
-            )
-        }
-    }
-
     private fun folderOutfitCommitResult(
         folderId: UUID,
         count: Int,
@@ -2477,16 +2387,6 @@ internal class ViewerSessionGroupNotecardHandler(
                     limitNotified = prepared.limitNotified || freshPlan.limitExceeded,
                 )
             }
-        }
-    }
-
-    private suspend fun applyFolderOutfitItemsAsync(
-        folderId: UUID,
-        notifyUnsyncedWearables: Boolean = true,
-    ): Int = with(session) {
-        when (val result = applyFolderOutfitItemsResult(folderId, notifyUnsyncedWearables)) {
-            is OutfitActionResult.Success -> result.itemCount
-            else -> 0
         }
     }
 

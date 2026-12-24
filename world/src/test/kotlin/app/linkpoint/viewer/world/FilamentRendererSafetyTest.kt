@@ -348,7 +348,7 @@ class FilamentRendererSafetyTest {
         val hudSrc = readWorldFile("HudRenderer.kt")
         val materialsSrc = readWorldFile("Materials.kt")
 
-        val reclaimStart = worldSrc.indexOf("private fun reclaimUnusedRetiredMaterials()")
+        val reclaimStart = worldSrc.indexOf("fun reclaimUnusedRetiredMaterials() {")
         val reclaimEnd = worldSrc.indexOf("private fun toDiagnosticDrawnMap()")
         assertTrue("reclaimUnusedRetiredMaterials located", reclaimStart in 0 until reclaimEnd)
         val reclaimBody = worldSrc.substring(reclaimStart, reclaimEnd)
@@ -655,8 +655,8 @@ class FilamentRendererSafetyTest {
     @Test
     fun `syncSunShadows clamps cascade count and passes 3-element split array to ShadowOptions`() {
         val worldSrc = readWorldFile("WorldRenderer.kt")
-        val start = worldSrc.indexOf("private fun syncSunShadows()")
-        val end = worldSrc.indexOf("private fun syncStudioBackdrop(")
+        val start = worldSrc.indexOf("fun syncSunShadows() {")
+        val end = worldSrc.indexOf("fun syncStudioBackdrop(mode: StudioBackdropMode) {")
         assertTrue("syncSunShadows located", start in 0 until end)
         val body = worldSrc.substring(start, end)
         assertTrue("syncSunShadows clamps cascades to 1..4", body.contains("cascades.coerceIn(1, 4)"))
@@ -691,8 +691,8 @@ class FilamentRendererSafetyTest {
                 .containsMatchIn(worldSrc),
         )
 
-        val backdropStart = worldSrc.indexOf("private fun syncStudioBackdrop(")
-        val backdropEnd = worldSrc.indexOf("private fun syncGlow(")
+        val backdropStart = worldSrc.indexOf("fun syncStudioBackdrop(mode: StudioBackdropMode) {")
+        val backdropEnd = worldSrc.indexOf("fun syncGlow() {")
         assertTrue("syncStudioBackdrop located", backdropStart in 0 until backdropEnd)
         val backdropBody = worldSrc.substring(backdropStart, backdropEnd)
         val restoreIndex = backdropBody.indexOf("scene.skybox = reflections.activeSkybox")
@@ -732,9 +732,9 @@ class FilamentRendererSafetyTest {
             Regex("""if\s*\(\s*attachToScene\s*\)\s*(?:\{\s*)?scene\.skybox\s*=\s*flat(?:\s*\})?""").containsMatchIn(uninstallBody),
         )
 
-        val applyReadyStart = worldSrc.indexOf("private fun applyReadyReflections(")
-        val syncEnvStart = worldSrc.indexOf("private fun syncEnvironment(")
-        val syncEnvEnd = worldSrc.indexOf("private fun syncSunShadows(")
+        val applyReadyStart = worldSrc.indexOf("fun applyReadyReflections(renderer: Renderer?) {")
+        val syncEnvStart = worldSrc.indexOf("fun syncEnvironment(now: Long) {")
+        val syncEnvEnd = worldSrc.indexOf("fun syncSunShadows() {")
         assertTrue("applyReadyReflections and syncEnvironment located", applyReadyStart in 0 until syncEnvStart && syncEnvStart < syncEnvEnd)
         val applyReadyBody = worldSrc.substring(applyReadyStart, syncEnvStart)
         assertTrue(

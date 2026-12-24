@@ -509,12 +509,12 @@ class AsyncMaterialPreloadAndStagedInitTest {
         // WorldRenderer defers stereo RefractionPass instances until stereo preview is active.
         assertTrue(
             "WorldRenderer must declare nullable stereo refraction passes",
-            worldRenderer.contains("private var refractionPassLeft: RefractionPass? = null") &&
-                worldRenderer.contains("private var refractionPassRight: RefractionPass? = null"),
+            worldRenderer.contains("internal var refractionPassLeft: RefractionPass? = null") &&
+                worldRenderer.contains("internal var refractionPassRight: RefractionPass? = null"),
         )
         assertTrue(
             "WorldRenderer must lazily create stereo refraction passes in ensureStereoRefractionPasses()",
-            worldRenderer.contains("private fun ensureStereoRefractionPasses()"),
+            worldRenderer.contains("internal fun ensureStereoRefractionPasses()"),
         )
 
         // GlesWorldRenderer compiles only core shaders in ensureGlInitialized().

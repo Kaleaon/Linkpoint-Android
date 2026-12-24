@@ -430,6 +430,8 @@ class WorldRenderer(
         var worldHalfExtents: Vec3 = localHalfExtents
         var cullingWorldHalfExtents: Vec3 = cullingLocalHalfExtents
         var appliedPoseRevision: Long = -1L
+        var appliedVertexMorphRevision: Long = 0L
+        var appliedVertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL
         var appliedAttachmentTransformSignature: Long = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
         var appliedJellyDoll: Boolean = false
         val applied = arrayOfNulls<UUID>(faces.size)
@@ -650,6 +652,9 @@ class WorldRenderer(
             engine = engine,
             supportsSrgb8A8 = gpuTextures.supportsSrgb8A8,
             textureDestroyer = textureDestroyer,
+            maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
+            maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+            stagingPool = sharedPool.textureStagingPool,
         ).also { cache ->
             cache.onBeforeDestroyTexture = { oldTexture ->
                 materials.onBeforeDestroyTexture(
@@ -663,6 +668,12 @@ class WorldRenderer(
         }
     }
     internal val splitSpecularGpuCache: FilamentSplitSpecularCache by splitSpecularGpuCacheLazy
+
+    internal fun splitSpecularGpuBytes(): Long = if (splitSpecularGpuCacheLazy.isInitialized()) {
+        splitSpecularGpuCache.estimatedGpuBytes
+    } else {
+        0L
+    }
 
     internal data class FilamentSpecularBinding(
         val texture: Texture,
@@ -2008,7 +2019,7 @@ class WorldRenderer(
     @Volatile
     override var onHudLoupeCancel: (() -> Unit)? = null
 
-    override fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit? = hudControls.commitHudLoupeTap(null, viewportWidth, viewportHeight, xPx, yPx)
+    override fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit? = hudControls.commitHudLoupeTap(attachedSurface, viewportWidth, viewportHeight, xPx, yPx)
 
     /** The active HUD's scale factor (1 = default fit). */
     override val hudScaleFactor: Float get() = hudControls.hudScaleFactor

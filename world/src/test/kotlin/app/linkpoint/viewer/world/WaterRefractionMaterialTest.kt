@@ -356,8 +356,8 @@ class WaterRefractionMaterialTest {
 
     @Test fun surfaceChangedUnbindsAndRebindsRefractionMap() {
         val r = renderer("WorldRenderer.kt")
-        val start = r.indexOf("override fun surfaceChanged(")
-        val end = r.indexOf("override fun surfaceDestroyed(")
+        val start = r.indexOf("\n    fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {")
+        val end = r.indexOf("\n    fun surfaceDestroyed(holder: SurfaceHolder) {")
         assertTrue("surfaceChanged present", start >= 0 && end > start)
         val body = r.substring(start, end)
         val unbindAt = body.indexOf("bindWaterRefractionMap(null)")
@@ -443,8 +443,8 @@ class WaterRefractionMaterialTest {
         )
 
         val worldSrc = renderer("WorldRenderer.kt")
-        val releaseFnStart = worldSrc.indexOf("private fun releaseRefractionTargets()")
-        val releaseFnEnd = worldSrc.indexOf("private val currentVSyncDecision:", startIndex = releaseFnStart)
+        val releaseFnStart = worldSrc.indexOf("fun releaseRefractionTargets() {")
+        val releaseFnEnd = worldSrc.indexOf("fun releaseStereoRefractionTargets() {", startIndex = releaseFnStart)
         assertTrue("WorldRenderer defines releaseRefractionTargets()", releaseFnStart in 0 until releaseFnEnd)
         val releaseFnBody = worldSrc.substring(releaseFnStart, releaseFnEnd)
         val unbindIdx = releaseFnBody.indexOf("bindWaterRefractionMap(null)")
@@ -460,7 +460,7 @@ class WaterRefractionMaterialTest {
         assertTrue(
             "drainPendingDeviceTier() releases refraction targets when the next tier disallows water refraction",
             Regex(
-                """internal fun drainPendingDeviceTier\(\) \{[\s\S]*?FilamentRenderPolicy\.shouldReleaseRefractionTarget\(effectiveShadowDetail, powerPolicy, nextTier\)\) \{\s*releaseRefractionTargets\(\)\s*\}[\s\S]*?\n    \}""",
+                """fun drainPendingDeviceTier\(\) \{[\s\S]*?FilamentRenderPolicy\.shouldReleaseRefractionTarget\(effectiveShadowDetail, powerPolicy, nextTier\)\) \{\s*releaseRefractionTargets\(\)\s*\}[\s\S]*?\n    \}""",
             ).containsMatchIn(worldSrc),
         )
     }

@@ -41,6 +41,10 @@ gradlePlugin {
             id = "linkpoint.kotlin-compile-limiter"
             implementationClass = "app.linkpoint.buildlogic.KotlinCompileLimiterPlugin"
         }
+        register("linkpointRobolectricTestLimiter") {
+            id = "linkpoint.robolectric-test-limiter"
+            implementationClass = "app.linkpoint.buildlogic.RobolectricTestLimiterPlugin"
+        }
         register("linkpointAndroidLibrary") {
             id = "linkpoint.android-library"
             implementationClass = "app.linkpoint.buildlogic.AndroidLibraryConventionPlugin"

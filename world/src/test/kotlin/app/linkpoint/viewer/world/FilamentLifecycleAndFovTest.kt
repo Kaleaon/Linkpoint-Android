@@ -112,9 +112,9 @@ class FilamentLifecycleAndFovTest {
             src.contains("scene.skybox = reflections.activeSkybox"),
         )
 
-        val applyReadyStart = src.indexOf("private fun applyReadyReflections()")
-        val syncEnvStart = src.indexOf("private fun syncEnvironment(")
-        val syncEnvEnd = src.indexOf("private fun syncSunShadows(")
+        val applyReadyStart = src.indexOf("fun applyReadyReflections(renderer: Renderer?) {")
+        val syncEnvStart = src.indexOf("fun syncEnvironment(now: Long) {")
+        val syncEnvEnd = src.indexOf("fun syncSunShadows() {")
         assertTrue("applyReadyReflections located", applyReadyStart in 0 until syncEnvStart)
         val applyReadyBody = src.substring(applyReadyStart, syncEnvStart)
         assertTrue(
@@ -143,8 +143,8 @@ class FilamentLifecycleAndFovTest {
             syncEnv.contains("reflections.activeSkybox?.setColor("),
         )
 
-        val backdropStart = src.indexOf("private fun syncStudioBackdrop(")
-        val backdropEnd = src.indexOf("private fun syncGlow(")
+        val backdropStart = src.indexOf("fun syncStudioBackdrop(mode: StudioBackdropMode) {")
+        val backdropEnd = src.indexOf("fun syncGlow() {")
         assertTrue("syncStudioBackdrop located", backdropStart in 0 until backdropEnd)
         val backdropBody = src.substring(backdropStart, backdropEnd)
         val restoreAt = backdropBody.indexOf("scene.skybox = reflections.activeSkybox")
@@ -233,8 +233,8 @@ class FilamentLifecycleAndFovTest {
     @Test
     fun `worldRenderer surfaceChanged applies current fovDegrees and updates lastAppliedFov`() {
         val src = readWorldFile("WorldRenderer.kt")
-        val start = src.indexOf("override fun surfaceChanged(")
-        val end = src.indexOf("override fun surfaceDestroyed(")
+        val start = src.indexOf("\n    fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {")
+        val end = src.indexOf("\n    fun surfaceDestroyed(holder: SurfaceHolder) {")
         assertTrue("surfaceChanged located", start in 0 until end)
         val body = src.substring(start, end)
 

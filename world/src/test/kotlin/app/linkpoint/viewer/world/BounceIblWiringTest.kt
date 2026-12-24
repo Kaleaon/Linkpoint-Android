@@ -50,8 +50,8 @@ class BounceIblWiringTest {
     @Test
     fun `syncEnvironment updates bounceLight before IBL and preserves raw ambient for reflections`() {
         val src = readWorldFile("WorldRenderer.kt")
-        val syncStart = src.indexOf("private fun syncEnvironment(")
-        val syncEnd = src.indexOf("private fun syncSunShadows(")
+        val syncStart = src.indexOf("fun syncEnvironment(now: Long) {")
+        val syncEnd = src.indexOf("fun syncSunShadows() {")
         assertTrue("syncEnvironment located", syncStart in 0 until syncEnd)
         val syncBody = src.substring(syncStart, syncEnd)
 
@@ -74,8 +74,8 @@ class BounceIblWiringTest {
     @Test
     fun `applyReadyReflections preserves active bounce tint when installing async cubemap`() {
         val src = readWorldFile("WorldRenderer.kt")
-        val applyStart = src.indexOf("private fun applyReadyReflections()")
-        val syncStart = src.indexOf("private fun syncEnvironment(")
+        val applyStart = src.indexOf("fun applyReadyReflections(renderer: Renderer?) {")
+        val syncStart = src.indexOf("fun syncEnvironment(now: Long) {")
         assertTrue("applyReadyReflections located", applyStart in 0 until syncStart)
         val applyBody = src.substring(applyStart, syncStart)
 

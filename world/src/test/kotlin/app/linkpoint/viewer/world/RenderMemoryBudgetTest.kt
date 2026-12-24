@@ -584,7 +584,7 @@ class RenderMemoryBudgetTest {
         assertTrue("RenderBackendProbe reads MemoryInfo.totalMem", probe.contains("memInfo.totalMem"))
         assertTrue("RenderBackendProbe reads isLowRamDevice", probe.contains("isLowRamDevice"))
 
-        assertTrue("WorldRenderer uses PendingBudgetSignal", worldRenderer.contains("private val pendingBudget = PendingBudgetSignal()"))
+        assertTrue("WorldRenderer uses PendingBudgetSignal", worldRenderer.contains("internal val pendingBudget = PendingBudgetSignal()"))
         assertTrue("WorldRenderer drains pending budget on render thread", worldRenderer.contains("drainPendingBudget()"))
         assertTrue("WorldRenderer applies GPU texture budget on render thread", worldRenderer.contains("gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)"))
         assertTrue("WorldRenderer resizes Filament materials on render thread", worldRenderer.contains("materials.resizeCaches("))

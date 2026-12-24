@@ -3,8 +3,11 @@ package app.linkpoint.core
 import app.linkpoint.core.ViewerSession.BudgetEviction
 import app.linkpoint.core.ViewerSession.ChatSessionRequestResult
 import app.linkpoint.core.ViewerSession.Companion.AGENT_UPDATE_ACTIVE_MS
+import app.linkpoint.core.ViewerSession.Companion.AUTO_FIND_AGENT_MAX_BATCH_SIZE
+import app.linkpoint.core.ViewerSession.Companion.AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS
 import app.linkpoint.core.ViewerSession.Companion.DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS
 import app.linkpoint.core.ViewerSession.Companion.DEFAULT_PING_INTERVAL_MS
+import app.linkpoint.core.ViewerSession.Companion.FRIEND_LOCATION_STALE_TTL_MS
 import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
 import app.linkpoint.core.ViewerSession.Companion.HOVER_CONFIRM_EPSILON
 import app.linkpoint.core.ViewerSession.Companion.HOVER_OVERRIDE_GRACE_MS
@@ -517,6 +520,7 @@ internal class ViewerSessionMessageSyncHandler(
                         list.map { f -> if (f.id in m.ids) f.copy(online = m.online) else f }
                     }
                     if (!m.online) {
+                        pruneFriendLocations(m.ids)
                         _trackedFriendLocation.update { tracked ->
                             if (tracked != null && tracked.friendId in m.ids) {
                                 tracked.copy(
@@ -538,8 +542,9 @@ internal class ViewerSessionMessageSyncHandler(
                 is Incoming.FindAgent -> {
                     val self = agentIdBacking
                     if (self == null || m.hunterId == Messages.NULL_UUID || m.hunterId == self) {
+                        val friendEntry = _friends.value.firstOrNull { it.id == m.preyId }
                         val friendName = names[m.preyId]
-                            ?: _friends.value.firstOrNull { it.id == m.preyId }?.name
+                            ?: friendEntry?.name
                             ?: _trackedFriendLocation.value?.takeIf { it.friendId == m.preyId }?.friendName
                         val tracked = TrackedFriendLocation.fromFindAgentReply(
                             friendId = m.preyId,
@@ -548,9 +553,17 @@ internal class ViewerSessionMessageSyncHandler(
                             globalY = m.globalY,
                             updatedAtMs = System.currentTimeMillis(),
                         )
-                        _trackedFriendLocation.value = tracked
+                        val allowCache = friendEntry == null ||
+                            (friendEntry.online != false && (friendEntry.rightsHas and FriendRights.MAP) != 0)
+                        updateFriendLocationFromReply(tracked, allowCache = allowCache)
+                        if (_trackedFriendLocation.value?.friendId == m.preyId) {
+                            _trackedFriendLocation.value = tracked
+                        }
                         if (tracked.status == TrackedFriendLocation.Status.LOCATED && _state.value == ConnectionState.CONNECTED) {
-                            requestMapBlocks(tracked.gridX, tracked.gridX, tracked.gridY, tracked.gridY)
+                            val hasBlock = mapBlocksBacking[tracked.gridX to tracked.gridY]?.name?.isNotBlank() == true
+                            if (!hasBlock) {
+                                requestMapBlocks(tracked.gridX, tracked.gridX, tracked.gridY, tracked.gridY)
+                            }
                         }
                     }
                 }
@@ -1358,12 +1371,14 @@ internal class ViewerSessionMessageSyncHandler(
                     val exId = m.exFriendId
                     val exName = names[exId] ?: _friends.value.firstOrNull { it.id == exId }?.name ?: "Resident"
                     // Clear dependent tracking state before publishing friend removal.
+                    pruneFriendLocations(listOf(exId))
                     _trackedFriendLocation.update { tracked -> if (tracked?.friendId == exId) null else tracked }
                     _friends.update { list -> list.filterNot { it.id == exId } }
                     system("Friendship with $exName ended")
                 }
 
                 is Incoming.ChangeUserRights -> {
+                    val revokedMapIds = ArrayList<UUID>()
                     _friends.update { list ->
                         list.map { f ->
                             var given = f.rightsGiven
@@ -1378,7 +1393,28 @@ internal class ViewerSessionMessageSyncHandler(
                                     given = mask
                                 }
                             }
+                            if ((f.rightsHas and FriendRights.MAP) != 0 && (has and FriendRights.MAP) == 0) {
+                                val _ = revokedMapIds.add(f.id)
+                            }
                             if (given != f.rightsGiven || has != f.rightsHas) f.copy(rightsGiven = given, rightsHas = has) else f
+                        }
+                    }
+                    if (revokedMapIds.isNotEmpty()) {
+                        pruneFriendLocations(revokedMapIds)
+                        _trackedFriendLocation.update { tracked ->
+                            if (tracked != null && tracked.friendId in revokedMapIds) {
+                                tracked.copy(
+                                    status = TrackedFriendLocation.Status.UNAVAILABLE,
+                                    globalX = 0.0,
+                                    globalY = 0.0,
+                                    gridX = 0,
+                                    gridY = 0,
+                                    regionHandle = 0L,
+                                    updatedAtMs = System.currentTimeMillis(),
+                                )
+                            } else {
+                                tracked
+                            }
                         }
                     }
                 }
@@ -2177,6 +2213,8 @@ internal class ViewerSessionMessageSyncHandler(
             requireConnected()
             val friendName = names[friendId] ?: _friends.value.firstOrNull { it.id == friendId }?.name ?: "friend"
             circuit!!.send(Messages.terminateFriendship(agentId, sessionId, friendId))
+            pruneFriendLocations(listOf(friendId))
+            _trackedFriendLocation.update { tracked -> if (tracked?.friendId == friendId) null else tracked }
             _friends.update { list -> list.filterNot { it.id == friendId } }
             system("Removed $friendName from Friends")
         }
@@ -2211,6 +2249,109 @@ internal class ViewerSessionMessageSyncHandler(
                 updatedAtMs = System.currentTimeMillis(),
             )
             circuit!!.send(Messages.findAgent(agentId, friendId))
+        }
+    }
+
+    /**
+     * Send throttled `FindAgent` (Low 256) queries for visible online friends in [candidateIds] who
+     * have granted [FriendRights.MAP]. Enforces a bounded batch size, a minimum batch interval, and
+     * a per-friend staleness TTL so large friend lists do not flood the simulator UDP circuit.
+     *
+     * @return the number of `FindAgent` packets actually sent in this call.
+     */
+    fun requestFriendLocations(candidateIds: Collection<UUID>): Int {
+        with(session) {
+            if (_state.value != ConnectionState.CONNECTED) return 0
+            val activeCircuit = circuit ?: return 0
+            val self = agentIdBacking ?: return 0
+            if (candidateIds.isEmpty()) return 0
+
+            val nowMs = monotonicClock()
+            val friendsById = _friends.value.associateBy { it.id }
+            val toSend = ArrayList<UUID>(AUTO_FIND_AGENT_MAX_BATCH_SIZE)
+
+            synchronized(friendLocationsLock) {
+                if (lastAutoFindAgentBatchMs != 0L && nowMs - lastAutoFindAgentBatchMs < AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS) {
+                    return 0
+                }
+                val seen = HashSet<UUID>(candidateIds.size)
+                for (friendId in candidateIds) {
+                    if (toSend.size >= AUTO_FIND_AGENT_MAX_BATCH_SIZE) break
+                    if (!seen.add(friendId)) continue
+                    if (friendId == self) continue
+                    val friend = friendsById[friendId] ?: continue
+                    if (friend.online != true || (friend.rightsHas and FriendRights.MAP) == 0) continue
+                    val lastQueried = friendLocationLastQueriedMs[friendId]
+                    if (lastQueried != null && nowMs - lastQueried < FRIEND_LOCATION_STALE_TTL_MS) continue
+                    val _ = friendLocationLastQueriedMs.put(friendId, nowMs)
+                    val _ = toSend.add(friendId)
+                }
+                if (toSend.isNotEmpty()) {
+                    lastAutoFindAgentBatchMs = nowMs
+                    val maxTrackedTimestamps = (maxFriendLocationCacheEntries * 2).coerceAtLeast(16)
+                    while (friendLocationLastQueriedMs.size > maxTrackedTimestamps) {
+                        val eldestKey = friendLocationLastQueriedMs.entries.iterator().next().key
+                        val _ = friendLocationLastQueriedMs.remove(eldestKey)
+                    }
+                }
+            }
+
+            for (friendId in toSend) {
+                activeCircuit.send(Messages.findAgent(self, friendId))
+            }
+            return toSend.size
+        }
+    }
+
+    private fun updateFriendLocationFromReply(tracked: TrackedFriendLocation, allowCache: Boolean) {
+        with(session) {
+            val snapshot = synchronized(friendLocationsLock) {
+                if (tracked.status == TrackedFriendLocation.Status.LOCATED && allowCache) {
+                    val _ = friendLocationsBacking.put(tracked.friendId, tracked)
+                    val cap = maxFriendLocationCacheEntries.coerceAtLeast(1)
+                    while (friendLocationsBacking.size > cap) {
+                        val eldestKey = friendLocationsBacking.entries.iterator().next().key
+                        val _ = friendLocationsBacking.remove(eldestKey)
+                    }
+                    LinkedHashMap(friendLocationsBacking)
+                } else {
+                    val removed = friendLocationsBacking.remove(tracked.friendId)
+                    if (removed != null) LinkedHashMap(friendLocationsBacking) else null
+                }
+            }
+            if (snapshot != null) {
+                _friendLocations.value = snapshot
+            }
+        }
+    }
+
+    private fun pruneFriendLocations(friendIds: Collection<UUID>) {
+        with(session) {
+            if (friendIds.isEmpty()) return
+            val snapshot = synchronized(friendLocationsLock) {
+                var changed = false
+                for (friendId in friendIds) {
+                    val _ = friendLocationLastQueriedMs.remove(friendId)
+                    if (friendLocationsBacking.remove(friendId) != null) {
+                        changed = true
+                    }
+                }
+                if (changed) LinkedHashMap(friendLocationsBacking) else null
+            }
+            if (snapshot != null) {
+                _friendLocations.value = snapshot
+            }
+        }
+    }
+
+    fun clearFriendLocations() {
+        with(session) {
+            synchronized(friendLocationsLock) {
+                friendLocationsBacking.clear()
+                friendLocationLastQueriedMs.clear()
+                lastAutoFindAgentBatchMs = 0L
+            }
+            _friendLocations.value = emptyMap()
         }
     }
 

@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
 import app.linkpoint.core.ViewerSession.Companion.TASK_INVENTORY_REFRESH_DELAY_MS
+import app.linkpoint.core.image.PromotionDispatchStatus
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
 import app.linkpoint.core.llsd.Llsd
@@ -617,12 +618,12 @@ internal class ViewerSessionBuildStudioHandler(
     fun promoteLocalTextureToServerAsset(
         localTextureId: UUID,
         serverAssetId: UUID,
-    ): Int {
+    ): PromotionDispatchStatus {
         with(session) {
             val promotions = localTextures.promoteTexture(localTextureId, serverAssetId)
-            if (promotions.isEmpty()) return 0
+            if (promotions.isEmpty()) return PromotionDispatchStatus.of(boundPrims = 0, dispatchedPrims = 0)
             val byObject = promotions.groupBy { it.localId }
-            var updatedObjects = 0
+            var dispatchedObjects = 0
             for ((objLocalId, facePromotions) in byObject) {
                 val obj = scene.get(objLocalId) ?: continue
                 val te = obj.textures ?: TextureEntry(
@@ -644,12 +645,17 @@ internal class ViewerSessionBuildStudioHandler(
                 val updatedTe = TextureEntry(default = nextDefault, faces = updatedFaces)
                 if (_state.value == ConnectionState.CONNECTED && circuit != null) {
                     updateObjectTextureEntry(objLocalId, updatedTe)
+                    dispatchedObjects += 1
                 } else {
+                    // Local-only preview update: not dispatched to the simulator, so it
+                    // must not count toward a promoted-on-the-grid claim.
                     scene.updateObjectLocal(objLocalId) { it.copy(textures = updatedTe) }
                 }
-                updatedObjects += 1
             }
-            return updatedObjects
+            return PromotionDispatchStatus.of(
+                boundPrims = byObject.size,
+                dispatchedPrims = dispatchedObjects,
+            )
         }
     }
 
@@ -836,52 +842,10 @@ internal class ViewerSessionBuildStudioHandler(
     }
 
     /**
-     * Fetches Land Impact and component weights (Download, Physics, Server) for one or more
-     * in-world objects via the optional `GetObjectCost` capability. Caches parsed [ObjectCostData]
-     * on each matching [SimObject] in [scene]. Returns an empty map gracefully when disconnected,
-     * when the capability is absent, or when the request fails.
-     */
-    suspend fun requestObjectCosts(objectIds: List<UUID>): Map<UUID, ObjectCostData> {
-        with(session) {
-            val ids = objectIds.distinct()
-            if (ids.isEmpty()) return emptyMap()
-            val capUrl = _capabilities.value["GetObjectCost"]?.takeIf { it.isNotBlank() }
-                ?: return emptyMap()
-            val payload = Llsd.toXml(mapOf("object_ids" to ids)).toByteArray(Charsets.UTF_8)
-            val resp = try {
-                val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
-                http.post(
-                    url = capUrl,
-                    body = payload,
-                    contentType = "application/llsd+xml",
-                    headers = mapOf("Accept" to "application/llsd+xml"),
-                    timeoutMs = 15_000,
-                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
-                )
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                return emptyMap()
-            }
-            if (resp.status !in 200..299 || resp.body.isEmpty()) return emptyMap()
-            val root = runCatching { Llsd.parseXml(resp.body) }.getOrNull() ?: return emptyMap()
-            val parsedAll = ObjectCostData.parseAllFromLlsdResponse(root).toMutableMap()
-            if (parsedAll.isEmpty() && ids.size == 1) {
-                ObjectCostData.parseFromLlsdResponse(root, ids.first())?.let { parsedAll[ids.first()] = it }
-            }
-            for ((id, cost) in parsedAll) {
-                scene.findByFullId(id)?.let { existing ->
-                    scene.updateObjectLocal(existing.localId) { it.copy(costData = cost) }
-                }
-            }
-            return parsedAll
-        }
-    }
-
-    /**
-     * Convenience wrapper around [requestObjectCosts] for a single in-world object.
-     * Returns [CapabilityResourceResult.CapabilityUnavailable] when `GetObjectCost` is not exposed
-     * by the current simulator.
+     * Fetches Land Impact and component weights (Download, Physics, Server) for a single in-world
+     * object via the optional `GetObjectCost` capability and caches parsed [ObjectCostData] on the
+     * matching [SimObject] in [scene]. Returns [CapabilityResourceResult.CapabilityUnavailable]
+     * when `GetObjectCost` is not exposed by the current simulator.
      */
     suspend fun requestObjectCostResult(objectId: UUID): CapabilityResourceResult<ObjectCostData> {
         with(session) {

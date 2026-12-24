@@ -667,8 +667,8 @@ class SwapChainLifecycleTest {
     fun `worldRenderer guards attach teardown, surfaceChanged dimensions, and windowed doFrame surface readiness`() {
         val src = readWorldFile("WorldRenderer.kt")
 
-        val attachStart = src.indexOf("override fun attach(")
-        val attachEnd = src.indexOf("private fun dispatchViewportTap(", startIndex = attachStart)
+        val attachStart = src.indexOf("fun attach(sv: WorldSurfaceView) {")
+        val attachEnd = src.indexOf("fun attachExternalDisplay(", startIndex = attachStart)
         assertTrue("attach() located", attachStart in 0 until attachEnd)
         val attachBody = src.substring(attachStart, attachEnd)
         assertTrue(
@@ -688,8 +688,8 @@ class SwapChainLifecycleTest {
             attachBody.contains("viewportWidth = 0") && attachBody.contains("viewportHeight = 0"),
         )
 
-        val changedStart = src.indexOf("override fun surfaceChanged(")
-        val destroyedStart = src.indexOf("override fun surfaceDestroyed(")
+        val changedStart = src.indexOf("\n    fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {")
+        val destroyedStart = src.indexOf("\n    fun surfaceDestroyed(holder: SurfaceHolder) {")
         assertTrue("surfaceChanged() located", changedStart in 0 until destroyedStart)
         val changedBody = src.substring(changedStart, destroyedStart)
         val nonPositiveGuardAt = changedBody.indexOf("if (width <= 0 || height <= 0)")
@@ -705,8 +705,8 @@ class SwapChainLifecycleTest {
                 nonPositiveGuardBody.contains("viewportHeight = 0"),
         )
 
-        val doFrameStart = src.indexOf("override fun doFrame(")
-        val doFrameEnd = src.indexOf("// ---- per-frame update", startIndex = doFrameStart)
+        val doFrameStart = src.indexOf("\n    fun doFrame(frameTimeNanos: Long) {")
+        val doFrameEnd = src.indexOf("private fun recordSkippedFrameTelemetry(", startIndex = doFrameStart)
         assertTrue("doFrame() located", doFrameStart in 0 until doFrameEnd)
         val doFrameBody = src.substring(doFrameStart, doFrameEnd)
         val visibilityCheckAt = doFrameBody.indexOf("it.isVisible")
@@ -731,8 +731,8 @@ class SwapChainLifecycleTest {
     fun `worldRenderer routes surface teardown through SwapChainLifecycleCoordinator and gates update on beginFrame`() {
         val src = readWorldFile("WorldRenderer.kt")
 
-        val destroyedStart = src.indexOf("override fun surfaceDestroyed(")
-        val doFrameStart = src.indexOf("override fun doFrame(")
+        val destroyedStart = src.indexOf("\n    fun surfaceDestroyed(holder: SurfaceHolder) {")
+        val doFrameStart = src.indexOf("\n    fun doFrame(frameTimeNanos: Long) {")
         assertTrue("surfaceDestroyed and doFrame located", destroyedStart in 0 until doFrameStart)
         val surfaceDestroyedBody = src.substring(destroyedStart, doFrameStart)
 
@@ -749,7 +749,7 @@ class SwapChainLifecycleTest {
             surfaceDestroyedBody.contains("engine.createSwapChain("),
         )
 
-        val doFrameEnd = src.indexOf("// ---- per-frame update", startIndex = doFrameStart)
+        val doFrameEnd = src.indexOf("private fun recordSkippedFrameTelemetry(", startIndex = doFrameStart)
         assertTrue("doFrame body located", doFrameEnd > doFrameStart)
         val doFrameBody = src.substring(doFrameStart, doFrameEnd)
 

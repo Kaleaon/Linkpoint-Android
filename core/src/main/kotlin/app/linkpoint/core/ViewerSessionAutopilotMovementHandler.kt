@@ -805,6 +805,7 @@ internal class ViewerSessionAutopilotMovementHandler(
             mapItemLastRequestedMs.clear()
             landmarkResolutionInFlight.clear()
             _trackedFriendLocation.value = null
+            clearFriendLocations()
             pendingMapNameTarget = null
             mapBlockRequestActiveUntilMs = 0L
             synchronized(mapSearchLock) {
@@ -972,6 +973,7 @@ internal class ViewerSessionAutopilotMovementHandler(
         with(session) {
             val wrapped = CameraRig.wrapAngle(yawRadians)
             bodyYaw = wrapped
+            val _ = headingTracker.update(wrapped, force = true)
             val _ = _forcedYawEvents.tryEmit(wrapped)
         }
     }
@@ -1637,6 +1639,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                         (yawDelta < 0f && scriptCtrl.isBlocked(AgentControl.YAW_NEG))
                     if (!seated && !groundSitting && !yawBlocked) {
                         bodyYaw = yaw
+                        val _ = headingTracker.update(yaw)
                     }
                     nextFlags != prevFlags || bodyYaw != prevBodyYaw
                 }
@@ -1747,6 +1750,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 controlFlags = flags
                 if (!turnBlocked) {
                     bodyYaw = yaw
+                    val _ = headingTracker.update(yaw)
                 }
                 val clearPosture = effectiveFly || seated || groundSitting
                 _locomotion.update { cur ->

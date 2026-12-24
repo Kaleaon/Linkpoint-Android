@@ -31,7 +31,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 riggedMeshCache.totalEstimatedBytes +
                 sculptCache.totalEstimatedBytes
             return app.linkpoint.viewer.RendererMemoryResidency(
-                gpuTextureBytes = gpuTextures.textureBytesUsed,
+                gpuTextureBytes = gpuTextures.textureBytesUsed + splitSpecularGpuBytes(),
                 gpuGeometryBytes = geometryBytes,
                 pendingTrim = pendingTrim.isPending,
                 drawnCount = drawn.size,
@@ -104,6 +104,9 @@ internal class WorldRendererDiagnosticsDelegate(
             )
             reflections.trimMemory(engine, aggressive)
             gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
+            if (splitSpecularGpuCacheLazy.isInitialized()) {
+                splitSpecularGpuCache.trimMemory(aggressive)
+            }
             terrain.trimMemory(tier)
             materials.trimCaches(aggressive)
             preparedStaticCandidateCache.clear()
@@ -224,7 +227,7 @@ internal class WorldRendererDiagnosticsDelegate(
 
     private fun refreshGpuMemoryStatsAfterTrim() {
         with(host) {
-            val textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed
+            val textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes()
             val geometryBytes =
                 primCache.totalEstimatedBytes +
                     foliageCache.totalEstimatedBytes +
@@ -382,6 +385,12 @@ internal class WorldRendererDiagnosticsDelegate(
         with(host) {
             lastResolvedBudget = budget
             gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+            if (splitSpecularGpuCacheLazy.isInitialized()) {
+                splitSpecularGpuCache.resize(
+                    newMaxEntries = budget.gpuSplitSpecularCacheEntries,
+                    newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+                )
+            }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             materials.resizeCaches(
                 maxUnlit = minOf(budget.maxUnlitMaterials, tierPolicy.maxUnlitMaterialInstances),
@@ -438,6 +447,9 @@ internal class WorldRendererDiagnosticsDelegate(
                 preparedStaticCandidateCache.clear()
                 predictivePreloadCoordinator.clearWarmQueue()
                 gpuTextures.flushCachedTextures()
+                if (splitSpecularGpuCacheLazy.isInitialized()) {
+                    splitSpecularGpuCache.clear()
+                }
                 terrain.resetPbrCaches()
                 terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
             }
@@ -484,6 +496,9 @@ internal class WorldRendererDiagnosticsDelegate(
             terrain.trimMemory(aggressive = true)
             reclaimUnusedRetiredMaterials()
             gpuTextures.evictInactiveOnRegionChange()
+            if (splitSpecularGpuCacheLazy.isInitialized()) {
+                splitSpecularGpuCache.clear()
+            }
             val activeFaces = collectActiveGpuFaces()
             primCache.trim(aggressive = true, activeFaces = activeFaces)
             foliageCache.trim(aggressive = true, activeFaces = activeFaces)
