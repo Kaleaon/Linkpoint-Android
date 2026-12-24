@@ -75,12 +75,14 @@ data class LocalGridServerConfig(
     val maxHttpQueueCapacity: Int = LocalGridServer.MAX_HTTP_QUEUE_CAPACITY,
     val maxHttpBodyBytes: Int = LocalGridServer.DEFAULT_MAX_BODY_BYTES,
     val udpSocketBufferBytes: Int = LocalGridServer.DEFAULT_UDP_SOCKET_BUFFER_BYTES,
+    val maxImportedAssetBytes: Long = LocalGridServer.DEFAULT_MAX_IMPORTED_ASSET_BYTES,
 ) {
     init {
         require(maxHttpWorkers > 0) { "maxHttpWorkers must be positive" }
         require(maxHttpQueueCapacity > 0) { "maxHttpQueueCapacity must be positive" }
         require(maxHttpBodyBytes > 0) { "maxHttpBodyBytes must be positive" }
         require(udpSocketBufferBytes > 0) { "udpSocketBufferBytes must be positive" }
+        require(maxImportedAssetBytes > 0L) { "maxImportedAssetBytes must be positive" }
     }
 }
 
@@ -224,13 +226,64 @@ class LocalGridServer(
         val clientIp: String,
     )
 
+    private class ImportedAssetLruStore(private val maxBytes: Long) {
+        private val lock = Any()
+        private val entries = LinkedHashMap<UUID, ByteArray>(16, 0.75f, true)
+        private var totalBytes: Long = 0L
+
+        fun putCopy(assetId: UUID, bytes: ByteArray) {
+            val size = bytes.size.toLong()
+            val copy = if (size <= maxBytes) bytes.copyOf() else null
+            synchronized(lock) {
+                val previous = entries.remove(assetId)
+                if (previous != null) {
+                    totalBytes -= previous.size.toLong()
+                }
+                if (copy == null) return
+                evictToMaxBytesLocked(maxBytes - size)
+                entries[assetId] = copy
+                totalBytes += size
+            }
+        }
+
+        fun get(assetId: UUID): ByteArray? = synchronized(lock) {
+            entries[assetId]
+        }
+
+        fun trimToMaxBytes(targetMaxBytes: Long) {
+            synchronized(lock) {
+                evictToMaxBytesLocked(targetMaxBytes.coerceAtLeast(0L))
+            }
+        }
+
+        fun clear() {
+            synchronized(lock) {
+                entries.clear()
+                totalBytes = 0L
+            }
+        }
+
+        fun retainedBytes(): Long = synchronized(lock) { totalBytes }
+
+        fun size(): Int = synchronized(lock) { entries.size }
+
+        private fun evictToMaxBytesLocked(targetMaxBytes: Long) {
+            val iter = entries.entries.iterator()
+            while (totalBytes > targetMaxBytes && iter.hasNext()) {
+                val eldest = iter.next()
+                totalBytes -= eldest.value.size.toLong()
+                iter.remove()
+            }
+        }
+    }
+
     private val accountByName = ConcurrentHashMap<String, Account>()
     private val peerByCircuit = ConcurrentHashMap<Int, Peer>()
     private val peerByAgent = ConcurrentHashMap<UUID, Peer>()
     private val capabilityOwners = ConcurrentHashMap<String, CapabilityOwner>()
     private val loginFailures = ConcurrentHashMap<String, AuthFailureBucket>()
     private val libraryInventory = AccountInventory(LIBRARY_OWNER_ID, LIBRARY_ROOT_ID, isLibrary = true)
-    private val importedAssets = ConcurrentHashMap<UUID, ByteArray>()
+    private val importedAssets = ImportedAssetLruStore(config.maxImportedAssetBytes)
     private val sceneLock = Any()
 
     @Volatile private var sceneObjects: List<LocalScenePrim> = DEFAULT_SCENE_PRIMS
@@ -288,6 +341,9 @@ class LocalGridServer(
     internal val httpQueueCapacity: Int get() = config.maxHttpQueueCapacity
     internal val maxHttpBodyBytes: Int get() = config.maxHttpBodyBytes
     internal val targetUdpBufferBytes: Int get() = config.udpSocketBufferBytes
+    internal val maxImportedAssetBytes: Long get() = config.maxImportedAssetBytes
+    internal val importedAssetBytesTotal: Long get() = importedAssets.retainedBytes()
+    internal val importedAssetCount: Int get() = importedAssets.size()
     internal val hasCachedMapTile: Boolean get() = cachedMapTilePng != null
     internal val trackedLoginFailureCount: Int get() = loginFailures.size
     internal val currentHttpKeepAliveMs: Long get() = workers.getKeepAliveTime(TimeUnit.MILLISECONDS)
@@ -451,7 +507,7 @@ class LocalGridServer(
             parsed.assets.filterKeys { it in referencedAssetIds }
         }
         for ((assetId, asset) in assetsToImport) {
-            importedAssets[assetId] = asset.data.copyOf()
+            importedAssets.putCopy(assetId, asset.data)
         }
 
         val libraryDelta = mergeIarIntoInventory(
@@ -503,7 +559,7 @@ class LocalGridServer(
     }
 
     /** Returns a copy of raw asset bytes previously imported from an `.iar` archive, if present. */
-    fun importedAssetBytes(assetId: UUID): ByteArray? = importedAssets[assetId]?.copyOf()
+    fun importedAssetBytes(assetId: UUID): ByteArray? = importedAssets.get(assetId)?.copyOf()
 
     /** Returns a snapshot of folders currently hosted in the local grid's shared library inventory. */
     fun libraryFoldersSnapshot(): List<InventoryFolder> = synchronized(libraryInventory.lock) {
@@ -647,9 +703,19 @@ class LocalGridServer(
         }
         workers.purge()
         when (tier) {
-            MemoryTrimTier.MODERATE -> Unit
-            MemoryTrimTier.NORMAL -> workers.setKeepAliveTime(1L, TimeUnit.SECONDS)
-            MemoryTrimTier.AGGRESSIVE -> workers.setKeepAliveTime(1L, TimeUnit.MILLISECONDS)
+            MemoryTrimTier.MODERATE -> {
+                importedAssets.trimToMaxBytes(config.maxImportedAssetBytes / 2L)
+            }
+
+            MemoryTrimTier.NORMAL -> {
+                importedAssets.trimToMaxBytes(config.maxImportedAssetBytes / 4L)
+                workers.setKeepAliveTime(1L, TimeUnit.SECONDS)
+            }
+
+            MemoryTrimTier.AGGRESSIVE -> {
+                importedAssets.clear()
+                workers.setKeepAliveTime(1L, TimeUnit.MILLISECONDS)
+            }
         }
     }
 
@@ -1216,7 +1282,7 @@ class LocalGridServer(
         } catch (_: IllegalArgumentException) {
             return HttpResponse(400, "text/plain", ByteArray(0))
         }
-        val data = importedAssets[assetId] ?: return HttpResponse(404, "text/plain", ByteArray(0))
+        val data = importedAssets.get(assetId) ?: return HttpResponse(404, "text/plain", ByteArray(0))
         val contentType = when (matchedParam) {
             "texture_id" -> "image/x-j2c"
             "mesh_id" -> "application/vnd.ll.mesh"
@@ -2573,6 +2639,7 @@ class LocalGridServer(
         val udpReader: Thread?
         val openSockets: List<Socket>
         synchronized(this) {
+            importedAssets.clear()
             if (!running) return
             running = false
             synchronized(physicsLock) {
@@ -2728,6 +2795,7 @@ class LocalGridServer(
         const val MAX_HTTP_WORKERS = 16
         const val MAX_HTTP_QUEUE_CAPACITY = 32
         const val DEFAULT_MAX_BODY_BYTES = 1 * 1024 * 1024
+        const val DEFAULT_MAX_IMPORTED_ASSET_BYTES: Long = 64L * 1024L * 1024L
         const val DEFAULT_UDP_SOCKET_BUFFER_BYTES = 1 * 1024 * 1024
         const val MAX_UDP_DATAGRAM_BYTES = 4_096
         private const val MAX_BULK_UPDATE_DATAGRAM_BYTES = 1_200
