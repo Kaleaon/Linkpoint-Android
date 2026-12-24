@@ -122,7 +122,8 @@ class RlvaUiGatesTest {
         assertTrue("WorldActionSheet must check queryRlvaSitReach(", actionSheet.contains("queryRlvaSitReach("))
         assertTrue("WorldActionSheet must check canShowNames()", actionSheet.contains("canShowNames()"))
 
-        val phototools = readAppSource("app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
+        val phototools = readAppSource("app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
+            readAppSource("app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt")
         assertTrue("PhototoolsDrawer must check canSetEnvironment()", phototools.contains("canSetEnvironment()"))
         assertTrue("PhototoolsDrawer must expose phototools_rlva_env_locked tag", phototools.contains("phototools_rlva_env_locked"))
 

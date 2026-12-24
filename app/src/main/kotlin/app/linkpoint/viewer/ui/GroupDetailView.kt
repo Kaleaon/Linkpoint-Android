@@ -38,6 +38,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -409,7 +410,7 @@ internal fun GroupDetailView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.surfaceContainer)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedIconButton(
@@ -421,7 +422,7 @@ internal fun GroupDetailView(
                         contentDescription = stringResource(R.string.group_back_cd),
                     )
                 }
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)) {
                     Text(
                         text = current.name.ifBlank { "—" },
                         style = MaterialTheme.typography.titleMedium,
@@ -614,7 +615,7 @@ internal fun GroupDetailView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.surfaceContainer)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
