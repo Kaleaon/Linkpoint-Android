@@ -1,0 +1,76 @@
+{
+  "project_info": {
+    "project_number": "738812484232",
+    "project_id": "linkpoint-android",
+    "storage_bucket": "linkpoint-android.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:738812484232:android:441b4120bc3258df461d3d",
+        "android_client_info": {
+          "package_name": "app.linkpoint.viewer"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "738812484232-njp4ebbvbtkkrkv4gi36nohvcd7sgm8e.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.linkpoint.viewer",
+            "certificate_hash": "a11fe5a9e5ed94c15d0232b1dbb15f5bf422367b"
+          }
+        },
+        {
+          "client_id": "738812484232-ad12li4iqin59b7cc53rc3070us2lg56.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAzbhEfR5Hv07ir2w6IqbxYCF8jGTyreEY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "738812484232-ad12li4iqin59b7cc53rc3070us2lg56.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:738812484232:android:75bba890d2d4e8f7461d3d",
+        "android_client_info": {
+          "package_name": "com.linkpoint.apk"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "738812484232-ad12li4iqin59b7cc53rc3070us2lg56.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAzbhEfR5Hv07ir2w6IqbxYCF8jGTyreEY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "738812484232-ad12li4iqin59b7cc53rc3070us2lg56.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

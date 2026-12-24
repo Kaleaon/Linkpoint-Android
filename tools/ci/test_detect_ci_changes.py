@@ -1790,6 +1790,14 @@ class SensitivePathClassificationTest(unittest.TestCase):
     def test_security_paths(self) -> None:
         paths = [
             "app/src/main/kotlin/app/linkpoint/viewer/security/KeyGuard.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/firebase/LinkpointFirebaseAccountRepository.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/FirebaseAccountSettingsPanel.kt",
+            "app/google-services.json",
+            "firebase.json",
+            ".firebaserc",
+            "firestore.rules",
+            "firestore.indexes.json",
+            "tools/firebase-rules-tests/rules.test.mjs",
             ".github/workflows/ci.yml",
             ".github/actions/setup-android-sdk/action.yml",
             ".github/actions/setup-android-gmd/action.yml",
