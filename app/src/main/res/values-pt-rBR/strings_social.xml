@@ -291,6 +291,8 @@
         <item quantity="other">%1$d itens vestidos ou pastas contendo itens vestidos serão ignorados.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Mover demos para a lixeira?</string>
+    <string name="inventory_filter_always_sort_folders_by_name">Sempre ordenar pastas por nome</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">Manter as pastas em ordem alfabética mesmo ao ordenar por mais recentes</string>
     <string name="inventory_filter_date_days">Dias</string>
     <string name="inventory_filter_date_hours">Horas</string>
     <string name="inventory_filter_date_newer_than">Mais recente que</string>
@@ -298,12 +300,15 @@
     <string name="inventory_filter_more_types_helper">Selecionar um tipo extra limpa o filtro de categoria.</string>
     <string name="inventory_filter_section_category">Categoria (seleção única)</string>
     <string name="inventory_filter_section_date">Data</string>
+    <string name="inventory_filter_section_folder_sorting">Ordenação de pastas</string>
     <string name="inventory_filter_section_more_types">Mais tipos (seleção múltipla)</string>
     <string name="inventory_filter_section_permissions">Permissões (seleção múltipla)</string>
     <string name="inventory_filter_section_scope">Escopo</string>
     <string name="inventory_filter_since_logoff">Desde a desconexão</string>
     <string name="inventory_filter_since_logoff_fallback_summary">Sem desconexão anterior; usando o horário de login atual.</string>
     <string name="inventory_filter_since_logoff_summary">Desde o fim da sessão anterior</string>
+    <string name="inventory_filter_system_folders_to_top">Pastas do sistema no topo</string>
+    <string name="inventory_filter_system_folders_to_top_summary">Manter as pastas padrão do Second Life acima das pastas personalizadas</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filtros, %1$d ativo</item>
         <item quantity="many">Filtros, %1$d ativos</item>
@@ -478,6 +483,13 @@
     <string name="outfits_worn_attachment_touched">Tocou em %1$s.</string>
     <string name="outfits_worn_layer">%1$s · Camada %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Parte do corpo obrigatória</string>
+    <string name="parcel_action_eject_and_ban">Expulsar e banir</string>
+    <string name="parcel_action_eject_only">Apenas expulsar</string>
+    <string name="parcel_action_unfreeze">Descongelar</string>
+    <string name="parcel_eject_confirm_message">Remova este residente da sua parcela, ou expulse e adicione-o à lista de banidos da parcela.</string>
+    <string name="parcel_eject_confirm_title">Expulsar %1$s?</string>
+    <string name="parcel_freeze_confirm_message">Congele este residente no lugar em sua parcela, ou descongele-o para restaurar o movimento.</string>
+    <string name="parcel_freeze_confirm_title">Congelar %1$s?</string>
     <string name="radar_action_derender">Ocultar</string>
     <string name="radar_action_estate_ban">Banir da propriedade</string>
     <string name="radar_action_freeze">Congelar</string>

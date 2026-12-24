@@ -920,6 +920,7 @@
     <string name="world_action_derender_temp">入札者(テンプ)</string>
     <string name="world_action_drop_desc">ワールドの地面にドロップ</string>
     <string name="world_action_error_request_failed">リクエストに失敗しました</string>
+    <string name="world_action_inspect_attachments">装着物を検査</string>
     <string name="world_action_object_blocked">オブジェクトをブロックしました</string>
     <string name="world_action_object_unblocked">オブジェクトのブロックを解除しました</string>
     <string name="world_action_owner_fallback">所有者</string>
@@ -955,6 +956,10 @@
     <string name="world_action_status_friend_request_sent">フレンド申請を送信しました</string>
     <string name="world_action_status_move_to_trash_sent">ゴミ箱への移動をリクエストしました</string>
     <string name="world_action_status_no_textures_to_refresh">更新するテクスチャがありません</string>
+    <string name="world_action_status_resident_ejected">%1$sを区画から追放しました</string>
+    <string name="world_action_status_resident_ejected_banned">%1$sを区画から追放してBANしました</string>
+    <string name="world_action_status_resident_frozen">%1$sを区画上で凍結しました</string>
+    <string name="world_action_status_resident_unfrozen">%1$sの区画上での凍結を解除しました</string>
     <string name="world_action_status_return_sent">返却リクエストを送信しました</string>
     <string name="world_action_status_take_copy_sent">コピー回収リクエストを送信しました</string>
     <string name="world_action_status_take_sent">回収リクエストを送信しました</string>
@@ -1447,7 +1452,10 @@
         <item quantity="other">%1$d プリム</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">ステップ %1$d / %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">このスタジオビルドをオフラインでキューに追加するための空き容量が不足しています。</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">同期キューに追加</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">待機中のスタジオビルドの保存容量上限に達しました。空き容量を増やすには、待機中のビルドを同期または破棄してください。</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">このスタジオビルドをオフライン同期用に準備できませんでした。</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">再接続時の同期のため「%1$s」をオフライン送信トレイに追加しました。</string>
     <string name="world_build_rez_studio_plan_quote_button">アップロード料金を見積もる</string>
     <string name="world_build_rez_studio_plan_quote_error">アップロード料金を取得できませんでした：%1$s</string>
@@ -2559,6 +2567,28 @@
     <string name="world_inline_gfx_shadows_sun">太陽</string>
     <string name="world_inline_subview_cam_cd">カメラプリセット</string>
     <string name="world_inline_subview_gfx_cd">クイックグラフィック設定</string>
+    <string name="world_inspect_attachments_blacklist">ブラックリスト</string>
+    <string name="world_inspect_attachments_clear_search_cd">検索をクリア</string>
+    <string name="world_inspect_attachments_close_cd">装着物の検査を閉じる</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s 三角形 · 作成: %4$s</string>
+    <string name="world_inspect_attachments_creator_label">作成者: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">作成者のプロフィール</string>
+    <string name="world_inspect_attachments_derender_cd">%1$s を非表示</string>
+    <string name="world_inspect_attachments_derender_temp">一時的に非表示</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="other">%1$s · %2$s ARC · 装着物 %3$d 点</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">非表示</string>
+    <string name="world_inspect_attachments_loading">読み込み中…</string>
+    <string name="world_inspect_attachments_mesh_badge">メッシュ</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角形</string>
+    <string name="world_inspect_attachments_no_matches">一致する装着物がありません。</string>
+    <string name="world_inspect_attachments_owner_profile">所有者のプロフィール</string>
+    <string name="world_inspect_attachments_search_placeholder">装着物または作成者を検索</string>
+    <string name="world_inspect_attachments_sort_attach_point">装着ポイント</string>
+    <string name="world_inspect_attachments_sort_complexity">複雑さ</string>
+    <string name="world_inspect_attachments_sort_name">名前</string>
+    <string name="world_inspect_attachments_title">装着物を検査</string>
     <string name="world_inspector_action_derender">非表示にする</string>
     <string name="world_inspector_action_reset_scripts">スクリプトをリセット</string>
     <string name="world_inspector_card_geometry">変形とジオメトリ</string>

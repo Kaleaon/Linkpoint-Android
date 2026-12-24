@@ -1,0 +1,99 @@
+package app.linkpoint.viewer.data
+
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class WardrobeHygieneScannerTest {
+
+    @Test
+    fun scanSuppressesBrokenLinksWhenCrawlIncompleteAndReportsEmptyDuplicatesUnworn() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000003")
+
+        val outfitA = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val outfitADup = UUID.fromString("00000000-0000-4000-8000-000000000102")
+        val emptyOutfit = UUID.fromString("00000000-0000-4000-8000-000000000103")
+        val brokenOutfit = UUID.fromString("00000000-0000-4000-8000-000000000104")
+        val unloadedOutfit = UUID.fromString("00000000-0000-4000-8000-000000000105")
+
+        val realTarget1 = UUID.fromString("10000000-0000-4000-8000-000000000001")
+        val realTarget2 = UUID.fromString("10000000-0000-4000-8000-000000000002")
+        val missingTarget = UUID.fromString("10000000-0000-4000-8000-000000009999")
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                outfitA to InventoryFolder(outfitA, myOutfitsId, "Emerald Gala", 47, 1),
+                outfitADup to InventoryFolder(outfitADup, myOutfitsId, "Emerald Gala Copy", 47, 1),
+                emptyOutfit to InventoryFolder(emptyOutfit, myOutfitsId, "Empty Draft", 47, 1),
+                brokenOutfit to InventoryFolder(brokenOutfit, myOutfitsId, "Broken Look", 47, 1),
+                unloadedOutfit to InventoryFolder(unloadedOutfit, myOutfitsId, "Not Loaded Yet", 47, 1),
+            ),
+            items = mapOf(
+                clothingId to listOf(
+                    InventoryItem(id = realTarget1, parentId = clothingId, name = "Jacket", description = "", assetId = UUID.randomUUID(), invType = 18, assetType = 5, flags = 0),
+                    InventoryItem(id = realTarget2, parentId = clothingId, name = "Boots", description = "", assetId = UUID.randomUUID(), invType = 18, assetType = 5, flags = 0),
+                ),
+                outfitA to listOf(
+                    InventoryItem(id = UUID.randomUUID(), parentId = outfitA, name = "Jacket", description = "", assetId = realTarget1, invType = 24, assetType = 24, flags = 0),
+                    InventoryItem(id = UUID.randomUUID(), parentId = outfitA, name = "Boots", description = "", assetId = realTarget2, invType = 24, assetType = 24, flags = 0),
+                ),
+                outfitADup to listOf(
+                    InventoryItem(id = UUID.randomUUID(), parentId = outfitADup, name = "Boots", description = "", assetId = realTarget2, invType = 24, assetType = 24, flags = 0),
+                    InventoryItem(id = UUID.randomUUID(), parentId = outfitADup, name = "Jacket", description = "", assetId = realTarget1, invType = 24, assetType = 24, flags = 0),
+                ),
+                emptyOutfit to emptyList(),
+                brokenOutfit to listOf(
+                    InventoryItem(id = UUID.randomUUID(), parentId = brokenOutfit, name = "Missing Hat", description = "", assetId = missingTarget, invType = 24, assetType = 24, flags = 0),
+                ),
+            ),
+            loaded = setOf(rootId, myOutfitsId, clothingId, outfitA, outfitADup, emptyOutfit, brokenOutfit),
+        )
+
+        val nowMs = 200L * 24L * 60L * 60L * 1000L
+        val wearHistory = mapOf(
+            outfitA to OutfitWearHistory(wearCount = 3, lastWornAtMs = nowMs - 5L * 24L * 60L * 60L * 1000L),
+            outfitADup to OutfitWearHistory(wearCount = 1, lastWornAtMs = nowMs - 120L * 24L * 60L * 60L * 1000L),
+        )
+
+        val incompleteReport = WardrobeHygieneScanner.scan(
+            state = state,
+            wearHistoryByFolder = wearHistory,
+            activeBaseOutfitId = null,
+            isCrawlComplete = false,
+            nowMs = nowMs,
+        )
+        assertFalse(incompleteReport.isCrawlComplete)
+        assertTrue("Broken links must not be reported while crawl is incomplete", incompleteReport.brokenLinks.isEmpty())
+        assertEquals(listOf(emptyOutfit), incompleteReport.emptyFolders.map { it.id })
+        assertEquals(1, incompleteReport.duplicateGroups.size)
+        assertEquals(setOf(outfitA, outfitADup), incompleteReport.duplicateGroups.first().folders.map { it.id }.toSet())
+        assertEquals(
+            setOf(outfitADup, emptyOutfit, brokenOutfit, unloadedOutfit),
+            incompleteReport.unwornOutfits.map { it.folder.id }.toSet(),
+        )
+
+        val completeReport = WardrobeHygieneScanner.scan(
+            state = state,
+            wearHistoryByFolder = wearHistory,
+            activeBaseOutfitId = emptyOutfit,
+            isCrawlComplete = true,
+            nowMs = nowMs,
+        )
+        assertTrue(completeReport.isCrawlComplete)
+        assertEquals(1, completeReport.brokenLinks.size)
+        assertEquals(brokenOutfit, completeReport.brokenLinks.first().parentFolderId)
+        assertEquals("Missing Hat", completeReport.brokenLinks.first().linkItem.name)
+        assertTrue("Active outfit folder must never be flagged as an empty folder to delete", completeReport.emptyFolders.isEmpty())
+    }
+}

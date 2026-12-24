@@ -42,6 +42,7 @@ internal fun BuildStudioCreateTab(
     onRequestDelete: () -> Unit,
     onOpenRezStudioPlan: () -> Unit = {},
     onOpenImportOxp: () -> Unit = {},
+    canQueueOfflineBuild: Boolean = false,
     gridSettings: BuildGridSettings? = null,
     onUpdateGridSettings: (((BuildGridSettings) -> BuildGridSettings) -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit,
@@ -80,7 +81,7 @@ internal fun BuildStudioCreateTab(
             )
         }
     }
-    if (backend.isLiveSession && isConnected) {
+    if (backend.isLiveSession) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -88,20 +89,37 @@ internal fun BuildStudioCreateTab(
             ThemedHudChip(
                 label = stringResource(R.string.world_build_rez_studio_plan_here),
                 icon = Icons.Filled.AddBox,
-                enabled = rlvaAllowsRez,
+                enabled = !isConnected || rlvaAllowsRez,
                 onClick = onOpenRezStudioPlan,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_rez_studio_plan_here"),
             )
+            if (isConnected) {
+                ThemedHudChip(
+                    label = stringResource(R.string.world_build_import_oxp_linkset),
+                    icon = LinkpointIcons.Inventory.Archive,
+                    enabled = rlvaAllowsRez,
+                    onClick = onOpenImportOxp,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_import_oxp_linkset"),
+                )
+            }
+        }
+    } else {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
             ThemedHudChip(
-                label = stringResource(R.string.world_build_import_oxp_linkset),
-                icon = LinkpointIcons.Inventory.Archive,
-                enabled = rlvaAllowsRez,
-                onClick = onOpenImportOxp,
+                label = stringResource(R.string.world_build_rez_studio_plan_queue_offline_button),
+                icon = LinkpointIcons.Action.UploadFile,
+                enabled = canQueueOfflineBuild,
+                onClick = onOpenRezStudioPlan,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_import_oxp_linkset"),
+                    .testTag("build_queue_offline_outbox"),
             )
         }
     }

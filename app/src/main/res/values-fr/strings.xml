@@ -1393,6 +1393,21 @@
     <string name="inventory_quick_recents_collapse_cd">Réduire les éléments récents</string>
     <string name="inventory_quick_recents_expand_cd">Développer les éléments récents</string>
     <string name="inventory_redo_applied">%1$s rétabli</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="one">%1$s rétabli pour %2$d élément (%3$d en échec).</item>
+        <item quantity="many">%1$s rétabli pour %2$d éléments (%3$d en échec).</item>
+        <item quantity="other">%1$s rétabli pour %2$d éléments (%3$d en échec).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="one">%1$s rétabli pour %2$d élément (%3$d en échec, %4$d introuvables).</item>
+        <item quantity="many">%1$s rétabli pour %2$d éléments (%3$d en échec, %4$d introuvables).</item>
+        <item quantity="other">%1$s rétabli pour %2$d éléments (%3$d en échec, %4$d introuvables).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="one">%1$s rétabli pour %2$d élément (%3$d introuvables).</item>
+        <item quantity="many">%1$s rétabli pour %2$d éléments (%3$d introuvables).</item>
+        <item quantity="other">%1$s rétabli pour %2$d éléments (%3$d introuvables).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">Impossible de rétablir : l\'élément ou le dossier n\'existe plus.</string>
     <string name="inventory_search_placeholder">Rechercher tout l\'inventaire…</string>
     <string name="inventory_secondary_pane_label">Autre volet</string>
@@ -1480,6 +1495,21 @@
     <string name="inventory_undo_action_rename">le renommage</string>
     <string name="inventory_undo_action_trash">la mise à la Corbeille</string>
     <string name="inventory_undo_applied">%1$s annulé</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="one">%1$s annulé pour %2$d élément (%3$d en échec).</item>
+        <item quantity="many">%1$s annulé pour %2$d éléments (%3$d en échec).</item>
+        <item quantity="other">%1$s annulé pour %2$d éléments (%3$d en échec).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="one">%1$s annulé pour %2$d élément (%3$d en échec, %4$d introuvables).</item>
+        <item quantity="many">%1$s annulé pour %2$d éléments (%3$d en échec, %4$d introuvables).</item>
+        <item quantity="other">%1$s annulé pour %2$d éléments (%3$d en échec, %4$d introuvables).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="one">%1$s annulé pour %2$d élément (%3$d introuvables).</item>
+        <item quantity="many">%1$s annulé pour %2$d éléments (%3$d introuvables).</item>
+        <item quantity="other">%1$s annulé pour %2$d éléments (%3$d introuvables).</item>
+    </plurals>
     <string name="inventory_undo_moved">%1$s déplacé</string>
     <string name="inventory_undo_renamed">Renommé en %1$s</string>
     <string name="inventory_undo_target_missing">Impossible d\'annuler : l\'élément ou le dossier n\'existe plus.</string>

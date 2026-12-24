@@ -279,13 +279,36 @@ internal fun resolveLcarsCheckboxColors(
     ),
 )
 
+internal data class SegmentedPillSegmentLayout(
+    val logicalIndex: Int,
+    val visualIndex: Int,
+    val leftPx: Float,
+    val isFilled: Boolean,
+)
+
 internal data class SegmentedPillTrackGeometry(
     val segments: Int,
     val filledCount: Int,
     val gapPx: Float,
     val segmentWidthPx: Float,
     val segmentHeightPx: Float,
-)
+    val isRtl: Boolean = false,
+) {
+    fun visualIndexFor(logicalIndex: Int): Int = if (isRtl) (segments - 1 - logicalIndex) else logicalIndex
+
+    fun leftPxFor(logicalIndex: Int): Float = visualIndexFor(logicalIndex) * (segmentWidthPx + gapPx)
+
+    fun isFilled(logicalIndex: Int): Boolean = logicalIndex < filledCount
+
+    fun segmentLayouts(): List<SegmentedPillSegmentLayout> = List(segments) { logicalIndex ->
+        SegmentedPillSegmentLayout(
+            logicalIndex = logicalIndex,
+            visualIndex = visualIndexFor(logicalIndex),
+            leftPx = leftPxFor(logicalIndex),
+            isFilled = isFilled(logicalIndex),
+        )
+    }
+}
 
 internal fun resolveSegmentedPillTrackGeometry(
     trackWidthPx: Float,
@@ -294,6 +317,7 @@ internal fun resolveSegmentedPillTrackGeometry(
     nominalGapPx: Float,
     nominalHeightPx: Float,
     fraction: Float,
+    isRtl: Boolean = false,
 ): SegmentedPillTrackGeometry? {
     if (trackWidthPx <= 0f || trackHeightPx <= 0f || segments <= 0) return null
     val clampedFraction = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
@@ -316,6 +340,7 @@ internal fun resolveSegmentedPillTrackGeometry(
         gapPx = effectiveGapPx,
         segmentWidthPx = segmentWidthPx,
         segmentHeightPx = segmentHeightPx,
+        isRtl = isRtl,
     )
 }
 
@@ -2771,19 +2796,14 @@ fun SkinSlider(
                                 nominalGapPx = resolved.lcars.sliderSegmentGap.toPx(),
                                 nominalHeightPx = resolved.lcars.sliderSegmentHeight.toPx(),
                                 fraction = frac,
+                                isRtl = isRtl,
                             ) ?: return@Canvas
                             val pillStrokePx = resolved.controlBorderWidth.toPx()
                             val r = CornerRadius(geometry.segmentHeightPx / 2f, geometry.segmentHeightPx / 2f)
                             val top = centerY - geometry.segmentHeightPx / 2f
                             for (i in 0 until geometry.segments) {
-                                val x = resolveSliderSegmentStartX(
-                                    trackWidthPx = size.width,
-                                    segmentIndex = i,
-                                    segmentWidthPx = geometry.segmentWidthPx,
-                                    gapPx = geometry.gapPx,
-                                    isRtl = isRtl,
-                                )
-                                val isFilled = i < geometry.filledCount
+                                val x = geometry.leftPxFor(i)
+                                val isFilled = geometry.isFilled(i)
                                 drawRoundRect(
                                     color = if (isFilled) cs.primary else lp.trackFill,
                                     topLeft = Offset(x, top),

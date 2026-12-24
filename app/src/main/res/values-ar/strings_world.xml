@@ -1010,6 +1010,7 @@
     <string name="world_action_derender_temp">إخفاء العرض (مؤقت)</string>
     <string name="world_action_drop_desc">إسقاط على الأرض في العالم</string>
     <string name="world_action_error_request_failed">فشل الطلب</string>
+    <string name="world_action_inspect_attachments">فحص المرفقات</string>
     <string name="world_action_object_blocked">تم حظر الكائن</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
     <string name="world_action_owner_fallback">المالك</string>
@@ -1045,6 +1046,10 @@
     <string name="world_action_status_friend_request_sent">تم إرسال طلب الصداقة</string>
     <string name="world_action_status_move_to_trash_sent">تم إرسال طلب النقل إلى سلة المهملات</string>
     <string name="world_action_status_no_textures_to_refresh">لا توجد خامات لتحديثها</string>
+    <string name="world_action_status_resident_ejected">تم طرد %1$s من القطعة</string>
+    <string name="world_action_status_resident_ejected_banned">تم طرد %1$s وحظره من القطعة</string>
+    <string name="world_action_status_resident_frozen">تم تجميد %1$s في القطعة</string>
+    <string name="world_action_status_resident_unfrozen">تم إلغاء تجميد %1$s في القطعة</string>
     <string name="world_action_status_return_sent">تم إرسال طلب الإعادة</string>
     <string name="world_action_status_take_copy_sent">تم إرسال طلب أخذ نسخة</string>
     <string name="world_action_status_take_sent">تم إرسال طلب الأخذ</string>
@@ -1807,7 +1812,10 @@
         <item quantity="other">%1$d كائن</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">الخطوة %1$d من %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">لا توجد مساحة تخزين حرة كافية على الجهاز لإدراج بناء الاستوديو هذا في قائمة الانتظار دون اتصال.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">إضافة لقائمة المزامنة</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">تم بلوغ حد التخزين لبناءات الاستوديو المنتظرة. قم بمزامنة أو تجاهل البناءات المنتظرة لتحرير المساحة.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">تعذر تجهيز بناء الاستوديو هذا للمزامنة دون اتصال.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">تمت إضافة \"%1$s\" إلى صندوق الصادر للمزامنة عند إعادة الاتصال.</string>
     <string name="world_build_rez_studio_plan_quote_button">تقدير رسوم الرفع</string>
     <string name="world_build_rez_studio_plan_quote_error">تعذر تقدير رسوم الرفع: %1$s</string>
@@ -3064,6 +3072,33 @@
     <string name="world_inline_gfx_shadows_sun">الشمس</string>
     <string name="world_inline_subview_cam_cd">إعدادات الكاميرا المسبقة</string>
     <string name="world_inline_subview_gfx_cd">عناصر التحكم السريع بالرسوميات</string>
+    <string name="world_inspect_attachments_blacklist">القائمة السوداء</string>
+    <string name="world_inspect_attachments_clear_search_cd">مسح البحث</string>
+    <string name="world_inspect_attachments_close_cd">إغلاق فحص المرفقات</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s مثلث · بواسطة %4$s</string>
+    <string name="world_inspect_attachments_creator_label">المنشئ: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">ملف المنشئ</string>
+    <string name="world_inspect_attachments_derender_cd">إخفاء %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">إخفاء مؤقت</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="zero">%1$s · %2$s ARC · %3$d مرفق</item>
+        <item quantity="one">%1$s · %2$s ARC · مرفق واحد (%3$d)</item>
+        <item quantity="two">%1$s · %2$s ARC · مرفقان (%3$d)</item>
+        <item quantity="few">%1$s · %2$s ARC · %3$d مرفقات</item>
+        <item quantity="many">%1$s · %2$s ARC · %3$d مرفقاً</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d مرفق</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">مخفي</string>
+    <string name="world_inspect_attachments_loading">جارٍ التحميل…</string>
+    <string name="world_inspect_attachments_mesh_badge">شبكة</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s مثلث</string>
+    <string name="world_inspect_attachments_no_matches">لا توجد مرفقات مطابقة.</string>
+    <string name="world_inspect_attachments_owner_profile">ملف المالك</string>
+    <string name="world_inspect_attachments_search_placeholder">البحث في المرفقات أو المنشئين</string>
+    <string name="world_inspect_attachments_sort_attach_point">نقطة الإرفاق</string>
+    <string name="world_inspect_attachments_sort_complexity">التعقيد</string>
+    <string name="world_inspect_attachments_sort_name">الاسم</string>
+    <string name="world_inspect_attachments_title">فحص المرفقات</string>
     <string name="world_inspector_action_derender">إخفاء</string>
     <string name="world_inspector_action_reset_scripts">إعادة ضبط السكربتات</string>
     <string name="world_inspector_card_geometry">التحويل والهندسة</string>

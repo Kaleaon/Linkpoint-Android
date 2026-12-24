@@ -291,6 +291,8 @@
         <item quantity="other">%1$d éléments portés ou dossiers contenant des éléments portés seront ignorés.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Mettre les démos à la corbeille ?</string>
+    <string name="inventory_filter_always_sort_folders_by_name">Toujours trier les dossiers par nom</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">Garder les dossiers triés par ordre alphabétique même lors du tri par date</string>
     <string name="inventory_filter_date_days">Jours</string>
     <string name="inventory_filter_date_hours">Heures</string>
     <string name="inventory_filter_date_newer_than">Plus récent que</string>
@@ -298,12 +300,15 @@
     <string name="inventory_filter_more_types_helper">La sélection d\'un type supplémentaire efface le filtre de catégorie.</string>
     <string name="inventory_filter_section_category">Catégorie (sélection unique)</string>
     <string name="inventory_filter_section_date">Date</string>
+    <string name="inventory_filter_section_folder_sorting">Tri des dossiers</string>
     <string name="inventory_filter_section_more_types">Autres types (sélection multiple)</string>
     <string name="inventory_filter_section_permissions">Permissions (sélection multiple)</string>
     <string name="inventory_filter_section_scope">Portée</string>
     <string name="inventory_filter_since_logoff">Depuis la déconnexion</string>
     <string name="inventory_filter_since_logoff_fallback_summary">Aucune déconnexion précédente ; heure de connexion actuelle utilisée.</string>
     <string name="inventory_filter_since_logoff_summary">Depuis la fin de la session précédente</string>
+    <string name="inventory_filter_system_folders_to_top">Dossiers système en haut</string>
+    <string name="inventory_filter_system_folders_to_top_summary">Garder les dossiers Second Life par défaut au-dessus des dossiers personnalisés</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filtres, %1$d actif</item>
         <item quantity="many">Filtres, %1$d actifs</item>
@@ -478,6 +483,13 @@
     <string name="outfits_worn_attachment_touched">%1$s touché.</string>
     <string name="outfits_worn_layer">%1$s · Couche %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Partie du corps requise</string>
+    <string name="parcel_action_eject_and_ban">Expulser et bannir</string>
+    <string name="parcel_action_eject_only">Expulser uniquement</string>
+    <string name="parcel_action_unfreeze">Dégeler</string>
+    <string name="parcel_eject_confirm_message">Retirez ce résident de votre parcelle, ou expulsez-le et ajoutez-le à la liste des bannis de la parcelle.</string>
+    <string name="parcel_eject_confirm_title">Expulser %1$s ?</string>
+    <string name="parcel_freeze_confirm_message">Gelez ce résident sur place sur votre parcelle, ou dégelez-le pour rétablir ses déplacements.</string>
+    <string name="parcel_freeze_confirm_title">Geler %1$s ?</string>
     <string name="radar_action_derender">Masquer</string>
     <string name="radar_action_estate_ban">Bannir du domaine</string>
     <string name="radar_action_freeze">Figer</string>
