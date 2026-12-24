@@ -1305,6 +1305,16 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Loading</string>
     <string name="shell_crystal_logo_content_description">Linkpoint crystal logo</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d FPS</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Offline</string>
+    <string name="shell_cyberpunk_telemetry_status_online">Online</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Reconnecting</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Simulator lagging</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Simulator healthy</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Simulator warning</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Connecting</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Frame rate: %1$s, Status: %2$s, Region: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Unavailable</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // LOCKED</string>
     <string name="shell_design_pack_link">LINK</string>
