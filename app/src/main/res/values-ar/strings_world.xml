@@ -3797,6 +3797,8 @@
     <string name="world_phototools_panel_title">استوديو أدوات التصوير</string>
     <string name="world_phototools_passthrough_camera_error">تعذّر بدء معاينة الكاميرا.</string>
     <string name="world_phototools_passthrough_hint">أمِل للتأطير، اسحب للتدوير أو الرفع، قرّب للتكبير، انقر لإعادة التوسيط.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">تم إيقاف تمرير الكاميرا مؤقتًا أثناء تفعيل موفر البطارية.</string>
+    <string name="world_phototools_passthrough_paused_memory">تم إيقاف تمرير الكاميرا مؤقتًا لتحرير الذاكرة.</string>
     <string name="world_phototools_passthrough_paused_thermal">تم إيقاف تمرير الكاميرا مؤقتًا بسبب ارتفاع حرارة الجهاز.</string>
     <string name="world_phototools_passthrough_recenter">إعادة التوسيط</string>
     <string name="world_phototools_passthrough_switch_camera_front">الكاميرا الأمامية</string>

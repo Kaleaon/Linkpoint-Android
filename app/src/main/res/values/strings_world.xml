@@ -3355,6 +3355,8 @@
     <string name="world_phototools_panel_title">Phototools Studio</string>
     <string name="world_phototools_passthrough_camera_error">Camera preview could not start.</string>
     <string name="world_phototools_passthrough_hint">Tilt to frame, drag to turn or raise, pinch to scale, tap to recenter.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Camera Passthrough paused while Battery Saver is active.</string>
+    <string name="world_phototools_passthrough_paused_memory">Camera Passthrough paused to free memory.</string>
     <string name="world_phototools_passthrough_paused_thermal">Camera Passthrough paused while device temperature is high.</string>
     <string name="world_phototools_passthrough_recenter">Recenter</string>
     <string name="world_phototools_passthrough_switch_camera_front">Front camera</string>

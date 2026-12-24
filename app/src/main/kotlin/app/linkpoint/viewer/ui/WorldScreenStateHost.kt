@@ -504,6 +504,7 @@ internal class WorldScreenState(
     )
     var passthroughPermissionDenied by mutableStateOf(false)
     var passthroughCameraError by mutableStateOf<String?>(null)
+    var passthroughMemoryTrimPaused by mutableStateOf(false)
     var passthroughNoticeOverride by mutableStateOf<String?>(null)
     var passthroughPreviewViewRef by mutableStateOf<PreviewView?>(null)
     var arCoreAvailability by mutableStateOf(ArCoreAvailabilityStatus.UNKNOWN)
@@ -724,6 +725,7 @@ internal class WorldScreenState(
             stereoPreviewEnabled = stereoEnabled,
             batterySaver = effectiveBatterySaver,
             isThermalThrottling = thermalThrottlingActive,
+            memoryTrimPaused = passthroughMemoryTrimPaused,
         )
     val cameraPassthroughNotice: String?
         get() = passthroughCameraError
@@ -735,6 +737,7 @@ internal class WorldScreenState(
 
     fun selectStudioBackdrop(backdrop: StudioBackdropMode) {
         passthroughCameraError = null
+        passthroughMemoryTrimPaused = false
         passthroughNoticeOverride = null
         if (!backdrop.isTransparentPassthrough) {
             passthroughPermissionDenied = false
@@ -801,6 +804,7 @@ internal class WorldScreenState(
         }
         arCoreSessionFailed = false
         arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
+        passthroughMemoryTrimPaused = false
         selectStudioBackdrop(StudioBackdropMode.WORLD)
     }
 
@@ -1250,8 +1254,20 @@ internal class WorldScreenState(
                 if (hideHudBeforeSnapshotCapture || suppressSplitForCapture) {
                     delay(80)
                 }
+                val passthroughMaxLongEdgePx = if (cameraPassthroughState.isCameraXActive) {
+                    resolvePassthroughSnapshotMaxLongEdgePx(deviceTier)
+                } else {
+                    0
+                }
                 val passthroughBgProvider: (suspend () -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
-                    { passthroughPreviewViewRef?.let { previewView -> capturePassthroughPreviewBitmap(previewView) } }
+                    {
+                        passthroughPreviewViewRef?.let { previewView ->
+                            capturePassthroughPreviewBitmap(
+                                previewView = previewView,
+                                maxLongEdgePx = passthroughMaxLongEdgePx,
+                            )
+                        }
+                    }
                 } else {
                     null
                 }
@@ -1262,6 +1278,7 @@ internal class WorldScreenState(
                     batterySaver = effectiveBatterySaver,
                     passthroughCameraBackgroundProvider = passthroughBgProvider,
                     thermalProtectionActive = thermalProtectionActive,
+                    maxLongEdgePx = passthroughMaxLongEdgePx,
                 )
                 if (bmp != null) {
                     val activeGrade = app.linkpoint.core.scene.CinematicLook.resolve(host.cinematicLook.value)
@@ -1281,6 +1298,7 @@ internal class WorldScreenState(
                             batterySaver = effectiveBatterySaver,
                             passthroughCameraBackgroundProvider = passthroughBgProvider,
                             thermalProtectionActive = thermalProtectionActive,
+                            maxLongEdgePx = passthroughMaxLongEdgePx,
                         )
                     } else {
                         null
@@ -1670,6 +1688,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                     passthroughPermissionDenied = false
                     passthroughNoticeOverride = null
                     passthroughCameraError = null
+                    passthroughMemoryTrimPaused = false
                     host.updateCinematicLook(
                         CameraPassthroughPolicy.resolveBackdropSelection(
                             current = this.cinematicLook,
@@ -1703,6 +1722,9 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
             override fun onTrimMemory(level: Int) {
                 if (mapTrimMemoryLevel(level, deviceTier) != null) {
                     clearHudLoupeSession()
+                    if (cameraPassthroughState.isCameraXActive) {
+                        passthroughMemoryTrimPaused = true
+                    }
                 }
             }
 
@@ -1711,6 +1733,9 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
             @Deprecated("Deprecated in Android ComponentCallbacks")
             override fun onLowMemory() {
                 clearHudLoupeSession()
+                if (cameraPassthroughState.isCameraXActive) {
+                    passthroughMemoryTrimPaused = true
+                }
             }
         }
         ctx.registerComponentCallbacks(trimCallbacks)
@@ -1754,6 +1779,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
         } else if (!cinematicLook.studioBackdrop.isTransparentPassthrough) {
             arCoreSessionFailed = false
             arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
+            passthroughMemoryTrimPaused = false
         }
     }
     LaunchedEffect(
@@ -1772,6 +1798,13 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
     LaunchedEffect(host) {
         host.hudLoupeTrimSignal.drop(1).collect {
             releaseHudLoupeSnapshotBitmap()
+        }
+    }
+    LaunchedEffect(host) {
+        host.cameraPassthroughTrimSignal.drop(1).collect {
+            if (cameraPassthroughState.isCameraXActive) {
+                passthroughMemoryTrimPaused = true
+            }
         }
     }
     DisposableEffect(owner) {
@@ -2554,6 +2587,8 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
 
 internal const val HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX = 640
 internal const val HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX = 1080
+internal const val PASSTHROUGH_SNAPSHOT_MAX_LONG_EDGE_CONSTRAINED_PX = 1280
+internal const val PASSTHROUGH_SNAPSHOT_MAX_LONG_EDGE_STANDARD_PX = 1920
 
 internal fun resolveHudLoupeMaxLongEdgePx(
     deviceTier: DeviceTier,
@@ -2562,6 +2597,13 @@ internal fun resolveHudLoupeMaxLongEdgePx(
     HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX
 } else {
     HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX
+}
+
+internal fun resolvePassthroughSnapshotMaxLongEdgePx(
+    deviceTier: DeviceTier,
+): Int = when (deviceTier) {
+    DeviceTier.CONSTRAINED -> PASSTHROUGH_SNAPSHOT_MAX_LONG_EDGE_CONSTRAINED_PX
+    DeviceTier.STANDARD, DeviceTier.HIGH_END -> PASSTHROUGH_SNAPSHOT_MAX_LONG_EDGE_STANDARD_PX
 }
 
 internal fun isSevereAdaptiveFrameBudget(stats: WorldStats): Boolean {
@@ -2584,6 +2626,12 @@ internal fun resolveCameraPassthroughNoticeRes(
 
     CameraPassthroughUnavailableReason.THERMAL_THROTTLED ->
         R.string.world_phototools_passthrough_paused_thermal
+
+    CameraPassthroughUnavailableReason.BATTERY_SAVER ->
+        R.string.world_phototools_passthrough_paused_battery_saver
+
+    CameraPassthroughUnavailableReason.MEMORY_TRIMMED ->
+        R.string.world_phototools_passthrough_paused_memory
 
     CameraPassthroughUnavailableReason.NONE -> when (arCoreFallbackReason) {
         ArCoreFallbackReason.FRONT_CAMERA ->

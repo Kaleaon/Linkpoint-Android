@@ -46,6 +46,7 @@ internal fun WorldScreenState.WorldViewportSurface(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("world_camera_passthrough_preview"),
+                deviceTier = deviceTier,
             )
         }
         key(renderEngineBackend, filamentGraphicsApi, transparentSurfaceActive) {

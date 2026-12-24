@@ -2173,7 +2173,7 @@ object SnapshotCapture {
         return cleaned.ifBlank { "Linkpoint_${timestamp()}" }
     }
 
-    internal fun computeBoundedCaptureDimensions(
+    fun computeBoundedCaptureDimensions(
         srcW: Int,
         srcH: Int,
         maxLongEdgePx: Int,
@@ -2185,6 +2185,25 @@ object SnapshotCapture {
         val dstW = (srcW * scale).roundToInt().coerceAtLeast(1)
         val dstH = (srcH * scale).roundToInt().coerceAtLeast(1)
         return dstW to dstH
+    }
+
+    /**
+     * Downscale [bitmap] proportionally so its longest edge does not exceed [maxLongEdgePx].
+     * Returns [bitmap] unchanged when [maxLongEdgePx] <= 0 or already within bounds; otherwise
+     * recycles [bitmap] after creating the scaled copy.
+     */
+    fun scaleBitmapToMaxLongEdge(
+        bitmap: Bitmap,
+        maxLongEdgePx: Int,
+    ): Bitmap {
+        if (maxLongEdgePx <= 0 || bitmap.isRecycled) return bitmap
+        val (dstW, dstH) = computeBoundedCaptureDimensions(bitmap.width, bitmap.height, maxLongEdgePx)
+        if (dstW == bitmap.width && dstH == bitmap.height) return bitmap
+        val scaled = bitmap.scale(dstW, dstH)
+        if (scaled !== bitmap && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+        return scaled
     }
 
     /** Capture one RGBA bitmap from [surfaceView] using PixelCopy, preserving [preferredColorSpace] when supplied. */
@@ -2302,9 +2321,13 @@ object SnapshotCapture {
 
     /**
      * Composite a transparent 3D RGBA [foregroundOverlay] on top of a live CameraX
-     * [cameraBackground] bitmap using center-crop aspect-fill for the camera background and
-     * standard `SRC_OVER` alpha blending for the 3D subject so mixed-reality snapshots have no
-     * black cutouts, clipped alpha, or aspect-ratio distortion.
+     * [cameraBackground] bitmap using center-crop aspect-fill for the camera background so
+     * mixed-reality snapshots have no black cutouts, clipped alpha, or aspect-ratio distortion.
+     *
+     * When [foregroundOverlay] is mutable `ARGB_8888` and matches [preferredColorSpace] (or none
+     * is requested), draws [cameraBackground] behind [foregroundOverlay] in place with
+     * `PorterDuff.Mode.DST_OVER` to avoid allocating a third full-display bitmap. Otherwise falls
+     * back safely to allocating an output bitmap with `SRC_OVER` compositing.
      */
     fun compositePassthroughBitmaps(
         cameraBackground: Bitmap,
@@ -2313,12 +2336,6 @@ object SnapshotCapture {
     ): Bitmap {
         val outW = foregroundOverlay.width.coerceAtLeast(1)
         val outH = foregroundOverlay.height.coerceAtLeast(1)
-        val out = if (preferredColorSpace != null) {
-            createBitmap(outW, outH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
-        } else {
-            createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-        }
-        val canvas = android.graphics.Canvas(out)
         val bgW = cameraBackground.width.coerceAtLeast(1).toFloat()
         val bgH = cameraBackground.height.coerceAtLeast(1).toFloat()
         val scale = maxOf(outW / bgW, outH / bgH)
@@ -2326,15 +2343,30 @@ object SnapshotCapture {
         val drawH = bgH * scale
         val left = (outW - drawW) * 0.5f
         val top = (outH - drawH) * 0.5f
+        val bgRect = android.graphics.RectF(left, top, left + drawW, top + drawH)
+        val canCompositeInPlace = foregroundOverlay.isMutable &&
+            foregroundOverlay.config == Bitmap.Config.ARGB_8888 &&
+            (preferredColorSpace == null || foregroundOverlay.colorSpace == preferredColorSpace)
+        if (canCompositeInPlace) {
+            val canvas = android.graphics.Canvas(foregroundOverlay)
+            val bgPaint = android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG,
+            ).apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OVER)
+            }
+            canvas.drawBitmap(cameraBackground, null, bgRect, bgPaint)
+            return foregroundOverlay
+        }
+        val out = if (preferredColorSpace != null) {
+            createBitmap(outW, outH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
+        } else {
+            createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        }
+        val canvas = android.graphics.Canvas(out)
         val bgPaint = android.graphics.Paint(
             android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG,
         )
-        canvas.drawBitmap(
-            cameraBackground,
-            null,
-            android.graphics.RectF(left, top, left + drawW, top + drawH),
-            bgPaint,
-        )
+        canvas.drawBitmap(cameraBackground, null, bgRect, bgPaint)
         val fgPaint = android.graphics.Paint(
             android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG,
         )
@@ -2352,12 +2384,14 @@ object SnapshotCapture {
         surfaceView: SurfaceView,
         cameraBackgroundProvider: suspend () -> Bitmap?,
         preferredColorSpace: ColorSpace? = null,
+        maxLongEdgePx: Int = 0,
     ): Bitmap? = capturePassthroughCompositeBitmapInternal(
         cameraBackgroundProvider = cameraBackgroundProvider,
         overlayProvider = {
             captureSurfaceBitmap(
                 surfaceView = surfaceView,
                 preferredColorSpace = preferredColorSpace,
+                maxLongEdgePx = maxLongEdgePx,
             )
         },
         preferredColorSpace = preferredColorSpace,
@@ -2384,15 +2418,17 @@ object SnapshotCapture {
             return overlay
         }
         return withContext(compositeDispatcher) {
+            var composited: Bitmap? = null
             try {
-                compositePassthroughBitmaps(
+                composited = compositePassthroughBitmaps(
                     cameraBackground = cameraBg,
                     foregroundOverlay = overlay,
                     preferredColorSpace = preferredColorSpace,
                 )
+                composited
             } finally {
                 if (!cameraBg.isRecycled) cameraBg.recycle()
-                if (!overlay.isRecycled) overlay.recycle()
+                if (composited !== overlay && !overlay.isRecycled) overlay.recycle()
             }
         }
     }

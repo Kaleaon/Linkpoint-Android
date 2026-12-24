@@ -3317,6 +3317,8 @@
     <string name="world_phototools_panel_title">Phototools-Studio</string>
     <string name="world_phototools_passthrough_camera_error">Kameravorschau konnte nicht gestartet werden.</string>
     <string name="world_phototools_passthrough_hint">Neigen zum Ausrichten, ziehen zum Drehen oder Anheben, aufziehen zum Skalieren, tippen zum Zentrieren.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Kamera-Passthrough im Energiesparmodus pausiert.</string>
+    <string name="world_phototools_passthrough_paused_memory">Kamera-Passthrough zur Speicherfreigabe pausiert.</string>
     <string name="world_phototools_passthrough_paused_thermal">Kamera-Passthrough wegen hoher Gerätetemperatur pausiert.</string>
     <string name="world_phototools_passthrough_recenter">Zentrieren</string>
     <string name="world_phototools_passthrough_switch_camera_front">Frontkamera</string>

@@ -3437,6 +3437,8 @@
     <string name="world_phototools_panel_title">Studio Phototools</string>
     <string name="world_phototools_passthrough_camera_error">Impossible de démarrer l’aperçu de la caméra.</string>
     <string name="world_phototools_passthrough_hint">Inclinez pour cadrer, glissez pour tourner ou lever, pincez pour redimensionner, touchez pour recentrer.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Caméra transparente mise en pause pendant l’économiseur de batterie.</string>
+    <string name="world_phototools_passthrough_paused_memory">Caméra transparente mise en pause pour libérer de la mémoire.</string>
     <string name="world_phototools_passthrough_paused_thermal">Caméra transparente mise en pause en raison d’une température élevée.</string>
     <string name="world_phototools_passthrough_recenter">Recentrer</string>
     <string name="world_phototools_passthrough_switch_camera_front">Caméra frontale</string>

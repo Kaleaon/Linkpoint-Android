@@ -3557,6 +3557,8 @@
     <string name="world_phototools_panel_title">Фотостудия</string>
     <string name="world_phototools_passthrough_camera_error">Не удалось запустить предпросмотр камеры.</string>
     <string name="world_phototools_passthrough_hint">Наклоняйте для кадрирования, тяните для поворота или подъёма, сводите пальцы для масштаба, коснитесь для центрирования.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Сквозная камера приостановлена в режиме энергосбережения.</string>
+    <string name="world_phototools_passthrough_paused_memory">Сквозная камера приостановлена для освобождения памяти.</string>
     <string name="world_phototools_passthrough_paused_thermal">Сквозная камера приостановлена из-за перегрева устройства.</string>
     <string name="world_phototools_passthrough_recenter">По центру</string>
     <string name="world_phototools_passthrough_switch_camera_front">Фронтальная камера</string>
