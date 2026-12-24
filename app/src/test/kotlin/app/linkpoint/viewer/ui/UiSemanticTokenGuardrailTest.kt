@@ -4673,4 +4673,103 @@ class UiSemanticTokenGuardrailTest {
             hits.map { it.first },
         )
     }
+
+    private val themedSurfaceCallRegex = Regex("""\bThemedSurface\s*\(""")
+    private val panelSurfaceRoleRegex = Regex("""\brole\s*=\s*ThemedSurfaceRole\.PANEL\b""")
+    private val panelSurfaceOverrideArgRegex = Regex("""\b(shape|borderColor)\s*=""")
+
+    private fun findRootPanelSurfaceOverrideViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        var idx = 0
+        while (idx < lines.size) {
+            val trimmed = lines[idx].trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                idx++
+                continue
+            }
+            val match = themedSurfaceCallRegex.find(lines[idx])
+            if (match == null) {
+                idx++
+                continue
+            }
+            var parenDepth = 0
+            var endIdx = idx
+            var sawOpenParen = false
+            loop@ while (endIdx < lines.size) {
+                val scanLine = lines[endIdx]
+                for (ch in scanLine) {
+                    if (ch == '(') {
+                        parenDepth++
+                        sawOpenParen = true
+                    } else if (ch == ')') {
+                        parenDepth--
+                        if (sawOpenParen && parenDepth == 0) {
+                            break@loop
+                        }
+                    }
+                }
+                endIdx++
+            }
+            val blockEnd = endIdx.coerceAtMost(lines.lastIndex)
+            val isPanelRole = (idx..blockEnd).any { panelSurfaceRoleRegex.find(lines[it]) != null }
+            if (isPanelRole) {
+                for (lineIdx in idx..blockEnd) {
+                    val lineTrimmed = lines[lineIdx].trim()
+                    if (lineTrimmed.startsWith("//") || lineTrimmed.startsWith("*")) continue
+                    val overrideMatch = panelSurfaceOverrideArgRegex.find(lines[lineIdx])
+                    if (overrideMatch != null) {
+                        violations += "$relPath:${lineIdx + 1}: ${overrideMatch.groupValues[1]} override on PANEL ThemedSurface ($lineTrimmed)"
+                    }
+                }
+            }
+            idx = blockEnd + 1
+        }
+        return violations
+    }
+
+    @Test
+    fun wardrobeHygieneDrawerRootPanelUsesPackTokensWithoutShapeOrBorderOverrides() {
+        val uiDir = resolveUiDir()
+        val drawerFile = File(uiDir, "WardrobeHygieneDrawer.kt")
+        assertTrue("Expected WardrobeHygieneDrawer.kt to exist", drawerFile.isFile)
+        val lines = readSourceLines(drawerFile)
+        assertTrue(
+            "Expected WardrobeHygieneDrawer.kt to render a root ThemedSurface with ThemedSurfaceRole.PANEL",
+            lines.any { panelSurfaceRoleRegex.find(it) != null },
+        )
+        val violations = findRootPanelSurfaceOverrideViolations("WardrobeHygieneDrawer.kt", lines)
+        assertTrue(
+            "WardrobeHygieneDrawer.kt must let ThemedSurface(role = ThemedSurfaceRole.PANEL) resolve " +
+                "look.panelShape and look.panelBorder from the active layout pack instead of overriding " +
+                "shape or borderColor:\n" + violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rootPanelSurfaceOverrideGuardrailFlagsShapeAndBorderColorOverridesOnlyOnPanelRole() {
+        val sampleLines = listOf(
+            "ThemedSurface(",
+            "    role = ThemedSurfaceRole.PANEL,",
+            "    shape = MaterialTheme.shapes.large,",
+            "    borderColor = cs.outlineVariant.copy(alpha = 0.45f),",
+            ") {",
+            "    ThemedSurface(",
+            "        shape = LocalLinkpointLook.current.badgeShape,",
+            "        containerColor = cs.tertiaryContainer,",
+            "    ) {}",
+            "}",
+        )
+        val violations = findRootPanelSurfaceOverrideViolations("WardrobeHygieneDrawer.kt", sampleLines)
+        assertEquals(
+            "Expected only lines 3 and 4 on the PANEL ThemedSurface to be flagged, got: $violations",
+            2,
+            violations.size,
+        )
+        assertTrue(violations[0].startsWith("WardrobeHygieneDrawer.kt:3: shape override"))
+        assertTrue(violations[1].startsWith("WardrobeHygieneDrawer.kt:4: borderColor override"))
+    }
 }
