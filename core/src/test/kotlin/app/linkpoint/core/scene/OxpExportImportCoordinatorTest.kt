@@ -589,7 +589,7 @@ class OxpExportImportCoordinatorTest {
         val fetchedRaw = ArrayList<UUID>()
         val fakeSession = FakeOxpExportSession(
             selfId = creatorId,
-            gridPlatform = GridPlatform.SECOND_LIFE,
+            gridPlatform = GridPlatform.OPENSIM,
             scene = scene,
             objectProperties = MutableStateFlow(
                 mapOf(
