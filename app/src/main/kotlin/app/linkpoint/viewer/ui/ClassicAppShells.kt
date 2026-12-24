@@ -46,6 +46,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.Locale
@@ -185,6 +187,7 @@ internal fun WinampClassicShell(
                     .shadow(chromeElevation, RectangleShape)
                     .bevel3DFrame(sunken = false, doubleBevel = false)
                     .testTag("shell_winamp_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
                     vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
@@ -239,6 +242,7 @@ internal fun WinampClassicShell(
             hideBottomBarOnWide = !state.isDesktopMode,
             hideBottomBarOnIme = !state.isDesktopMode,
             hideTopBarWhenHeaderMerged = !state.isDesktopMode,
+            consumeStartInsetForRail = showStartRail,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -492,7 +496,7 @@ private fun WinampTransportTabButton(
             .background(if (active) cs.background else cs.surfaceContainer)
             .bevel3DFrame(sunken = active, doubleBevel = false)
             .shellTabSelectable(selected = active, shape = indicatorShape, onClick = onClick)
-            .padding(horizontal = if (isScrollable) 10.dp else 4.dp, vertical = if (compactHorizontal) 2.dp else 3.dp)
+            .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 4.dp, vertical = if (compactHorizontal) 2.dp else 3.dp)
             .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,
     ) {
@@ -597,6 +601,7 @@ internal fun Win95ClassicShell(
                     .shadow(chromeElevation, RectangleShape)
                     .bevel3DFrame(sunken = false)
                     .testTag("shell_win95_compact_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(4.dp, 8.dp)),
                 baseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
                 baseItemHeight = 48.dp,
@@ -659,6 +664,7 @@ internal fun Win95ClassicShell(
             hideBottomBarOnWide = false,
             hideBottomBarOnIme = !state.isDesktopMode,
             hideTopBarWhenHeaderMerged = !state.isDesktopMode,
+            consumeStartInsetForRail = showCompactRail,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -696,7 +702,7 @@ internal fun Win95ClassicShell(
                                         listOf(cs.primary, cs.primary.copy(alpha = 0.85f)),
                                     ),
                                 )
-                                .padding(start = 8.dp, end = 4.dp),
+                                .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = 4.dp),
                         )
                     } else {
                         Column(
@@ -714,7 +720,7 @@ internal fun Win95ClassicShell(
                                             listOf(cs.primary, cs.primary.copy(alpha = 0.85f)),
                                         ),
                                     )
-                                    .padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                                    .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = 4.dp, top = 3.dp, bottom = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             ) {
@@ -886,7 +892,7 @@ internal fun Win95ClassicShell(
                                         onClick = { state.onSelectDestination(dest) },
                                     )
                                     .shellChatDropTarget(state, dest, navShape)
-                                    .padding(horizontal = if (isScrollable) 10.dp else 2.dp, vertical = 4.dp)
+                                    .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp, vertical = 4.dp)
                                     .testTag("nav_tab_${dest.testTagKey}")
                                 if (state.isWide) {
                                     Row(
@@ -1095,7 +1101,7 @@ private fun Win95MenuBarStrip(
                     shape = RectangleShape,
                     containerColor = if (expanded) cs.surfaceContainerHigh else cs.surface,
                     contentColor = cs.onSurface,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     frameModifier = Modifier.bevel3DFrame(sunken = expanded, doubleBevel = false),
                     interactionSource = interactionSource,
                     labelStyle = MaterialTheme.typography.labelSmall,
@@ -1488,24 +1494,14 @@ internal fun FrutigerAeroShell(
 
         ShellScaffoldFrame(
             state = state,
-            modifier = Modifier
-                .weight(1f)
-                .then(
-                    if (compactPolicy.useStartRail) {
-                        Modifier.consumeWindowInsets(
-                            safeAreaChromeInsets().only(WindowInsetsSides.Start),
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+            modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier
                         .padding(
-                            horizontal = 8.dp,
+                            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
                             vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
                         )
                         .testTag("shell_frutiger_aero_topbar"),
@@ -1521,7 +1517,7 @@ internal fun FrutigerAeroShell(
                                 contentDescription = null,
                                 tint = cs.primary,
                                 modifier = Modifier
-                                    .padding(end = 8.dp)
+                                    .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                     .size(18.dp),
                             )
                         },
@@ -1535,7 +1531,7 @@ internal fun FrutigerAeroShell(
                                 glassEnabled = glassEnabled,
                             )
                             .padding(
-                                start = 12.dp,
+                                start = LocalLinkpointDensity.current.screenPadding,
                                 end = 6.dp,
                                 top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 1.dp,
                                 bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 1.dp,
@@ -1565,6 +1561,7 @@ internal fun FrutigerAeroShell(
                     AdaptiveCompactNavBar(
                         items = compactTaskbarItems,
                         selectedItem = state.selectedDestination.compactSelection(),
+                        // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                             vertical = 2.dp,
@@ -1604,7 +1601,7 @@ internal fun FrutigerAeroShell(
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
-                                .padding(vertical = 2.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                .padding(vertical = 2.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -1736,6 +1733,7 @@ internal fun PspXmbShell(
                     applySurfaceTreatment = true,
                     glassAlpha = 0.82f,
                     modifier = Modifier.testTag("shell_psp_xmb_rail"),
+                    // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
                         vertical = (spacingUnit * 1.2f).coerceIn(10.dp, 16.dp),
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -1852,6 +1850,7 @@ internal fun PspXmbShell(
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
                         glassAlpha = 0.82f,
+                        // guardrail-allow-literal-padding: layout pack density clamp bounds
                         modifier = Modifier.padding(
                             horizontal = (spacingUnit * 1.5f).coerceIn(10.dp, 16.dp),
                             vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -1890,7 +1889,7 @@ internal fun PspXmbShell(
                                                         shape = navShape,
                                                         onClick = { state.onSelectDestination(dest) },
                                                     )
-                                                    .padding(horizontal = if (isScrollable) 10.dp else 4.dp, vertical = 4.dp)
+                                                    .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 4.dp, vertical = 4.dp)
                                                     .testTag("xmb_pivot_tab_${dest.testTagKey}"),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 verticalArrangement = Arrangement.Center,
@@ -1981,6 +1980,7 @@ internal fun PspXmbShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
+                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                                 vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -2000,7 +2000,7 @@ internal fun PspXmbShell(
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
-                                    .padding(vertical = 3.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                    .padding(vertical = 3.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -2042,6 +2042,7 @@ internal fun PspXmbShell(
 internal data class MacAquaTabGelStyle(
     val base: Color,
     val highlight: Color,
+    val contentColor: Color,
     val cornerRadius: Dp,
     val activeDotColor: Color,
 )
@@ -2051,33 +2052,35 @@ internal fun resolveMacAquaTabGelStyle(
     primaryContainer: Color,
     primary: Color,
     specularHighlight: Color,
+    onPrimaryContainer: Color,
+    onPrimary: Color = Color.White,
+    scrim: Color = Color.Black,
     baseAlpha: Float = 1f,
 ): MacAquaTabGelStyle {
-    val isLightContainer = ColorContrast.relativeLuminance(primaryContainer) >= 0.45
-    val groundedBase = if (isLightContainer) {
-        ColorContrast.blend(primaryContainer, primary, 0.16f)
+    val containerWithAlpha = if (baseAlpha < 1f) {
+        primaryContainer.copy(alpha = baseAlpha) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
     } else {
         primaryContainer
     }
-    val adjustedHighlight = if (isLightContainer) {
-        specularHighlight.copy(alpha = 0.50f)
-    } else {
-        specularHighlight
-    }
-    val resolvedBase = if (baseAlpha < 1f) {
-        groundedBase.copy(alpha = baseAlpha) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-    } else {
-        groundedBase
-    }
+    val gel = resolveMacAquaGelStyle(
+        containerColor = containerWithAlpha,
+        primary = primary,
+        scrim = scrim,
+        specularHighlight = specularHighlight,
+        foreground = onPrimaryContainer,
+        alternateForeground = onPrimary,
+        cornerRadius = layout.navIndicatorRadius.topStart,
+    )
     val activeDotColor = ColorContrast.ensureMinContrast(
         fg = primary,
-        bg = groundedBase,
+        bg = gel.base.copy(alpha = 1f),
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
     return MacAquaTabGelStyle(
-        base = resolvedBase,
-        highlight = adjustedHighlight,
-        cornerRadius = layout.navIndicatorRadius.topStart,
+        base = gel.base,
+        highlight = gel.highlight,
+        contentColor = requireNotNull(gel.contentColor),
+        cornerRadius = gel.cornerRadius,
         activeDotColor = activeDotColor,
     )
 }
@@ -2101,12 +2104,18 @@ internal fun MacAquaShell(
         primaryContainer = cs.primaryContainer,
         primary = cs.primary,
         specularHighlight = lp.specularHighlight,
+        onPrimaryContainer = cs.onPrimaryContainer,
+        onPrimary = cs.onPrimary,
+        scrim = cs.scrim,
     )
     val dockTabGelStyle = resolveMacAquaTabGelStyle(
         layout = layout,
         primaryContainer = cs.primaryContainer,
         primary = cs.primary,
         specularHighlight = lp.specularHighlight,
+        onPrimaryContainer = cs.onPrimaryContainer,
+        onPrimary = cs.onPrimary,
+        scrim = cs.scrim,
         baseAlpha = 0.92f,
     )
     val spacingUnit = layout.spacingUnit
@@ -2143,6 +2152,7 @@ internal fun MacAquaShell(
                     applySystemBarPadding = false,
                     applySurfaceTreatment = true,
                     modifier = Modifier.testTag("shell_mac_aqua_rail"),
+                    // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
                         vertical = spacingUnit.coerceIn(8.dp, 12.dp),
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -2199,14 +2209,14 @@ internal fun MacAquaShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    tint = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    color = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
                                     maxLines = 2,
@@ -2223,14 +2233,14 @@ internal fun MacAquaShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    tint = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     iconSize = 20.dp,
                                     active = active,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    color = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
                                     maxLines = 2,
@@ -2275,12 +2285,12 @@ internal fun MacAquaShell(
                             titleFontWeight = FontWeight.SemiBold,
                             titleColor = cs.onSurface,
                             leadingContent = {
-                                Box(Modifier.padding(end = 10.dp)) {
+                                Box(Modifier.padding(end = LocalLinkpointDensity.current.listSpacing)) {
                                     MacAquaTrafficLights()
                                 }
                             },
                             modifier = Modifier.padding(
-                                start = 12.dp,
+                                start = LocalLinkpointDensity.current.screenPadding,
                                 end = 6.dp,
                                 top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
                                 bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
@@ -2311,6 +2321,7 @@ internal fun MacAquaShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
+                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
                                 vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
@@ -2339,7 +2350,7 @@ internal fun MacAquaShell(
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
-                                    .padding(vertical = 4.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                    .padding(vertical = 4.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -2347,7 +2358,7 @@ internal fun MacAquaShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    tint = if (active) dockTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     iconSize = 19.dp,
                                     active = active,
                                 )
@@ -2355,7 +2366,7 @@ internal fun MacAquaShell(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    color = if (active) dockTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,

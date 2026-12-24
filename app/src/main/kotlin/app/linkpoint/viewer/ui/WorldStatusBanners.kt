@@ -25,6 +25,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -109,7 +110,7 @@ internal fun WorldFrozenBanner(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+            modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = 2.dp, bottom = 2.dp),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Action.ScrollFreeze,
@@ -142,7 +143,7 @@ internal fun WorldFrozenBanner(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 14.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding),
                 ) {
                     Text(
                         text = stringResource(R.string.world_frozen_banner_resume),
@@ -184,8 +185,8 @@ internal fun WorldCaptureStatusBanner(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .padding(
-                        start = 10.dp,
-                        end = if (captureInProgress) 10.dp else 2.dp,
+                        start = LocalLinkpointDensity.current.listSpacing,
+                        end = if (captureInProgress) LocalLinkpointDensity.current.listSpacing else 2.dp,
                         top = 6.dp,
                         bottom = 6.dp,
                     ),
@@ -230,7 +231,7 @@ internal fun WorldQuickTouchBanner(
         modifier = modifier.testTag("world_quick_touch_banner"),
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

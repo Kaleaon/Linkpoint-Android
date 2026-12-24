@@ -1510,6 +1510,7 @@
     <string name="world_build_axis_step_group_cd">Размер шага</string>
     <string name="world_build_copy_to_inventory_cd">Скопировать предмет в инвентарь</string>
     <string name="world_build_edit_kind_features">Функции</string>
+    <string name="world_build_edit_kind_legacy_material">Материал</string>
     <string name="world_build_edit_kind_object_flags">Флаги объекта</string>
     <string name="world_build_edit_kind_object_sale">Параметры продажи</string>
     <string name="world_build_edit_kind_shape">Форма</string>
@@ -1745,8 +1746,15 @@
         <item quantity="other">Все грани (%1$d грани)</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">Все грани (%1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">Порог маски</string>
+    <string name="world_build_studio_alpha_mode">Режим альфы</string>
+    <string name="world_build_studio_alpha_mode_blend">Альфа-смешивание</string>
+    <string name="world_build_studio_alpha_mode_emissive">Маска свечения</string>
+    <string name="world_build_studio_alpha_mode_mask">Альфа-маска</string>
+    <string name="world_build_studio_alpha_mode_none">Нет</string>
     <string name="world_build_studio_apply_shape_parameters">Применить параметры формы</string>
     <string name="world_build_studio_apply_texture_color">Применить текстуру и цвет</string>
+    <string name="world_build_studio_apply_texture_material">Применить текстуру и материал</string>
     <string name="world_build_studio_apply_transform">Применить трансформацию</string>
     <string name="world_build_studio_base_material_load_failed">Не удалось загрузить ресурс базового материала.</string>
     <string name="world_build_studio_blank">Пусто</string>
@@ -1824,6 +1832,7 @@
     <string name="world_build_studio_edit">Изменить</string>
     <string name="world_build_studio_edit_linked">Редактировать части</string>
     <string name="world_build_studio_edit_permissions">Изменить права</string>
+    <string name="world_build_studio_environment">Окружение</string>
     <string name="world_build_studio_eyedropper_apply_color">Применить цвет</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">Выбранный цвет %1$s, красный %2$d, зелёный %3$d, синий %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">Применить образец цвета %1$s</string>
@@ -1917,6 +1926,7 @@
     <string name="world_build_studio_flag_shadows">Тени</string>
     <string name="world_build_studio_flag_temporary">Временный</string>
     <string name="world_build_studio_fullbright">Полная яркость</string>
+    <string name="world_build_studio_glossiness">Глянец</string>
     <string name="world_build_studio_glow">Свечение</string>
     <string name="world_build_studio_grid_decimal_precision_label">Знаков после запятой</string>
     <string name="world_build_studio_grid_frame_cd">Система координат</string>
@@ -1944,6 +1954,12 @@
     <string name="world_build_studio_inspect">Осмотреть</string>
     <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">Рельеф</string>
+    <string name="world_build_studio_legacy_channel_diffuse">Диффуз</string>
+    <string name="world_build_studio_legacy_channel_shininess">Блеск</string>
+    <string name="world_build_studio_legacy_map_clear">Очистить</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">Этот регион не поддерживает RenderMaterials. Редактирование диффузных текстур доступно, а запись материалов Blinn-Phong отключена.</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">Локальные текстуры предпросмотра нельзя сохранить в материалы симулятора. Сначала загрузите текстуру.</string>
     <string name="world_build_studio_legacy_tint_color">Цвет оттенка</string>
     <string name="world_build_studio_limit_select_distance_label">Ограничить дистанцию выбора</string>
     <string name="world_build_studio_link">Связать</string>
@@ -2044,6 +2060,8 @@
     <string name="world_build_studio_next_part">Следующая часть</string>
     <string name="world_build_studio_no_asset_selected">Не выбрано</string>
     <string name="world_build_studio_no_copy_badge">Без копирования (переместится из инвентаря)</string>
+    <string name="world_build_studio_normal_map">Карта нормалей</string>
+    <string name="world_build_studio_normal_uv">UV нормалей</string>
     <string name="world_build_studio_notecard_load_failed">Не удалось загрузить заметку.</string>
     <string name="world_build_studio_notecard_object_id_unavailable">Идентификатор объекта недоступен.</string>
     <string name="world_build_studio_object_contains_no_items">Объект не содержит предметов.</string>
@@ -2285,6 +2303,9 @@
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>
     <string name="world_build_studio_size_z">Размер Z</string>
+    <string name="world_build_studio_specular_color">Цвет блика</string>
+    <string name="world_build_studio_specular_map">Карта бликов</string>
+    <string name="world_build_studio_specular_uv">UV бликов</string>
     <string name="world_build_studio_status_added_item">Добавлено: %1$s</string>
     <string name="world_build_studio_status_applied_base_material">Базовый материал применён к %1$s</string>
     <string name="world_build_studio_status_applied_transform">Трансформация и поворот применены</string>
@@ -2319,6 +2340,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">Права следующего владельца обновлены</string>
     <string name="world_build_studio_status_updated_sale_settings">Настройки продажи обновлены</string>
     <string name="world_build_studio_status_updated_texture">Текстура и внешний вид обновлены</string>
+    <string name="world_build_studio_surface_reflectance">Отражение поверхности</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">Синхр. с диффузным UV</string>
     <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
     <string name="world_build_studio_tab_create">Создать</string>

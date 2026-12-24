@@ -21,6 +21,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -463,7 +464,7 @@ internal fun ChatVoiceCallFeedbackBanner(
 ) {
     LinkpointInlineStatusBanner(
         feedback = controller.feedback,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
         onDismiss = controller.dismiss,
         onRetry = if (canRetry && !controller.isBusy) controller.retry else null,
         testTag = testTag,

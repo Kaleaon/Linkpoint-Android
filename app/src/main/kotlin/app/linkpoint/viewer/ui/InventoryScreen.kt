@@ -139,7 +139,7 @@ fun InventoryScreen(
     val reduceMotion by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val pendingReveal by host.pendingInventoryReveal.collectAsStateWithLifecycle()
     val inventoryClipboard by host.inventoryClipboard.collectAsStateWithLifecycle()
-    val primaryNavHistory by host.inventoryNavigationHistory.collectAsStateWithLifecycle()
+    val primaryNavHistory by host.inventoryNavigation.history.collectAsStateWithLifecycle()
     val undoState by host.inventoryUndoCoordinator.state.collectAsStateWithLifecycle()
     val panesSnapshot by host.inventoryPaneCoordinator.panes.collectAsStateWithLifecycle()
     val mountedInstances by host.inventoryPaneCoordinator.mountedInstances.collectAsStateWithLifecycle()
@@ -156,6 +156,8 @@ fun InventoryScreen(
     val undoActionLabel = stringResource(R.string.shell_undo_action)
     val undoTargetMissingMsg = stringResource(R.string.inventory_undo_target_missing)
     val redoTargetMissingMsg = stringResource(R.string.inventory_redo_target_missing)
+    val primaryPath by host.inventoryNavigation.allPath.collectAsStateWithLifecycle()
+    val primaryLibraryPath by host.inventoryNavigation.libraryPath.collectAsStateWithLifecycle()
     val paneDisplayLabel = when {
         isPrimaryInstance -> stringResource(R.string.social_info_inventory_title)
 
@@ -170,12 +172,14 @@ fun InventoryScreen(
     val initialPaneState = remember(host, instanceId) {
         host.inventoryPaneCoordinator.paneState(instanceId)
     }
-    var path by rememberSaveable(instanceId, stateSaver = UuidListSaver) {
+    var secondaryPath by rememberSaveable(instanceId, stateSaver = UuidListSaver) {
         mutableStateOf(initialPaneState.path)
     }
-    var libraryPath by rememberSaveable(instanceId, stateSaver = UuidListSaver) {
+    var secondaryLibraryPath by rememberSaveable(instanceId, stateSaver = UuidListSaver) {
         mutableStateOf(initialPaneState.libraryPath)
     }
+    val path = if (isPrimaryInstance) primaryPath else secondaryPath
+    val libraryPath = if (isPrimaryInstance) primaryLibraryPath else secondaryLibraryPath
     var filterQuery by rememberSaveable(instanceId) {
         mutableStateOf(initialPaneState.filterQuery)
     }
@@ -194,24 +198,42 @@ fun InventoryScreen(
     val navHistory = if (isPrimaryInstance) primaryNavHistory else secondaryNavHistory
     val activeTab = resolveInventorySubViewTab(activeSubView)
     val isLibraryTab = activeTab == InventoryTab.LIBRARY
-    fun selectSubView(key: String) {
-        if (isPrimaryInstance) {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, key)
-        } else {
-            secondarySubView = key
-        }
-        host.inventoryPaneCoordinator.updatePane(instanceId, bumpFocus = true) {
-            it.copy(activeSubView = key)
-        }
-    }
     fun updateNavHistory(next: InventoryNavigationHistoryState) {
         if (isPrimaryInstance) {
-            host.inventoryNavigationHistory.value = next
+            host.inventoryNavigation.history.value = next
         } else {
             secondaryNavHistory = next
         }
         host.inventoryPaneCoordinator.updatePane(instanceId) {
             it.copy(navigationHistory = next)
+        }
+    }
+    fun selectSubView(key: String, recordHistory: Boolean = true) {
+        if (isPrimaryInstance) {
+            host.inventoryNavigation.selectTab(key, recordHistory = recordHistory)
+        } else {
+            if (recordHistory) {
+                val targetTab = resolveInventorySubViewTab(key)
+                val targetPath = when (targetTab) {
+                    InventoryTab.LIBRARY -> secondaryLibraryPath
+                    InventoryTab.ALL -> secondaryPath
+                    else -> emptyList()
+                }
+                val from = InventoryNavigationLocation(
+                    tab = activeTab,
+                    path = when (activeTab) {
+                        InventoryTab.LIBRARY -> libraryPath
+                        InventoryTab.ALL -> path
+                        else -> emptyList()
+                    },
+                )
+                val to = InventoryNavigationLocation(tab = targetTab, path = targetPath)
+                updateNavHistory(navHistory.recordTransition(from = from, to = to))
+            }
+            secondarySubView = key
+        }
+        host.inventoryPaneCoordinator.updatePane(instanceId, bumpFocus = true) {
+            it.copy(activeSubView = key)
         }
     }
     with(uiState) {
@@ -237,6 +259,18 @@ fun InventoryScreen(
                 selectionState = selectionState.clearSelection()
             }
         }
+        fun clearSearchAndFilters() {
+            clearActiveSelection()
+            filterQuery = ""
+            selectedAssetTypes = emptySet()
+            baseFilterState = baseFilterState.copy(
+                assetFilter = InventoryAssetFilter.ALL,
+                permissionFilters = emptySet(),
+                includeTrash = false,
+                demosOnly = false,
+                dateFilter = InventoryDateFilter(),
+            )
+        }
         fun currentNavigationLocation(): InventoryNavigationLocation = InventoryNavigationLocation(
             tab = activeTab,
             path = when (activeTab) {
@@ -245,11 +279,11 @@ fun InventoryScreen(
                 else -> emptyList()
             },
         )
-        fun applyNavigationLocation(target: InventoryNavigationLocation) {
-            selectSubView(target.subViewKey())
+        fun applySecondaryNavigationLocation(target: InventoryNavigationLocation) {
+            selectSubView(target.subViewKey(), recordHistory = false)
             when (target.tab) {
-                InventoryTab.LIBRARY -> libraryPath = target.path
-                InventoryTab.ALL -> path = target.path
+                InventoryTab.LIBRARY -> secondaryLibraryPath = target.path
+                InventoryTab.ALL -> secondaryPath = target.path
                 else -> Unit
             }
         }
@@ -257,35 +291,53 @@ fun InventoryScreen(
             target: InventoryNavigationLocation,
             recordHistory: Boolean = true,
         ) {
-            if (recordHistory) {
-                val from = currentNavigationLocation()
-                updateNavHistory(navHistory.recordTransition(from = from, to = target))
+            if (isPrimaryInstance) {
+                host.inventoryNavigation.navigateToLocation(target = target, recordHistory = recordHistory)
+            } else {
+                if (recordHistory) {
+                    val from = currentNavigationLocation()
+                    updateNavHistory(navHistory.recordTransition(from = from, to = target))
+                }
+                applySecondaryNavigationLocation(target)
             }
-            applyNavigationLocation(target)
         }
         fun navigateToPath(newPath: List<UUID>) {
-            navigateToLocation(
-                target = InventoryNavigationLocation(tab = InventoryTab.ALL, path = newPath),
-                recordHistory = true,
-            )
+            if (isPrimaryInstance) {
+                host.inventoryNavigation.navigateToAllPath(newPath = newPath, recordHistory = true)
+            } else {
+                navigateToLocation(
+                    target = InventoryNavigationLocation(tab = InventoryTab.ALL, path = newPath),
+                    recordHistory = true,
+                )
+            }
         }
         fun navigateToLibraryPath(newPath: List<UUID>) {
-            navigateToLocation(
-                target = InventoryNavigationLocation(tab = InventoryTab.LIBRARY, path = newPath),
-                recordHistory = true,
-            )
+            if (isPrimaryInstance) {
+                host.inventoryNavigation.navigateToLibraryPath(newPath = newPath, recordHistory = true)
+            } else {
+                navigateToLocation(
+                    target = InventoryNavigationLocation(tab = InventoryTab.LIBRARY, path = newPath),
+                    recordHistory = true,
+                )
+            }
         }
         fun stepNavigationBack() {
             if (mutationBusy || inventoryLocked) return
-            val result = navHistory.stepBack(
-                current = currentNavigationLocation(),
-                inv = inv,
-            )
-            updateNavHistory(result.state)
+            val result = if (isPrimaryInstance) {
+                host.inventoryNavigation.stepBack(inv = inv)
+            } else {
+                navHistory.stepBack(
+                    current = currentNavigationLocation(),
+                    inv = inv,
+                ).also { step ->
+                    updateNavHistory(step.state)
+                    step.target?.let(::applySecondaryNavigationLocation)
+                }
+            }
             val target = result.target
             if (target != null) {
-                clearActiveSelection()
-                applyNavigationLocation(target)
+                clearSearchAndFilters()
+                pipBoySearchExpanded = false
             } else if (result.skippedStaleCount > 0) {
                 uiScope.launch {
                     snack.currentSnackbarData?.dismiss()
@@ -298,15 +350,21 @@ fun InventoryScreen(
         }
         fun stepNavigationForward() {
             if (mutationBusy || inventoryLocked) return
-            val result = navHistory.stepForward(
-                current = currentNavigationLocation(),
-                inv = inv,
-            )
-            updateNavHistory(result.state)
+            val result = if (isPrimaryInstance) {
+                host.inventoryNavigation.stepForward(inv = inv)
+            } else {
+                navHistory.stepForward(
+                    current = currentNavigationLocation(),
+                    inv = inv,
+                ).also { step ->
+                    updateNavHistory(step.state)
+                    step.target?.let(::applySecondaryNavigationLocation)
+                }
+            }
             val target = result.target
             if (target != null) {
-                clearActiveSelection()
-                applyNavigationLocation(target)
+                clearSearchAndFilters()
+                pipBoySearchExpanded = false
             } else if (result.skippedStaleCount > 0) {
                 uiScope.launch {
                     snack.currentSnackbarData?.dismiss()
@@ -318,9 +376,11 @@ fun InventoryScreen(
             }
         }
         LaunchedEffect(inv) {
-            updateNavHistory(navHistory.pruneMissing(inv))
             if (isPrimaryInstance) {
+                host.inventoryNavigation.reconcileAndPrune(inv)
                 host.inventoryUndoCoordinator.pruneStale(inv)
+            } else {
+                updateNavHistory(navHistory.pruneMissing(inv))
             }
         }
         LaunchedEffect(activeTab) {
@@ -333,18 +393,6 @@ fun InventoryScreen(
                 InventoryTab.ALL, InventoryTab.LIBRARY -> sortOrder = InventorySortOrder.NAME_ASC
                 else -> Unit
             }
-        }
-        fun clearSearchAndFilters() {
-            clearActiveSelection()
-            filterQuery = ""
-            selectedAssetTypes = emptySet()
-            baseFilterState = baseFilterState.copy(
-                assetFilter = InventoryAssetFilter.ALL,
-                permissionFilters = emptySet(),
-                includeTrash = false,
-                demosOnly = false,
-                dateFilter = InventoryDateFilter(),
-            )
         }
 
         fun applyFindOriginalResolution(resolution: FindOriginalResolution) {
@@ -412,18 +460,24 @@ fun InventoryScreen(
 
                     isLibraryTab && libraryPath.isNotEmpty() -> {
                         clearActiveSelection()
-                        libraryPath = libraryPath.dropLast(1)
+                        host.inventoryNavigation.navigateToLibraryPath(
+                            newPath = libraryPath.dropLast(1),
+                            recordHistory = false,
+                        )
                     }
 
                     filterState.tab != InventoryTab.ALL -> {
                         clearActiveSelection()
-                        selectSubView("all")
+                        selectSubView("all", recordHistory = false)
                         sortOrder = InventorySortOrder.NAME_ASC
                     }
 
                     else -> {
                         clearActiveSelection()
-                        path = path.dropLast(1)
+                        host.inventoryNavigation.navigateToAllPath(
+                            newPath = path.dropLast(1),
+                            recordHistory = false,
+                        )
                     }
                 }
             }
@@ -442,6 +496,7 @@ fun InventoryScreen(
             ResponsiveScreenContainer(
                 modifier = Modifier.fillMaxSize(),
                 maxWidth = 840.dp,
+                respectLookMeasure = false,
                 contentModifier = Modifier.testTag("inventory_screen_content"),
             ) {
                 LinkpointStateBlock(
@@ -1114,6 +1169,25 @@ fun InventoryScreen(
         }
 
         val splitSelection = LocalNonWorldSplitSelection.current
+        val pendingSplitOpenRequest = splitSelection?.pendingInventoryOpenRequest
+        LaunchedEffect(splitSelection, pendingSplitOpenRequest, inv) {
+            val activeSplit = splitSelection ?: return@LaunchedEffect
+            val request = pendingSplitOpenRequest ?: return@LaunchedEffect
+            if (!activeSplit.isSplitDetailPaneActive) return@LaunchedEffect
+            val targetItem = inv.findItem(request.itemId)
+            activeSplit.consumeInventoryOpenRequest(request)
+            if (targetItem != null) {
+                handleInventoryPrimaryItemTap(
+                    host = host,
+                    inv = inv,
+                    uiState = uiState,
+                    item = targetItem,
+                    clearSearchAndFilters = ::clearSearchAndFilters,
+                    onPathChange = ::navigateToPath,
+                    onLibraryPathChange = ::navigateToLibraryPath,
+                )
+            }
+        }
         fun handlePrimaryItemTap(item: InventoryItem) {
             if (splitSelection?.isSplitDetailPaneActive == true) {
                 val decision = InventoryActionLogic.primaryTapDecision(inv, item)
@@ -1128,6 +1202,18 @@ fun InventoryScreen(
                         navigateToLocation(target = targetLocation, recordHistory = true)
                         return
                     }
+                }
+                if (splitSelection.selectedInventoryItemId == item.id) {
+                    handleInventoryPrimaryItemTap(
+                        host = host,
+                        inv = inv,
+                        uiState = uiState,
+                        item = item,
+                        clearSearchAndFilters = ::clearSearchAndFilters,
+                        onPathChange = ::navigateToPath,
+                        onLibraryPathChange = ::navigateToLibraryPath,
+                    )
+                    return
                 }
                 splitSelection.selectInventoryItem(item)
                 return
@@ -1241,8 +1327,20 @@ fun InventoryScreen(
             libraryMissing = libraryMissing,
             path = path,
             libraryPath = libraryPath,
-            onPathChange = { path = it },
-            onLibraryPathChange = { libraryPath = it },
+            onPathChange = { next ->
+                if (isPrimaryInstance) {
+                    host.inventoryNavigation.setAllPathWithoutHistory(next)
+                } else {
+                    secondaryPath = next
+                }
+            },
+            onLibraryPathChange = { next ->
+                if (isPrimaryInstance) {
+                    host.inventoryNavigation.setLibraryPathWithoutHistory(next)
+                } else {
+                    secondaryLibraryPath = next
+                }
+            },
             filterQuery = filterQuery,
             activePath = activePath,
             current = current,
@@ -1295,6 +1393,14 @@ fun InventoryScreen(
                         libraryPath = libraryPath,
                         onPathChange = ::navigateToPath,
                         onLibraryPathChange = ::navigateToLibraryPath,
+                        canGoBack = navHistory.canGoBack,
+                        canGoForward = navHistory.canGoForward,
+                        onNavigateBack = ::stepNavigationBack,
+                        onNavigateForward = ::stepNavigationForward,
+                        canUndo = undoState.canUndo,
+                        canRedo = undoState.canRedo,
+                        onUndo = ::performUndo,
+                        onRedo = ::performRedo,
                         filterQuery = filterQuery,
                         onFilterQueryChange = { filterQuery = it },
                         nowEpochSec = nowEpochSec,
@@ -1400,7 +1506,7 @@ fun InventoryScreen(
                         onScrollableHeaderChange = { scrollStickyToolbarInsideList = it },
                         showInlineTabs = showInlineTabs,
                         activeSubView = activeSubView,
-                        onSelectSubView = ::selectSubView,
+                        onSelectSubView = { selectSubView(it) },
                         otherPaneTarget = otherPaneTarget,
                         isTargetForOtherPane = isTargetForOtherPane,
                         currentFolderDisplayName = currentFolderDisplayName,
@@ -1541,6 +1647,7 @@ private fun ClassicInventoryBody(
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
         maxWidth = 840.dp,
+        respectLookMeasure = false,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
         contentModifier = Modifier.testTag("inventory_screen_content"),
     ) {
@@ -1826,11 +1933,17 @@ private fun handleInventoryPrimaryItemTap(
             if (targetFolderId != null) {
                 clearSearchAndFilters()
                 if (inv.isLibraryFolder(targetFolderId)) {
-                    host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
-                    onLibraryPathChange(inv.navigationPathTo(targetFolderId))
+                    val targetPath = inv.navigationPathTo(targetFolderId)
+                    host.inventoryNavigation.navigateToLocation(
+                        InventoryNavigationLocation(tab = InventoryTab.LIBRARY, path = targetPath),
+                    )
+                    onLibraryPathChange(targetPath)
                 } else {
-                    host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                    onPathChange(inv.navigationPathTo(targetFolderId))
+                    val targetPath = inv.navigationPathTo(targetFolderId)
+                    host.inventoryNavigation.navigateToLocation(
+                        InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
+                    )
+                    onPathChange(targetPath)
                 }
             } else {
                 uiState.activeSheetTarget = InventoryTarget.Item(item)

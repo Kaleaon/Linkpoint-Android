@@ -85,6 +85,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -113,7 +114,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
-import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -333,6 +333,7 @@ internal fun DesktopWorkspaceShell(
         hideBottomBarOnWide = false,
         hideBottomBarOnIme = false,
         hideTopBarWhenHeaderMerged = false,
+        consumeStartInsetForRail = false,
         topBar = {
             DesktopMenuBar(state = state)
         },
@@ -519,7 +520,7 @@ internal fun DesktopMenuBar(
                 .fillMaxWidth()
                 .then(if (isFrosted) Modifier else Modifier.safeTopBarPadding())
                 .heightIn(min = menuBarChrome.height)
-                .padding(horizontal = if (isFrosted) 10.dp else 6.dp, vertical = 0.dp),
+                .padding(horizontal = if (isFrosted) LocalLinkpointDensity.current.listSpacing else 6.dp, vertical = 0.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -687,7 +688,7 @@ internal fun DesktopMenuButtonsRow(
                         isOpen -> barExpandedContentColor ?: cs.onPrimaryContainer
                         else -> barContentColor ?: cs.onSurface
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = triggerVerticalPadding),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = triggerVerticalPadding),
                     focusRequester = headerFocusRequesters[index],
                     onFocused = {
                         if (navState.focusedMenuIndex != index) {
@@ -1135,7 +1136,7 @@ internal fun DesktopTaskbar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = taskbarMinHeight)
-                    .padding(horizontal = 8.dp, vertical = taskbarVerticalPadding),
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = taskbarVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
@@ -1219,12 +1220,6 @@ internal fun DesktopTaskbar(
                             rimColor = cs.primary,
                         )
 
-                        isAquaPorcelain -> Modifier.macAquaGel(
-                            base = cs.primary,
-                            highlight = lp.specularHighlight,
-                            cornerRadius = 999.dp,
-                        )
-
                         else -> Modifier
                     },
                 )
@@ -1273,7 +1268,7 @@ internal fun DesktopTaskbar(
                     enabled = true,
                     onClick = desktop.onToggleCamHud,
                     shape = controlShape,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
                     sound = { nextVisible ->
                         if (nextVisible) UiInteractionSound.DRAWER_OPEN else UiInteractionSound.DRAWER_CLOSE

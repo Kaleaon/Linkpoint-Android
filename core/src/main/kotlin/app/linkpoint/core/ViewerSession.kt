@@ -4153,6 +4153,7 @@ class ViewerSession(
         voice.localAgentId = null
         materialWriter.clear()
         materialEditInFlight = false
+        legacyMaterialEditInFlight = false
         inFlightLibraryItemCopies.clear()
         inFlightLibraryFolderCopies.clear()
         inFlightLinkTargetFetches.clear()
@@ -5383,6 +5384,8 @@ class ViewerSession(
      */
     @Volatile private var materialEditInFlight = false
 
+    @Volatile private var legacyMaterialEditInFlight = false
+
     /** Queued material updates not yet flushed. */
     val materialUpdatesPending: Int get() = materialWriter.pendingCount
 
@@ -5687,6 +5690,7 @@ class ViewerSession(
         cancelProfileWaits()
         materialWriter.clear()
         materialEditInFlight = false
+        legacyMaterialEditInFlight = false
         resetPresenceState()
         val baselineProfile = if (grid != null) {
             resetVoiceForGrid(grid.key)
@@ -16297,11 +16301,10 @@ class ViewerSession(
     // poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
     // for it. Same sentinel set the mesh/material/anim/settings/sound
     // fetchers refuse.
-    private fun isSentinelTextAssetId(assetId: UUID): Boolean =
-        assetId == Messages.NULL_UUID ||
-            assetId == FaceAppearance.BLANK_ID ||
-            AvatarTextureSlots.isInvisibleTexture(assetId) ||
-            AvatarTextureSlots.isBomSentinel(assetId)
+    private fun isSentinelTextAssetId(assetId: UUID): Boolean = assetId == Messages.NULL_UUID ||
+        assetId == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        AvatarTextureSlots.isBomSentinel(assetId)
 
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
         if (isSentinelTextAssetId(assetId)) {
@@ -16488,7 +16491,7 @@ class ViewerSession(
 
             !preserveExistingEmbeddedItems -> null
 
-            resolved.assetId != null && resolved.assetId != Messages.NULL_UUID -> {
+            resolved.assetId != null && !isSentinelTextAssetId(resolved.assetId) -> {
                 try {
                     NotecardParser.parse(fetchNotecardBytesByAssetId(resolved.assetId)).embeddedItemsBlock
                 } catch (e: CancellationException) {
@@ -16536,7 +16539,7 @@ class ViewerSession(
             val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Notecard save failed ($state)."
             throw java.io.IOException(err)
         }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
@@ -20793,6 +20796,15 @@ class ViewerSession(
             img.completion.cancel()
         }
     }
+
+    // A script/notecard save whose new_asset comes back as a blank/invisible/
+    // BoM texture sentinel is masked exactly like the null UUID: it names no
+    // readable text asset, so it must never be cached under a sentinel
+    // script/notecard key, stamped onto the inventory/task item, or handed
+    // back as the new asset id. (Texture uploads keep parseNonNilLlsdUuid:
+    // blank/invisible are real texture assets there.)
+    private fun parseReadableTextAssetId(raw: Any?): UUID? =
+        parseNonNilLlsdUuid(raw)?.takeUnless { isSentinelTextAssetId(it) }
 
     private fun parseNonNilLlsdUuid(raw: Any?): UUID? = when (raw) {
         is UUID -> raw
@@ -31883,8 +31895,17 @@ class ViewerSession(
             }
             throw java.io.IOException(err)
         }
-        val rawAssetId = parseNonNilLlsdUuid(m2["new_asset"])
-        val rawItemId = parseNonNilLlsdUuid(m2["new_inventory_item"])
+        // A sentinel id in the completion reply names no minted asset/item:
+        // a blank/invisible/BoM new_asset on a non-texture upload (or a BoM
+        // sentinel on any upload) and any sentinel new_inventory_item are
+        // masked like the null UUID, so the surviving real id is used and a
+        // sentinel is never inserted into inventory or handed back as the
+        // upload result. Blank/invisible stay real on texture uploads.
+        val rawAssetId = parseNonNilLlsdUuid(m2["new_asset"])?.takeUnless {
+            AvatarTextureSlots.isBomSentinel(it) ||
+                (quote.assetType != "texture" && isSentinelTextAssetId(it))
+        }
+        val rawItemId = parseReadableTextAssetId(m2["new_inventory_item"])
         if (rawAssetId == null && rawItemId == null) {
             val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
                 ?: "Asset upload completed without returning an asset or inventory item ID"
@@ -33652,7 +33673,12 @@ class ViewerSession(
      * then HTTP `GetTexture` / `ViewerAsset`, and finally UDP `RequestImage` fallback.
      */
     suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray? {
+        // The null UUID and Bakes on Mesh sentinels name no texture asset:
+        // never serve a poisoned disk entry or download ?texture_id= for
+        // one. The blank and built-in invisible textures stay fetchable --
+        // they are real texture assets a face can legitimately carry.
         if (textureId.mostSignificantBits == 0L && textureId.leastSignificantBits == 0L) return null
+        if (AvatarTextureSlots.isBomSentinel(textureId)) return null
         val cacheKey = textureAssetCacheKey(textureId)
         val rawTextureCache = textureDiskCache ?: assetDiskCache
         val cached = withContext(Dispatchers.IO) { rawTextureCache?.get(cacheKey) }
@@ -33690,10 +33716,15 @@ class ViewerSession(
      * backup export via `ViewerAsset` HTTP capability with UDP `TransferRequest` fallback.
      */
     suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray? {
-        if (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) return null
         if (assetType == 0 || assetType == 12 || assetType == 15 || assetType == 18 || assetType == 19) {
             return fetchRawTextureBytesForExport(assetId)
         }
+        // Non-texture export (sound/notecard/script/animation/material):
+        // the null UUID and the blank/invisible/BoM texture sentinels can
+        // never name such an asset, so refuse the full sentinel set before
+        // any disk-cache serve or ViewerAsset/UDP fetch, matching the
+        // notecard/landmark/LSL paths.
+        if (isSentinelTextAssetId(assetId)) return null
         val paramName = when (assetType) {
             1, 17 -> "sound_id"
             7 -> "notecard_id"
@@ -33747,6 +33778,19 @@ class ViewerSession(
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): ByteArray {
+        // The null UUID and the blank/invisible/BoM texture sentinels can
+        // never name a task prim or a task-inventory item: refuse before
+        // sending a TransferRequest the simulator can only reject (or, for
+        // a poisoned record, misroute). A sentinel owner falls back to the
+        // agent like a null/masked owner, and a sentinel asset id is
+        // treated as masked -- the transfer is identified by task + item,
+        // exactly as when the simulator masks the asset UUID to UUID(0, 0).
+        if (isSentinelTextAssetId(taskId)) {
+            throw java.io.IOException("This task item has no readable task ID.")
+        }
+        if (isSentinelTextAssetId(itemId)) {
+            throw java.io.IOException("This task item has no readable item ID.")
+        }
         requireConnected()
         val c = circuit ?: throw java.io.IOException("Not connected to simulator")
         val transferId = UUID.randomUUID()
@@ -33755,8 +33799,9 @@ class ViewerSession(
         var completed = false
         try {
             val effectiveOwner =
-                ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L } ?: agentId
-            val effectiveAsset = assetId ?: UUID(0L, 0L)
+                ownerId?.takeUnless { isSentinelTextAssetId(it) } ?: agentId
+            val effectiveAsset =
+                assetId?.takeUnless { isSentinelTextAssetId(it) } ?: UUID(0L, 0L)
             c.send(
                 Messages.transferSimInvItemRequest(
                     transferId = transferId,
@@ -33849,7 +33894,9 @@ class ViewerSession(
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): ParsedNotecard {
-        val readableAssetId = assetId?.takeIf { it != Messages.NULL_UUID }
+        // A sentinel asset id is masked, not readable: fall back to the
+        // task transfer instead of failing the ViewerAsset fetch.
+        val readableAssetId = assetId?.takeUnless { isSentinelTextAssetId(it) }
         if (readableAssetId != null) {
             return fetchNotecardByAssetId(readableAssetId)
         }
@@ -34073,7 +34120,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         val success = m2["state"]?.toString() == "complete" || compiled
         val finalControlledRunning = compiled && running
         synchronized(scriptRunningStatesLock) {
@@ -34233,7 +34280,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
@@ -36698,6 +36745,76 @@ class ViewerSession(
             return flushMaterialUpdates()
         } finally {
             materialEditInFlight = false
+        }
+    }
+
+    /**
+     * Commit a legacy Blinn-Phong material update for [faceIndices] on [localId] via HTTP `PUT`
+     * to the region's `RenderMaterials` capability URL (preserved verbatim with its original
+     * `http://` or `https://` scheme).
+     *
+     * Rejects synthetic local-only texture UUIDs via
+     * [app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid], prevents concurrent
+     * overlapping commits via [legacyMaterialEditInFlight], and updates or invalidates
+     * [legacyMaterialFetcher] cache entries on success.
+     */
+    suspend fun commitLegacyFaceMaterials(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: app.linkpoint.core.scene.LegacyMaterial?,
+        legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null,
+    ): Boolean {
+        if (material != null && app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+            return false
+        }
+        requireConnected()
+        val capUrl = _capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() } ?: return false
+        val validFaces = faceIndices.asSequence().filter { it >= 0 }.distinct().toList()
+        if (validFaces.isEmpty()) return false
+        if (legacyMaterialEditInFlight) return false
+        legacyMaterialEditInFlight = true
+        return try {
+            val previousMaterialIds = scene.get(localId)?.textures?.let { te ->
+                validFaces.map { face -> te.face(face).materialId }
+                    .filter { it != app.linkpoint.core.scene.FaceAppearance.NULL_ID }
+                    .distinct()
+            }.orEmpty()
+            val body = app.linkpoint.core.scene.LegacyMaterialCodec.encodePutRequest(
+                validFaces.map { face ->
+                    app.linkpoint.core.scene.LegacyMaterialPutEntry(
+                        localId = localId,
+                        face = face,
+                        material = material,
+                    )
+                },
+            )
+            val resp = http.put(
+                capUrl,
+                body,
+                "application/llsd+xml",
+                mapOf("Accept" to "application/llsd+xml"),
+                30_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+            if (!resp.ok) return false
+            if (legacyMaterialFetcher != null) {
+                for (prevId in previousMaterialIds) {
+                    legacyMaterialFetcher.invalidate(prevId)
+                }
+                val decoded = runCatching {
+                    app.linkpoint.core.scene.LegacyMaterialCodec.decodeResponse(resp.body)
+                }.getOrDefault(emptyMap())
+                for ((id, mat) in decoded) {
+                    legacyMaterialFetcher.put(id, mat)
+                }
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        } finally {
+            legacyMaterialEditInFlight = false
         }
     }
 

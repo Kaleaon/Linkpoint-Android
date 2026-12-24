@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.SoftKeyAction
@@ -816,7 +817,7 @@ fun BlockKeypadDialog(
                     ThemedButton(
                         onClick = { activeAxis = axis },
                         variant = if (selected) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -911,7 +912,10 @@ private fun BlockKeypadReadoutWell(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 10.dp),
+                    .padding(
+                        horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                        vertical = if (compact) 6.dp else LocalLinkpointDensity.current.rowVerticalPadding,
+                    ),
                 horizontalAlignment = Alignment.End,
             ) {
                 Row(
@@ -1098,7 +1102,10 @@ private fun RowScope.BlockKeypadPresetButton(
     ThemedButton(
         onClick = onClick,
         variant = if (selected) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(
+            horizontal = 6.dp,
+            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+        ),
         modifier = Modifier
             .weight(1f)
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
