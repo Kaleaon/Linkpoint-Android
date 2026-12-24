@@ -277,6 +277,7 @@ enum class HudChipInactiveColorRole {
     ACCENT_ON_CONTAINER_LOW,
     ON_SURFACE_ON_CONTAINER_HIGH,
     FROSTED_ON_SURFACE_ON_CONTAINER_HIGH,
+    GLOSS_ON_SURFACE_ON_CONTAINER_HIGH,
 }
 
 /**
@@ -288,6 +289,7 @@ enum class HudChipBorderColorRole {
     OUTLINE_VARIANT_ALWAYS,
     ACCENT_WHEN_ACTIVE,
     FROSTED_ACCENT_WHEN_ACTIVE,
+    GLOSS_ACCENT_WHEN_ACTIVE,
 }
 
 /**
@@ -2304,11 +2306,16 @@ object LookResolver {
             borderColorRole = HudChipBorderColorRole.FROSTED_ACCENT_WHEN_ACTIVE,
         )
 
+        NavChrome.FRUTIGER_AERO -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE,
+        )
+
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
-        NavChrome.FRUTIGER_AERO,
         NavChrome.MAC_AQUA,
         NavChrome.SWISS_GRID,
         NavChrome.SKEUOMORPH,
@@ -2493,15 +2500,17 @@ object LookResolver {
 
     /**
      * Converts a [Dp] corner radius into a [Shape], collapsing non-positive radii (or sharp bevel
-     * overrides) to [RectangleShape].
+     * overrides) to [RectangleShape], returning [CutCornerShape] when [isChamfer] is true, and
+     * [RoundedCornerShape] otherwise.
      */
     fun resolveDesktopCornerShape(
         radius: Dp,
         forceSharp: Boolean = false,
-    ): Shape = if (forceSharp || radius <= 0.dp) {
-        RectangleShape
-    } else {
-        RoundedCornerShape(radius)
+        isChamfer: Boolean = false,
+    ): Shape = when {
+        forceSharp || radius <= 0.dp -> RectangleShape
+        isChamfer -> CutCornerShape(radius)
+        else -> RoundedCornerShape(radius)
     }
 
     /**
@@ -2536,15 +2545,18 @@ object LookResolver {
     fun resolveDesktopMenuBarChrome(
         desktopAdaptation: DesktopAdaptation,
         isSharpBevel: Boolean = false,
+        isChamfer: Boolean = false,
     ): ResolvedDesktopMenuBarChrome {
         val menuBar = desktopAdaptation.menuBar
         val controlShape = resolveDesktopCornerShape(
             radius = desktopAdaptation.windowChrome.controlRadius,
             forceSharp = isSharpBevel,
+            isChamfer = isChamfer,
         )
         val dropdownShape = resolveDesktopCornerShape(
             radius = menuBar.dropdownRadius,
             forceSharp = isSharpBevel,
+            isChamfer = isChamfer,
         )
         return ResolvedDesktopMenuBarChrome(
             height = menuBar.height.coerceAtLeast(24.dp),
@@ -2570,6 +2582,7 @@ object LookResolver {
     fun resolveDesktopTaskbarChrome(
         desktopAdaptation: DesktopAdaptation,
         isSharpBevel: Boolean = false,
+        isChamfer: Boolean = false,
     ): ResolvedDesktopTaskbarChrome {
         val taskbar = desktopAdaptation.taskbar
         return ResolvedDesktopTaskbarChrome(
@@ -2578,12 +2591,14 @@ object LookResolver {
             buttonShape = resolveDesktopCornerShape(
                 radius = taskbar.buttonRadius,
                 forceSharp = isSharpBevel,
+                isChamfer = isChamfer,
             ),
             dockAlignment = taskbar.dockAlignment,
             quickChatBorderRadius = taskbar.quickChatBorderRadius,
             quickChatShape = resolveDesktopCornerShape(
                 radius = taskbar.quickChatBorderRadius,
                 forceSharp = isSharpBevel,
+                isChamfer = isChamfer,
             ),
         )
     }
@@ -2595,6 +2610,7 @@ object LookResolver {
         desktopAdaptation: DesktopAdaptation,
         isBevel: Boolean = false,
         flatOverlayChrome: Boolean = false,
+        isChamfer: Boolean = false,
     ): ResolvedDesktopCameraHudChrome {
         val cameraHud = desktopAdaptation.cameraHud
         val suppressShadow = isBevel || flatOverlayChrome
@@ -2603,11 +2619,13 @@ object LookResolver {
             panelShape = resolveDesktopCornerShape(
                 radius = cameraHud.panelRadius,
                 forceSharp = isBevel,
+                isChamfer = isChamfer,
             ),
             buttonRadius = cameraHud.buttonRadius,
             buttonShape = resolveDesktopCornerShape(
                 radius = cameraHud.buttonRadius,
                 forceSharp = isBevel,
+                isChamfer = isChamfer,
             ),
             shadow = if (flatOverlayChrome) DesktopShadowSpec.NONE else cameraHud.shadow,
             shadowElevation = if (suppressShadow) 0.dp else resolveDesktopShadowElevation(cameraHud.shadow, maxElevation = 12.dp),
@@ -4035,12 +4053,17 @@ object LookResolver {
             layout.uppercaseHeaders -> 0.9.sp
             else -> 0.sp
         }
+        val isCyberpunkOrWireframeHud = usesWireframeHud || layout.navChrome == NavChrome.CYBERPUNK
         val hudOverlayBorderWidth = if (usesWireframeHud) controlBorderWidth else 1.5.dp
         val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else 0.94f
         val hudBannerSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
-        val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
-        val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
-        val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
+        val hudMacroStripSurfaceAlpha = when {
+            isBrutalist -> 1.0f
+            isCyberpunkOrWireframeHud -> HUD_OVERLAY_SURFACE_ALPHA
+            else -> 0.82f
+        }
+        val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) 1.0f else 0.85f
+        val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) 1.0f else 0.55f
         val statusDotShape = if (layout.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
         val hudStatusIndicatorShape = hudStatusIndicatorShapeFor(layout)
         val swatchShape = swatchShapeFor(layout)

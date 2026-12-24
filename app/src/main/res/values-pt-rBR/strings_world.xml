@@ -955,6 +955,7 @@
     <string name="world_action_derender_temp">Ocultar (Temp.)</string>
     <string name="world_action_drop_desc">Largar no terreno no mundo</string>
     <string name="world_action_error_request_failed">Falha na solicitação</string>
+    <string name="world_action_inspect_attachments">Inspecionar anexos</string>
     <string name="world_action_object_blocked">Objeto bloqueado</string>
     <string name="world_action_object_unblocked">Objeto desbloqueado</string>
     <string name="world_action_owner_fallback">Proprietário</string>
@@ -990,6 +991,10 @@
     <string name="world_action_status_friend_request_sent">Solicitação de amizade enviada</string>
     <string name="world_action_status_move_to_trash_sent">Solicitação de mover para a lixeira enviada</string>
     <string name="world_action_status_no_textures_to_refresh">Nenhuma textura para atualizar</string>
+    <string name="world_action_status_resident_ejected">%1$s expulso da parcela</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s expulso e banido da parcela</string>
+    <string name="world_action_status_resident_frozen">%1$s congelado na parcela</string>
+    <string name="world_action_status_resident_unfrozen">%1$s descongelado na parcela</string>
     <string name="world_action_status_return_sent">Solicitação de devolução enviada</string>
     <string name="world_action_status_take_copy_sent">Solicitação de pegar cópia enviada</string>
     <string name="world_action_status_take_sent">Solicitação de pegar enviada</string>
@@ -1590,7 +1595,10 @@
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Etapa %1$d de %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Espaço livre insuficiente no dispositivo para colocar esta construção do Studio na fila offline.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Enfileirar para sincronizar</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Limite de armazenamento de construções do Studio na fila atingido. Sincronize ou descarte construções na fila para liberar espaço.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Não foi possível preparar esta construção do Studio para sincronização offline.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" enfileirado na caixa de saída para sincronizar ao reconectar.</string>
     <string name="world_build_rez_studio_plan_quote_button">Cotar taxas de envio</string>
     <string name="world_build_rez_studio_plan_quote_error">Não foi possível cotar as taxas de envio: %1$s</string>
@@ -2782,6 +2790,30 @@
     <string name="world_inline_gfx_shadows_sun">SOL</string>
     <string name="world_inline_subview_cam_cd">Predefinições de câmera</string>
     <string name="world_inline_subview_gfx_cd">Controles rápidos de gráficos</string>
+    <string name="world_inspect_attachments_blacklist">Lista negra</string>
+    <string name="world_inspect_attachments_clear_search_cd">Limpar pesquisa</string>
+    <string name="world_inspect_attachments_close_cd">Fechar inspeção de anexos</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s triângulos · por %4$s</string>
+    <string name="world_inspect_attachments_creator_label">Criador: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">Perfil do criador</string>
+    <string name="world_inspect_attachments_derender_cd">Ocultar %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">Ocultar temporariamente</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="one">%1$s · %2$s ARC · %3$d anexo</item>
+        <item quantity="many">%1$s · %2$s ARC · %3$d anexos</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d anexos</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">Oculto</string>
+    <string name="world_inspect_attachments_loading">Carregando…</string>
+    <string name="world_inspect_attachments_mesh_badge">Malha</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triângulos</string>
+    <string name="world_inspect_attachments_no_matches">Nenhum anexo correspondente.</string>
+    <string name="world_inspect_attachments_owner_profile">Perfil do proprietário</string>
+    <string name="world_inspect_attachments_search_placeholder">Pesquisar anexos ou criadores</string>
+    <string name="world_inspect_attachments_sort_attach_point">Ponto de anexo</string>
+    <string name="world_inspect_attachments_sort_complexity">Complexidade</string>
+    <string name="world_inspect_attachments_sort_name">Nome</string>
+    <string name="world_inspect_attachments_title">Inspecionar anexos</string>
     <string name="world_inspector_action_derender">Ocultar</string>
     <string name="world_inspector_action_reset_scripts">Redefinir scripts</string>
     <string name="world_inspector_card_geometry">Transformação e geometria</string>

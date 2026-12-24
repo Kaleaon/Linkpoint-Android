@@ -84,6 +84,8 @@ internal class OfflineBuildStudioController(
     private val initialized = AtomicBoolean(false)
     private val autosaveJobLock = Any()
     private var debouncedAutosaveJob: Job? = null
+
+    @Volatile
     private var retainedManifest: PfsManifest? = null
     private var retainedPbrMaterials: Map<UUID, GltfMaterial> = emptyMap()
     private var retainedNonTextureAssets: Map<UUID, PfsBundledAsset> = emptyMap()
@@ -247,6 +249,21 @@ internal class OfflineBuildStudioController(
                 _persistenceState.update { it.copy(isWorking = false, lastErrorMessage = e.message) }
                 throw e
             }
+        }
+    }
+
+    /** Returns the active project name from retained metadata, or [DEFAULT_PROJECT_NAME]. */
+    fun currentProjectName(): String = retainedManifest?.projectName?.takeIf { it.isNotBlank() } ?: DEFAULT_PROJECT_NAME
+
+    /**
+     * Captures a [PrimforgeProject] snapshot of the active offline scene and its referenced
+     * local textures on [ioDispatcher] without writing to disk or touching live sessions.
+     */
+    suspend fun snapshotProject(
+        projectName: String = DEFAULT_PROJECT_NAME,
+    ): PrimforgeProject = ioMutex.withLock {
+        withContext(ioDispatcher) {
+            buildProjectSnapshot(projectName)
         }
     }
 

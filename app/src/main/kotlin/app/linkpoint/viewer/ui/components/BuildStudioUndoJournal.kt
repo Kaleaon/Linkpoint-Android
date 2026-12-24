@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
@@ -265,6 +266,7 @@ internal class BuildStudioUndoJournal(
                     k.toString() to legacyMaterialToDto(v)
                 },
             ),
+            sculpt = s.sculpt?.let { JournalSculptDto(it.assetId.toString(), it.type) },
         )
 
         private fun dtoToSnapshot(dto: JournalBuildObjectSnapshotDto): BuildObjectSnapshot = BuildObjectSnapshot(
@@ -344,6 +346,9 @@ internal class BuildStudioUndoJournal(
                     k.toIntOrNull()?.let { idx -> idx to dtoToLegacyMaterial(v) }
                 }.toMap(),
             ),
+            sculpt = dto.sculpt?.let {
+                runCatching { SculptInfo(UUID.fromString(it.assetId), it.type) }.getOrNull()
+            },
         )
 
         private fun legacyMaterialToDto(m: LegacyMaterial): JournalLegacyMaterialDto = JournalLegacyMaterialDto(
@@ -722,6 +727,12 @@ private data class JournalLegacyMaterialSnapshotDto(
 )
 
 @Serializable
+private data class JournalSculptDto(
+    val assetId: String,
+    val type: Int,
+)
+
+@Serializable
 private data class JournalBuildObjectSnapshotDto(
     val position: JournalVec3Dto,
     val rotationEulerDeg: JournalVec3Dto,
@@ -733,6 +744,7 @@ private data class JournalBuildObjectSnapshotDto(
     val sale: JournalSaleDto,
     val kind: String,
     val legacyMaterial: JournalLegacyMaterialSnapshotDto = JournalLegacyMaterialSnapshotDto(),
+    val sculpt: JournalSculptDto? = null,
 )
 
 internal class BuildStudioExtendedFields(
@@ -782,6 +794,7 @@ internal class BuildStudioExtendedFields(
         initialEuler: Vec3,
         shapeParams: PrimParams,
         kind: BuildEditKind,
+        sculpt: SculptInfo? = baselineObject?.sculpt,
         beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot = { it },
         afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
         onRecorded: ((BuildObjectSnapshot, BuildObjectSnapshot) -> Unit)? = null,
@@ -801,6 +814,7 @@ internal class BuildStudioExtendedFields(
                 ),
                 kind = kind,
                 legacyMaterial = legacyMaterialSnapshot,
+                sculpt = sculpt,
             )
         } ?: return
         val preSnapshot = beforeTransform(base)

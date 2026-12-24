@@ -28,6 +28,8 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
@@ -356,12 +358,32 @@ internal class OfflineSceneBuildBackend(
         params: PrimParams,
         onError: (String) -> Unit,
     ): Boolean {
-        if (scene.get(localId) == null) return false
+        val existing = scene.get(localId) ?: return false
+        if (existing.sculpt?.kind == SculptKind.MESH) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.PRIM_PARAMS,
             affectedLocalIds = listOf(localId),
         ) {
             scene.updateObjectLocal(localId) { it.copy(params = params) }
+        }
+    }
+
+    override fun updateObjectSculpt(
+        localId: Long,
+        sculpt: SculptInfo?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val existing = scene.get(localId) ?: return false
+        if (existing.sculpt?.kind == SculptKind.MESH || sculpt?.kind == SculptKind.MESH) return false
+        val active = sculpt?.takeIf {
+            it.kind == SculptKind.SCULPT &&
+                (it.assetId.mostSignificantBits != 0L || it.assetId.leastSignificantBits != 0L)
+        }
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.PRIM_PARAMS,
+            affectedLocalIds = listOf(localId),
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(sculpt = active) }
         }
     }
 

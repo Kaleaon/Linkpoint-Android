@@ -919,6 +919,7 @@
     <string name="world_action_derender_temp">德伦德 (Temp)</string>
     <string name="world_action_drop_desc">丢弃到世界地面</string>
     <string name="world_action_error_request_failed">请求失败</string>
+    <string name="world_action_inspect_attachments">检查穿戴附件</string>
     <string name="world_action_object_blocked">已屏蔽该物体</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
     <string name="world_action_owner_fallback">所有者</string>
@@ -954,6 +955,10 @@
     <string name="world_action_status_friend_request_sent">已发送好友请求</string>
     <string name="world_action_status_move_to_trash_sent">已发送移至回收站请求</string>
     <string name="world_action_status_no_textures_to_refresh">没有可刷新的纹理</string>
+    <string name="world_action_status_resident_ejected">已将 %1$s 驱逐出地块</string>
+    <string name="world_action_status_resident_ejected_banned">已将 %1$s 驱逐并封禁出地块</string>
+    <string name="world_action_status_resident_frozen">已在地块上冻结 %1$s</string>
+    <string name="world_action_status_resident_unfrozen">已在地块上解冻 %1$s</string>
     <string name="world_action_status_return_sent">已发送退回请求</string>
     <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
     <string name="world_action_status_take_sent">已发送收取请求</string>
@@ -1447,7 +1452,10 @@
         <item quantity="other">%1$d 个图元</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">设备可用存储空间不足，无法将此工作室建筑加入离线队列。</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">加入同步队列</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">已达到排队工作室建筑的存储上限。请同步或丢弃排队中的建筑以释放空间。</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">无法为此工作室建筑准备离线同步暂存文件。</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">已将“%1$s”加入离线发件箱，重连后同步。</string>
     <string name="world_build_rez_studio_plan_quote_button">估算上传费用</string>
     <string name="world_build_rez_studio_plan_quote_error">无法估算上传费用：%1$s</string>
@@ -2581,6 +2589,28 @@
     <string name="world_inline_gfx_shadows_sun">太阳</string>
     <string name="world_inline_subview_cam_cd">镜头预设</string>
     <string name="world_inline_subview_gfx_cd">快速图形控制</string>
+    <string name="world_inspect_attachments_blacklist">黑名单</string>
+    <string name="world_inspect_attachments_clear_search_cd">清除搜索</string>
+    <string name="world_inspect_attachments_close_cd">关闭检查穿戴附件</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s 三角面 · 作者 %4$s</string>
+    <string name="world_inspect_attachments_creator_label">创建者：%1$s</string>
+    <string name="world_inspect_attachments_creator_profile">创建者资料</string>
+    <string name="world_inspect_attachments_derender_cd">隐藏 %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">临时隐藏</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="other">%1$s · %2$s ARC · %3$d 个附件</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">已隐藏</string>
+    <string name="world_inspect_attachments_loading">正在加载…</string>
+    <string name="world_inspect_attachments_mesh_badge">网格</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角面</string>
+    <string name="world_inspect_attachments_no_matches">没有匹配的附件。</string>
+    <string name="world_inspect_attachments_owner_profile">所有者资料</string>
+    <string name="world_inspect_attachments_search_placeholder">搜索附件或创建者</string>
+    <string name="world_inspect_attachments_sort_attach_point">附着点</string>
+    <string name="world_inspect_attachments_sort_complexity">复杂度</string>
+    <string name="world_inspect_attachments_sort_name">名称</string>
+    <string name="world_inspect_attachments_title">检查穿戴附件</string>
     <string name="world_inspector_action_derender">隐藏渲染</string>
     <string name="world_inspector_action_reset_scripts">重置脚本</string>
     <string name="world_inspector_card_geometry">变换与几何</string>
