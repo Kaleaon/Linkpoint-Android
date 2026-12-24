@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -84,6 +85,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.DesktopTextTransform
@@ -4104,13 +4107,13 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(aeroLook))
         assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
 
-        // Dropdown menu item shape: RectangleShape for sharp bevel packs, RoundedCornerShape for rounded & chamfer packs
+        // Dropdown menu item shape: RectangleShape for sharp bevel packs, CutCornerShape for chamfer packs, RoundedCornerShape for rounded packs
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(winampLook))
         assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is androidx.compose.foundation.shape.RoundedCornerShape)
         assertTrue(resolveDesktopDropdownMenuItemShape(skeuoLook) is androidx.compose.foundation.shape.RoundedCornerShape)
         assertEquals(
-            androidx.compose.foundation.shape.RoundedCornerShape(stargateLook.desktopAdaptation.menuBar.dropdownRadius),
+            CutCornerShape(stargateLook.desktopAdaptation.menuBar.dropdownRadius),
             resolveDesktopDropdownMenuItemShape(stargateLook),
         )
 
@@ -4256,6 +4259,100 @@ class DesktopChromeComposeRobolectricTest {
         val metroStyle = readTextStyle(metroFileHeader, "Metro File menu header")
         assertEquals(11.sp, metroStyle.fontSize)
         assertEquals(0.02.em, metroStyle.letterSpacing)
+    }
+
+    @Test
+    fun chamferedDesktopChrome_resolvesCutCornerShapesAndRendersAcrossStargateCyberpunkSharpAndRoundedPacks() {
+        val basePalette = Palettes.byKey("ink")
+
+        fun resolveLookFor(pack: app.linkpoint.viewer.theme.LayoutPack): app.linkpoint.viewer.theme.ResolvedLook {
+            val cs = buildLinkpointColorScheme(basePalette, pack)
+            val extra = buildLinkpointExtraColors(basePalette, pack, cs)
+            return LookResolver.resolve(pack, cs, extra, basePalette.effects, pack.desktopAdaptation)
+        }
+
+        val stargateLook = resolveLookFor(LayoutPacks.STARGATE)
+        val cyberpunkLook = resolveLookFor(CanonicalLayoutPacks.CYBERPUNK)
+        val win95Look = resolveLookFor(LayoutPacks.WIN95)
+        val polishedLook = resolveLookFor(LayoutPacks.POLISHED)
+
+        // Dropdown menu item shape resolves CutCornerShape for chamfer packs, RectangleShape for sharp bevel, RoundedCornerShape for rounded
+        assertEquals(CutCornerShape(6.dp), resolveDesktopDropdownMenuItemShape(stargateLook))
+        assertEquals(CutCornerShape(10.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
+        assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
+        assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is RoundedCornerShape)
+
+        // Menu bar & taskbar chrome resolvers match CardStyle.CHAMFER
+        val stargateMenu = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = stargateLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(stargateLook),
+            isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(4.dp), stargateMenu.controlShape)
+        assertEquals(CutCornerShape(6.dp), stargateMenu.dropdownShape)
+
+        val stargateTaskbar = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = stargateLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(stargateLook),
+            isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(4.dp), stargateTaskbar.buttonShape)
+        assertEquals(CutCornerShape(4.dp), stargateTaskbar.quickChatShape)
+
+        val cyberpunkMenu = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(8.dp), cyberpunkMenu.controlShape)
+        assertEquals(CutCornerShape(10.dp), cyberpunkMenu.dropdownShape)
+
+        val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.buttonShape)
+        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.quickChatShape)
+
+        // Render full DesktopMenuBar (with open dropdown) and DesktopTaskbar across Stargate, Cyberpunk, Win95, and Polished
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = basePalette,
+                layout = activePack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(),
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                    DesktopTaskbar(
+                        state = makeDesktopState(),
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+
+        val packs = listOf(
+            LayoutPacks.STARGATE,
+            CanonicalLayoutPacks.CYBERPUNK,
+            LayoutPacks.WIN95,
+            LayoutPacks.POLISHED,
+        )
+        for (pack in packs) {
+            composeRule.runOnIdle { activePack = pack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)
