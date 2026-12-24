@@ -409,7 +409,11 @@ class GlesEnvironmentPasses(
     maxTerrainArrayDimension: Int = textures.maxTextureSize,
     private val allowTerrainPbrArrays: Boolean = true,
 ) {
-    internal val useTerrainPbrArrays: Boolean = isEs3 && allowTerrainPbrArrays
+    private val terrainPbrArraysSupported: Boolean = allowTerrainPbrArrays
+    private var currentDeviceTier: DeviceTier = deviceTier
+
+    internal val useTerrainPbrArrays: Boolean
+        get() = isEs3 && terrainPbrArraysSupported && currentDeviceTier != DeviceTier.CONSTRAINED
 
     // ---- Sky dome ----
     private var skyVbo = 0
@@ -493,7 +497,6 @@ class GlesEnvironmentPasses(
     internal val es2EmissiveFactors: Array<FloatArray> = Array(4) { floatArrayOf(0f, 0f, 0f) }
 
     // ---- Terrain PBR 2D-Array Pipeline (ES 3.0) ----
-    private var currentDeviceTier: DeviceTier = deviceTier
     private val terrainArrayMaxDimensionCap: Int =
         minOf(textures.maxTextureSize, maxTerrainArrayDimension.coerceAtLeast(1))
     internal var terrainPbrArrayDimension: Int =
@@ -765,8 +768,10 @@ class GlesEnvironmentPasses(
      * the next active frame reallocates at the new tier's limits.
      */
     fun updateDeviceTier(tier: DeviceTier) {
+        val wasUsingTerrainPbrArrays = useTerrainPbrArrays
         val upgraded = tier.ordinal > currentDeviceTier.ordinal
         currentDeviceTier = tier
+        val nowUsingTerrainPbrArrays = useTerrainPbrArrays
         if (upgraded) {
             secondaryTrimCooldown.clear()
         }
@@ -781,12 +786,26 @@ class GlesEnvironmentPasses(
         val nextDim = resolveTerrainPbrArrayDimension(tier, terrainArrayMaxDimensionCap)
         terrainPbrArrayDimension = nextDim
         releaseTerrainStagingBuffers()
-        if (useTerrainPbrArrays) {
+        if (wasUsingTerrainPbrArrays && !nowUsingTerrainPbrArrays) {
+            val nextCacheEntries = resolveTerrainPbrSliceCacheMaxEntries(tier)
+            val _ = terrainSliceCache.updateConfig(nextDim, nextCacheEntries)
+            terrainSliceCache.reset()
+            terrainPbrUploader.updateDimension(nextDim)
+            terrainPbrUploader.updateStagingLimits(tier)
+            terrainPbrUploader.trimStagingPool()
+            terrainPbrUploader.clearCpuSlices()
+            releaseTerrainPbrArrayTextures()
+            terrainPbrState.clearAll { textures.touch(it) }
+            resetEs2TerrainDetailSlots(touchTextures = false)
+        } else if (nowUsingTerrainPbrArrays) {
             val nextCacheEntries = resolveTerrainPbrSliceCacheMaxEntries(tier)
             val dimChanged = terrainSliceCache.updateConfig(nextDim, nextCacheEntries)
             terrainPbrUploader.updateDimension(nextDim)
             terrainPbrUploader.updateStagingLimits(tier)
-            if (dimChanged) {
+            if (!wasUsingTerrainPbrArrays) {
+                ensureDefaultTerrainArrays()
+                resetEs2TerrainDetailSlots(touchTextures = true)
+            } else if (dimChanged) {
                 terrainPbrUploader.trimStagingPool()
                 releaseTerrainPbrArrayTextures()
             }

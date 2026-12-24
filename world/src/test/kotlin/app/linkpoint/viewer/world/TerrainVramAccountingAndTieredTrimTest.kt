@@ -396,7 +396,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             val env = GlesEnvironmentPasses(
                 textures = harness.cache,
                 isEs3 = true,
-                deviceTier = DeviceTier.CONSTRAINED,
+                deviceTier = DeviceTier.STANDARD,
                 terrainArrayGlOps = glOps,
             )
             assertEquals(0L, env.estimatedGpuTextureBytes)
@@ -416,7 +416,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             val waterHeightTexId = 777
             env.seedWaterTerrainHeightTextureForTest(waterHeightTexId)
 
-            val fullFourArraysBytes = 5_592_384L // 256x256 constrained tier
+            val fullFourArraysBytes = 22_369_600L // 512x512 standard tier
             val waterHeightBytes = 4_096L
             assertEquals(fullFourArraysBytes + waterHeightBytes, env.estimatedGpuTextureBytes)
             assertEquals(4, glOps.created.size)
@@ -491,7 +491,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             assertEquals(0L, env.estimatedGpuTextureBytes)
             assertTrue(glOps.deleted.contains(waterHeightTexId))
 
-            // Re-upload and verify cooldown clears on runtime DeviceTier upgrade (CONSTRAINED -> STANDARD).
+            // Re-upload and verify cooldown clears on runtime DeviceTier upgrade (STANDARD -> HIGH_END).
             env.updateTerrain(
                 h = Heightmap(),
                 info = info,
@@ -504,7 +504,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             )
             env.trimTerrainMemory(MemoryTrimTier.NORMAL, nowNanos = t1 + 2_000_000L)
             assertTrue(env.secondaryTrimCooldown.isActive)
-            env.updateDeviceTier(DeviceTier.STANDARD)
+            env.updateDeviceTier(DeviceTier.HIGH_END)
             assertFalse("DeviceTier upgrade must clear secondary suppression cooldown", env.secondaryTrimCooldown.isActive)
             env.updateTerrain(
                 h = Heightmap(),
@@ -722,8 +722,9 @@ class TerrainVramAccountingAndTieredTrimTest {
             val envPasses = GlesEnvironmentPasses(
                 textures = glesHarness.cache,
                 isEs3 = true,
-                deviceTier = DeviceTier.CONSTRAINED,
+                deviceTier = DeviceTier.STANDARD,
                 terrainArrayGlOps = glOps,
+                maxTerrainArrayDimension = TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
             )
             val (info, materials) = pbrTerrainFixture(glesHarness.pool)
             envPasses.updateTerrain(
