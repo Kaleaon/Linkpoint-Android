@@ -555,9 +555,9 @@ internal fun InspectAvatarAttachmentsSheetContent(
     }
 
     ViewportBoundedSheetBody(
-        maxHeight = 680.dp,
+        maxHeight = 720.dp,
         horizontalPadding = 16.dp,
-        verticalSpacing = density.sectionSpacing,
+        verticalSpacing = 12.dp,
         header = {
             // Header row: title + optional severity badge + 48dp Close button
             Row(
@@ -822,7 +822,7 @@ private fun InspectedAttachmentCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Column(
                     modifier = Modifier
@@ -912,9 +912,9 @@ private fun InspectedAttachmentCard(
                 }
 
                 // 2x2 action grid (stacked vertically below 360dp) with 48dp minimum touch targets
-                Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+                Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
                     AdaptiveCompactActionRow(
-                        spacing = density.listSpacing,
+                        spacing = density.compactSpacing,
                         primaryAction = { buttonModifier ->
                             ThemedButton(
                                 onClick = {
