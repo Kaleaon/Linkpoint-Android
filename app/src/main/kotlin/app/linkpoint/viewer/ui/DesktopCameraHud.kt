@@ -209,6 +209,7 @@ internal fun DesktopCameraHud(
         desktopAdaptation = look.desktopAdaptation,
         isBevel = isBevel,
         flatOverlayChrome = look.flatOverlayChrome,
+        isChamfer = layout.look.card == CardStyle.CHAMFER,
     )
     val buttonShape: Shape = if (isBevel) {
         hudChrome.buttonShape

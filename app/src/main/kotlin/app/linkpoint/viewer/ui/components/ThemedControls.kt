@@ -2659,12 +2659,16 @@ internal fun resolveThemedCardContentPadding(
             defaultPadding
         }
 
-        CardStyle.QUIET -> PaddingValues(
-            start = 0.dp,
-            top = 4.dp,
-            end = 0.dp,
-            bottom = defaultPadding.calculateBottomPadding(),
-        )
+        CardStyle.QUIET -> if (containerColor == Color.Transparent || containerColor.alpha == 0f) {
+            PaddingValues(
+                start = 0.dp,
+                top = 4.dp,
+                end = 0.dp,
+                bottom = defaultPadding.calculateBottomPadding(),
+            )
+        } else {
+            defaultPadding
+        }
 
         else -> defaultPadding
     }
@@ -2678,9 +2682,14 @@ private fun FrostedSurfaceContentTheme(
 ) {
     if (
         frostedSpec != null &&
-        (frostedSpec.onSurface != colorScheme.onSurface || frostedSpec.onSurfaceVariant != colorScheme.onSurfaceVariant)
+        (
+            frostedSpec.onSurface != colorScheme.onSurface ||
+                frostedSpec.onSurfaceVariant != colorScheme.onSurfaceVariant ||
+                frostedSpec.primary != colorScheme.primary
+            )
     ) {
         val calibratedColorScheme = colorScheme.copy(
+            primary = frostedSpec.primary,
             onSurface = frostedSpec.onSurface,
             onSurfaceVariant = frostedSpec.onSurfaceVariant,
         )
@@ -2692,6 +2701,42 @@ private fun FrostedSurfaceContentTheme(
     } else {
         content()
     }
+}
+
+internal data class ResolvedSurfaceCornerGeometry(
+    val effectiveCornerRadius: Dp,
+    val effectiveBottomCornerRadius: Dp,
+    val asymmetricCornerRadii: SurfaceCornerRadii?,
+)
+
+internal fun resolveThemedSurfaceCornerGeometry(
+    shape: Shape,
+    role: ThemedSurfaceRole,
+    layout: LayoutPack,
+): ResolvedSurfaceCornerGeometry {
+    val defaultCornerRadius = when {
+        shape == RectangleShape -> 0.dp
+        role == ThemedSurfaceRole.BADGE -> layout.cornerSmall
+        role == ThemedSurfaceRole.PANEL -> layout.cornerLarge
+        else -> layout.cornerMedium
+    }
+    val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(shape)
+    val uniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(shape) ?: defaultCornerRadius
+    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
+    } else {
+        uniformCornerRadius
+    }
+    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
+    } else {
+        uniformCornerRadius
+    }
+    return ResolvedSurfaceCornerGeometry(
+        effectiveCornerRadius = effectiveCornerRadius,
+        effectiveBottomCornerRadius = effectiveBottomCornerRadius,
+        asymmetricCornerRadii = asymmetricCornerRadii,
+    )
 }
 
 /**
@@ -2745,24 +2790,14 @@ fun ThemedSurface(
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
     )
-    val defaultCornerRadius = when {
-        style.shape == RectangleShape -> 0.dp
-        role == ThemedSurfaceRole.BADGE -> layout.cornerSmall
-        role == ThemedSurfaceRole.PANEL -> layout.cornerLarge
-        else -> layout.cornerMedium
-    }
-    val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(style.shape)
-    val uniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(style.shape) ?: defaultCornerRadius
-    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
-        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
-    } else {
-        uniformCornerRadius
-    }
-    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
-        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
-    } else {
-        uniformCornerRadius
-    }
+    val cornerGeometry = resolveThemedSurfaceCornerGeometry(
+        shape = style.shape,
+        role = role,
+        layout = layout,
+    )
+    val asymmetricCornerRadii = cornerGeometry.asymmetricCornerRadii
+    val effectiveCornerRadius = cornerGeometry.effectiveCornerRadius
+    val effectiveBottomCornerRadius = cornerGeometry.effectiveBottomCornerRadius
     val ruleStyle = resolveThemedSurfaceRuleStyle(
         look = look,
         role = role,
@@ -3415,7 +3450,6 @@ fun ThemedIconButton(
                 Modifier.retroBevelChrome(
                     look = look,
                     polarity = bevelPolarity,
-                    doubleBevel = true,
                 )
             } else if (containerStyle.borderColor != null) {
                 Modifier.border(
@@ -3644,7 +3678,6 @@ fun ThemedFilledTonalIconButton(
         .retroBevelChrome(
             look = look,
             polarity = bevelPolarity,
-            doubleBevel = true,
         )
         .then(
             if (isSkeuomorphBevel && baseContainer != Color.Transparent) {
@@ -4160,6 +4193,7 @@ fun ThemedClickableSurface(
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    applySurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     content: @Composable () -> Unit,
 ) {
@@ -4183,6 +4217,7 @@ fun ThemedClickableSurface(
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
+        allowSurfaceTreatment = applySurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
     val ruleStyle = resolveThemedSurfaceRuleStyle(
@@ -4226,9 +4261,9 @@ fun ThemedClickableSurface(
     ).containerColor
     val frostedClickableSpec = if (
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
-        surfacePolicy.useShaderBackdrop &&
         glassEnabled &&
-        resolvedTreatmentContainer != Color.Transparent
+        resolvedTreatmentContainer != Color.Transparent &&
+        (surfacePolicy.useShaderBackdrop || !applySurfaceTreatment)
     ) {
         resolveFrostedSurfaceTreatment(
             resolvedContainer = resolvedTreatmentContainer,
@@ -4249,11 +4284,11 @@ fun ThemedClickableSurface(
         contentColor = frostedClickableSpec?.contentColor ?: style.contentColor,
         border = surfacePolicy.surfaceBorder,
     )
-    val cornerRadius = when (role) {
-        ThemedSurfaceRole.BADGE -> layout.cornerSmall
-        ThemedSurfaceRole.PANEL -> layout.cornerLarge
-        ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE -> layout.cornerMedium
-    }
+    val cornerGeometry = resolveThemedSurfaceCornerGeometry(
+        shape = style.shape,
+        role = role,
+        layout = layout,
+    )
     val sizedModifier = modifier
         .defaultMinSize(
             minWidth = look.densityTokens.minTouchTarget,
@@ -4280,26 +4315,32 @@ fun ThemedClickableSurface(
             border = resolvedSurfaceColors.border,
             interactionSource = resolvedInteractionSource,
             content = {
+                val treatmentModifier = if (applySurfaceTreatment) {
+                    Modifier.themedSurfaceTreatment(
+                        surfaceTreatment = look.surfaceTreatment,
+                        resolvedContainer = resolvedTreatmentContainer,
+                        isLight = lp.isLight,
+                        colorScheme = cs,
+                        cornerRadius = cornerGeometry.effectiveCornerRadius,
+                        bevelThickness = bevelThicknessFor(look, layout),
+                        glassEnabled = glassEnabled,
+                        useShaderBackdrop = surfacePolicy.useShaderBackdrop,
+                        frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+                        frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+                        overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                        overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                        isSharpBevel = LookResolver.isSharpBevel(layout),
+                        bottomCornerRadius = cornerGeometry.effectiveBottomCornerRadius,
+                        drawRim = resolvedSurfaceColors.border == null,
+                        cornerRadii = cornerGeometry.asymmetricCornerRadii,
+                        doubleBevel = look.retroControlBevel.doubleBevel,
+                    )
+                } else {
+                    Modifier
+                }
                 Box(
-                    modifier = Modifier
-                        .themedSurfaceTreatment(
-                            surfaceTreatment = look.surfaceTreatment,
-                            resolvedContainer = resolvedTreatmentContainer,
-                            isLight = lp.isLight,
-                            colorScheme = cs,
-                            cornerRadius = cornerRadius,
-                            bevelThickness = bevelThicknessFor(look, layout),
-                            glassEnabled = glassEnabled,
-                            useShaderBackdrop = surfacePolicy.useShaderBackdrop,
-                            frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-                            frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
-                            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
-                            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
-                            overlayBlendMode = look.paletteOverlayBlendMode,
-                            isSharpBevel = LookResolver.isSharpBevel(layout),
-                            drawRim = resolvedSurfaceColors.border == null,
-                            doubleBevel = look.retroControlBevel.doubleBevel,
-                        )
+                    modifier = treatmentModifier
                         .then(ruleDecorationModifier)
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
                     propagateMinConstraints = true,

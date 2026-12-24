@@ -1894,12 +1894,21 @@ internal fun OfflineBuildStudioScreen(
                     var offlineShapeParams by remember(selectedPrim.localId, state.revision) {
                         mutableStateOf(selectedPrim.params)
                     }
+                    var offlineSculptInfo by remember(selectedPrim.localId, state.revision) {
+                        mutableStateOf(selectedPrim.sculpt)
+                    }
                     BuildStudioShapeTab(
                         backend = backend,
                         selectedObject = selectedPrim,
                         shapeParams = offlineShapeParams,
                         onShapeParamsChange = { offlineShapeParams = it },
-                        onRecordShapeEdit = {},
+                        sculptInfo = offlineSculptInfo,
+                        onSculptInfoChange = { offlineSculptInfo = it },
+                        canModifyObject = true,
+                        assetDisplayNames = assetDisplayNames,
+                        historyRevision = state.revision.toInt(),
+                        onOpenAssetPicker = openOfflineAssetPicker,
+                        onRecordShapeEdit = { _, _ -> },
                         onStatus = setStatus,
                     )
                 }
@@ -2128,10 +2137,15 @@ internal fun resolveOfflineBuildStudioSplitMode(
     windowLayoutClass: WindowLayoutClass = WindowLayoutClass.DEFAULT,
     splitSelection: NonWorldSplitSelectionState? = null,
 ): SplitCockpitMode = when {
-    splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+    splitSelection?.isSplitSecondaryPaneVisible == true ||
+        splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+
     posture.isTabletop -> SplitCockpitMode.TABLETOP
+
     posture.isBook -> SplitCockpitMode.BOOK
+
     windowLayoutClass.canUseInternalTwoPaneSplit(maxWidthDp.dp, splitSelection) -> SplitCockpitMode.WIDE_HORIZONTAL
+
     else -> SplitCockpitMode.NONE
 }
 

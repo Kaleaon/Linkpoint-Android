@@ -3229,6 +3229,12 @@ internal fun resolveHudChipBorderPolicy(
             rimBorderColor = solidColor,
             rimBorderWidth = effectiveBorder?.width ?: 1.dp,
         )
+    } else if (LookResolver.retroControlBevelFor(pack).enabled) {
+        HudChipBorderPolicy(
+            modifierBorder = null,
+            rimBorderColor = null,
+            rimBorderWidth = 1.dp,
+        )
     } else {
         HudChipBorderPolicy(
             modifierBorder = effectiveBorder,
@@ -3453,7 +3459,13 @@ internal fun hudChipBorder(
     resolvedLook: ResolvedLook,
     chipBorderColor: Color,
     activeCueColor: Color,
-): BorderStroke? = if (showStatefulActiveCue) {
+): BorderStroke? = if (
+    resolvedLook.retroControlBevel.enabled ||
+    navChrome == NavChrome.WINAMP_CLASSIC ||
+    navChrome == NavChrome.WIN95_CLASSIC
+) {
+    null
+} else if (showStatefulActiveCue) {
     if (navChrome == NavChrome.TOP_PIVOT) {
         resolvedLook.borderStroke(color = chipBorderColor, width = 1.dp)
     } else {
@@ -3461,9 +3473,6 @@ internal fun hudChipBorder(
     }
 } else {
     when {
-        navChrome == NavChrome.WINAMP_CLASSIC ||
-            navChrome == NavChrome.WIN95_CLASSIC -> null
-
         resolvedLook.look.card == CardStyle.TONAL -> null
 
         resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(color = chipBorderColor, width = 1.5.dp)
@@ -3712,8 +3721,11 @@ fun ThemedHudChip(
             rimWidth = chipBorderPolicy.rimBorderWidth,
         )
 
-        pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
-            Modifier.bevel3DFrame(raised = !isActive, thickness = 1.5.dp)
+        resolvedLook.retroControlBevel.enabled ->
+            Modifier.retroBevelChrome(
+                look = resolvedLook,
+                polarity = resolveRetroBevelPolarity(selectedOrChecked = isActive),
+            )
 
         pack.navChrome == NavChrome.SKEUOMORPH ->
             Modifier
