@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.terrain.Heightmap
@@ -57,6 +58,8 @@ class SharedViewportPickCoordinator(
     private val mouselookSelfVisibilityProvider: () -> MouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
     private val mouselookSelfVisibilitySnapshotProvider: (() -> MouselookSelfVisibilitySnapshot)? = null,
     private val isHeadRiggedMesh: (UUID) -> Boolean = { false },
+    private val buildPickCandidateFilterProvider: () -> ((SimObject, Vec3) -> Boolean)? = { null },
+    private val onBuildPickFilteredOutProvider: () -> ((PickHit) -> Unit)? = { null },
 ) {
     constructor(
         threadName: String,
@@ -83,6 +86,8 @@ class SharedViewportPickCoordinator(
         mouselookSelfVisibilityProvider: () -> MouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
         mouselookSelfVisibilitySnapshotProvider: (() -> MouselookSelfVisibilitySnapshot)? = null,
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
+        buildPickCandidateFilterProvider: () -> ((SimObject, Vec3) -> Boolean)? = { null },
+        onBuildPickFilteredOutProvider: () -> ((PickHit) -> Unit)? = { null },
     ) : this(
         scene = session.scene,
         cameraRig = cameraRig,
@@ -113,6 +118,8 @@ class SharedViewportPickCoordinator(
         mouselookSelfVisibilityProvider = mouselookSelfVisibilityProvider,
         mouselookSelfVisibilitySnapshotProvider = mouselookSelfVisibilitySnapshotProvider,
         isHeadRiggedMesh = isHeadRiggedMesh,
+        buildPickCandidateFilterProvider = buildPickCandidateFilterProvider,
+        onBuildPickFilteredOutProvider = onBuildPickFilteredOutProvider,
     )
 
     private val pickGeneration = AtomicLong(0L)
@@ -199,6 +206,10 @@ class SharedViewportPickCoordinator(
                 aspect = eyeMap.aspect,
             )
             val blacklist = assetBlacklistProvider()
+            val activeBuildFilter = buildPickCandidateFilterProvider()
+            val candidateFilter: ((SimObject) -> Boolean)? = activeBuildFilter?.let { filter ->
+                { obj -> obj.isAvatar || filter(obj, ray.origin) }
+            }
             val hit = WorldPicker.pick(
                 ray = ray,
                 scene = scene,
@@ -210,6 +221,7 @@ class SharedViewportPickCoordinator(
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
                 mouselookSelfVisibility = selfVisibility,
+                candidateFilter = candidateFilter,
             )
             if (!isDestroyed() && pickGeneration.get() == gen) {
                 if (hit != null) {
@@ -218,8 +230,31 @@ class SharedViewportPickCoordinator(
                         if (!isDestroyed()) onWorldPickProvider()?.invoke(anchoredHit)
                     }
                 } else {
-                    postToMainThread {
-                        if (!isDestroyed()) onEmptyWorldTap()
+                    val filteredHit = if (candidateFilter != null) {
+                        WorldPicker.pick(
+                            ray = ray,
+                            scene = scene,
+                            ignoreLocalId = ignoreId,
+                            geometryProvider = pickingSupport::cpuFacesForPick,
+                            transformProvider = pickingSupport::pickTransformForObject,
+                            isRiggedProvider = pickingSupport::isRiggedMeshObject,
+                            riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
+                            derenderedIds = blacklist.objectAndAvatarIds,
+                            selfAvatarId = selfAvatarIdProvider(),
+                            mouselookSelfVisibility = selfVisibility,
+                        )?.takeIf { !it.isAvatar }
+                    } else {
+                        null
+                    }
+                    if (filteredHit != null) {
+                        val anchoredFiltered = filteredHit.copy(screenX = tapX, screenY = tapY)
+                        postToMainThread {
+                            if (!isDestroyed()) onBuildPickFilteredOutProvider()?.invoke(anchoredFiltered)
+                        }
+                    } else {
+                        postToMainThread {
+                            if (!isDestroyed()) onEmptyWorldTap()
+                        }
                     }
                 }
             }

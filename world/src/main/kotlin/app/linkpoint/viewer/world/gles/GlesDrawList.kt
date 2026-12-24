@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AvatarAppearanceResolver
@@ -116,20 +117,30 @@ internal fun glesStudioLightUniform(resolved: ResolvedStudioLight): GlesLightUni
 
 /**
  * Resolve the effective maximum point-light count for the active GLES context:
- * scales up to [GlesShaderCatalog.MAX_POINT_LIGHTS_ES3] (24) on ES 3.0 UBO contexts
- * and clamps to [GlesShaderCatalog.MAX_POINT_LIGHTS_ES2] (8) on ES 2.0 loose-uniform contexts.
+ * scales up to [GlesShaderCatalog.MAX_POINT_LIGHTS_ES3] (24) on `STANDARD`/`HIGH_END` ES 3.0 UBO
+ * contexts and clamps to [GlesShaderCatalog.MAX_POINT_LIGHTS_ES3_CONSTRAINED] /
+ * [GlesShaderCatalog.MAX_POINT_LIGHTS_ES2] (8) on [DeviceTier.CONSTRAINED] or ES 2.0 contexts.
  */
 internal fun resolveGlesMaxPointLights(
     maxGlesLocalLights: Int,
     isEs3: Boolean,
-): Int = maxGlesLocalLights.coerceIn(0, GlesShaderCatalog.maxPointLights(isEs3))
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Int = maxGlesLocalLights.coerceIn(
+    0,
+    GlesShaderCatalog.maxPointLights(
+        isEs3 = isEs3,
+        profile = GlesShaderProfile.forDeviceTier(deviceTier),
+    ),
+)
 
 internal fun resolveGlesMaxPointLights(
     effectsBudget: ResolvedEffectsBudget,
     isEs3: Boolean,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): Int = resolveGlesMaxPointLights(
     maxGlesLocalLights = effectsBudget.maxGlesLocalLights,
     isEs3 = isEs3,
+    deviceTier = deviceTier,
 )
 
 /**
@@ -2414,6 +2425,7 @@ internal fun resolveGlesFaceMaterial(
     shininess: Int = 0,
     bumpiness: Int = 0,
     pbrMaterialsEnabled: Boolean = true,
+    allowClearcoatSheen: Boolean = true,
 ): GlesResolvedFaceMaterial {
     if (isJelly) return GlesResolvedFaceMaterial()
     val maskedShininess = LegacySurfaceMaterial.normalizedShininess(shininess)
@@ -2430,6 +2442,7 @@ internal fun resolveGlesFaceMaterial(
     val emissiveMask = resolveDiffuseAlphaEmissiveMask(pbr, legacyMaterial, hud = false)
     val legacySpec = if (legacySpecularMode) effectivePbr?.legacySpecular else null
     val resolvedEmissive = effectivePbr?.let { LitMaterial.resolveLitEmissive(it) }
+    val enableLayeredPbr = !legacySpecularMode && allowClearcoatSheen
     return GlesResolvedFaceMaterial(
         effectivePbr = effectivePbr,
         isPbr = effectivePbr != null,
@@ -2445,12 +2458,12 @@ internal fun resolveGlesFaceMaterial(
         specularColorR = effectivePbr?.specularColorFactor?.getOrElse(0) { 1f } ?: 1f,
         specularColorG = effectivePbr?.specularColorFactor?.getOrElse(1) { 1f } ?: 1f,
         specularColorB = effectivePbr?.specularColorFactor?.getOrElse(2) { 1f } ?: 1f,
-        clearcoatFactor = if (legacySpecularMode) 0f else (effectivePbr?.clearcoatFactor ?: 0f).coerceIn(0f, 1f),
-        clearcoatRoughnessFactor = if (legacySpecularMode) 0f else (effectivePbr?.clearcoatRoughnessFactor ?: 0f).coerceIn(0f, 1f),
-        sheenColorR = if (legacySpecularMode) 0f else (effectivePbr?.sheenColorFactor?.getOrElse(0) { 0f } ?: 0f).coerceIn(0f, 1f),
-        sheenColorG = if (legacySpecularMode) 0f else (effectivePbr?.sheenColorFactor?.getOrElse(1) { 0f } ?: 0f).coerceIn(0f, 1f),
-        sheenColorB = if (legacySpecularMode) 0f else (effectivePbr?.sheenColorFactor?.getOrElse(2) { 0f } ?: 0f).coerceIn(0f, 1f),
-        sheenRoughnessFactor = if (legacySpecularMode) 0f else (effectivePbr?.sheenRoughnessFactor ?: 0f).coerceIn(0f, 1f),
+        clearcoatFactor = if (enableLayeredPbr) (effectivePbr?.clearcoatFactor ?: 0f).coerceIn(0f, 1f) else 0f,
+        clearcoatRoughnessFactor = if (enableLayeredPbr) (effectivePbr?.clearcoatRoughnessFactor ?: 0f).coerceIn(0f, 1f) else 0f,
+        sheenColorR = if (enableLayeredPbr) (effectivePbr?.sheenColorFactor?.getOrElse(0) { 0f } ?: 0f).coerceIn(0f, 1f) else 0f,
+        sheenColorG = if (enableLayeredPbr) (effectivePbr?.sheenColorFactor?.getOrElse(1) { 0f } ?: 0f).coerceIn(0f, 1f) else 0f,
+        sheenColorB = if (enableLayeredPbr) (effectivePbr?.sheenColorFactor?.getOrElse(2) { 0f } ?: 0f).coerceIn(0f, 1f) else 0f,
+        sheenRoughnessFactor = if (enableLayeredPbr) (effectivePbr?.sheenRoughnessFactor ?: 0f).coerceIn(0f, 1f) else 0f,
         specularChannelMask = effectivePbr?.specularChannelMode?.shaderMask ?: SpecularChannelMode.MASK_NONE,
         doubleSided = effectivePbr?.doubleSided == true,
         baseKhr = effectivePbr?.transforms?.get(TextureSlot.BASE_COLOR),

@@ -228,6 +228,32 @@ internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { Paddi
 internal val LocalShellTopOverlayInsetReporter = staticCompositionLocalOf<((Dp) -> Unit)?> { null }
 
 /**
+ * Shared compact-height chrome policy for the active navigation shell.
+ *
+ * Defaults to a non-compact portrait policy (`useStartRail = false`) and is provided by
+ * [LinkpointRoot] (and [PipBoyConsoleShell]) from the resolved [ShellCompactHeightPolicy] so
+ * downstream sub-view bars stay aligned with whether the shell renders a start rail or bottom dock.
+ */
+internal val LocalShellCompactHeightPolicy = compositionLocalOf {
+    ShellCompactHeightPolicy(
+        isCompactHeight = false,
+        useStartRail = false,
+        hideBottomBar = false,
+        collapseHeaderToSingleLine = false,
+        mergeHeaderIntoRail = false,
+    )
+}
+
+/**
+ * Indicates whether the current composable subtree is hosted inside a docked [AdaptiveSplitCockpitPane].
+ *
+ * Defaults to `false` for full-screen shell destinations and is set to `true` inside
+ * [AdaptiveSplitCockpitPane] so pane-hosted screens keep sub-view tabs docked at the top edge
+ * even on `720dp..839dp` Book-posture foldables where the outer shell rail is inactive.
+ */
+internal val LocalInSplitCockpitPane = compositionLocalOf { false }
+
+/**
  * Returns a copy of this [PaddingValues] with [extraBottom] added to its bottom padding.
  * When [extraBottom] is `0.dp`, returns this instance unchanged.
  */
@@ -2288,9 +2314,9 @@ internal fun DecoratedScrollableShellRail(
     baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
     baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
     baseHeaderHeight: Dp = 0.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
-    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
@@ -2323,9 +2349,9 @@ internal fun DecoratedScrollableShellRail(
             baseItemHeight = baseItemHeight,
             baseSubItemHeight = baseSubItemHeight,
             baseHeaderHeight = baseHeaderHeight,
+            minHeaderHeight = minHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
-            minHeaderHeight = minHeaderHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
