@@ -801,6 +801,8 @@ class ViewerSession(
     private val _agentUpdateLoopWakeCount = MutableStateFlow(0L)
     internal val agentUpdateLoopWakeCount: StateFlow<Long> = _agentUpdateLoopWakeCount
     private val _agentUpdateCycleProgress = MutableStateFlow(HeartbeatLoopProgress())
+    internal val agentUpdateCompletedCycles: Flow<Long>
+        get() = _agentUpdateCycleProgress.map { it.completed }
 
     @Volatile private var currentSeedCapability: String = ""
 
