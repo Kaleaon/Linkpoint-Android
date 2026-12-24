@@ -54,6 +54,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -489,6 +490,7 @@ fun AppearanceBottomSheet(
                         )
                     }
                 }
+                val isCompactStudioViewport = rememberIsCompactViewport()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -533,7 +535,7 @@ fun AppearanceBottomSheet(
                                     if (compactTabLayout) 2.dp else LocalLinkpointLook.current.densityTokens.compactSpacing,
                                 ),
                             ) {
-                                if (!compactTabLayout) {
+                                if (!compactTabLayout && !isCompactStudioViewport) {
                                     Icon(
                                         imageVector = tab.icon,
                                         contentDescription = null,
@@ -1210,7 +1212,7 @@ internal fun previewCardInnerBorder(
 ): BorderStroke? = if (useEditorialInkRules) {
     null
 } else {
-    previewLook.borderStroke(colorScheme.outlineVariant.copy(alpha = 0.5f), width = 0.75.dp)
+    previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp)
 }
 
 internal fun previewCardTitleStyle(
@@ -2322,7 +2324,7 @@ internal fun resolvePresetGroupCardBorder(
 } else {
     look.borderStroke(
         color = groupAccent.copy(alpha = 0.72f),
-        width = 1.5.dp,
+        width = look.emphasisBorderWidth(1.5.dp),
     )
 }
 
@@ -2459,13 +2461,36 @@ private fun LayoutPackTile(
 
 internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when (chrome) {
     NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
-    NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
-    NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
-    NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO, NavChrome.PSP_XMB -> CornerRadius(8f, 8f)
+
+    NavChrome.ORBITAL_HUD,
+    NavChrome.LIQUID_GLASS,
+    -> CornerRadius(10f, 10f)
+
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.SKEUOMORPH,
+    NavChrome.MAC_AQUA,
+    -> CornerRadius(9f, 9f)
+
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.PSP_XMB,
+    -> CornerRadius(8f, 8f)
+
     NavChrome.COMPACT_DOCK -> CornerRadius(3f, 3f)
-    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK, NavChrome.STARGATE_COMMAND -> CornerRadius(0f, 0f)
+
+    NavChrome.TOP_PIVOT,
+    NavChrome.SWISS_GRID,
+    NavChrome.BRUTALIST,
+    NavChrome.LEFT_RAIL,
+    NavChrome.CYBERPUNK,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.PIP_BOY,
+    -> CornerRadius(0f, 0f)
+
     NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
-    else -> CornerRadius(2f, 2f)
 }
 
 internal fun macAquaWireframeTrafficLightColors(
@@ -2751,6 +2776,7 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.LCARS_SPLIT_FRAME -> {
+                val isRtl = layoutDirection == LayoutDirection.Rtl
                 val pad = 2f
                 val elbowW = (w - pad * 2f).coerceAtLeast(0f)
                 val elbowH = (h * 0.48f).coerceAtLeast(0f)
@@ -2765,6 +2791,7 @@ internal fun LayoutWireframePreview(
                     barHeightPx = barH,
                     outerRadiusPx = outerR,
                     innerRadiusPx = innerR,
+                    mirrorHorizontal = isRtl,
                 )
                 translate(left = pad, top = pad) {
                     drawPath(topElbow, color = accent)
@@ -2772,24 +2799,29 @@ internal fun LayoutWireframePreview(
                 val lowerTop = pad + elbowH + 2f
                 val lowerH = (h - lowerTop - pad).coerceAtLeast(0f)
                 if (lowerH > 0f) {
+                    val lowerW = (spineW + innerR).coerceAtMost(elbowW)
                     val lowerElbow = buildLcarsElbowPath(
-                        widthPx = spineW + innerR,
+                        widthPx = lowerW,
                         heightPx = lowerH,
                         spineWidthPx = spineW,
                         barHeightPx = barH * 0.65f,
                         outerRadiusPx = outerR * 0.7f,
                         innerRadiusPx = innerR * 0.6f,
                         flipVertical = true,
+                        mirrorHorizontal = isRtl,
                     )
-                    translate(left = pad, top = lowerTop) {
+                    val lowerLeft = if (isRtl) (w - pad - lowerW).coerceAtLeast(pad) else pad
+                    translate(left = lowerLeft, top = lowerTop) {
                         drawPath(lowerElbow, color = cs.tertiary)
                     }
                 }
+                val surfaceWidth = (w - pad * 2f - spineW - 3f).coerceAtLeast(0f)
+                val surfaceLeft = if (isRtl) pad else pad + spineW + 3f
                 drawRect(
                     color = surface,
-                    topLeft = Offset(pad + spineW + 3f, pad + barH + 3f),
+                    topLeft = Offset(surfaceLeft, pad + barH + 3f),
                     size = Size(
-                        (w - pad * 2f - spineW - 3f).coerceAtLeast(0f),
+                        surfaceWidth,
                         (h - pad * 2f - barH - 3f).coerceAtLeast(0f),
                     ),
                 )

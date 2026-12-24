@@ -496,7 +496,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             ) {
                 chipsContent()
             }
-        } else if (singleRowTopEssentials) {
+        } else if (singleRowTopEssentials || maxWidth < 360.dp || maxHeight < 520.dp || density.fontScale > 1.3f) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
@@ -674,6 +674,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     assetTelemetryProvider = host::assetPipelineTelemetrySnapshot,
                                     streamerStatsProvider = host::textureStreamerTelemetrySnapshot,
                                     networkTelemetryProvider = host::networkTelemetrySnapshot,
+                                    avatarComplexityProvider = host::avatarComplexitySummarySnapshot,
                                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                                     maxOverlayHeight = perfLagMaxHeightDp,
                                 )
@@ -1055,13 +1056,31 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 oneHandedLayout = oneHandedLayout,
                 measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
             )
+            val bottomClusterClearance = if (zenMode || imeVisible) {
+                hudBottomClearance
+            } else {
+                hudBottomClearance + maxOf(
+                    with(density) { movementPadHeightPx.toDp() },
+                    with(density) { actionClusterHeightPx.toDp() },
+                )
+            }
+            val effectiveTopClearance = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance
+            val rawAvailableBannerHeight = maxHeight - effectiveTopClearance - bottomClusterClearance - 8.dp
+            val topBannerMaxHeight = rawAvailableBannerHeight.coerceAtLeast(48.dp)
+            val topBannerStartPadding = if (rawAvailableBannerHeight < 48.dp && movementPadHeightPx > 0) {
+                64.dp
+            } else {
+                12.dp
+            }
             if (activeTopBanner != null) {
                 WorldTopCenterBannerSlot(
                     activeTopBanner = activeTopBanner,
                     zenMode = zenMode,
                     hudTopClearance = hudTopClearance,
                     topBannerMaxWidth = topBannerLayout.maxWidthDp,
+                    topBannerStartPadding = topBannerStartPadding,
                     topBannerEndPadding = topBannerLayout.endPaddingDp,
+                    topBannerMaxHeight = topBannerMaxHeight,
                     anchorAboveThumbDock = isOneHandedActive,
                     thumbDockBottomPadding = thumbDockBottomPadding,
                     onHeightChanged = { topBannerHeightPx = it },

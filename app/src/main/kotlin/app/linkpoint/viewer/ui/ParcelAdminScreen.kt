@@ -97,7 +97,6 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
@@ -683,7 +682,6 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
         val maturityKind = MapTiles.ratingKind(region?.access).takeIf { it != RegionRatingKind.UNKNOWN }
         val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
-        val useUnifiedScroll = currentEffectiveFontScale() >= 1.5f
 
         val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
@@ -715,7 +713,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         )
                     }
                 },
-                scrollableBody = useUnifiedScroll,
+                fillHeight = true,
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
@@ -777,100 +775,6 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         },
                     )
                     return@ThemedToolPanel
-                }
-
-                val trimmedDescription = p.description.trim()
-                if (trimmedDescription.isNotEmpty()) {
-                    Text(
-                        text = trimmedDescription,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("parcel_hero_description"),
-                    )
-                }
-
-                val parcelHeroActions: @Composable () -> Unit = {
-                    ThemedButton(
-                        onClick = {
-                            val target = p.userLocation.takeIf { it.x != 0f || it.y != 0f || it.z != 0f }
-                                ?: host.session.agentPosition.value
-                                ?: Vec3(128f, 128f, 30f)
-                            val sent = host.session.teleportLocal(target.x, target.y, target.z)
-                            retryAction = null
-                            actionFeedback = if (sent) {
-                                AsyncActionFeedback.Success(ctx.getString(R.string.parcel_action_teleport_started))
-                            } else {
-                                AsyncActionFeedback.Error(ctx.getString(R.string.parcel_action_teleport_unavailable))
-                            }
-                        },
-                        enabled = isConnected,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                            )
-                            .testTag("parcel_action_teleport_here"),
-                    ) {
-                        Text(stringResource(R.string.parcel_action_teleport_here))
-                    }
-                    ThemedButton(
-                        onClick = {
-                            val createdId = runCatching { host.session.createLandmarkHere() }.getOrNull()
-                            retryAction = null
-                            actionFeedback = if (createdId != null) {
-                                AsyncActionFeedback.Success(ctx.getString(R.string.parcel_action_landmark_saved))
-                            } else {
-                                AsyncActionFeedback.Error(ctx.getString(R.string.parcel_action_landmark_failed))
-                            }
-                        },
-                        enabled = isConnected,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                            )
-                            .testTag("parcel_action_create_landmark"),
-                    ) {
-                        Text(stringResource(R.string.parcel_action_landmark))
-                    }
-                    ThemedButton(
-                        onClick = {
-                            host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "estate")
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                            )
-                            .testTag("parcel_action_about_region"),
-                    ) {
-                        Text(stringResource(R.string.parcel_action_about_region))
-                    }
-                }
-                if (currentEffectiveFontScale() >= 1.5f) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("parcel_hero_actions_row"),
-                    ) {
-                        parcelHeroActions()
-                    }
-                } else {
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
-                        modifier = Modifier.testTag("parcel_hero_actions_row"),
-                    ) {
-                        parcelHeroActions()
-                    }
                 }
 
                 if (!canManage && activeTab != ParcelAdminTab.GENERAL && activeTab != ParcelAdminTab.MEDIA) {
@@ -1021,15 +925,94 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 )
 
                 Column(
-                    modifier = if (useUnifiedScroll) {
-                        Modifier.fillMaxWidth()
-                    } else {
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    }
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
                         .then(if (hasShellOverlayBottom) Modifier.padding(bottom = screenPadding) else Modifier)
                         .shellOverlayBottomPadding(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
+                    val trimmedDescription = p.description.trim()
+                    if (trimmedDescription.isNotEmpty()) {
+                        Text(
+                            text = trimmedDescription,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("parcel_hero_description"),
+                        )
+                    }
+
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        modifier = Modifier.testTag("parcel_hero_actions_row"),
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                val target = p.userLocation.takeIf { it.x != 0f || it.y != 0f || it.z != 0f }
+                                    ?: host.session.agentPosition.value
+                                    ?: Vec3(128f, 128f, 30f)
+                                val sent = host.session.teleportLocal(target.x, target.y, target.z)
+                                retryAction = null
+                                actionFeedback = if (sent) {
+                                    AsyncActionFeedback.Success(ctx.getString(R.string.parcel_action_teleport_started))
+                                } else {
+                                    AsyncActionFeedback.Error(ctx.getString(R.string.parcel_action_teleport_unavailable))
+                                }
+                            },
+                            enabled = isConnected,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = Modifier
+                                .defaultMinSize(
+                                    minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                    minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                )
+                                .testTag("parcel_action_teleport_here"),
+                        ) {
+                            Text(stringResource(R.string.parcel_action_teleport_here))
+                        }
+                        ThemedButton(
+                            onClick = {
+                                val createdId = runCatching { host.session.createLandmarkHere() }.getOrNull()
+                                retryAction = null
+                                actionFeedback = if (createdId != null) {
+                                    AsyncActionFeedback.Success(ctx.getString(R.string.parcel_action_landmark_saved))
+                                } else {
+                                    AsyncActionFeedback.Error(ctx.getString(R.string.parcel_action_landmark_failed))
+                                }
+                            },
+                            enabled = isConnected,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(
+                                    minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                    minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                )
+                                .testTag("parcel_action_create_landmark"),
+                        ) {
+                            Text(stringResource(R.string.parcel_action_landmark))
+                        }
+                        ThemedButton(
+                            onClick = {
+                                host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "estate")
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(
+                                    minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                    minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                )
+                                .testTag("parcel_action_about_region"),
+                        ) {
+                            Text(stringResource(R.string.parcel_action_about_region))
+                        }
+                    }
+
                     when (activeTab) {
                         ParcelAdminTab.GENERAL -> {
                             GeneralTabContent(

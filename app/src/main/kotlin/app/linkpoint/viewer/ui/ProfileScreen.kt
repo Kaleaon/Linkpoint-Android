@@ -70,7 +70,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1357,47 +1356,18 @@ private fun ProfileGroupsCard(
             .testTag("profile_card_groups"),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
-        val stackEmptyHeader = currentEffectiveFontScale() >= 1.5f
-        if (groupNames.isEmpty()) {
-            if (stackEmptyHeader) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    ThemedSectionTitle(
-                        title = stringResource(R.string.social_profile_card_groups),
-                    )
-                    Text(
-                        text = stringResource(R.string.social_profile_groups_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.social_profile_card_groups))
+            if (groupNames.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.social_profile_groups_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedSectionTitle(
-                        title = stringResource(R.string.social_profile_card_groups),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = stringResource(R.string.social_profile_groups_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                ThemedSectionTitle(stringResource(R.string.social_profile_card_groups))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1444,24 +1414,17 @@ private fun ProfileRezzedCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedSectionTitle(
-                    title = stringResource(R.string.social_profile_card_rezzed),
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(
-                        R.string.social_profile_born_on,
-                        profile.bornOn.takeIf { it.isNotBlank() } ?: "—",
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                )
-            }
+            ThemedSectionTitle(
+                title = stringResource(R.string.social_profile_card_rezzed),
+            )
+            Text(
+                text = stringResource(
+                    R.string.social_profile_born_on,
+                    profile.bornOn.takeIf { it.isNotBlank() } ?: "—",
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.primary,
+            )
             if (partnerId != null) {
                 val resolvedPartner = partnerName?.takeIf { it.isNotBlank() } ?: partnerId.toString()
                 ThemedButton(

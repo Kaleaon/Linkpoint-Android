@@ -103,6 +103,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
+import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
+import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -127,8 +130,10 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
+import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -149,6 +154,8 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
@@ -1336,11 +1343,18 @@ internal class NearbyChatToastQueue(
                 (item.entry.fromId != null && item.entry.fromId in mutedIds)
         }
 
-        for (entry in entries) {
+        var firstNewIndex = entries.size
+        for (idx in entries.lastIndex downTo 0) {
+            if (entries[idx].id <= lastSeenId) break
+            firstNewIndex = idx
+        }
+
+        for (idx in firstNewIndex until entries.size) {
+            val entry = entries[idx]
             if (entry.id <= lastSeenId) continue
             lastSeenId = entry.id
             if (suppress) continue
-            if (entry.kind != ChatKind.LOCAL && entry.kind != ChatKind.OBJECT_IM && entry.kind != ChatKind.SYSTEM) {
+            if (!isWorldChatLocalKind(entry.kind)) {
                 continue
             }
             if (entry.outgoing) continue
@@ -1379,6 +1393,35 @@ internal class NearbyChatToastQueue(
         const val DEFAULT_MAX_VISIBLE = 3
         const val DEFAULT_TIMEOUT_MS = 8_000L
     }
+}
+
+internal const val WORLD_CHAT_MINI_FEED_LIMIT = 12
+
+internal fun isWorldChatLocalKind(kind: ChatKind): Boolean = kind == ChatKind.LOCAL || kind == ChatKind.OBJECT_IM || kind == ChatKind.SYSTEM
+
+/**
+ * Collects up to [limit] most recent unmuted local/object/system chat entries in chronological
+ * order by scanning backward from the tail of [allChat], avoiding a full-history filtered copy.
+ */
+internal fun collectRecentLocalLines(
+    allChat: List<ChatEntry>,
+    mutedIds: Set<UUID>,
+    limit: Int = WORLD_CHAT_MINI_FEED_LIMIT,
+): List<ChatEntry> {
+    if (limit <= 0 || allChat.isEmpty()) return emptyList()
+    val recent = ArrayList<ChatEntry>(minOf(limit, allChat.size))
+    var idx = allChat.lastIndex
+    while (idx >= 0 && recent.size < limit) {
+        val entry = allChat[idx]
+        if (isWorldChatLocalKind(entry.kind) && (entry.fromId == null || entry.fromId !in mutedIds)) {
+            recent += entry
+        }
+        idx--
+    }
+    if (recent.size > 1) {
+        recent.reverse()
+    }
+    return recent
 }
 
 /**
@@ -1454,13 +1497,19 @@ fun WorldChatBar(
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val chatScreenVisible by host.chatScreenVisible.collectAsStateWithLifecycle()
-    val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
+    val unreadLocalCount by host.session.unreadLocalChat.collectAsStateWithLifecycle()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
     val localAutoTranslate by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
     val targetLanguage by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
-    val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
-    val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+    val detectedLocalLanguageFlow = remember(host.chatTranslationController) {
+        host.chatTranslationController.conversationDetectedLanguages
+            .map { it[ChatTranslationController.LOCAL_CONVERSATION_ID] }
+            .distinctUntilChanged()
+    }
+    val detectedLocalLanguage by detectedLocalLanguageFlow.collectAsStateWithLifecycle(
+        initialValue = host.chatTranslationController.conversationDetectedLanguages.value[ChatTranslationController.LOCAL_CONVERSATION_ID],
+    )
     val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()
 
     val speechRecognitionAvailable = remember(context) {
@@ -1469,14 +1518,9 @@ fun WorldChatBar(
     val dictationController = rememberWorldChatDictationController(host)
     val dictationState by dictationController.state.collectAsStateWithLifecycle()
 
-    val localLines = remember(allChat, mutedIds) {
-        allChat
-            .asSequence()
-            .filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM }
-            .filter { entry -> entry.fromId == null || entry.fromId !in mutedIds }
-            .toList()
+    val recentLocalLines = remember(allChat, mutedIds) {
+        collectRecentLocalLines(allChat, mutedIds)
     }
-    val recentLocalLines = remember(localLines) { localLines.takeLast(12) }
 
     LaunchedEffect(localAutoTranslate, targetLanguage, recentLocalLines) {
         if (localAutoTranslate) {
@@ -1496,7 +1540,6 @@ fun WorldChatBar(
 
     var text by rememberSaveable { mutableStateOf("") }
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
-    val detectedLocalLanguage = detectedLanguages[ChatTranslationController.LOCAL_CONVERSATION_ID]
     var replyTranslateEnabled by rememberSaveable { mutableStateOf(false) }
     var selectedReplyLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     var showReplyLanguagePicker by remember { mutableStateOf(false) }
@@ -1575,9 +1618,9 @@ fun WorldChatBar(
         host.session.markLocalChatRead()
     }
 
-    LaunchedEffect(localLines, mutedIds, showFeed, chatScreenVisible) {
+    LaunchedEffect(allChat, mutedIds, showFeed, chatScreenVisible) {
         activeToasts = toastQueue.ingest(
-            entries = localLines,
+            entries = allChat,
             mutedIds = mutedIds,
             nowMs = System.currentTimeMillis(),
             suppress = showFeed || chatScreenVisible,
@@ -1599,14 +1642,21 @@ fun WorldChatBar(
         }
     }
 
-    LaunchedEffect(showFeed, localLines) {
-        if (showFeed) {
+    LaunchedEffect(showFeed, unreadLocalCount) {
+        if (showFeed && unreadLocalCount > 0) {
             host.session.markLocalChatRead()
         }
     }
 
-    LaunchedEffect(localLines, mutedIds, suppressChatSpeech) {
-        if (coalescer.ingest(localLines, mutedIds, suppress = suppressChatSpeech)) {
+    LaunchedEffect(allChat, mutedIds, suppressChatSpeech) {
+        if (
+            coalescer.ingest(
+                entries = allChat,
+                mutedIds = mutedIds,
+                suppress = suppressChatSpeech,
+                entryFilter = { isWorldChatLocalKind(it.kind) },
+            )
+        ) {
             val now = System.currentTimeMillis()
             val immediate = coalescer.flush(now)
             if (immediate != null) {
@@ -1844,6 +1894,7 @@ fun WorldChatBar(
             enter = overlayEnter,
             exit = overlayExit,
         ) {
+            val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
             NearbyChatOverlayStrip(
                 toasts = activeToasts,
                 translationStates = translationStates,
@@ -1862,6 +1913,7 @@ fun WorldChatBar(
             enter = overlayEnter,
             exit = overlayExit,
         ) {
+            val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
             WorldChatMiniFeed(
                 lines = recentLocalLines,
                 translationStates = translationStates,
@@ -1956,8 +2008,8 @@ fun WorldChatBar(
                     .testTag("world_chat_stargate_chevron_accent"),
             )
         }
-        val chatBarModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS, NavChrome.ORBITAL_HUD, NavChrome.BOTTOM_DOCK -> if (glassEnabled) {
+        val chatBarModifier = when (look.worldChatChrome.barChromeStyle) {
+            WorldChatBarChromeStyle.FROSTED_GLASS -> if (glassEnabled) {
                 Modifier.fillMaxWidth().themedLiquidGlass(
                     cornerRadius = 999.dp,
                     alpha = 0.80f,
@@ -1968,12 +2020,42 @@ fun WorldChatBar(
                 Modifier.fillMaxWidth()
             }
 
-            NavChrome.TOP_PIVOT ->
+            WorldChatBarChromeStyle.FRUTIGER_AERO_GLOSS -> if (glassEnabled) {
+                Modifier.fillMaxWidth().frutigerAeroGloss(
+                    cornerRadius = pack.cornerMedium.coerceAtLeast(10.dp),
+                    tint = cs.surfaceContainerHigh,
+                    drawRim = !inputFocused,
+                )
+            } else {
+                Modifier.fillMaxWidth()
+            }
+
+            WorldChatBarChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
+                Modifier.fillMaxWidth().themedLiquidGlass(
+                    cornerRadius = pack.cornerMedium.coerceAtLeast(10.dp),
+                    alpha = 0.72f,
+                    refractionStrength = 0.85f,
+                    borderColor = chatBarSurfaceConfig.liquidGlassBorderColor,
+                )
+            } else {
+                Modifier.fillMaxWidth()
+            }
+
+            WorldChatBarChromeStyle.TOP_PIVOT_ACCENT ->
                 Modifier
                     .fillMaxWidth()
                     .worldChatBarTopPivotAccentBar(topPivotAccentBarHeight, topPivotAccentColor)
 
-            NavChrome.SKEUOMORPH ->
+            WorldChatBarChromeStyle.BEVEL_3D ->
+                Modifier
+                    .fillMaxWidth()
+                    .bevel3DFrame(
+                        raised = look.retroControlBevel.raisedPolarity,
+                        thickness = if (look.retroControlBevel.enabled) look.retroControlBevel.thickness else 1.5.dp,
+                        doubleBevel = look.retroControlBevel.doubleBevel,
+                    )
+
+            WorldChatBarChromeStyle.SKEUOMORPH_BEVEL ->
                 Modifier
                     .fillMaxWidth()
                     .roundedTactileBevel(
@@ -1982,7 +2064,7 @@ fun WorldChatBar(
                         drawRim = false,
                     )
 
-            NavChrome.PIP_BOY ->
+            WorldChatBarChromeStyle.PIP_BOY_BRACKETS ->
                 Modifier
                     .fillMaxWidth()
                     .pipBoyCornerBrackets(
@@ -1992,7 +2074,7 @@ fun WorldChatBar(
                         ),
                     )
 
-            NavChrome.STARGATE_COMMAND -> {
+            WorldChatBarChromeStyle.STARGATE_FRAME -> {
                 val tactical = stargateTacticalColors(
                     colorScheme = cs,
                     accentColor = if (inputFocused) cs.primary else cs.secondary,
@@ -2007,7 +2089,7 @@ fun WorldChatBar(
                     )
             }
 
-            NavChrome.CYBERPUNK ->
+            WorldChatBarChromeStyle.CYBERPUNK_TICKS ->
                 Modifier
                     .fillMaxWidth()
                     .cyberpunkCornerTicks(
@@ -2018,7 +2100,7 @@ fun WorldChatBar(
                         ),
                     )
 
-            NavChrome.LEFT_RAIL ->
+            WorldChatBarChromeStyle.ART_DECO_STEPPED ->
                 Modifier
                     .fillMaxWidth()
                     .artDecoSteppedFrame(
@@ -2026,7 +2108,7 @@ fun WorldChatBar(
                         isFocused = inputFocused,
                     )
 
-            else -> Modifier.fillMaxWidth()
+            WorldChatBarChromeStyle.STANDARD -> Modifier.fillMaxWidth()
         }
 
         val surfaceModifier = chatBarModifier
@@ -2040,9 +2122,9 @@ fun WorldChatBar(
             border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
             tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
-            shadowElevation = when (pack.navChrome) {
-                NavChrome.SKEUOMORPH -> look.cardElevation
-                else -> null
+            shadowElevation = when (look.worldChatChrome.barShadowPolicy) {
+                WorldChatBarShadowPolicy.CARD_ELEVATION -> look.cardElevation
+                WorldChatBarShadowPolicy.DEFAULT -> null
             },
             applySurfaceTreatment = chatBarSurfaceConfig.applySurfaceTreatment,
             modifier = surfaceModifier,
@@ -2055,7 +2137,6 @@ fun WorldChatBar(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 // Toggle recent local chat mini-feed overlay with unread local badge
-                val unreadLocalCount = chatUnread.localCount
                 val unreadBadgeLabel = worldChatUnreadBadgeLabel(
                     localUnreadCount = unreadLocalCount,
                     showFeed = showFeed,
@@ -2697,18 +2778,45 @@ private fun NearbyChatOverlayStrip(
                 surfaceBackground = pillContainerColor,
             )
             val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
-            val pillChromeModifier = when (pack.navChrome) {
-                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+            val pillChromeModifier = when (look.worldChatChrome.toastChromeStyle) {
+                NearbyChatToastChromeStyle.BEVEL_3D ->
                     Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
 
-                NavChrome.SKEUOMORPH ->
+                NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL ->
                     Modifier.roundedTactileBevel(
                         cornerRadius = pack.cornerMedium,
                         raised = true,
                         drawRim = false,
                     )
 
-                NavChrome.PIP_BOY ->
+                NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS -> if (glassEnabled) {
+                    Modifier.frutigerAeroGloss(
+                        cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
+                        tint = pillContainerColor,
+                        drawRim = false,
+                    )
+                } else {
+                    Modifier
+                }
+
+                NearbyChatToastChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
+                    Modifier.themedLiquidGlass(
+                        cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
+                        alpha = pillContainerAlpha,
+                        refractionStrength = 0.85f,
+                        drawRim = false,
+                    )
+                } else {
+                    Modifier
+                }
+
+                NearbyChatToastChromeStyle.MAC_AQUA_GEL ->
+                    Modifier.macAquaGel(
+                        tint = pillContainerColor,
+                        cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
+                    )
+
+                NearbyChatToastChromeStyle.PIP_BOY_BRACKETS ->
                     Modifier.pipBoyCornerBrackets(
                         color = resolvePipBoyTacticalAccentColor(
                             accentColor = cs.primary,
@@ -2718,7 +2826,7 @@ private fun NearbyChatOverlayStrip(
                         strokeWidth = 1.5.dp,
                     )
 
-                NavChrome.STARGATE_COMMAND -> {
+                NearbyChatToastChromeStyle.STARGATE_FRAME -> {
                     val tactical = stargateTacticalColors(
                         colorScheme = cs,
                         accentColor = cs.primary,
@@ -2733,7 +2841,7 @@ private fun NearbyChatOverlayStrip(
                     )
                 }
 
-                NavChrome.CYBERPUNK ->
+                NearbyChatToastChromeStyle.CYBERPUNK_TICKS ->
                     Modifier.cyberpunkCornerTicks(
                         color = resolveWorldChatBarCyberpunkTickColor(
                             colorScheme = cs,
@@ -2745,7 +2853,7 @@ private fun NearbyChatOverlayStrip(
                         strokeWidth = 1.5.dp,
                     )
 
-                NavChrome.LEFT_RAIL ->
+                NearbyChatToastChromeStyle.ART_DECO_STEPPED ->
                     Modifier.artDecoSteppedFrame(
                         fallbackAccent = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
                         outerStrokeWidth = 1.dp,
@@ -2756,7 +2864,7 @@ private fun NearbyChatOverlayStrip(
                         isFocused = false,
                     )
 
-                else -> Modifier
+                NearbyChatToastChromeStyle.STANDARD -> Modifier
             }
 
             ThemedSurface(
@@ -2858,7 +2966,26 @@ private fun WorldChatMiniFeed(
             )
         }
 
-        else -> Modifier
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.SKEUOMORPH,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        -> Modifier
     }
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,

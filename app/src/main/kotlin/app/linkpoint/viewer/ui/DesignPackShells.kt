@@ -79,6 +79,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -1666,6 +1667,63 @@ internal fun StargateChevronStrip(
     }
 }
 
+internal val LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET: Dp = 10.dp
+
+/**
+ * Explicit vertical chrome budget for [LiquidGlassShell]'s floating start rail so
+ * [computeFitRailMetrics] accounts for the conditional 48dp [ShellCompactRailHeaderSection],
+ * divider thickness, and extra `Column` gap when the top header is merged into the rail.
+ */
+@Immutable
+internal data class LiquidGlassRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveLiquidGlassRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): LiquidGlassRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (mergeHeaderIntoRail) {
+        // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
+        // extraFixedHeight adds the divider thickness and its 1 remaining uncounted Column gap.
+        LiquidGlassRailChromeBudget(
+            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            extraFixedHeight = safeDivider + safeGap,
+        )
+    } else {
+        LiquidGlassRailChromeBudget(
+            baseHeaderHeight = 0.dp,
+            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = 0.dp,
+        )
+    }
+}
+
+/**
+ * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) divider color for [LiquidGlassShell]'s
+ * landscape start rail, using [ResolvedLook.liquidGlassRimBorder] under active frosted glass and
+ * a contrast-verified divider over opaque `surfaceContainerHigh` when glass effects are disabled.
+ */
+internal fun resolveLiquidGlassRailDividerColor(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    glassEnabled: Boolean,
+): Color = if (glassEnabled) {
+    look.liquidGlassRimBorder
+} else {
+    ColorContrast.ensureMinContrast(
+        fg = colorScheme.outlineVariant,
+        bg = colorScheme.surfaceContainerHigh.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+}
+
 /**
  * 11. Liquid Glass: luminous floating frosted capsule canopy & bottom navigation island
  * backed by AGSL Fresnel refraction shaders on API 33+ (with smooth specular glass fallback
@@ -1829,6 +1887,12 @@ internal fun LiquidGlassShell(
                         .clip(glassContainerShape)
                         .testTag("shell_liquid_glass_rail"),
                 ) {
+                    val railBaseGap = (panelGap * 0.4f).coerceIn(4.dp, 6.dp)
+                    val railBudget = resolveLiquidGlassRailChromeBudget(
+                        baseGap = railBaseGap,
+                        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                        dividerThickness = chromeRuleWidth,
+                    )
                     ScrollableShellRail(
                         modifier = Modifier.fillMaxWidth(),
                         applySystemBarPadding = false,
@@ -1837,15 +1901,26 @@ internal fun LiquidGlassShell(
                             horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
                         ),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        baseGap = (panelGap * 0.4f).coerceIn(4.dp, 6.dp),
+                        baseGap = railBaseGap,
                         baseItemHeight = 64.dp,
-                        overflowFadeColor = cs.surfaceContainer,
+                        baseHeaderHeight = railBudget.baseHeaderHeight,
+                        minHeaderHeight = railBudget.minHeaderHeight,
+                        extraFixedHeight = railBudget.extraFixedHeight,
+                        overflowFadeColor = cs.surfaceContainerHigh,
                         surfaceTreatment = look.surfaceTreatment,
                     ) {
                         val isCompressed = fitMetrics.compressionPass > 0
                         if (compactPolicy.mergeHeaderIntoRail) {
                             ShellCompactRailHeaderSection(state = state)
-                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
+                            ThemedHorizontalDivider(
+                                thickness = chromeRuleWidth,
+                                color = resolveLiquidGlassRailDividerColor(
+                                    colorScheme = cs,
+                                    look = look,
+                                    glassEnabled = glassEnabled,
+                                ),
+                                modifier = Modifier.testTag("shell_liquid_glass_rail_header_divider"),
+                            )
                         }
                         NavDestination.ALL_ITEMS.forEach { dest ->
                             val active = state.isDestinationActive(dest)
@@ -2057,6 +2132,10 @@ internal fun LiquidGlassShell(
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
+                        overflowFadeColor = cs.surfaceContainerHigh,
+                        surfaceTreatment = look.surfaceTreatment,
+                        overflowChevronInset = LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET,
+                        overflowChevronTint = look.liquidGlassForeground,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         Column(
@@ -2260,51 +2339,25 @@ internal fun M3ExpressiveShell(
                         .background(topBarContainerColor)
                         .testTag("shell_m3_expressive_top_bar"),
                 ) {
-                    if (compactPolicy.collapseHeaderToSingleLine ||
+                    val collapseHeader = compactPolicy.collapseHeaderToSingleLine ||
                         currentEffectiveFontScale() >= 1.5f ||
                         state.isUltraCompactWidth
-                    ) {
-                        ShellHeaderRow(
-                            state = state,
-                            titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.onSurface,
-                            titleFontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 12.dp, end = 4.dp),
-                        )
-                    } else {
-                        TopAppBar(
-                            modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            scrollBehavior = scrollBehavior,
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = cs.surfaceContainerLow,
-                                scrolledContainerColor = scrolledTopBarColor,
-                                titleContentColor = cs.onSurface,
-                            ),
-                            title = {
-                                Column {
-                                    ShellTitleHeading(
-                                        text = state.title,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    if (state.subtitle.isNotBlank()) {
-                                        Text(
-                                            text = state.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.primary,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            },
-                            actions = {
-                                HeaderActionIcons(state)
-                            },
-                        )
-                    }
+                    ShellHeaderRow(
+                        state = state,
+                        titleStyle = if (collapseHeader) {
+                            MaterialTheme.typography.titleMedium
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
+                        titleColor = cs.onSurface,
+                        titleFontWeight = FontWeight.Bold,
+                        subtitleStyle = MaterialTheme.typography.labelSmall,
+                        subtitleColor = cs.primary,
+                        subtitleFontWeight = FontWeight.SemiBold,
+                        minHeight = packGeometry.toolbarHeightDp.dp,
+                        collapseToSingleLine = collapseHeader,
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+                    )
                 }
             },
             bottomBar = {

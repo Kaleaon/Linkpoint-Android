@@ -108,7 +108,6 @@ class UiSemanticTokenGuardrailTest {
         "WorldGesturesSheet.kt" to 1,
         "WorldMovementPadOverlay.kt" to 1,
         "WorldPhototoolsOverlay.kt" to 1,
-        "WorldRadialPieMenu.kt" to 1,
         "components/TeleportHistoryDropdown.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 1,
     )
@@ -3859,7 +3858,8 @@ class UiSemanticTokenGuardrailTest {
         }
     }
 
-    private val navChromeWhenHeaderRegex = Regex("""\bwhen\s*\([^)\n]*\bnavChrome\b[^)\n]*\)\s*\{""")
+    private val anyWhenHeaderRegex = Regex("""\bwhen\s*\([^)\n]*\)\s*\{""")
+    private val navChromeBranchValueRegex = Regex("""\bNavChrome\.[A-Z0-9_]+\b""")
     private val elseArrowBranchRegex = Regex("""\belse\s*->""")
 
     private fun findNonExhaustiveNavChromeWhenViolations(
@@ -3878,11 +3878,12 @@ class UiSemanticTokenGuardrailTest {
         val violations = mutableListOf<String>()
         val reportedStartLines = mutableSetOf<Int>()
 
-        generateSequence(navChromeWhenHeaderRegex.find(code)) { it.next() }.forEach { match ->
+        generateSequence(anyWhenHeaderRegex.find(code)) { it.next() }.forEach { match ->
             var idx = match.range.last + 1
             var depth = 1
             var inString = false
             var inChar = false
+            var foundTopLevelNavChrome = false
             var foundTopLevelElse = false
             while (idx < code.length && depth > 0) {
                 val ch = code[idx]
@@ -3913,17 +3914,24 @@ class UiSemanticTokenGuardrailTest {
 
                     '}' -> depth--
 
-                    else -> if (depth == 1 && ch == 'e') {
+                    else -> if (depth == 1) {
                         val prevChar = if (idx > 0) code[idx - 1] else ' '
-                        if (!prevChar.isLetterOrDigit() && prevChar != '_' && elseArrowBranchRegex.matchAt(code, idx) != null) {
-                            foundTopLevelElse = true
-                            break
+                        if (!prevChar.isLetterOrDigit() && prevChar != '_') {
+                            if (!foundTopLevelNavChrome && ch == 'N' && navChromeBranchValueRegex.matchAt(code, idx) != null) {
+                                foundTopLevelNavChrome = true
+                            }
+                            if (!foundTopLevelElse && ch == 'e' && elseArrowBranchRegex.matchAt(code, idx) != null) {
+                                foundTopLevelElse = true
+                            }
+                            if (foundTopLevelNavChrome && foundTopLevelElse) {
+                                break
+                            }
                         }
                     }
                 }
                 idx++
             }
-            if (foundTopLevelElse) {
+            if (foundTopLevelNavChrome && foundTopLevelElse) {
                 val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
                 if (reportedStartLines.add(startLineIdx)) {
                     violations += "$relPath:${startLineIdx + 1}: ${lines[startLineIdx].trim()}"
@@ -3936,17 +3944,19 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun sharedChromeFilesHaveNoNonExhaustiveNavChromeWhenSwitches() {
         val uiDir = resolveUiDir()
-        val targetPaths = listOf(
-            "SettingsThemeStyle.kt",
-            "components/ThemedToolChrome.kt",
-        )
-        val violations = targetPaths.flatMap { relPath ->
-            val file = File(uiDir, relPath)
-            assertTrue("Expected $relPath at ${file.path}", file.isFile)
+        val themeDir = File(uiDir.parentFile, "theme")
+        assertTrue("Expected viewer/theme directory at ${themeDir.path}", themeDir.isDirectory)
+
+        val uiFiles = listUiKotlinFiles(uiDir).map { (relPath, file) -> "ui/$relPath" to file }
+        val themeFiles = listUiKotlinFiles(themeDir).map { (relPath, file) -> "theme/$relPath" to file }
+        assertTrue("Expected Kotlin files in viewer/ui", uiFiles.isNotEmpty())
+        assertTrue("Expected Kotlin files in viewer/theme", themeFiles.isNotEmpty())
+
+        val violations = (uiFiles + themeFiles).flatMap { (relPath, file) ->
             findNonExhaustiveNavChromeWhenViolations(relPath, readSourceLines(file))
         }
         assertTrue(
-            "Found non-exhaustive `when (...navChrome)` block(s) with an `else ->` fallback in shared chrome files " +
+            "Found non-exhaustive `NavChrome` `when` block(s) with an `else ->` fallback in viewer/ui or viewer/theme " +
                 "(move pack-specific chrome tokens into exhaustive 21-pack resolvers in LookResolver.kt):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -3969,18 +3979,32 @@ class UiSemanticTokenGuardrailTest {
             "    }",
             "    NavChrome.BOTTOM_DOCK -> 3",
             "}",
-            "// when (layout.navChrome) { else -> Unit }",
+            "// when (layout.navChrome) { NavChrome.TOP_PIVOT -> Unit; else -> Unit }",
             "val y = when (layout.navChrome) {",
             "    NavChrome.TOP_PIVOT -> 3.dp",
             "    else -> 2.dp",
             "}",
+            "val aliasedChrome = when (chrome) {",
+            "    NavChrome.WIN95_CLASSIC -> 0f",
+            "    else -> 2f",
+            "}",
+            "val aliasedEffective = when (effectiveNavChrome) {",
+            "    NavChrome.CYBERPUNK -> true",
+            "    else -> false",
+            "}",
+            "val nonNavChrome = when (flag) {",
+            "    true -> 1",
+            "    else -> 0",
+            "}",
         )
         val violations = findNonExhaustiveNavChromeWhenViolations("SampleChrome.kt", sampleLines)
         assertEquals(
-            "Expected exactly 2 non-exhaustive navChrome when violations, got: $violations",
+            "Expected exactly 4 non-exhaustive NavChrome when violations, got: $violations",
             listOf(
                 "SampleChrome.kt:1: val x = when (pack.navChrome) {",
                 "SampleChrome.kt:15: val y = when (layout.navChrome) {",
+                "SampleChrome.kt:19: val aliasedChrome = when (chrome) {",
+                "SampleChrome.kt:23: val aliasedEffective = when (effectiveNavChrome) {",
             ),
             violations,
         )
@@ -4092,6 +4116,74 @@ class UiSemanticTokenGuardrailTest {
             "Expected only the unguarded drawRoundRect on line 2 to be flagged, got: $hits",
             listOf(2 to "drawRoundRect(color = Color.Red)"),
             hits,
+        )
+    }
+
+    private val lowAlphaOutlineVariantRegex = Regex(
+        """\boutlineVariant\.copy\s*\([^)]*?\balpha\s*=\s*(?:[^)]*?\b)?(0(?:\.[0-9]+)?)f?\b""",
+    )
+    private val nonBorderOutlineVariantContextRegex = Regex(
+        """\.background\s*\(|\bval\s+(?:contour|gridLineColor|hatchColor|unlitColor)\s*=|\bdisabledStroke\s*=|^\s*!(?:enabled|runEnabled)\s*->|\bif\s*\(\s*(?:enabled|itemEval\.isEligible|inScene)\s*\)|//\s*guardrail-allow-(?:disabled|contrast-clamped)-border:\s*\S+""",
+    )
+    private val winampUnlitDotGuardRegex = Regex("""\boutlineVariant\.copy\s*\(\s*alpha\s*=\s*if\s*\(\s*enabled\s*\)""")
+
+    private fun findLowAlphaOutlineVariantBorderViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val match = lowAlphaOutlineVariantRegex.find(line) ?: return@forEachIndexed
+            val alpha = match.groupValues[1].toFloatOrNull() ?: return@forEachIndexed
+            if (alpha >= 1.0f) return@forEachIndexed
+            if (nonBorderOutlineVariantContextRegex.find(line) != null) return@forEachIndexed
+            if (winampUnlitDotGuardRegex.find(line) != null && idx > 0) {
+                val windowStart = (idx - 5).coerceAtLeast(0)
+                val inBackground = (windowStart..idx).any { Regex("""\.background\s*\(""").find(lines[it]) != null }
+                if (inBackground) return@forEachIndexed
+            }
+            violations += "$relPath:${idx + 1}: $trimmed"
+        }
+        return violations
+    }
+
+    @Test
+    fun interactiveBordersDoNotUseLowAlphaOutlineVariant() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findLowAlphaOutlineVariantBorderViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found low-alpha outlineVariant.copy(alpha < 1f) interactive border(s) under viewer/ui/. " +
+                "Use opaque cs.outlineVariant, look.controlBorder, or default ThemedSurface/ThemedCard borders " +
+                "(or an explicit disabled branch with enforceContrast = enabled):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lowAlphaOutlineVariantBorderGuardrailRejectsInteractiveBordersAndAllowsExemptions() {
+        val sampleLines = listOf(
+            "ThemedSurface(borderColor = cs.outlineVariant.copy(alpha = 0.45f)) {}",
+            "Box(modifier = Modifier.themedBorder(color = cs.outlineVariant.copy(alpha = 0.35f)))",
+            "ThemedSurface(borderColor = cs.outlineVariant) {}",
+            "Box(modifier = Modifier.width(1.dp).background(cs.outlineVariant.copy(alpha = 0.4f)))",
+            "val contour = cs.outlineVariant.copy(alpha = 0.25f)",
+            "borderColor = if (enabled) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.5f)",
+            "disabledStroke = colorScheme.outlineVariant.copy(alpha = 0.20f)",
+        )
+        val violations = findLowAlphaOutlineVariantBorderViolations("Sample.kt", sampleLines)
+        assertEquals(
+            "Expected only lines 1 and 2 to be flagged, got: $violations",
+            listOf(
+                "Sample.kt:1: ThemedSurface(borderColor = cs.outlineVariant.copy(alpha = 0.45f)) {}",
+                "Sample.kt:2: Box(modifier = Modifier.themedBorder(color = cs.outlineVariant.copy(alpha = 0.35f)))",
+            ),
+            violations,
         )
     }
 

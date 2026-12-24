@@ -626,4 +626,83 @@ class McpSessionBridgeWireStatusTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun renderStatsExportsAvatarComplexitySummaryAndHttpAssetBandwidthFields() {
+        val (host, bridge) = newBridgeWithHost()
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000010")
+        val heavyId = UUID.fromString("00000000-0000-0000-0000-000000000011")
+        val selfReport = app.linkpoint.core.scene.AvatarComplexityReport(
+            avatarId = selfId,
+            localId = 10L,
+            score = 45_000,
+            attachmentCount = 6,
+            triangleEstimate = 20_000,
+            isJellyDoll = false,
+        )
+        val heavyReport = app.linkpoint.core.scene.AvatarComplexityReport(
+            avatarId = heavyId,
+            localId = 11L,
+            score = 210_000,
+            attachmentCount = 18,
+            triangleEstimate = 95_000,
+            isJellyDoll = true,
+            isCrasherSpike = false,
+        )
+        host.updateSelfAvatarComplexity(selfReport)
+        host.updateNearbyAvatarComplexity(mapOf(selfId to selfReport, heavyId to heavyReport))
+
+        val result = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+        assertFalse("Expected render-stats resource to succeed", result.isError)
+        val json = Json.parseToJsonElement(result.text).jsonObject
+
+        val assetObj = json["assetTelemetry"]?.jsonObject
+            ?: error("Expected assetTelemetry object in render-stats JSON")
+        assertTrue("Expected totalHttpBytesIn key", assetObj.containsKey("totalHttpBytesIn"))
+        assertTrue("Expected totalHttpInKbps key", assetObj.containsKey("totalHttpInKbps"))
+        val texObj = assetObj["textures"]?.jsonObject
+            ?: error("Expected assetTelemetry.textures object")
+        assertTrue("Expected rawRamHits key", texObj.containsKey("rawRamHits"))
+        assertTrue("Expected rawDiskHits key", texObj.containsKey("rawDiskHits"))
+        assertTrue("Expected httpBytesIn key", texObj.containsKey("httpBytesIn"))
+        assertTrue("Expected httpInKbps key", texObj.containsKey("httpInKbps"))
+
+        val arcObj = json["avatarComplexity"]?.jsonObject
+            ?: error("Expected avatarComplexity object in render-stats JSON")
+        assertEquals(2, arcObj["nearbyAvatarCount"]?.jsonPrimitive?.int)
+        assertEquals(255_000L, arcObj["totalNearbyArc"]?.jsonPrimitive?.content?.toLong())
+        assertEquals(45_000, arcObj["selfArc"]?.jsonPrimitive?.int)
+        assertEquals(1, arcObj["jellyDollCount"]?.jsonPrimitive?.int)
+        assertEquals(1, arcObj["overLimitCount"]?.jsonPrimitive?.int)
+    }
+
+    @Test
+    fun `render-stats resource distinguishes Filament and GLES GPU duration sources`() {
+        val (host, bridge) = newBridgeWithHost()
+
+        for (source in listOf(
+            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+        )) {
+            host.latestWorldStats.value = WorldStats(
+                fps = 60,
+                targetFps = 60,
+                frameTimeMs = 16.0f,
+                gpuFrameMs = 6.2f,
+                gpuDurationMeanMs = 6.2f,
+                gpuDurationP50Ms = 6.0f,
+                gpuDurationP95Ms = 8.4f,
+                gpuDurationSampleCount = 30,
+                gpuDurationSource = source,
+            )
+
+            val result = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+            assertFalse(result.isError)
+            val json = Json.parseToJsonElement(result.text).jsonObject
+            val gpuObj = json["frameTelemetry"]?.jsonObject?.get("gpu")?.jsonObject
+                ?: error("Expected frameTelemetry.gpu object in render-stats JSON")
+            assertEquals(30, gpuObj["sampleCount"]?.jsonPrimitive?.int)
+            assertEquals(source, gpuObj["source"]?.jsonPrimitive?.content)
+        }
+    }
 }

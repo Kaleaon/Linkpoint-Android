@@ -1127,26 +1127,95 @@ object CatalogScreenRegistry {
                         .testTag("$HOST_ROOT_TAG_PREFIX${entry.id}"),
                 ) {
                     val splitDestination = entry.splitDestination
+                    val isWorldEntry = entry.id == "world"
                     val activeSplitMode = when {
-                        !config.useSplitHost || splitDestination == null -> SplitCockpitMode.NONE
+                        !config.useSplitHost || (splitDestination == null && !isWorldEntry) -> SplitCockpitMode.NONE
 
                         config.postureKind == DevicePostureKind.BOOK -> SplitCockpitMode.BOOK
 
                         config.postureKind == DevicePostureKind.TABLETOP -> SplitCockpitMode.TABLETOP
 
-                        config.postureKind == DevicePostureKind.FLAT &&
-                            resolveNonWorldSplitMode(
-                                availWidthDp = config.viewportWidthDp,
-                                posture = posture,
-                                availHeightDp = config.viewportHeightDp,
-                            ) == SplitCockpitMode.WIDE_HORIZONTAL -> SplitCockpitMode.WIDE_HORIZONTAL
+                        config.postureKind == DevicePostureKind.FLAT -> resolveNonWorldSplitMode(
+                            availWidthDp = config.viewportWidthDp,
+                            posture = posture,
+                            availHeightDp = config.viewportHeightDp,
+                        )
 
                         else -> SplitCockpitMode.NONE
                     }
                     val wrapWithShellChrome = config.useShellChrome && entry.id != "login"
+                    val useWorldSplitHost = isWorldEntry &&
+                        activeSplitMode != SplitCockpitMode.NONE &&
+                        (activeSplitMode != SplitCockpitMode.TABLETOP || config.sidePaneVisible)
 
                     val screenBody: @Composable () -> Unit = {
                         when {
+                            useWorldSplitHost -> {
+                                val worldSplitViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit =
+                                    { isActive, isZen, onToggleZen, onFocusChat ->
+                                        val selection = remember {
+                                            FakeWorldRenderEngine() to RenderBackendStatus()
+                                        }
+                                        WorldScreenHudTestHost(
+                                            host = host,
+                                            selection = selection,
+                                            isActive = isActive,
+                                            zenMode = isZen,
+                                            onToggleZen = onToggleZen,
+                                            onFocusChat = onFocusChat,
+                                            isSplitCockpitDocked = true,
+                                        )
+                                    }
+                                if (wrapWithShellChrome) {
+                                    var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+                                    BoxWithConstraints(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .onGloballyPositioned { coords ->
+                                                containerOriginInWindow = coords.positionInWindow()
+                                            },
+                                    ) {
+                                        RootSplitCockpitContent(
+                                            host = host,
+                                            splitMode = activeSplitMode,
+                                            currentPosture = posture,
+                                            containerOriginInWindow = containerOriginInWindow,
+                                            containerMaxWidthPx = constraints.maxWidth.toFloat(),
+                                            containerMaxHeightPx = constraints.maxHeight.toFloat(),
+                                            worldWeight = 0.5f,
+                                            dockedWeight = 0.5f,
+                                            mountWorldViewport = true,
+                                            splitPaneTab = SplitCockpitPane.CHAT,
+                                            onSelectSplitPaneTab = {},
+                                            onCollapseSplitCockpit = {},
+                                            onNavigateToDestination = {},
+                                            onNavigateToMoreSubscreen = {},
+                                            toggleZen = {},
+                                            worldViewport = worldSplitViewport,
+                                        )
+                                    }
+                                } else {
+                                    RootSplitCockpitContent(
+                                        host = host,
+                                        splitMode = activeSplitMode,
+                                        currentPosture = posture,
+                                        containerOriginInWindow = Offset.Zero,
+                                        containerMaxWidthPx = viewportWidthPx.toFloat(),
+                                        containerMaxHeightPx = viewportHeightPx.toFloat(),
+                                        worldWeight = 0.5f,
+                                        dockedWeight = 0.5f,
+                                        mountWorldViewport = true,
+                                        splitPaneTab = SplitCockpitPane.CHAT,
+                                        onSelectSplitPaneTab = {},
+                                        onCollapseSplitCockpit = {},
+                                        onNavigateToDestination = {},
+                                        onNavigateToMoreSubscreen = {},
+                                        toggleZen = {},
+                                        worldViewport = worldSplitViewport,
+                                    )
+                                }
+                            }
+
                             activeSplitMode != SplitCockpitMode.NONE && splitDestination != null -> {
                                 if (wrapWithShellChrome) {
                                     var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
@@ -1224,10 +1293,12 @@ object CatalogScreenRegistry {
                                 title = entry.displayName,
                                 subtitle = "Ahern · 128,128",
                                 balance = "L$1,250",
-                                isWide = config.viewportWidthDp >= 600f,
+                                isWide = shouldUseWideNavChrome(
+                                    availWidthDp = config.viewportWidthDp,
+                                    posture = posture,
+                                ),
                                 isCompactHeight = config.viewportHeightDp.dp < SHELL_COMPACT_HEIGHT_BREAKPOINT,
                                 isUltraCompactWidth = config.viewportWidthDp.dp < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT,
-                                viewportWidthDp = config.viewportWidthDp.dp,
                                 snack = remember { SnackbarHostState() },
                                 host = host,
                                 onOpenBalance = {},
@@ -1238,6 +1309,7 @@ object CatalogScreenRegistry {
                                 onSelectDestination = {},
                                 layout = layout,
                                 look = look,
+                                viewportWidthDp = config.viewportWidthDp.dp,
                             ),
                         ) {
                             val overlayInsets = LocalShellOverlayInsets.current

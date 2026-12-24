@@ -12255,6 +12255,22 @@ class ViewerSession(
         (region?.simOwner != null && region.simOwner == selfId)
 
     /**
+     * Returns true when the current agent is authorized to freeze, unfreeze, eject, or
+     * eject-and-ban residents on [parcel] (parcel owner, estate owner, estate manager,
+     * or owning-group member with `GP_LAND_ADMIN`).
+     */
+    fun canModerateParcelAvatars(
+        parcel: ParcelInfo? = _parcel.value,
+        region: RegionInfo? = _region.value,
+    ): Boolean = app.linkpoint.core.model.canModerateParcelAvatars(
+        parcel = parcel,
+        selfId = selfId,
+        groups = _groups.value,
+        estateOwnerId = _estateCovenant.value?.estateOwnerId,
+        isEstateManager = canManageEstate(region),
+    )
+
+    /**
      * Returns true when the current agent is authorized to list, edit, or cancel a sale on [parcel]
      * (direct owner or owning-group member with `GP_LAND_SET_SALE_INFO`).
      */
@@ -16275,8 +16291,20 @@ class ViewerSession(
         }
     }
 
+    // The null UUID and the blank/invisible/BoM texture sentinels can never
+    // name a notecard, landmark, or LSL text asset: a slot carrying one
+    // (corrupt or hand-edited data) has no asset to fetch, so never serve a
+    // poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
+    // for it. Same sentinel set the mesh/material/anim/settings/sound
+    // fetchers refuse.
+    private fun isSentinelTextAssetId(assetId: UUID): Boolean =
+        assetId == Messages.NULL_UUID ||
+            assetId == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(assetId) ||
+            AvatarTextureSlots.isBomSentinel(assetId)
+
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
@@ -26280,7 +26308,7 @@ class ViewerSession(
 
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> {
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
@@ -28016,6 +28044,196 @@ class ViewerSession(
             rayStart = rayStart,
             rayTargetId = rayTargetId,
             rayEndIsIntersection = rayEndIsIntersection,
+        )
+    }
+
+    /**
+     * Mirrors Firestorm's `AllowNoCopyRezRestoreToWorld` safety guard. Disabled by default so
+     * Second Life grids never risk permanent no-copy item loss when `RezRestoreToWorld` is rejected
+     * by a region; OpenSim and local grids allow no-copy restore unconditionally.
+     */
+    @Volatile
+    var allowNoCopyRezRestoreToWorld: Boolean = false
+
+    /**
+     * Returns true when restoring [resolved] via `RezRestoreToWorld` must be blocked due to the
+     * Second Life no-copy item-loss safety guard.
+     */
+    fun isNoCopyRestoreToWorldBlocked(
+        resolved: InventoryItem,
+        allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld,
+    ): Boolean {
+        if (resolved.canOwnerCopy || allowNoCopyOverride) return false
+        val platform = _gridCapabilityProfile.value.platform
+        return platform != GridPlatform.OPENSIM && platform != GridPlatform.LOCAL
+    }
+
+    private fun sendRezRestoreToWorldPacket(resolved: InventoryItem) {
+        circuit!!.send(
+            Messages.rezRestoreToWorld(
+                agentId = agentId,
+                sessionId = sessionId,
+                itemId = resolved.id,
+                folderId = resolved.parentId,
+                assetId = resolved.assetId ?: UUID(0, 0),
+                invType = resolved.invType,
+                assetType = resolved.assetType,
+                name = resolved.name,
+                description = resolved.description,
+                itemGroupId = resolved.groupId,
+                creatorId = resolved.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                lastOwnerId = resolved.lastOwnerId,
+                baseMask = resolved.baseMask,
+                ownerMask = resolved.ownerMask,
+                groupMask = resolved.groupMask,
+                everyoneMask = resolved.everyoneMask,
+                nextOwnerMask = resolved.nextOwnerMask,
+                groupOwned = resolved.groupOwned,
+                flags = resolved.flags,
+                saleType = resolved.saleType,
+                salePrice = resolved.salePrice,
+                creationDate = resolved.creationDate,
+            ),
+        )
+        if (!resolved.canOwnerCopy) {
+            scheduleNoCopyRezReconcile(resolved)
+        }
+        system("Restoring ${resolved.name} to last position…")
+    }
+
+    /**
+     * Restore a single inventory object/mesh to its last recorded in-world position and rotation
+     * using `RezRestoreToWorld` (Low 425 Unencoded).
+     *
+     * Reuses [resolveAndValidateRezItem] for RLVa `@rez=n`, Trash, asset-type, link, and in-flight
+     * no-copy checks, and enforces the Second Life no-copy safety guard unless [allowNoCopyOverride]
+     * is explicitly enabled or the connected grid is OpenSim/local.
+     */
+    fun restoreInventoryItemToWorldResult(
+        item: InventoryItem,
+        allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        val resolved = when (val validation = resolveAndValidateRezItem(item)) {
+            is RezItemValidation.Valid -> validation.resolved
+
+            is RezItemValidation.Invalid -> {
+                if (validation.emitNoticeInResult) {
+                    val _ = _notices.tryEmit(ViewerNotice.Error(validation.errorMessage, typedReason = validation.typedReason))
+                }
+                return validation.result
+            }
+        }
+        if (isNoCopyRestoreToWorldBlocked(resolved, allowNoCopyOverride = allowNoCopyOverride)) {
+            val msg = "Restoring no-copy item \"${resolved.name}\" to its last position is blocked on Second Life to prevent permanent item loss. Use Rez in World instead."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    msg,
+                    typedReason = SessionNoticeReason.RestoreToWorldNoCopyBlocked(resolved.name),
+                ),
+            )
+            return OutfitActionResult.Failed(msg)
+        }
+        sendRezRestoreToWorldPacket(resolved)
+        return OutfitActionResult.Success(
+            itemCount = 1,
+            detail = "Restored ${resolved.name} to last position",
+        )
+    }
+
+    /**
+     * Batch-restore multiple inventory objects/meshes to their last recorded in-world positions
+     * using paced `RezRestoreToWorld` UDP packets ([UDP_BULK_THROTTLE_MS] between sends).
+     *
+     * Reports progress via [onProgress] and returns a [BulkInventoryResult] summarizing restored
+     * and skipped/failed items.
+     */
+    suspend fun restoreInventoryItemsToWorldResult(
+        items: List<InventoryItem>,
+        allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return BulkInventoryResult(
+                succeeded = 0,
+                failed = items.size,
+                failedIds = items.mapTo(LinkedHashSet()) { it.id },
+                errors = listOf("Not connected to Second Life"),
+                outfitFailures = listOf(OutfitActionResult.NotConnected),
+            )
+        }
+        val uniqueItems = items.distinctBy { it.id }
+        val total = uniqueItems.size
+        if (total == 0) {
+            return BulkInventoryResult(succeeded = 0, failed = 0)
+        }
+        var succeeded = 0
+        var failed = 0
+        val errors = ArrayList<String>()
+        val outfitFailures = ArrayList<OutfitActionResult>()
+        val failedIds = LinkedHashSet<UUID>()
+        var sentPackets = 0
+
+        uniqueItems.forEachIndexed { index, item ->
+            if (sentPackets > 0) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+            when (val res = restoreInventoryItemToWorldResult(item, allowNoCopyOverride = allowNoCopyOverride)) {
+                is OutfitActionResult.Success -> {
+                    succeeded++
+                    sentPackets++
+                }
+
+                is OutfitActionResult.Failed -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    val _ = errors.add(res.reason)
+                    val _ = outfitFailures.add(res)
+                }
+
+                is OutfitActionResult.BlockedByRlva -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    res.reason?.let { val _ = errors.add(it) }
+                    val _ = outfitFailures.add(res)
+                }
+
+                is OutfitActionResult.UnsupportedItem -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    res.detail?.let { val _ = errors.add(it) }
+                    val _ = outfitFailures.add(res)
+                }
+
+                OutfitActionResult.NotConnected -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    val _ = errors.add("Not connected to Second Life")
+                    val _ = outfitFailures.add(res)
+                }
+
+                is OutfitActionResult.MandatoryBodyPart,
+                is OutfitActionResult.NotWorn,
+                -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    val _ = outfitFailures.add(res)
+                }
+            }
+            onProgress(index + 1, total)
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+            outfitFailures = outfitFailures,
         )
     }
 
@@ -33398,10 +33616,10 @@ class ViewerSession(
      * via the region's `ViewerAsset` capability (with disk cache support).
      */
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
-        if (assetType == 7) return readNotecard(assetId).first
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This asset has no readable asset ID.")
         }
+        if (assetType == 7) return readNotecard(assetId).first
         if (assetType == FT_LANDMARK) {
             return String(fetchLandmarkAssetBytes(assetId, timeoutMs = 20_000), Charsets.UTF_8)
         }
@@ -33651,6 +33869,9 @@ class ViewerSession(
      * and in-flight request deduplication across Favorites and World Map resolution.
      */
     private suspend fun fetchLandmarkAssetBytes(assetId: UUID, timeoutMs: Int): ByteArray {
+        if (isSentinelTextAssetId(assetId)) {
+            throw java.io.IOException("This landmark has no readable asset ID.")
+        }
         val canonicalKey = "landmark_id_$assetId"
         val legacyKey = "landmark_$assetId"
         val cached = withContext(Dispatchers.IO) {
@@ -35493,6 +35714,34 @@ class ViewerSession(
         requireConnected()
         circuit!!.send(Messages.estateOwnerMessage(agentId, sessionId, method, params))
         system("Sent estate command: $method")
+    }
+
+    /**
+     * Sends a reliable `FreezeUser` (Low 168) UDP packet to freeze (`unfreeze = false`, `Flags = 0`)
+     * or unfreeze (`unfreeze = true`, `Flags = 1`) [targetId] on the current parcel.
+     * Returns `false` if [targetId] is self/nil or the current agent lacks parcel moderation rights.
+     */
+    fun freezeParcelUser(targetId: UUID, unfreeze: Boolean = false): Boolean {
+        if (targetId == selfId || (targetId.mostSignificantBits == 0L && targetId.leastSignificantBits == 0L)) return false
+        if (!canModerateParcelAvatars()) return false
+        requireConnected()
+        circuit!!.send(Messages.freezeUser(agentId, sessionId, targetId, unfreeze = unfreeze))
+        system(if (unfreeze) "Sent parcel unfreeze for $targetId" else "Sent parcel freeze for $targetId")
+        return true
+    }
+
+    /**
+     * Sends a reliable `EjectUser` (Low 167) UDP packet to eject (`banFromParcel = false`, `Flags = 0`)
+     * or eject and ban (`banFromParcel = true`, `Flags = 1`) [targetId] from the current parcel.
+     * Returns `false` if [targetId] is self/nil or the current agent lacks parcel moderation rights.
+     */
+    fun ejectParcelUser(targetId: UUID, banFromParcel: Boolean = false): Boolean {
+        if (targetId == selfId || (targetId.mostSignificantBits == 0L && targetId.leastSignificantBits == 0L)) return false
+        if (!canModerateParcelAvatars()) return false
+        requireConnected()
+        circuit!!.send(Messages.ejectUser(agentId, sessionId, targetId, banFromParcel = banFromParcel))
+        system(if (banFromParcel) "Sent parcel eject and ban for $targetId" else "Sent parcel eject for $targetId")
+        return true
     }
 
     /** Request live `RegionInfo` (Low 142) metadata from the current simulator. */
@@ -39333,7 +39582,10 @@ class ViewerSession(
 
     /** Navigate one step backward in the session's [teleportHistory]. */
     fun teleportBack(): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         val st = _teleportHistory.value
         val target = st.backStack.lastOrNull() ?: return false
         if (!checkManualTeleportAllowedWhileSeated()) return false
@@ -39358,7 +39610,10 @@ class ViewerSession(
 
     /** Navigate one step forward in the session's [teleportHistory]. */
     fun teleportForward(): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         val st = _teleportHistory.value
         val target = st.forwardStack.lastOrNull() ?: return false
         if (!checkManualTeleportAllowedWhileSeated()) return false
@@ -39383,7 +39638,10 @@ class ViewerSession(
 
     /** Teleport to a saved recent [TeleportHistoryEntry], using region handle when known. */
     fun teleportToHistoryEntry(entry: TeleportHistoryEntry): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
@@ -39467,7 +39725,10 @@ class ViewerSession(
     }
 
     fun teleportHome() {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return
+        }
         if (!checkManualTeleportAllowedWhileSeated()) return
         if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted))

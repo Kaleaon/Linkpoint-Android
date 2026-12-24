@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -107,7 +108,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
     joystickHorizontalMode: JoystickHorizontalMode,
     isNarrowActionStack: Boolean,
     isTabletViewport: Boolean = false,
-    compactInlineToolbar: Boolean = false,
+    compactDpadToolbar: Boolean = false,
     joystickDiameter: Dp,
     dpadButtonSize: Dp,
     movementButtonSize: Dp,
@@ -343,36 +344,97 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         )
                     }
                 }
-                val renderMovementPad: @Composable () -> Unit = {
-                    if (movementControlStyle == MovementControlStyle.JOYSTICK) {
-                        VirtualTouchJoystick(
-                            horizontalMode = effectiveHorizontalMode,
-                            onStateChanged = onTouchJoystickStateChange,
-                            diameter = joystickDiameter,
-                            inputEnabled = inputEnabled,
-                            onDiscreteStep = { direction ->
-                                when (resolveTouchJoystickDiscreteStep(camMode, joystickHorizontalMode, direction)) {
-                                    WorldAction.MOVE_FORWARD -> onPulseForwardStep(1)
-                                    WorldAction.MOVE_BACKWARD -> onPulseForwardStep(-1)
-                                    WorldAction.TURN_LEFT -> onPulseTurnStep(1)
-                                    WorldAction.TURN_RIGHT -> onPulseTurnStep(-1)
-                                    WorldAction.STRAFE_LEFT -> onPulseStrafeStep(1)
-                                    WorldAction.STRAFE_RIGHT -> onPulseStrafeStep(-1)
-                                    else -> Unit
-                                }
-                            },
-                            onSwitchToDpad = {
-                                onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
-                                host.setMovementControlStyle(MovementControlStyle.DPAD)
-                            },
-                        )
-                    } else {
-                        val isDpadStrafeMode = camMode == CameraMode.MOUSELOOK
-                        Column(
-                            modifier = Modifier.testTag("world_dpad"),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                val dockToolbarIntoDpadTopRow = compactDpadToolbar && movementControlStyle == MovementControlStyle.DPAD
+                if (isTabletViewport && isNarrowActionStack && movementControlStyle == MovementControlStyle.JOYSTICK) {
+                    // Narrow tablet split-pane: 2-column compact toggle grid keeps toolbar <= 102dp wide inside pad column
+                    Column(
+                        horizontalAlignment = bottomSlots.movementPadHorizontalAlignment,
+                        verticalArrangement = Arrangement.spacedBy(movementSpacing),
+                        modifier = Modifier.testTag("world_joystick_toolbar_grid"),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(movementSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            styleToggleButton()
+                            alwaysRunButton()
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(movementSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            horizontalModeButton()
+                            if (bottomSlots.autoHideWhenIdle) {
+                                hideMovementPadButton()
+                            }
+                        }
+                    }
+                } else if (!dockToolbarIntoDpadTopRow) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(movementSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        styleToggleButton()
+                        if (isTabletViewport && movementControlStyle == MovementControlStyle.JOYSTICK) {
+                            alwaysRunButton()
+                            horizontalModeButton()
+                        }
+                        if (bottomSlots.autoHideWhenIdle) {
+                            hideMovementPadButton()
+                        }
+                    }
+                }
+                if (movementControlStyle == MovementControlStyle.JOYSTICK) {
+                    VirtualTouchJoystick(
+                        horizontalMode = effectiveHorizontalMode,
+                        onStateChanged = onTouchJoystickStateChange,
+                        diameter = joystickDiameter,
+                        inputEnabled = inputEnabled,
+                        onDiscreteStep = { direction ->
+                            when (resolveTouchJoystickDiscreteStep(camMode, joystickHorizontalMode, direction)) {
+                                WorldAction.MOVE_FORWARD -> onPulseForwardStep(1)
+                                WorldAction.MOVE_BACKWARD -> onPulseForwardStep(-1)
+                                WorldAction.TURN_LEFT -> onPulseTurnStep(1)
+                                WorldAction.TURN_RIGHT -> onPulseTurnStep(-1)
+                                WorldAction.STRAFE_LEFT -> onPulseStrafeStep(1)
+                                WorldAction.STRAFE_RIGHT -> onPulseStrafeStep(-1)
+                                else -> Unit
+                            }
+                        },
+                        onSwitchToDpad = {
+                            onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
+                            host.setMovementControlStyle(MovementControlStyle.DPAD)
+                        },
+                    )
+                } else {
+                    val isDpadStrafeMode = camMode == CameraMode.MOUSELOOK
+                    Column(
+                        modifier = Modifier.testTag("world_dpad"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        if (dockToolbarIntoDpadTopRow) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                styleToggleButton()
+                                DirectionalPadButton(
+                                    icon = LinkpointIcons.Nav.ChevronUp,
+                                    label = stringResource(R.string.world_touch_joystick_action_forward),
+                                    interactionSource = fwdInteraction,
+                                    onStepClick = { onPulseForwardStep(1) },
+                                    testTag = "world_move_forward",
+                                    buttonSize = dpadButtonSize,
+                                    enabled = inputEnabled,
+                                )
+                                if (bottomSlots.autoHideWhenIdle) {
+                                    hideMovementPadButton()
+                                } else {
+                                    Spacer(Modifier.size(dpadButtonSize))
+                                }
+                            }
+                        } else {
                             DirectionalPadButton(
                                 icon = LinkpointIcons.Nav.ChevronUp,
                                 label = stringResource(R.string.world_touch_joystick_action_forward),
@@ -382,148 +444,87 @@ internal fun BoxScope.WorldMovementPadOverlay(
                                 buttonSize = dpadButtonSize,
                                 enabled = inputEnabled,
                             )
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    DirectionalPadButton(
-                                        icon = if (isDpadStrafeMode) {
-                                            Icons.Filled.KeyboardDoubleArrowLeft
-                                        } else {
-                                            LinkpointIcons.Nav.ChevronLeft
-                                        },
-                                        label = stringResource(
-                                            if (isDpadStrafeMode) {
-                                                R.string.world_touch_joystick_action_strafe_left
-                                            } else {
-                                                R.string.world_touch_joystick_action_turn_left
-                                            },
-                                        ),
-                                        interactionSource = leftInteraction,
-                                        onStepClick = {
-                                            when (resolveDpadHorizontalTapAction(camMode, isLeft = true)) {
-                                                WorldAction.STRAFE_LEFT -> onPulseStrafeStep(1)
-                                                WorldAction.TURN_LEFT -> onPulseTurnStep(1)
-                                                else -> Unit
-                                            }
-                                        },
-                                        testTag = "world_turn_left",
-                                        buttonSize = dpadButtonSize,
-                                        enabled = inputEnabled,
-                                    )
-                                    AlwaysRunToggleButton(
-                                        alwaysRun = alwaysRun,
-                                        enabled = inputEnabled && isConnected && rlvaCanAlwaysRun,
-                                        rlvaLocked = !rlvaCanAlwaysRun,
-                                        buttonSize = dpadButtonSize,
-                                        onToggle = {
-                                            if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanAlwaysRun) {
-                                                val nextRun = !alwaysRun
-                                                LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
-                                                host.session.setAlwaysRun(nextRun)
-                                            }
-                                        },
-                                    )
-                                    DirectionalPadButton(
-                                        icon = if (isDpadStrafeMode) {
-                                            Icons.Filled.KeyboardDoubleArrowRight
-                                        } else {
-                                            LinkpointIcons.Nav.ChevronRight
-                                        },
-                                        label = stringResource(
-                                            if (isDpadStrafeMode) {
-                                                R.string.world_touch_joystick_action_strafe_right
-                                            } else {
-                                                R.string.world_touch_joystick_action_turn_right
-                                            },
-                                        ),
-                                        interactionSource = rightInteraction,
-                                        onStepClick = {
-                                            when (resolveDpadHorizontalTapAction(camMode, isLeft = false)) {
-                                                WorldAction.STRAFE_RIGHT -> onPulseStrafeStep(-1)
-                                                WorldAction.TURN_RIGHT -> onPulseTurnStep(-1)
-                                                else -> Unit
-                                            }
-                                        },
-                                        testTag = "world_turn_right",
-                                        buttonSize = dpadButtonSize,
-                                        enabled = inputEnabled,
-                                    )
-                                }
-                            }
-                            DirectionalPadButton(
-                                icon = LinkpointIcons.Nav.ChevronDown,
-                                label = stringResource(R.string.world_touch_joystick_action_backward),
-                                interactionSource = backInteraction,
-                                onStepClick = { onPulseForwardStep(-1) },
-                                testTag = "world_move_back",
-                                buttonSize = dpadButtonSize,
-                                enabled = inputEnabled,
-                            )
                         }
-                    }
-                }
-                if (compactInlineToolbar && !isTabletViewport) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(movementSpacing),
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
-                            if (bottomSlots.autoHideWhenIdle) {
-                                hideMovementPadButton()
-                            }
-                            styleToggleButton()
-                            renderMovementPad()
-                        } else {
-                            renderMovementPad()
-                            styleToggleButton()
-                            if (bottomSlots.autoHideWhenIdle) {
-                                hideMovementPadButton()
-                            }
-                        }
-                    }
-                } else {
-                    if (isTabletViewport && isNarrowActionStack && movementControlStyle == MovementControlStyle.JOYSTICK) {
-                        // Narrow tablet split-pane: 2-column compact toggle grid keeps toolbar <= 102dp wide inside pad column
-                        Column(
-                            horizontalAlignment = bottomSlots.movementPadHorizontalAlignment,
-                            verticalArrangement = Arrangement.spacedBy(movementSpacing),
-                            modifier = Modifier.testTag("world_joystick_toolbar_grid"),
-                        ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(movementSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                styleToggleButton()
-                                alwaysRunButton()
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(movementSpacing),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                horizontalModeButton()
-                                if (bottomSlots.autoHideWhenIdle) {
-                                    hideMovementPadButton()
-                                }
+                                DirectionalPadButton(
+                                    icon = if (isDpadStrafeMode) {
+                                        Icons.Filled.KeyboardDoubleArrowLeft
+                                    } else {
+                                        LinkpointIcons.Nav.ChevronLeft
+                                    },
+                                    label = stringResource(
+                                        if (isDpadStrafeMode) {
+                                            R.string.world_touch_joystick_action_strafe_left
+                                        } else {
+                                            R.string.world_touch_joystick_action_turn_left
+                                        },
+                                    ),
+                                    interactionSource = leftInteraction,
+                                    onStepClick = {
+                                        when (resolveDpadHorizontalTapAction(camMode, isLeft = true)) {
+                                            WorldAction.STRAFE_LEFT -> onPulseStrafeStep(1)
+                                            WorldAction.TURN_LEFT -> onPulseTurnStep(1)
+                                            else -> Unit
+                                        }
+                                    },
+                                    testTag = "world_turn_left",
+                                    buttonSize = dpadButtonSize,
+                                    enabled = inputEnabled,
+                                )
+                                AlwaysRunToggleButton(
+                                    alwaysRun = alwaysRun,
+                                    enabled = inputEnabled && isConnected && rlvaCanAlwaysRun,
+                                    rlvaLocked = !rlvaCanAlwaysRun,
+                                    buttonSize = dpadButtonSize,
+                                    onToggle = {
+                                        if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanAlwaysRun) {
+                                            val nextRun = !alwaysRun
+                                            LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                            host.session.setAlwaysRun(nextRun)
+                                        }
+                                    },
+                                )
+                                DirectionalPadButton(
+                                    icon = if (isDpadStrafeMode) {
+                                        Icons.Filled.KeyboardDoubleArrowRight
+                                    } else {
+                                        LinkpointIcons.Nav.ChevronRight
+                                    },
+                                    label = stringResource(
+                                        if (isDpadStrafeMode) {
+                                            R.string.world_touch_joystick_action_strafe_right
+                                        } else {
+                                            R.string.world_touch_joystick_action_turn_right
+                                        },
+                                    ),
+                                    interactionSource = rightInteraction,
+                                    onStepClick = {
+                                        when (resolveDpadHorizontalTapAction(camMode, isLeft = false)) {
+                                            WorldAction.STRAFE_RIGHT -> onPulseStrafeStep(-1)
+                                            WorldAction.TURN_RIGHT -> onPulseTurnStep(-1)
+                                            else -> Unit
+                                        }
+                                    },
+                                    testTag = "world_turn_right",
+                                    buttonSize = dpadButtonSize,
+                                    enabled = inputEnabled,
+                                )
                             }
                         }
-                    } else {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(movementSpacing),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            styleToggleButton()
-                            if (isTabletViewport && movementControlStyle == MovementControlStyle.JOYSTICK) {
-                                alwaysRunButton()
-                                horizontalModeButton()
-                            }
-                            if (bottomSlots.autoHideWhenIdle) {
-                                hideMovementPadButton()
-                            }
-                        }
+                        DirectionalPadButton(
+                            icon = LinkpointIcons.Nav.ChevronDown,
+                            label = stringResource(R.string.world_touch_joystick_action_backward),
+                            interactionSource = backInteraction,
+                            onStepClick = { onPulseForwardStep(-1) },
+                            testTag = "world_move_back",
+                            buttonSize = dpadButtonSize,
+                            enabled = inputEnabled,
+                        )
                     }
-                    renderMovementPad()
                 }
             }
         }
@@ -588,6 +589,7 @@ internal fun AlwaysRunToggleButton(
                     },
                     width = layout.borderWidth.coerceAtLeast(1.dp),
                     shape = look.buttonShape,
+                    enforceContrast = enabled,
                 )
                 .semantics {
                     stateDescription = runStateText

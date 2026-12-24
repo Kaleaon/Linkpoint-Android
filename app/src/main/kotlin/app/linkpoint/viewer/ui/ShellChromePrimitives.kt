@@ -47,6 +47,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -93,6 +94,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -512,6 +514,7 @@ internal fun AdaptiveCompactNavBar(
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
+    overflowChevronTint: Color = Color.Unspecified,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
 ) {
     val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
@@ -530,13 +533,26 @@ internal fun AdaptiveCompactNavBar(
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
         maskColor = overflowFadeColor,
-        fadeWidth = 26.dp + resolvedChevronInset,
+        fadeWidth = ADAPTIVE_NAV_OVERFLOW_FROSTED_EDGE_FADE_WIDTH,
     )
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showStartOverflow) {
+            AdaptiveNavBarOverflowGutter(
+                isStart = true,
+                fadeColor = overflowFadeColor,
+                surfaceTreatment = surfaceTreatment,
+                useFrostedMask = useFrostedMask,
+                chevronInset = resolvedChevronInset,
+                chevronTint = overflowChevronTint,
+            )
+        }
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .weight(1f)
                 .focusGroup()
                 .then(frostedFadeMaskModifier)
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
@@ -579,14 +595,16 @@ internal fun AdaptiveCompactNavBar(
                 navScope.content()
             }
         }
-        AdaptiveNavBarOverflowOverlay(
-            showStart = showStartOverflow,
-            showEnd = showEndOverflow,
-            fadeColor = overflowFadeColor,
-            modifier = Modifier.matchParentSize(),
-            useFrostedMask = useFrostedMask,
-            chevronInset = resolvedChevronInset,
-        )
+        if (showEndOverflow) {
+            AdaptiveNavBarOverflowGutter(
+                isStart = false,
+                fadeColor = overflowFadeColor,
+                surfaceTreatment = surfaceTreatment,
+                useFrostedMask = useFrostedMask,
+                chevronInset = resolvedChevronInset,
+                chevronTint = overflowChevronTint,
+            )
+        }
     }
 }
 
@@ -619,6 +637,7 @@ internal fun <T> AdaptiveCompactNavBar(
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
+    overflowChevronTint: Color = Color.Unspecified,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
@@ -638,13 +657,26 @@ internal fun <T> AdaptiveCompactNavBar(
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
         maskColor = overflowFadeColor,
-        fadeWidth = 26.dp + resolvedChevronInset,
+        fadeWidth = ADAPTIVE_NAV_OVERFLOW_FROSTED_EDGE_FADE_WIDTH,
     )
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showStartOverflow) {
+            AdaptiveNavBarOverflowGutter(
+                isStart = true,
+                fadeColor = overflowFadeColor,
+                surfaceTreatment = surfaceTreatment,
+                useFrostedMask = useFrostedMask,
+                chevronInset = resolvedChevronInset,
+                chevronTint = overflowChevronTint,
+            )
+        }
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .weight(1f)
                 .focusGroup()
                 .then(frostedFadeMaskModifier)
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
@@ -689,14 +721,16 @@ internal fun <T> AdaptiveCompactNavBar(
                 }
             }
         }
-        AdaptiveNavBarOverflowOverlay(
-            showStart = showStartOverflow,
-            showEnd = showEndOverflow,
-            fadeColor = overflowFadeColor,
-            modifier = Modifier.matchParentSize(),
-            useFrostedMask = useFrostedMask,
-            chevronInset = resolvedChevronInset,
-        )
+        if (showEndOverflow) {
+            AdaptiveNavBarOverflowGutter(
+                isStart = false,
+                fadeColor = overflowFadeColor,
+                surfaceTreatment = surfaceTreatment,
+                useFrostedMask = useFrostedMask,
+                chevronInset = resolvedChevronInset,
+                chevronTint = overflowChevronTint,
+            )
+        }
     }
 }
 
@@ -800,87 +834,101 @@ internal fun FocusableHorizontalStrip(
     }
 }
 
-@Composable
-private fun AdaptiveNavBarOverflowOverlay(
-    showStart: Boolean,
-    showEnd: Boolean,
+private val ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH: Dp = 22.dp
+private val ADAPTIVE_NAV_OVERFLOW_FROSTED_EDGE_FADE_WIDTH: Dp = 12.dp
+
+/**
+ * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) tint for [AdaptiveCompactNavBar] overflow
+ * chevron indicators across frosted glass envelopes and opaque navigation bar surfaces.
+ */
+internal fun resolveAdaptiveNavOverflowChevronTint(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    surfaceTreatment: SurfaceTreatment,
     fadeColor: Color,
-    modifier: Modifier = Modifier,
+    glassEnabled: Boolean = true,
+    explicitTint: Color = Color.Unspecified,
+): Color {
+    if (explicitTint.isSpecified) return explicitTint
+    if (surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
+        return look.liquidGlassForeground
+    }
+    return ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = fadeColor.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+}
+
+@Composable
+private fun AdaptiveNavBarOverflowGutter(
+    isStart: Boolean,
+    fadeColor: Color,
+    surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     useFrostedMask: Boolean = false,
     chevronInset: Dp = 0.dp,
+    chevronTint: Color = Color.Unspecified,
 ) {
-    if (!showStart && !showEnd) return
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val chevronTint = cs.primary.copy(alpha = 0.88f)
     val resolvedChevronInset = chevronInset.coerceAtLeast(0.dp)
-    val overlayWidth = 26.dp + resolvedChevronInset
+    val gutterWidth = ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH + resolvedChevronInset
+    val resolvedChevronTint = resolveAdaptiveNavOverflowChevronTint(
+        colorScheme = cs,
+        look = look,
+        surfaceTreatment = surfaceTreatment,
+        fadeColor = fadeColor,
+        glassEnabled = glassEnabled,
+        explicitTint = chevronTint,
+    )
     val startColors = listOf(
-        fadeColor.copy(alpha = 0.94f),
-        fadeColor.copy(alpha = 0.58f),
+        fadeColor.copy(alpha = 0.96f),
+        fadeColor.copy(alpha = 0.72f),
         Color.Transparent,
     )
     val endColors = listOf(
         Color.Transparent,
-        fadeColor.copy(alpha = 0.58f),
-        fadeColor.copy(alpha = 0.94f),
+        fadeColor.copy(alpha = 0.72f),
+        fadeColor.copy(alpha = 0.96f),
     )
 
-    Box(modifier = modifier) {
-        if (showStart) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxHeight()
-                    .width(overlayWidth)
-                    .then(
-                        if (useFrostedMask) {
-                            Modifier
-                        } else {
-                            Modifier.background(Brush.horizontalGradient(if (isRtl) endColors else startColors))
-                        },
-                    )
-                    .testTag("adaptive_nav_overflow_start"),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronLeft,
-                    contentDescription = null,
-                    tint = chevronTint,
-                    modifier = Modifier
-                        .padding(start = resolvedChevronInset)
-                        .testTag("adaptive_nav_overflow_start_chevron")
-                        .size(16.dp),
+    val gradientColors = if (isStart) {
+        if (isRtl) endColors else startColors
+    } else {
+        if (isRtl) startColors else endColors
+    }
+
+    Box(
+        modifier = Modifier
+            .height(48.dp)
+            .width(gutterWidth)
+            .then(
+                if (useFrostedMask) {
+                    Modifier
+                } else {
+                    Modifier.background(Brush.horizontalGradient(gradientColors))
+                },
+            )
+            .testTag(if (isStart) "adaptive_nav_overflow_start" else "adaptive_nav_overflow_end"),
+        contentAlignment = if (isStart) Alignment.CenterStart else Alignment.CenterEnd,
+    ) {
+        Icon(
+            imageVector = if (isStart) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
+            contentDescription = null,
+            tint = resolvedChevronTint,
+            modifier = Modifier
+                .then(
+                    if (isStart) {
+                        Modifier.padding(start = resolvedChevronInset)
+                    } else {
+                        Modifier.padding(end = resolvedChevronInset)
+                    },
                 )
-            }
-        }
-        if (showEnd) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxHeight()
-                    .width(overlayWidth)
-                    .then(
-                        if (useFrostedMask) {
-                            Modifier
-                        } else {
-                            Modifier.background(Brush.horizontalGradient(if (isRtl) startColors else endColors))
-                        },
-                    )
-                    .testTag("adaptive_nav_overflow_end"),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronRight,
-                    contentDescription = null,
-                    tint = chevronTint,
-                    modifier = Modifier
-                        .padding(end = resolvedChevronInset)
-                        .testTag("adaptive_nav_overflow_end_chevron")
-                        .size(16.dp),
-                )
-            }
-        }
+                .testTag(if (isStart) "adaptive_nav_overflow_start_chevron" else "adaptive_nav_overflow_end_chevron")
+                .size(16.dp),
+        )
     }
 }
 
@@ -1152,8 +1200,29 @@ internal fun shouldCollectShellTelemetry(
     )
     return when (effectiveNavChrome) {
         NavChrome.CYBERPUNK -> compactPolicy.useStartRail
+
         NavChrome.WINAMP_CLASSIC -> true
-        else -> false
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> false
     }
 }
 

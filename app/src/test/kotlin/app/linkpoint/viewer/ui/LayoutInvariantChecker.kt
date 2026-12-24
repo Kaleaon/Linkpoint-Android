@@ -88,6 +88,7 @@ object LayoutInvariantChecker {
         "fab",
         "world_viewport",
         "world_canvas",
+        "world_surface_view",
         "minimap",
         "dpad",
         "joystick",
@@ -98,6 +99,7 @@ object LayoutInvariantChecker {
         "scrim",
         "backdrop",
         "map_inspector_handle",
+        "adaptive_rail_overflow",
     )
 
     private val TEXT_OVERFLOW_OPT_OUT_SUBSTRINGS = listOf(
@@ -133,6 +135,7 @@ object LayoutInvariantChecker {
         val inPannableViewport: Boolean,
         val inOverlayOptOut: Boolean,
         val hasSatisfiedClickableAncestor: Boolean,
+        val inCriticalControl: Boolean = false,
         val checkMidWordWrap: Boolean = false,
     )
 
@@ -601,11 +604,15 @@ object LayoutInvariantChecker {
             !scope.inHorizontalScroll &&
             !scope.inOverlayOptOut
 
+        val nodeRole = nodeConfig.getOrNull(SemanticsProperties.Role)
+        val isCriticalControlNode = (metrics.isPrimaryControl && !metrics.hasEditableText) ||
+            nodeRole == Role.Switch
         val currentScope = scope.copy(
             inHorizontalScroll = hasHScroll,
             inVerticalScroll = hasVScroll,
             inPannableViewport = isPannable,
             inOverlayOptOut = scope.inOverlayOptOut || metrics.isOverlayOptOutNode,
+            inCriticalControl = (scope.inCriticalControl && !metrics.hasEditableText) || isCriticalControlNode,
         )
 
         if (node.parent != null) {
@@ -774,11 +781,11 @@ object LayoutInvariantChecker {
         violations: MutableList<LayoutInvariantViolation>,
     ) {
         if (scope.inPannableViewport) return
-        val scrollViewport = scope.horizontalScrollViewportDp
-        if (scrollViewport != null) {
-            if (!metrics.isLeafOrContentControl) return
-            val expectedVisibleLeftDp = maxOf(metrics.unclippedLeftDp, scrollViewport.start)
-            val expectedVisibleRightDp = minOf(metrics.unclippedRightDp, scrollViewport.end)
+        val hScrollViewport = scope.horizontalScrollViewportDp
+        if (scope.inHorizontalScroll) {
+            if (hScrollViewport == null || !metrics.isLeafOrContentControl) return
+            val expectedVisibleLeftDp = maxOf(metrics.unclippedLeftDp, hScrollViewport.start)
+            val expectedVisibleRightDp = minOf(metrics.unclippedRightDp, hScrollViewport.end)
             if (expectedVisibleRightDp <= expectedVisibleLeftDp) return
 
             val innerClippedLeftDp = (metrics.visibleLeftDp - expectedVisibleLeftDp).coerceAtLeast(0f)
@@ -793,12 +800,11 @@ object LayoutInvariantChecker {
                     detail = "inner horizontal clipping inside scroll viewport on ${metrics.descriptor} " +
                         "(unclipped=[${formatDp(metrics.unclippedLeftDp)}..${formatDp(metrics.unclippedRightDp)}]dp, " +
                         "visible=[${formatDp(metrics.visibleLeftDp)}..${formatDp(metrics.visibleRightDp)}]dp, " +
-                        "scrollViewport=[${formatDp(scrollViewport.start)}..${formatDp(scrollViewport.end)}]dp)",
+                        "scrollViewport=[${formatDp(hScrollViewport.start)}..${formatDp(hScrollViewport.end)}]dp)",
                 )
             }
             return
         }
-        if (scope.inHorizontalScroll) return
         val bounds = scope.activeHorizontalBoundsDp
         val overflowsLeft = metrics.unclippedLeftDp < bounds.start - OVERFLOW_TOLERANCE_DP
         val overflowsRight = metrics.unclippedRightDp > bounds.end + OVERFLOW_TOLERANCE_DP
@@ -924,25 +930,24 @@ object LayoutInvariantChecker {
         scope: TraversalScope,
         violations: MutableList<LayoutInvariantViolation>,
     ) {
-        val branchCandidates = children.mapIndexedNotNull { index, child ->
-            val collected = mutableListOf<NodeMetrics>()
-            collectBranchOverlapCandidates(
+        val candidateGroups = children.mapIndexedNotNull { index, child ->
+            val group = collectSubtreeOverlapCandidates(
                 node = child,
                 siblingIndex = index,
                 scope = scope,
-                out = collected,
+                maxDepth = 2,
             )
-            collected.takeIf { it.isNotEmpty() }
+            group.takeIf { it.isNotEmpty() }
         }
-        if (branchCandidates.size < 2) return
+        if (candidateGroups.size < 2) return
 
-        val reportedPairs = hashSetOf<String>()
-        for (i in 0 until branchCandidates.size) {
-            val branchA = branchCandidates[i]
-            for (j in i + 1 until branchCandidates.size) {
-                val branchB = branchCandidates[j]
-                for (a in branchA) {
-                    for (b in branchB) {
+        val reportedPairs = mutableSetOf<String>()
+        for (i in 0 until candidateGroups.size) {
+            val groupA = candidateGroups[i]
+            for (j in i + 1 until candidateGroups.size) {
+                val groupB = candidateGroups[j]
+                for (a in groupA) {
+                    for (b in groupB) {
                         val overlapWidthDp = minOf(a.visibleRightDp, b.visibleRightDp) -
                             maxOf(a.visibleLeftDp, b.visibleLeftDp)
                         val overlapHeightDp = minOf(a.visibleBottomDp, b.visibleBottomDp) -
@@ -968,38 +973,33 @@ object LayoutInvariantChecker {
         }
     }
 
-    private fun collectBranchOverlapCandidates(
+    private fun collectSubtreeOverlapCandidates(
         node: SemanticsNode,
         siblingIndex: Int,
         scope: TraversalScope,
-        out: MutableList<NodeMetrics>,
-    ) {
+        maxDepth: Int,
+    ): List<NodeMetrics> {
         val m = computeNodeMetrics(
             node = node,
             siblingIndex = siblingIndex,
             pxPerDp = scope.pxPerDp,
             primaryControlTags = scope.primaryControlTags,
         )
-        if (!m.isVisible || m.isOverlayOptOutNode) return
-        val cfg = node.config
-        if (cfg.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null ||
-            cfg.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null ||
-            cfg.getOrNull(SemanticsProperties.CollectionInfo) != null
-        ) {
-            return
-        }
+        if (!m.isVisible || m.isOverlayOptOutNode) return emptyList()
         if (m.isInteractive || m.hasNonBlankText || m.hasEditableText) {
-            out += m
-            return
+            return listOf(m)
         }
-        node.children.forEachIndexed { idx, child ->
-            collectBranchOverlapCandidates(
+        if (maxDepth <= 0 || node.children.isEmpty()) return emptyList()
+        val results = mutableListOf<NodeMetrics>()
+        node.children.forEachIndexed { childIndex, child ->
+            results += collectSubtreeOverlapCandidates(
                 node = child,
-                siblingIndex = idx,
+                siblingIndex = childIndex,
                 scope = scope,
-                out = out,
+                maxDepth = maxDepth - 1,
             )
         }
+        return results
     }
 
     /**
@@ -1056,12 +1056,27 @@ object LayoutInvariantChecker {
             val significantWidthOverflow = !isEllipsis &&
                 result.didOverflowWidth &&
                 horizontalOverflowDp > TEXT_OVERFLOW_TOLERANCE_DP
+            val nodeRole = metrics.node.config.getOrNull(SemanticsProperties.Role)
+            val labelText = result.layoutInput.text.text
+            val isShortCriticalLabel = labelText.isNotBlank() &&
+                labelText.length <= 24 &&
+                !labelText.contains('\n') &&
+                !isExemptLongTechnicalToken(labelText)
+            val isCompactActionButton = nodeRole == Role.Button &&
+                results.size == 1 &&
+                isShortCriticalLabel &&
+                (tagLower == null || listOf("card", "row", "item", "tile", "entry", "list").none { tagLower.contains(it) })
+            val criticalControlEllipsisClip = isEllipsis &&
+                !metrics.hasEditableText &&
+                isShortCriticalLabel &&
+                (metrics.isPrimaryControl || scope.inCriticalControl || isCompactActionButton) &&
+                (0 until result.lineCount).any { line -> result.isLineEllipsized(line) }
             val hasVerticalHeightOverflow = if (isEllipsis) {
                 result.didOverflowHeight && verticalOverflowDp > TEXT_OVERFLOW_TOLERANCE_DP
             } else {
                 result.didOverflowHeight
             }
-            if (!hasVerticalHeightOverflow && !significantWidthOverflow) continue
+            if (!hasVerticalHeightOverflow && !significantWidthOverflow && !criticalControlEllipsisClip) continue
 
             violations += makeViolation(
                 scope = scope,

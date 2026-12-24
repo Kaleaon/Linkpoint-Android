@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -905,9 +906,18 @@ internal fun ClassicInventoryStickyToolbar(
                 .fillMaxWidth()
                 .testTag("inventory_sticky_toolbar"),
         ) {
-            val isCompactToolbar = maxWidth < 460.dp
-            val stackCompactToolbarActions = isCompactToolbar && maxWidth < 320.dp
-            val stackToolbarActions = !isCompactToolbar && maxWidth < 680.dp
+            val toolbarMaxWidth = maxWidth
+            val isCompactToolbar = toolbarMaxWidth < 460.dp
+            val inventoryHostContext = LocalInventoryHostContext.current
+            val stackCompactToolbarActions = isCompactToolbar && (
+                toolbarMaxWidth < 320.dp ||
+                    (
+                        inventoryHostContext.canToggleDualPane &&
+                            inventoryHostContext.onToggleDualPane != null &&
+                            toolbarMaxWidth < 340.dp
+                        )
+                )
+            val stackToolbarActions = !isCompactToolbar && toolbarMaxWidth < 680.dp
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -1054,51 +1064,15 @@ internal fun ClassicInventoryStickyToolbar(
                             triggerManualRefresh = triggerManualRefresh,
                         )
                     } else if (!isCompactToolbar && !stackToolbarActions) {
-                        InventoryHeaderToolbarActions(
-                            uiState = uiState,
-                            isLibraryTab = isLibraryTab,
-                            isConnected = isConnected,
-                            canGoBack = canGoBack,
-                            canGoForward = canGoForward,
-                            onNavigateBack = onNavigateBack,
-                            onNavigateForward = onNavigateForward,
-                            canUndo = canUndo,
-                            canRedo = canRedo,
-                            onUndo = onUndo,
-                            onRedo = onRedo,
-                            tabContext = tabContext,
-                            folders = folders,
-                            items = items,
-                            triggerManualRefresh = triggerManualRefresh,
-                        )
-                    }
-                }
-                if (stackCompactToolbarActions || stackToolbarActions) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        if (stackCompactToolbarActions) {
-                            CompactStickyToolbarActions(
-                                uiState = uiState,
-                                isLibraryTab = isLibraryTab,
-                                isConnected = isConnected,
-                                canGoBack = canGoBack,
-                                canGoForward = canGoForward,
-                                onNavigateBack = onNavigateBack,
-                                onNavigateForward = onNavigateForward,
-                                canUndo = canUndo,
-                                canRedo = canRedo,
-                                onUndo = onUndo,
-                                onRedo = onRedo,
-                                tabContext = tabContext,
-                                folders = folders,
-                                items = items,
-                                triggerManualRefresh = triggerManualRefresh,
-                            )
-                        } else {
+                        val maxActionsWidth = (
+                            toolbarMaxWidth - 160.dp - (if (showBackOrClear) 48.dp else 0.dp) - 16.dp
+                            ).coerceAtLeast(144.dp)
+                        Row(
+                            modifier = Modifier
+                                .widthIn(max = maxActionsWidth)
+                                .horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             InventoryHeaderToolbarActions(
                                 uiState = uiState,
                                 isLibraryTab = isLibraryTab,
@@ -1117,6 +1091,57 @@ internal fun ClassicInventoryStickyToolbar(
                                 triggerManualRefresh = triggerManualRefresh,
                             )
                         }
+                    }
+                }
+                if (stackCompactToolbarActions) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        CompactStickyToolbarActions(
+                            uiState = uiState,
+                            isLibraryTab = isLibraryTab,
+                            isConnected = isConnected,
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onNavigateBack = onNavigateBack,
+                            onNavigateForward = onNavigateForward,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = onUndo,
+                            onRedo = onRedo,
+                            tabContext = tabContext,
+                            folders = folders,
+                            items = items,
+                            triggerManualRefresh = triggerManualRefresh,
+                        )
+                    }
+                } else if (stackToolbarActions) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        InventoryHeaderToolbarActions(
+                            uiState = uiState,
+                            isLibraryTab = isLibraryTab,
+                            isConnected = isConnected,
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onNavigateBack = onNavigateBack,
+                            onNavigateForward = onNavigateForward,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = onUndo,
+                            onRedo = onRedo,
+                            tabContext = tabContext,
+                            folders = folders,
+                            items = items,
+                            triggerManualRefresh = triggerManualRefresh,
+                        )
                     }
                 }
             }

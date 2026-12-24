@@ -41,15 +41,20 @@ object PhoneCatalogVisualSnapshotSpec {
     const val BUCKET_STANDARD_PHONE_412DP = "standardPhone412dp"
     const val BUCKET_LANDSCAPE_PHONE_640DP = "landscapePhone640dp"
     const val BUCKET_FONT_SCALE_150_PHONE_360DP = "fontScale150Phone360dp"
+    const val BUCKET_COMPACT_PHONE_320DP = "compactPhone320dp"
+    const val BUCKET_FONT_SCALE_200_PHONE_360DP = "fontScale200Phone360dp"
+    const val BUCKET_STANDARD_PHONE_412DP_LIGHT = "standardPhone412dpLight"
 
     const val BUCKET_FLIP_PHONE_320DP = "flipPhone320dp"
-    const val BUCKET_FONT_SCALE_200_PHONE_360DP = "fontScale200Phone360dp"
     const val BUCKET_NAV_CHROME_PACK_PREFIX = "compactPhone360dpShellChromePack"
 
     val REQUIRED_BUCKETS: List<String> = listOf(
         BUCKET_STANDARD_PHONE_412DP,
         BUCKET_LANDSCAPE_PHONE_640DP,
         BUCKET_FONT_SCALE_150_PHONE_360DP,
+        BUCKET_COMPACT_PHONE_320DP,
+        BUCKET_FONT_SCALE_200_PHONE_360DP,
+        BUCKET_STANDARD_PHONE_412DP_LIGHT,
     )
 
     /**
@@ -64,7 +69,7 @@ object PhoneCatalogVisualSnapshotSpec {
 
     /**
      * Representative phone screens covering HUD, shell chrome, lists, forms, maps, settings, and
-     * login for frameless 320dp flip-phone and 2.0x font scale snapshots.
+     * login for frameless 320dp flip-phone snapshots.
      */
     val REPRESENTATIVE_PHONE_SCREEN_IDS: List<String> = listOf(
         "world",
@@ -79,7 +84,6 @@ object PhoneCatalogVisualSnapshotSpec {
 
     val EXPANDED_REPRESENTATIVE_BUCKETS: List<String> = listOf(
         BUCKET_FLIP_PHONE_320DP,
-        BUCKET_FONT_SCALE_200_PHONE_360DP,
     )
 
     const val NAV_CHROME_PACK_SCREEN_ID = "chat"
@@ -91,10 +95,23 @@ object PhoneCatalogVisualSnapshotSpec {
             .filter { it !in representativeIds }
     }
 
-    fun expectedScreenIdsForBucket(bucket: String): List<String> = if (bucket == BUCKET_FONT_SCALE_150_PHONE_360DP) {
-        nonOverlappingFontScale150ScreenIds()
-    } else {
-        CatalogScreenRegistry.ENTRIES.map { it.id }
+    fun expectedScreenIdsForBucket(bucket: String): List<String> {
+        val allIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS
+        val representativeSet = representativeIds.toSet()
+        return when (bucket) {
+            BUCKET_FONT_SCALE_150_PHONE_360DP,
+            BUCKET_FONT_SCALE_200_PHONE_360DP,
+            -> allIds.filter { it !in representativeSet }
+
+            // `login` has no shell chrome and is already captured at w320dp-h533dp by
+            // CatalogFormFactorVisualSnapshotTest (`catalog_login_flip_phone_320dp.png`).
+            BUCKET_COMPACT_PHONE_320DP -> allIds.filter { it != "login" }
+
+            BUCKET_STANDARD_PHONE_412DP_LIGHT -> representativeIds
+
+            else -> allIds
+        }
     }
 
     fun snapshotFileName(bucket: String, screenId: String): String = "$SNAPSHOT_PREFIX.${bucket}_$screenId.png"
@@ -124,6 +141,7 @@ object PhoneCatalogVisualSnapshotSpec {
  * - Verify against committed golden PNGs:
  *   `./gradlew :app:verifyRoborazziDebug --tests "*PhoneCatalogVisualSnapshotTest" --dependency-verification=strict`
  */
+@OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhoneCatalogVisualSnapshotTest {
@@ -300,10 +318,31 @@ class PhoneCatalogVisualSnapshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun fontScale200PercentPhone360dpRepresentativePhoneScreens() {
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactPhone320dpShellChromeNonLoginCanonicalScreens() {
+        val nonLoginEntries = CatalogScreenRegistry.ENTRIES.filter { it.id != "login" }
         captureEntries(
-            entries = representativeEntries(),
+            entries = nonLoginEntries,
+            config = FormFactorMatrixConfig(
+                name = PhoneCatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_320DP,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                keypadActive = false,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun fontScale200PercentPhone360dpNonOverlappingCanonicalScreens() {
+        val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
+        val nonOverlappingEntries = CatalogScreenRegistry.ENTRIES.filter { it.id !in representativeIds }
+        captureEntries(
+            entries = nonOverlappingEntries,
             config = FormFactorMatrixConfig(
                 name = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_200_PHONE_360DP,
                 viewportWidthDp = 360f,
@@ -311,6 +350,28 @@ class PhoneCatalogVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 2.0f,
                 useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpLightThemeRepresentativeScreens() {
+        val representativeEntries = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.map { id ->
+            CatalogScreenRegistry.BY_ID.getValue(id)
+        }
+        captureEntries(
+            entries = representativeEntries,
+            config = FormFactorMatrixConfig(
+                name = PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP_LIGHT,
+                viewportWidthDp = 412f,
+                viewportHeightDp = 915f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                palette = CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE,
             ),
         )
     }
