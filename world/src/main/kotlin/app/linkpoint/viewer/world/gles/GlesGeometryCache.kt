@@ -433,6 +433,26 @@ object GlesGeometryBuilder {
         )
     }
 
+    /** Re-upload morphed bind-pose vertices into an existing rigged VBO in place using a pooled staging slab. */
+    fun updateRiggedVertices(
+        buffer: GlesMeshBuffer,
+        face: MeshFace,
+        maxBoneIndex: Int,
+        scratchPool: NativeBufferPool? = defaultScratchPool,
+    ): Boolean {
+        if (!buffer.isRigged || face.vertexCount != buffer.vertexCount || face.vertexCount <= 0) return false
+        val pool = scratchPool ?: defaultScratchPool
+        return pool.withScratch(face.vertexCount * RIGGED_STRIDE) { vertBuf ->
+            val (center, half) = fillRiggedVertices(face, maxBoneIndex, vertBuf)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
+            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, vertBuf.remaining(), vertBuf)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            buffer.boundsCenter = center
+            buffer.boundsHalfExtents = half
+            true
+        }
+    }
+
     /** Re-upload CPU-skinned or flex vertex positions/normals into an existing static VBO in place using a pooled staging slab. */
     fun updateStaticVertices(
         buffer: GlesMeshBuffer,
