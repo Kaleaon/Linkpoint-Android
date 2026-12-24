@@ -10233,6 +10233,7 @@ class ViewerHost(
 
     /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
     fun teleportToLocation(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 25f) {
+        if (session.state.value != ConnectionState.CONNECTED) return
         val target = regionName.trim()
         if (target.isEmpty()) return
         scope.launch {

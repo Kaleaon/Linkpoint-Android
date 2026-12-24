@@ -922,6 +922,9 @@ private fun LocalChat(
     onSearchOlderLogs: (query: String) -> Unit,
 ) {
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+    val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -1065,6 +1068,11 @@ private fun LocalChat(
             },
             onViewLandmarkOnMap = host::openLocationOnMap,
             onSaveLandmark = host::saveLandmarkDestination,
+            isConnected = isConnected,
+            savedLandmarks = savedLandmarks,
+            mapBlocks = mapBlocks,
+            mapServerUrl = mapServerUrl,
+            mapTileLoader = host.mapTileLoader,
             onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
             resolveAgentName = { if (hideNearbyNames) null else host.session.knownName(it) },
             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
@@ -2253,6 +2261,9 @@ private fun Messages(
                     testTag = "im_share_feedback_banner",
                 )
                 val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
+                val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
+                val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+                val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
                 val serverDmHasMore by host.session.serverDmHasMore.collectAsStateWithLifecycle()
                 val serverDmLoadingPeers by host.session.serverDmLoadingPeers.collectAsStateWithLifecycle()
                 val hasMoreServerHistory = serverDmSyncEnabled && (serverDmHasMore[id] == true)
@@ -2386,6 +2397,11 @@ private fun Messages(
                     },
                     onViewLandmarkOnMap = host::openLocationOnMap,
                     onSaveLandmark = host::saveLandmarkDestination,
+                    isConnected = isConnected,
+                    savedLandmarks = savedLandmarks,
+                    mapBlocks = mapBlocks,
+                    mapServerUrl = mapServerUrl,
+                    mapTileLoader = host.mapTileLoader,
                     resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },
                     onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
                     resolveAgentName = { host.session.knownName(it) },
