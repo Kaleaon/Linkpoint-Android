@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
@@ -254,6 +255,14 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
                 val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp
+                val chatBarMaxWidth = computeChatBarMaxWidthDp(
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                    scale = hudOverlayLayout.chatBarScale,
+                    extraHorizontalInsetDp = extraHudPadH,
+                    hasDesktopTaskbar = hasDesktopTaskbar,
+                )
+                val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val joystickDiameter = computeJoystickDiameter(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -274,14 +283,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val topEssentialsSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.topEssentialsScale)
                 val actionChipMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.actionClusterScale)
                 val actionSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.actionClusterScale)
-                val chatBarMaxWidth = computeChatBarMaxWidthDp(
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
-                    scale = hudOverlayLayout.chatBarScale,
-                    extraHorizontalInsetDp = extraHudPadH,
-                    hasDesktopTaskbar = hasDesktopTaskbar,
-                )
-                val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
                 val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
                     requestedMode = hudOverlayLayout.oneHandedMode,
@@ -336,6 +337,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     pick != null ||
                     sharedMediaTarget != null ||
                     visualLensTarget != null ||
+                    inspectAvatarAttachmentsTarget != null ||
                     quickBuyTarget != null ||
                     chatMiniFeedExpanded
 
@@ -603,6 +605,32 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     keypadActive = keypadActive,
                 )
 
+                val oneHandedLayout = if (effectiveOneHandedMode.isActive) {
+                    WorldHudSlotLayout.solveOneHandedSlots(
+                        viewportWidthDp = maxWidth.value,
+                        viewportHeightDp = maxHeight.value,
+                        layoutSettings = hudOverlayLayout,
+                        posture = LocalWindowPosture.current,
+                        hud2dEditLayoutMode = hud2dEditLayoutMode,
+                        useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                        isSeated = isSeated,
+                        isGroundSitting = isGroundSitting,
+                        isFlying = isFlying,
+                        hasWornHud = displayedHud != null && rlvaCanShowHud,
+                        hudAdjustActive = hudEditLayoutMode,
+                        chatBarVisible = chatBarVisible,
+                        bannerActive = activeTopBanner != null,
+                        bannerHeightDp = with(density) { topBannerHeightPx.toDp() }.value.coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT.value),
+                        mcpKillSwitchVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
+                        zenMode = zenMode,
+                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                        systemTopInsetDp = hudTopClearance.value,
+                        systemBottomInsetDp = 0f,
+                    )
+                } else {
+                    null
+                }
+
                 val metrics = WorldHudLayoutMetrics(
                     maxWidth = maxWidth,
                     maxHeight = maxHeight,
@@ -644,6 +672,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     minimapClearance = minimapClearance,
                     resolved2dClusterPlacements = resolved2dClusterPlacements,
                     effectiveOneHandedMode = effectiveOneHandedMode,
+                    oneHandedLayout = oneHandedLayout,
                     bottomCenterBandBottomPadding = bottomCenterBandBottomPadding,
                     showMacroStrip = showMacroStrip,
                     hudTapMacros = hudTapMacros,
