@@ -994,6 +994,119 @@ class WindowPostureTest {
         assertEquals(expectedOffsetAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, offsetStacked.secondaryHeightDp, 0.01f)
         assertTrue(classifyWindowLayout(768f, offsetStacked.primaryHeightDp).isCompactHeight)
         assertTrue(classifyWindowLayout(768f, offsetStacked.secondaryHeightDp).isCompactHeight)
+
+        // Subtracting bottomChromeHeightDp (e.g. 49dp toggle bar) shrinks available height accordingly.
+        val withBottomChrome = resolvePortraitStackedPaneHeightsDp(
+            windowHeightDp = 900f,
+            containerOriginInWindowYDp = 64f,
+            primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+            secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+            bottomChromeHeightDp = TRAILING_TABLETOP_BAR_HEIGHT_DP,
+        )
+        val expectedBottomChromeAvailable = 900f - 64f - TRAILING_TABLETOP_BAR_HEIGHT_DP - 1f
+        assertEquals(
+            expectedBottomChromeAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+            withBottomChrome.primaryHeightDp,
+            0.01f,
+        )
+        assertEquals(
+            expectedBottomChromeAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+            withBottomChrome.secondaryHeightDp,
+            0.01f,
+        )
+
+        // Excessive bottomChromeHeightDp clamps negative available height to zero.
+        val clampedToZero = resolvePortraitStackedPaneHeightsDp(
+            windowHeightDp = 400f,
+            containerOriginInWindowYDp = 100f,
+            primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+            secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+            bottomChromeHeightDp = 500f,
+        )
+        assertEquals(0f, clampedToZero.primaryHeightDp, 0.01f)
+        assertEquals(0f, clampedToZero.secondaryHeightDp, 0.01f)
+
+        // Negative bottomChromeHeightDp is clamped to zero.
+        val negativeBottomChrome = resolvePortraitStackedPaneHeightsDp(
+            windowHeightDp = 900f,
+            containerOriginInWindowYDp = 0f,
+            primaryWeight = 0.5f,
+            secondaryWeight = 0.5f,
+            bottomChromeHeightDp = -40f,
+        )
+        assertEquals((900f - 1f) * 0.5f, negativeBottomChrome.primaryHeightDp, 0.01f)
+        assertEquals((900f - 1f) * 0.5f, negativeBottomChrome.secondaryHeightDp, 0.01f)
+    }
+
+    @Test
+    fun resolveRootPostRailSplitState_unifiesWorldAndNonWorldModesFromPostRailWidth() {
+        val portrait840 = classifyLinkpointWindowClass(widthDp = 840f, heightDp = 1280f)
+        val portraitState = resolveRootPostRailSplitState(
+            windowClass = portrait840,
+            containerWidthDp = 760f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(760f, portraitState.containerWidthDp, 0.01f)
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, portraitState.worldSplitMode)
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, portraitState.nonWorldSplitMode)
+
+        val landscape920 = classifyLinkpointWindowClass(widthDp = 920f, heightDp = 600f)
+        val landscape920State = resolveRootPostRailSplitState(
+            windowClass = landscape920,
+            containerWidthDp = 760f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.NONE, landscape920State.worldSplitMode)
+        assertEquals(SplitCockpitMode.NONE, landscape920State.nonWorldSplitMode)
+
+        val landscape1024 = classifyLinkpointWindowClass(widthDp = 1024f, heightDp = 768f)
+        val landscape1024State = resolveRootPostRailSplitState(
+            windowClass = landscape1024,
+            containerWidthDp = 864f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, landscape1024State.worldSplitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, landscape1024State.nonWorldSplitMode)
+    }
+
+    @Test
+    fun resolveNonWorldSplitWeights_rebalancesPortraitStackedWhenImeIsActive() {
+        val normalPortrait = resolveNonWorldSplitWeights(
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            imeVisible = false,
+            primaryFocused = false,
+            secondaryFocused = true,
+        )
+        assertEquals(NON_WORLD_SPLIT_PRIMARY_WEIGHT, normalPortrait.primaryWeight, 0.001f)
+        assertEquals(NON_WORLD_SPLIT_SECONDARY_WEIGHT, normalPortrait.secondaryWeight, 0.001f)
+
+        val secondaryFocusedIme = resolveNonWorldSplitWeights(
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            imeVisible = true,
+            primaryFocused = false,
+            secondaryFocused = true,
+        )
+        assertTrue(secondaryFocusedIme.secondaryWeight >= 0.62f)
+        assertEquals(1f, secondaryFocusedIme.primaryWeight + secondaryFocusedIme.secondaryWeight, 0.001f)
+
+        val primaryFocusedIme = resolveNonWorldSplitWeights(
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            imeVisible = true,
+            primaryFocused = true,
+            secondaryFocused = false,
+        )
+        assertTrue(primaryFocusedIme.primaryWeight >= 0.62f)
+        assertEquals(1f, primaryFocusedIme.primaryWeight + primaryFocusedIme.secondaryWeight, 0.001f)
+
+        // WIDE_HORIZONTAL is unaffected by IME.
+        val wideHorizontalIme = resolveNonWorldSplitWeights(
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            imeVisible = true,
+            primaryFocused = false,
+            secondaryFocused = true,
+        )
+        assertEquals(NON_WORLD_SPLIT_PRIMARY_WEIGHT, wideHorizontalIme.primaryWeight, 0.001f)
+        assertEquals(NON_WORLD_SPLIT_SECONDARY_WEIGHT, wideHorizontalIme.secondaryWeight, 0.001f)
     }
 
     @Test
