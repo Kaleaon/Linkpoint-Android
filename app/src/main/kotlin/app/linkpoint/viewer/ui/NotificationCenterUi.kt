@@ -1593,6 +1593,13 @@ internal fun resolveNotificationCardSurfaceStyle(
 
         else -> colorScheme.surfaceContainerHigh
     }
+    if (look.look.card == CardStyle.TONAL) {
+        return NotificationCardSurfaceStyle(
+            containerColor = cardBg,
+            border = null,
+            accentBarColor = null,
+        )
+    }
     val cardBorderWidth = if (isActive) 1.dp else 0.5.dp
     val cardBorder = when {
         isCautionCard && isActive -> colorScheme.error

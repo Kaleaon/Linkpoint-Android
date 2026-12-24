@@ -750,7 +750,7 @@ class BrutalistLayoutContractRobolectricTest {
 
         val brutalistCallout = resolveMinimapResidentCalloutChrome(brutalistPack, brutalistLook, brutalistScheme)
         assertEquals(1.0f, brutalistCallout.containerColor.alpha, 0.0001f)
-        val brutalistCalloutBorderColor = (brutalistCallout.border.brush as? SolidColor)?.value
+        val brutalistCalloutBorderColor = (brutalistCallout.border?.brush as? SolidColor)?.value
         assertNotNull(brutalistCalloutBorderColor)
         assertEquals(1.0f, brutalistCalloutBorderColor!!.alpha, 0.0001f)
 
