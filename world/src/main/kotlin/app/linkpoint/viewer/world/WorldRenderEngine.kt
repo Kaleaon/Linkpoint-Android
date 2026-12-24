@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.world.shared.GizmoHandleId
@@ -177,6 +178,12 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)?
     var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
+    var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)?
+        get() = null
+        set(_) {}
+    var onBuildPickFilteredOut: ((PickHit) -> Unit)?
+        get() = null
+        set(_) {}
     var onStylusContextMenu: ((PickHit) -> Unit)?
         get() = null
         set(_) {}

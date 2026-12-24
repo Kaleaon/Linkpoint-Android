@@ -239,6 +239,8 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.WornItemCannotTrash("Demo Shirt"))
             add(SessionNoticeReason.WornItemCannotDelete(null))
             add(SessionNoticeReason.WornItemCannotDelete("Demo Shirt"))
+            add(SessionNoticeReason.WornItemCannotShare(null))
+            add(SessionNoticeReason.WornItemCannotShare("Demo Shirt"))
             app.linkpoint.core.model.WornItemBlockedAction.entries.forEach { action ->
                 add(SessionNoticeReason.AncestorContainsWornItem("Drafts", "Demo Shirt", action))
             }

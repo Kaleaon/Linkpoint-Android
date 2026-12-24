@@ -147,6 +147,9 @@ object Msg {
     val TeleportStart = low(73)
     val TeleportFailed = low(74)
 
+    /** UndoLand: Low 77, NotTrusted, Unencoded (message_template.msg). Undoes the agent's last terrain modification. */
+    val UndoLand = low(77)
+
     /** AgentPause: Low 78, NotTrusted, Unencoded (message_template.msg). Pauses simulator world/object updates while backgrounded. */
     val AgentPause = low(78)
 

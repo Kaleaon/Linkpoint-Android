@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
@@ -131,7 +132,17 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                             containerColor = standButtonColors.container,
                             contentColor = standButtonColors.content,
                         ),
-                        border = look.borderStroke(cs.hudOverlayBorderColor(look, cs.tertiary)),
+                        border = if (look.look.card == CardStyle.TONAL) {
+                            null
+                        } else {
+                            look.borderStroke(
+                                cs.hudOverlayBorderColor(
+                                    look = look,
+                                    baseColor = cs.tertiary,
+                                    surfaceBackground = standButtonColors.container,
+                                ),
+                            )
+                        },
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
