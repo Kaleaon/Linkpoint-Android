@@ -1191,6 +1191,7 @@ private fun MoreSubscreenContent(
             onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, true) },
             onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, true) },
             onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, true) },
+            onOpenSoundMixer = { openRoute(MoreScreen.SOUND, true) },
             onOpenAvatarRenderSettings = { openRoute(MoreScreen.AVATAR_RENDER_SETTINGS, true) },
         )
 

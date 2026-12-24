@@ -2424,15 +2424,28 @@ fun ThemedOverflowActionMenu(
             onDismissRequest = { expanded = false },
             modifier = if (menuTestTag != null) Modifier.testTag(menuTestTag) else Modifier,
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             for (action in actions) {
                 val fg = when {
-                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    !action.enabled -> if (action.destructive) {
+                        stateTokens.destructiveDisabledContentColor
+                    } else {
+                        stateTokens.dropdownDisabledContentColor
+                    }
+
                     action.destructive -> cs.error
+
                     else -> cs.onSurface
                 }
                 val iconFg = when {
-                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    !action.enabled -> if (action.destructive) {
+                        stateTokens.destructiveDisabledContentColor
+                    } else {
+                        stateTokens.dropdownDisabledContentColor
+                    }
+
                     action.destructive -> cs.error
+
                     else -> cs.onSurfaceVariant
                 }
                 ThemedDropdownMenuItem(
@@ -3119,6 +3132,7 @@ fun ThemedLabeledSlider(
 
         if (onResetToBaseline != null) {
             val resetButtonShape = LocalLinkpointLook.current.buttonShape
+            val stateTokens = rememberThemedControlStateTokens()
             ThemedEntityIconButton(
                 icon = Icons.Filled.RestartAlt,
                 actionLabel = stringResource(R.string.settings_outfits_appearance_reset_slider_action),
@@ -3128,7 +3142,7 @@ fun ThemedLabeledSlider(
                     onResetToBaseline()
                 },
                 enabled = enabled,
-                tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                tint = if (enabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 modifier = Modifier
                     .themedBorder(border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant), shape = resetButtonShape)
                     .background(cs.surfaceContainerHigh, resetButtonShape)
@@ -3161,6 +3175,7 @@ private fun SteppedSkinSlider(
     onUserAdjustStart: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     val handleSliderValueChange: (Float) -> Unit = { next ->
         onUserAdjustStart?.invoke()
         if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
@@ -3213,7 +3228,7 @@ private fun SteppedSkinSlider(
                     Icon(
                         imageVector = LinkpointIcons.Action.Decrease,
                         contentDescription = decCd,
-                        tint = if (canDecrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        tint = if (canDecrease) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -3257,7 +3272,7 @@ private fun SteppedSkinSlider(
                     Icon(
                         imageVector = LinkpointIcons.Action.Add,
                         contentDescription = incCd,
-                        tint = if (canIncrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        tint = if (canIncrease) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -3640,6 +3655,7 @@ fun ThemedEntityActionButton(
     colors: ButtonColors? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     fallbackEntity: String = "",
+    playInteractionSound: Boolean = true,
 ) {
     val spokenLabel = AccessibleControlsDefaults.formatEntityActionLabel(
         action = actionLabel,
@@ -3683,6 +3699,7 @@ fun ThemedEntityActionButton(
         enabled = enabled,
         colors = colors,
         contentPadding = contentPadding,
+        playInteractionSound = playInteractionSound,
         content = buttonContent,
     )
 }
