@@ -21,6 +21,7 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.StudioBuildSyncManifest
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
@@ -1496,6 +1497,109 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         } finally {
             host.prefs.clearCachedFavoriteLandmarks(Grid.AGNI.key, residentName)
             host.prefs.clearCachedFavoriteLandmarks(Grid.ADITI.key, residentName)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun studioBuildSyncManifestContributorReportingAndLifecycleCleanupWorkEndToEnd() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Sync Manifest Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val added = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/login", "Sync Manifest Grid", allowCleartextCaps = true)
+                }
+            }
+            val customGridKey = GridCacheKey.fromGrid(added)
+            host.selectActiveGrid(added.key)
+            awaitActiveGridCacheKey(host, customGridKey)
+
+            val customAliceProfile = SavedAccountProfile(gridKey = added.key, gridLabel = added.label, residentName = "Alice Builder")
+            val customBobProfile = SavedAccountProfile(gridKey = added.key, gridLabel = added.label, residentName = "Bob Builder")
+            val _ = host.prefs.upsertSavedAccount(customAliceProfile)
+            val _ = host.prefs.upsertSavedAccount(customBobProfile)
+
+            val customAliceScope = host.prefs.canonicalAccountScope(added.key, "Alice Builder")
+            val customBobScope = host.prefs.canonicalAccountScope(added.key, "Bob Builder")
+            val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Agni Builder")
+
+            val aliceManifest = StudioBuildSyncManifest(
+                accountScope = customAliceScope,
+                projectId = "proj-alice",
+                projectName = "Alice Tower",
+                regionId = "region-custom",
+            )
+            val bobManifest = StudioBuildSyncManifest(
+                accountScope = customBobScope,
+                projectId = "proj-bob",
+                projectName = "Bob Bridge",
+                regionId = "region-custom",
+            )
+            val agniManifest = StudioBuildSyncManifest(
+                accountScope = agniScope,
+                projectId = "proj-agni",
+                projectName = "Agni Villa",
+                regionId = "region-agni",
+            )
+
+            host.studioBuildSyncManifestStore.save(aliceManifest)
+            host.studioBuildSyncManifestStore.save(bobManifest)
+            host.studioBuildSyncManifestStore.save(agniManifest)
+
+            val overviewBefore = host.caches.overview()
+            val expectedPerGrid = host.studioBuildSyncManifestStore.perGridBytesOnDisk()
+            val customBytes = expectedPerGrid[customGridKey] ?: 0L
+            val agniBytes = expectedPerGrid[GridCacheKey.fromGrid(Grid.AGNI)] ?: 0L
+            assertTrue("Custom grid sync manifest bytes should be positive", customBytes > 0L)
+            assertTrue("Agni sync manifest bytes should be positive", agniBytes > 0L)
+            assertEquals(
+                customBytes + agniBytes,
+                overviewBefore.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC],
+            )
+            assertTrue(
+                "Active custom grid total must include sync manifest bytes",
+                overviewBefore.activeGridBytesUsed >= customBytes,
+            )
+
+            // Manual cache clear must preserve sync manifests (PRESERVED_ON_MANUAL_CLEAR).
+            host.clearAllCaches()
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(aliceManifest, host.studioBuildSyncManifestStore.load(customAliceScope, "proj-alice", "region-custom"))
+            assertEquals(bobManifest, host.studioBuildSyncManifestStore.load(customBobScope, "proj-bob", "region-custom"))
+            assertEquals(agniManifest, host.studioBuildSyncManifestStore.load(agniScope, "proj-agni", "region-agni"))
+
+            // Removing one saved account clears only that account's sync manifests.
+            host.removeSavedAccount(customAliceProfile, alsoClearPassword = false)
+            runBlocking { host.lastAccountCleanupJob?.join() }
+            assertEquals(null, host.studioBuildSyncManifestStore.load(customAliceScope, "proj-alice", "region-custom"))
+            assertEquals(bobManifest, host.studioBuildSyncManifestStore.load(customBobScope, "proj-bob", "region-custom"))
+            assertEquals(agniManifest, host.studioBuildSyncManifestStore.load(agniScope, "proj-agni", "region-agni"))
+
+            // Deleting the custom grid clears remaining manifests for that grid while preserving Agni.
+            host.deleteCustomGrid(added.key)
+            awaitGridCacheIdleBlocking(host)
+            assertEquals(null, host.studioBuildSyncManifestStore.load(customBobScope, "proj-bob", "region-custom"))
+            assertEquals(agniManifest, host.studioBuildSyncManifestStore.load(agniScope, "proj-agni", "region-agni"))
+            assertFalse(host.studioBuildSyncManifestStore.perGridBytesOnDisk().containsKey(customGridKey))
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC],
+            )
+        } finally {
+            host.studioBuildSyncManifestStore.clearAllGrids()
+            server.stop(0)
             host.webViewStorage.backend = originalBackend
         }
     }
