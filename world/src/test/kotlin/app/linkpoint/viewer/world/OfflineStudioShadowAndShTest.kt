@@ -222,7 +222,7 @@ class OfflineStudioShadowAndShTest {
     }
 
     @Test
-    fun resolveStudioFaceShadowFlagsAllowsOpaqueAndMaskedLitAndExcludesBlendAndUnlit() {
+    fun resolveStudioFaceShadowFlagsCoversEveryShader() {
         assertEquals(
             StudioFaceShadowFlags(castShadows = true, receiveShadows = true),
             resolveStudioFaceShadowFlags(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT),
