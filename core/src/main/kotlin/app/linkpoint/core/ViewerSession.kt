@@ -20803,8 +20803,7 @@ class ViewerSession(
     // script/notecard key, stamped onto the inventory/task item, or handed
     // back as the new asset id. (Texture uploads keep parseNonNilLlsdUuid:
     // blank/invisible are real texture assets there.)
-    private fun parseReadableTextAssetId(raw: Any?): UUID? =
-        parseNonNilLlsdUuid(raw)?.takeUnless { isSentinelTextAssetId(it) }
+    private fun parseReadableTextAssetId(raw: Any?): UUID? = parseNonNilLlsdUuid(raw)?.takeUnless { isSentinelTextAssetId(it) }
 
     private fun parseNonNilLlsdUuid(raw: Any?): UUID? = when (raw) {
         is UUID -> raw
