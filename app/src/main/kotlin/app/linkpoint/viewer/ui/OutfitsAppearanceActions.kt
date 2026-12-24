@@ -195,7 +195,7 @@ internal fun mergeWornAttachments(
         val _ = out.add(
             MergedWornAttachment(
                 key = "worn_${item.id}",
-                name = item.name,
+                name = resolvedName,
                 inventoryItem = item,
                 detachItemId = targetId,
                 localId = matchedScene?.localId,
