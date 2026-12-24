@@ -12601,7 +12601,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Unterminated multi-line string literal</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Unterminated SLua block comment</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Unterminated string literal</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' expects %2$d argument(s), got %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' expects %2$d argument, got %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' expects %2$d arguments, got %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Your live script on the server is unchanged.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator asset download failed</string>
     <string name="world_lsl_script_editor_load_error_title">Could not load script source</string>

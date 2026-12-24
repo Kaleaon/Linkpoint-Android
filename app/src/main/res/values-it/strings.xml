@@ -1514,7 +1514,7 @@
     <string name="custom_grid_edit_title">Modifica griglia personalizzata</string>
     <string name="custom_grid_info_destinations_label">Destinazioni:</string>
     <string name="custom_grid_info_help_label">Aiuto:</string>
-    <string name="custom_grid_info_password_label">Password:</string>
+    <string name="custom_grid_info_password_label">Recupero password:</string>
     <string name="custom_grid_info_register_label">Registrazione:</string>
     <string name="custom_grid_info_splash_label">Schermata iniziale:</string>
     <string name="custom_grid_nearby_heading">Grid nelle vicinanze</string>
@@ -12895,7 +12895,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Stringa multilinea non terminata</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Commento di blocco SLua non terminato</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Stringa letterale non terminata</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' richiede %2$d argomento/i, trovati %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' richiede %2$d argomento, trovati %3$d: %4$s</item>
+        <item quantity="many">\'%1$s\' richiede %2$d argomenti, trovati %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' richiede %2$d argomenti, trovati %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Lo script attivo sul server non è stato modificato.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Download risorsa dal simulatore non riuscito</string>
     <string name="world_lsl_script_editor_load_error_title">Impossibile caricare il sorgente dello script</string>

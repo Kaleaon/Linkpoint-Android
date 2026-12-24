@@ -13285,7 +13285,12 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Незакрытый многострочный строковый литерал</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Незакрытый блочный комментарий SLua</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Незакрытый строковый литерал</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' ожидает %2$d аргумент(ов), получено %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' ожидает %2$d аргумент, получено %3$d: %4$s</item>
+        <item quantity="few">\'%1$s\' ожидает %2$d аргумента, получено %3$d: %4$s</item>
+        <item quantity="many">\'%1$s\' ожидает %2$d аргументов, получено %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' ожидает %2$d аргумента, получено %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Работающий скрипт на сервере не изменён.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Не удалось скачать ресурс с симулятора</string>
     <string name="world_lsl_script_editor_load_error_title">Не удалось загрузить исходный код скрипта</string>
