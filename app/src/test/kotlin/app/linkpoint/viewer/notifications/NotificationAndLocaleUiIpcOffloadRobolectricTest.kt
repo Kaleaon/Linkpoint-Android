@@ -11,13 +11,15 @@ import android.os.Build
 import android.os.LocaleList
 import android.os.Looper
 import android.provider.Settings
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -79,7 +81,7 @@ import kotlin.coroutines.CoroutineContext
 class NotificationAndLocaleUiIpcOffloadRobolectricTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var app: TestLinkpointApp
     private lateinit var originalLocaleRefreshDispatcher: CoroutineDispatcher
@@ -169,37 +171,38 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             assertEquals("$phase check must use applicationContext", app, checkContexts.last())
         }
 
-        val testLifecycleOwner = object : LifecycleOwner {
-            val registry = LifecycleRegistry.createUnsafe(this).apply {
-                currentState = Lifecycle.State.STARTED
-            }
-            override val lifecycle: Lifecycle get() = registry
-        }
+        val scenario = composeRule.activityRule.scenario
+        val composedLifecycle = AtomicReference<Lifecycle>()
 
         try {
+            // Drive the actual view-tree lifecycle, rather than a synthetic registry
+            // that can advance state without refreshing the panel under Robolectric.
+            val _ = scenario.moveToState(Lifecycle.State.STARTED)
             composeRule.setContent {
-                CompositionLocalProvider(LocalLifecycleOwner provides testLifecycleOwner) {
-                    LinkpointTheme(palette = Palettes.byKey("ink")) {
-                        NotificationsSettingsPanel(
-                            host = host,
-                            presetGroup = PaletteFamily.entries.first(),
-                            ioDispatcher = ioDispatcher,
-                            osNotificationsEnabledChecker = { ctx ->
-                                val _ = checkThreads.add(Thread.currentThread())
-                                val _ = checkContexts.add(ctx)
-                                val _ = checkCount.incrementAndGet()
-                                checkEntered.get().countDown()
-                                try {
-                                    assertTrue(allowCheck.get().await(5, TimeUnit.SECONDS))
-                                    checkResult.get()
-                                } finally {
-                                    checkFinished.get().countDown()
-                                }
-                            },
-                        )
-                    }
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    val lifecycle = LocalLifecycleOwner.current.lifecycle
+                    SideEffect { composedLifecycle.set(lifecycle) }
+                    NotificationsSettingsPanel(
+                        host = host,
+                        presetGroup = PaletteFamily.entries.first(),
+                        ioDispatcher = ioDispatcher,
+                        osNotificationsEnabledChecker = { ctx ->
+                            val _ = checkThreads.add(Thread.currentThread())
+                            val _ = checkContexts.add(ctx)
+                            val _ = checkCount.incrementAndGet()
+                            checkEntered.get().countDown()
+                            try {
+                                assertTrue(allowCheck.get().await(5, TimeUnit.SECONDS))
+                                checkResult.get()
+                            } finally {
+                                checkFinished.get().countDown()
+                            }
+                        },
+                    )
                 }
             }
+            assertEquals(composeRule.activity.lifecycle, composedLifecycle.get())
+            assertEquals(Lifecycle.State.STARTED, scenario.state)
 
             // Before IO finishes, initialEnabled defaults to POST_NOTIFICATIONS granted (true),
             // so the blocked banner does not falsely flash.
@@ -224,10 +227,9 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             checkEntered.set(CountDownLatch(1))
             allowCheck.set(CountDownLatch(1))
             checkFinished.set(CountDownLatch(1))
-            composeRule.runOnUiThread {
-                testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-            }
-            assertEquals(Lifecycle.State.RESUMED, testLifecycleOwner.lifecycle.currentState)
+            val _ = scenario.moveToState(Lifecycle.State.RESUMED)
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
+            assertEquals(Lifecycle.State.RESUMED, composedLifecycle.get().currentState)
             awaitOsCheck(expectedCount = 2, phase = "ON_RESUME")
 
             composeRule.mainClock.autoAdvance = false
