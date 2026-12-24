@@ -43,7 +43,9 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -363,15 +365,29 @@ internal fun BuildStudioGridOptionsDialog(
     }
     var snapSubUnits by remember(settings) { mutableStateOf(settings.snapToSubUnits) }
     var decimalPrecision by remember(settings) { mutableIntStateOf(settings.decimalPrecision) }
+    var selectOwnedOnly by remember(settings) { mutableStateOf(settings.selectOwnedOnly) }
+    var selectMovableOnly by remember(settings) { mutableStateOf(settings.selectMovableOnly) }
+    var limitSelectDistance by remember(settings) { mutableStateOf(settings.limitSelectDistance) }
+    var maxSelectDistanceText by remember(settings) {
+        mutableStateOf(
+            LocaleFormatters.formatTrimmedDecimal(
+                value = settings.maxSelectDistanceMeters.toDouble(),
+                maxDecimals = 1,
+            ),
+        )
+    }
     var unitsError by remember { mutableStateOf<String?>(null) }
     var rotStepError by remember { mutableStateOf<String?>(null) }
+    var maxDistError by remember { mutableStateOf<String?>(null) }
 
     val unitsRangeError = stringResource(R.string.world_build_studio_grid_units_range_error)
     val rotRangeError = stringResource(R.string.world_build_studio_grid_rotation_step_range_error)
+    val maxDistRangeError = stringResource(R.string.world_build_studio_max_select_distance_range_error)
 
     ThemedDialog(
         title = stringResource(R.string.world_build_studio_grid_options_title),
         onDismissRequest = onDismiss,
+        equalWidthButtons = true,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -388,21 +404,41 @@ internal fun BuildStudioGridOptionsDialog(
                 onClick = {
                     val parsedUnits = LocaleFormatters.parseDecimalFloat(unitsText)
                     val parsedRot = LocaleFormatters.parseDecimalFloat(rotationStepText)
+                    val parsedMaxDist = LocaleFormatters.parseDecimalFloat(maxSelectDistanceText)
                     val validUnits = parsedUnits != null &&
                         parsedUnits >= BuildGridSettings.MIN_GRID_UNIT_METERS &&
                         parsedUnits <= BuildGridSettings.MAX_GRID_UNIT_METERS
                     val validRot = parsedRot != null &&
                         parsedRot >= BuildGridSettings.MIN_ROTATION_STEP_DEGREES &&
                         parsedRot <= BuildGridSettings.MAX_ROTATION_STEP_DEGREES
+                    val validMaxDist = !limitSelectDistance || (
+                        parsedMaxDist != null &&
+                            parsedMaxDist >= BuildGridSettings.MIN_MAX_SELECT_DISTANCE_METERS &&
+                            parsedMaxDist <= BuildGridSettings.MAX_MAX_SELECT_DISTANCE_METERS
+                        )
                     unitsError = if (validUnits) null else unitsRangeError
                     rotStepError = if (validRot) null else rotRangeError
-                    if (validUnits && validRot) {
+                    maxDistError = if (validMaxDist) null else maxDistRangeError
+                    if (validUnits && validRot && validMaxDist) {
+                        val nextMaxDist = if (
+                            parsedMaxDist != null &&
+                            parsedMaxDist >= BuildGridSettings.MIN_MAX_SELECT_DISTANCE_METERS &&
+                            parsedMaxDist <= BuildGridSettings.MAX_MAX_SELECT_DISTANCE_METERS
+                        ) {
+                            parsedMaxDist
+                        } else {
+                            settings.maxSelectDistanceMeters
+                        }
                         onSave(
                             settings.copy(
                                 gridUnitMeters = parsedUnits,
                                 snapToSubUnits = snapSubUnits,
                                 rotationStepDegrees = parsedRot,
                                 decimalPrecision = decimalPrecision,
+                                selectOwnedOnly = selectOwnedOnly,
+                                selectMovableOnly = selectMovableOnly,
+                                limitSelectDistance = limitSelectDistance,
+                                maxSelectDistanceMeters = nextMaxDist,
                             ).sanitized(),
                         )
                     }
@@ -415,51 +451,58 @@ internal fun BuildStudioGridOptionsDialog(
             }
         },
     ) {
+        val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("build_grid_options_dialog"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            ThemedTextField(
-                value = unitsText,
-                onValueChange = {
-                    unitsText = it
-                    unitsError = null
-                },
-                label = { Text(stringResource(R.string.world_build_studio_grid_units_label)) },
-                isError = unitsError != null,
-                errorMessage = unitsError,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(modifier)
-                    .testTag("build_grid_opt_units"),
-            )
+            ThemedSectionTitle(stringResource(R.string.world_build_studio_grid_section_title))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalAlignment = Alignment.Top,
+            ) {
+                ThemedTextField(
+                    value = unitsText,
+                    onValueChange = {
+                        unitsText = it
+                        unitsError = null
+                    },
+                    label = { Text(stringResource(R.string.world_build_studio_grid_units_label)) },
+                    isError = unitsError != null,
+                    errorMessage = unitsError,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(modifier)
+                        .testTag("build_grid_opt_units"),
+                )
+                ThemedTextField(
+                    value = rotationStepText,
+                    onValueChange = {
+                        rotationStepText = it
+                        rotStepError = null
+                    },
+                    label = { Text(stringResource(R.string.world_build_studio_grid_rotation_step_label)) },
+                    isError = rotStepError != null,
+                    errorMessage = rotStepError,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(modifier)
+                        .testTag("build_grid_opt_rotation_step"),
+                )
+            }
 
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_grid_sub_units_label),
                 checked = snapSubUnits,
                 onCheckedChange = { snapSubUnits = it },
                 modifier = Modifier.testTag("build_grid_opt_sub_units"),
-            )
-
-            ThemedTextField(
-                value = rotationStepText,
-                onValueChange = {
-                    rotationStepText = it
-                    rotStepError = null
-                },
-                label = { Text(stringResource(R.string.world_build_studio_grid_rotation_step_label)) },
-                isError = rotStepError != null,
-                errorMessage = rotStepError,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(modifier)
-                    .testTag("build_grid_opt_rotation_step"),
             )
 
             Row(
@@ -475,7 +518,7 @@ internal fun BuildStudioGridOptionsDialog(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
                 ) {
                     ThemedIconButton(
                         enabled = decimalPrecision > BuildGridSettings.MIN_DECIMAL_PRECISION,
@@ -517,6 +560,57 @@ internal fun BuildStudioGridOptionsDialog(
                     }
                 }
             }
+
+            ThemedHorizontalDivider()
+
+            ThemedSectionTitle(stringResource(R.string.world_build_studio_selection_filters_section_title))
+
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_build_studio_select_owned_only_label),
+                summary = stringResource(R.string.world_build_studio_select_owned_only_summary),
+                checked = selectOwnedOnly,
+                onCheckedChange = { selectOwnedOnly = it },
+                modifier = Modifier.testTag("build_grid_opt_select_owned_only"),
+            )
+
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_build_studio_select_movable_only_label),
+                summary = stringResource(R.string.world_build_studio_select_movable_only_summary),
+                checked = selectMovableOnly,
+                onCheckedChange = { selectMovableOnly = it },
+                modifier = Modifier.testTag("build_grid_opt_select_movable_only"),
+            )
+
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_build_studio_limit_select_distance_label),
+                checked = limitSelectDistance,
+                onCheckedChange = {
+                    limitSelectDistance = it
+                    if (!it) maxDistError = null
+                },
+                modifier = Modifier.testTag("build_grid_opt_limit_select_distance"),
+            )
+
+            ThemedTextField(
+                value = maxSelectDistanceText,
+                onValueChange = {
+                    maxSelectDistanceText = it
+                    maxDistError = null
+                },
+                enabled = limitSelectDistance,
+                label = { Text(stringResource(R.string.world_build_studio_max_select_distance_label)) },
+                supportingText = {
+                    Text(stringResource(R.string.world_build_studio_max_select_distance_range_hint))
+                },
+                isError = maxDistError != null,
+                errorMessage = maxDistError,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(modifier)
+                    .testTag("build_grid_opt_max_select_distance"),
+            )
         }
     }
 }

@@ -137,8 +137,8 @@ class SessionCacheBoundsAndTrimTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = when {
-            url.endsWith("/agent-experiences") -> {
-                val payload = mapOf("allowed" to allowedExperiences, "blocked" to emptyList<UUID>())
+            url.endsWith("/get-experiences") -> {
+                val payload = mapOf("experiences" to allowedExperiences, "blocked" to emptyList<UUID>())
                 HttpResponse(200, Llsd.toXml(payload).toByteArray())
             }
 
@@ -146,8 +146,8 @@ class SessionCacheBoundsAndTrimTest {
                 val requested = url.substringAfter("?", "")
                     .split("&")
                     .mapNotNull { param ->
-                        if (param.startsWith("experience_id=")) {
-                            runCatching { UUID.fromString(param.removePrefix("experience_id=")) }.getOrNull()
+                        if (param.startsWith("public_id=")) {
+                            runCatching { UUID.fromString(param.removePrefix("public_id=")) }.getOrNull()
                         } else {
                             null
                         }
@@ -177,8 +177,8 @@ class SessionCacheBoundsAndTrimTest {
                 val caps = mapOf(
                     "EventQueueGet" to "https://caps.test/eq",
                     "ChatSessionRequest" to "https://caps.test/chat-session",
-                    "AgentExperiences" to "https://caps.test/agent-experiences",
-                    "UpdateAgentExperiences" to "https://caps.test/update-agent-experiences",
+                    "GetExperiences" to "https://caps.test/get-experiences",
+                    "ExperiencePreferences" to "https://caps.test/experience-preferences",
                     "GetExperienceInfo" to "https://caps.test/experience-info",
                 )
                 HttpResponse(200, Llsd.toXml(caps).toByteArray())
@@ -423,7 +423,7 @@ class SessionCacheBoundsAndTrimTest {
                     )
                 }
                 val _ = session.capabilities.awaitState(what = "experience capabilities loaded") {
-                    "AgentExperiences" in it && "GetExperienceInfo" in it
+                    "GetExperiences" in it && "GetExperienceInfo" in it
                 }
                 val _ = session.refreshAgentExperiences()
 
@@ -588,7 +588,7 @@ class SessionCacheBoundsAndTrimTest {
                     )
                 }
                 val _ = session.capabilities.awaitState(what = "experience capabilities loaded") {
-                    "AgentExperiences" in it && "GetExperienceInfo" in it
+                    "GetExperiences" in it && "GetExperienceInfo" in it
                 }
                 val _ = session.refreshAgentExperiences()
 

@@ -244,8 +244,11 @@ object RenderBackendProbe {
     /**
      * Substrings identifying GPU drivers or software emulators known to exhibit Vulkan swapchain
      * stalls, missing extensions, or stability regressions in Auto mode.
+     *
+     * References [DeviceTierThresholds.VULKAN_DRIVER_DENYLIST_TOKENS] rather than the graphics
+     * performance tier list so Vulkan-capable budget GPUs remain eligible for Vulkan Auto mode.
      */
-    internal val VULKAN_DRIVER_DENYLIST: List<String> = DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS
+    internal val VULKAN_DRIVER_DENYLIST: List<String> = DeviceTierThresholds.VULKAN_DRIVER_DENYLIST_TOKENS
 
     /**
      * `GL_RENDERER` substrings for software OpenGL ES rasterizers on which Filament's
