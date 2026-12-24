@@ -258,6 +258,157 @@ enum class SurfaceCornerFrame {
 }
 
 /**
+ * Exhaustive semantic chrome treatment for the WorldChatBar container, resolved per [NavChrome]
+ * by [LookResolver.worldChatChromeFor].
+ */
+enum class WorldChatBarChromeStyle {
+    FROSTED_GLASS,
+    FRUTIGER_AERO_GLOSS,
+    PSP_XMB_FROSTED,
+    TOP_PIVOT_ACCENT,
+    BEVEL_3D,
+    SKEUOMORPH_BEVEL,
+    PIP_BOY_BRACKETS,
+    STARGATE_FRAME,
+    CYBERPUNK_TICKS,
+    ART_DECO_STEPPED,
+    STANDARD,
+}
+
+/**
+ * Exhaustive shadow elevation policy for the WorldChatBar container, resolved per [NavChrome]
+ * by [LookResolver.worldChatChromeFor].
+ */
+enum class WorldChatBarShadowPolicy {
+    CARD_ELEVATION,
+    DEFAULT,
+}
+
+/**
+ * Exhaustive semantic chrome treatment for nearby chat toast pills, resolved per [NavChrome]
+ * by [LookResolver.worldChatChromeFor].
+ */
+enum class NearbyChatToastChromeStyle {
+    BEVEL_3D,
+    SKEUOMORPH_BEVEL,
+    FRUTIGER_AERO_GLOSS,
+    PSP_XMB_FROSTED,
+    MAC_AQUA_GEL,
+    PIP_BOY_BRACKETS,
+    STARGATE_FRAME,
+    CYBERPUNK_TICKS,
+    ART_DECO_STEPPED,
+    STANDARD,
+}
+
+/**
+ * Exhaustive surface alpha policy for nearby chat toast pills, resolved per [NavChrome]
+ * by [LookResolver.worldChatChromeFor].
+ */
+enum class NearbyChatToastSurfacePolicy {
+    HUD_OVERLAY_ALPHA,
+    CYBERPUNK_HIGH_OPACITY,
+    ELEVATED_TACTILE,
+    STANDARD,
+}
+
+/**
+ * Exhaustive border stroke policy for nearby chat toast pills, resolved per [NavChrome]
+ * by [LookResolver.worldChatChromeFor].
+ */
+enum class NearbyChatToastBorderPolicy {
+    NONE,
+    BRUTALIST_HUD,
+    CYBERPUNK_CONTRAST_CLAMPED,
+    BEVEL_TRANSPARENT,
+    SKEUOMORPH_CONTROL,
+    STANDARD_UNFOCUSED,
+}
+
+/**
+ * Exhaustive resolved tokens for WorldChatBar and nearby chat toast chrome, centralized in
+ * [LookResolver.worldChatChromeFor] so all 21 layout packs have explicit styling.
+ */
+@Immutable
+data class WorldChatChromeTokens(
+    val barChromeStyle: WorldChatBarChromeStyle,
+    val barShadowPolicy: WorldChatBarShadowPolicy,
+    val toastChromeStyle: NearbyChatToastChromeStyle,
+    val toastSurfacePolicy: NearbyChatToastSurfacePolicy,
+    val toastBorderPolicy: NearbyChatToastBorderPolicy,
+)
+
+/**
+ * Exhaustive tactical perimeter style for the People radar scope, resolved per [NavChrome]
+ * by [LookResolver.radarChromeProfileFor].
+ */
+enum class RadarPerimeterStyle {
+    PIP_BOY_SCOPE,
+    STARGATE_CHEVRONS,
+    LIQUID_GLASS_HALO,
+    ORBITAL_DUAL_RING,
+    M3_SUBTLE_FILL,
+    RETRO_BEVEL_RING,
+    GLOSS_SPECULAR_RING,
+    XMB_SILK_RING,
+    CYBERPUNK_CHAMFER,
+    TOP_PIVOT_TICKS,
+    ART_DECO_PERIMETER,
+    STANDARD,
+}
+
+/**
+ * Exhaustive peripheral reticle style for SoundRadarOverlay, resolved per [NavChrome]
+ * by [LookResolver.radarChromeProfileFor].
+ */
+enum class SoundRadarReticleStyle {
+    STARGATE_CHEVRONS,
+    PIP_BOY_COMPASS,
+    CYBERPUNK_OCTAGON,
+    FRUTIGER_AERO_ORB,
+    ART_DECO_PERIMETER,
+    CARDINAL_TICKS,
+}
+
+/**
+ * Exhaustive crosshair color policy for the People radar scope, resolved per [NavChrome]
+ * by [LookResolver.radarChromeProfileFor].
+ */
+enum class RadarCrosshairStyle {
+    STARGATE_RETICLE,
+    CYBERPUNK,
+    TOP_PIVOT_PRIMARY,
+    ART_DECO,
+    PIP_BOY_DELEGATED,
+    STANDARD_OUTLINE,
+}
+
+/**
+ * Exhaustive concentric ring color policy for the People radar scope, resolved per [NavChrome]
+ * by [LookResolver.radarChromeProfileFor].
+ */
+enum class RadarRingStyle {
+    CYBERPUNK,
+    ART_DECO,
+    PIP_BOY,
+    STANDARD,
+}
+
+/**
+ * Exhaustive resolved radar chrome profile shared across PeopleScreens, RadarFilterSortLogic,
+ * RadarTopPivotChrome, and SoundRadarOverlay.
+ */
+@Immutable
+data class RadarChromeProfile(
+    val perimeterStyle: RadarPerimeterStyle,
+    val soundRadarReticleStyle: SoundRadarReticleStyle,
+    val crosshairStyle: RadarCrosshairStyle,
+    val ringStyle: RadarRingStyle,
+    val headingConeAlpha: Float,
+    val headingConeCrtAlpha: Float = headingConeAlpha,
+)
+
+/**
  * Immutable shared tool panel chrome tokens resolved exhaustively for every [NavChrome] pack.
  */
 @Immutable
@@ -822,6 +973,8 @@ data class ResolvedLook(
     val toolPanelChrome: ToolPanelChromeTokens,
     val hudChipChrome: HudChipChromeTokens,
     val sectionTitleChrome: SectionTitleChromeTokens,
+    val worldChatChrome: WorldChatChromeTokens,
+    val radarChrome: RadarChromeProfile,
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
@@ -886,6 +1039,22 @@ data class ResolvedLook(
      */
     val overlayShadowPolicy: ShadowPolicy
         get() = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
+
+    /**
+     * Whether this look uses flat 1dp wireframe HUD/box chrome (`BRUTALIST` and `TERMINAL`),
+     * matching [LookResolver.usesWireframeHudChrome].
+     */
+    val usesWireframeHudChrome: Boolean
+        get() = look.card == CardStyle.BOX && cardShadowElevation == 0.dp
+
+    /**
+     * Resolves the semantic active/emphasis border width for cards, buttons, badges, swatches,
+     * and drop zones. Flat wireframe `CardStyle.BOX` packs (such as `BRUTALIST` and `TERMINAL`)
+     * stay locked to [controlBorderWidth] (`1.dp`) to preserve the 1dp wireframe grid, while
+     * non-wireframe packs preserve [preferredWidth] (default `2.dp`) without inheriting
+     * `NavChrome.TOP_PIVOT`'s `3.dp` HUD chip accent bar width.
+     */
+    fun emphasisBorderWidth(preferredWidth: Dp = 2.dp): Dp = if (usesWireframeHudChrome) controlBorderWidth else preferredWidth
 
     /**
      * Resolves an interactive border [color] against [cardContrastSurface] and [panelSurface],
@@ -1051,7 +1220,26 @@ object LookResolver {
             closeButtonCornerRadius = 0.dp,
         )
 
-        else -> RetroControlBevelTokens(
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        NavChrome.CYBERPUNK,
+        -> RetroControlBevelTokens(
             enabled = false,
             thickness = 0.dp,
             doubleBevel = false,
@@ -1059,6 +1247,343 @@ object LookResolver {
             sunkenPolarity = false,
             closeButtonSize = 28.dp,
             closeButtonCornerRadius = 0.dp,
+        )
+    }
+
+    /**
+     * Resolves exhaustive [WorldChatChromeTokens] for all 21 [NavChrome] layout packs so
+     * `WorldChatBar` and nearby chat toasts never fall through to non-exhaustive `else ->` blocks.
+     */
+    fun worldChatChromeFor(navChrome: NavChrome): WorldChatChromeTokens {
+        val barChromeStyle = when (navChrome) {
+            NavChrome.LIQUID_GLASS,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.BOTTOM_DOCK,
+            -> WorldChatBarChromeStyle.FROSTED_GLASS
+
+            NavChrome.FRUTIGER_AERO -> WorldChatBarChromeStyle.FRUTIGER_AERO_GLOSS
+
+            NavChrome.PSP_XMB -> WorldChatBarChromeStyle.PSP_XMB_FROSTED
+
+            NavChrome.TOP_PIVOT -> WorldChatBarChromeStyle.TOP_PIVOT_ACCENT
+
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.WIN95_CLASSIC,
+            -> WorldChatBarChromeStyle.BEVEL_3D
+
+            NavChrome.SKEUOMORPH -> WorldChatBarChromeStyle.SKEUOMORPH_BEVEL
+
+            NavChrome.PIP_BOY -> WorldChatBarChromeStyle.PIP_BOY_BRACKETS
+
+            NavChrome.STARGATE_COMMAND -> WorldChatBarChromeStyle.STARGATE_FRAME
+
+            NavChrome.CYBERPUNK -> WorldChatBarChromeStyle.CYBERPUNK_TICKS
+
+            NavChrome.LEFT_RAIL -> WorldChatBarChromeStyle.ART_DECO_STEPPED
+
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.COMPACT_DOCK,
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            -> WorldChatBarChromeStyle.STANDARD
+        }
+        val barShadowPolicy = when (navChrome) {
+            NavChrome.SKEUOMORPH -> WorldChatBarShadowPolicy.CARD_ELEVATION
+
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.TOP_PIVOT,
+            NavChrome.LEFT_RAIL,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.COMPACT_DOCK,
+            NavChrome.PIP_BOY,
+            NavChrome.STARGATE_COMMAND,
+            NavChrome.LIQUID_GLASS,
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.WIN95_CLASSIC,
+            NavChrome.FRUTIGER_AERO,
+            NavChrome.PSP_XMB,
+            NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            NavChrome.CYBERPUNK,
+            -> WorldChatBarShadowPolicy.DEFAULT
+        }
+        val toastChromeStyle = when (navChrome) {
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.WIN95_CLASSIC,
+            -> NearbyChatToastChromeStyle.BEVEL_3D
+
+            NavChrome.SKEUOMORPH -> NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL
+
+            NavChrome.FRUTIGER_AERO -> NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS
+
+            NavChrome.PSP_XMB -> NearbyChatToastChromeStyle.PSP_XMB_FROSTED
+
+            NavChrome.MAC_AQUA -> NearbyChatToastChromeStyle.MAC_AQUA_GEL
+
+            NavChrome.PIP_BOY -> NearbyChatToastChromeStyle.PIP_BOY_BRACKETS
+
+            NavChrome.STARGATE_COMMAND -> NearbyChatToastChromeStyle.STARGATE_FRAME
+
+            NavChrome.CYBERPUNK -> NearbyChatToastChromeStyle.CYBERPUNK_TICKS
+
+            NavChrome.LEFT_RAIL -> NearbyChatToastChromeStyle.ART_DECO_STEPPED
+
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.TOP_PIVOT,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.COMPACT_DOCK,
+            NavChrome.LIQUID_GLASS,
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            -> NearbyChatToastChromeStyle.STANDARD
+        }
+        val toastSurfacePolicy = when (navChrome) {
+            NavChrome.BRUTALIST -> NearbyChatToastSurfacePolicy.HUD_OVERLAY_ALPHA
+
+            NavChrome.CYBERPUNK -> NearbyChatToastSurfacePolicy.CYBERPUNK_HIGH_OPACITY
+
+            NavChrome.SKEUOMORPH -> NearbyChatToastSurfacePolicy.ELEVATED_TACTILE
+
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.TOP_PIVOT,
+            NavChrome.LEFT_RAIL,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.COMPACT_DOCK,
+            NavChrome.PIP_BOY,
+            NavChrome.STARGATE_COMMAND,
+            NavChrome.LIQUID_GLASS,
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.WIN95_CLASSIC,
+            NavChrome.FRUTIGER_AERO,
+            NavChrome.PSP_XMB,
+            NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            -> NearbyChatToastSurfacePolicy.STANDARD
+        }
+        val toastBorderPolicy = when (navChrome) {
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.STARGATE_COMMAND,
+            NavChrome.LEFT_RAIL,
+            -> NearbyChatToastBorderPolicy.NONE
+
+            NavChrome.BRUTALIST -> NearbyChatToastBorderPolicy.BRUTALIST_HUD
+
+            NavChrome.CYBERPUNK -> NearbyChatToastBorderPolicy.CYBERPUNK_CONTRAST_CLAMPED
+
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.WIN95_CLASSIC,
+            -> NearbyChatToastBorderPolicy.BEVEL_TRANSPARENT
+
+            NavChrome.SKEUOMORPH -> NearbyChatToastBorderPolicy.SKEUOMORPH_CONTROL
+
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.TOP_PIVOT,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.COMPACT_DOCK,
+            NavChrome.PIP_BOY,
+            NavChrome.LIQUID_GLASS,
+            NavChrome.FRUTIGER_AERO,
+            NavChrome.PSP_XMB,
+            NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            -> NearbyChatToastBorderPolicy.STANDARD_UNFOCUSED
+        }
+        return WorldChatChromeTokens(
+            barChromeStyle = barChromeStyle,
+            barShadowPolicy = barShadowPolicy,
+            toastChromeStyle = toastChromeStyle,
+            toastSurfacePolicy = toastSurfacePolicy,
+            toastBorderPolicy = toastBorderPolicy,
+        )
+    }
+
+    /**
+     * Resolves an exhaustive [RadarChromeProfile] for all 21 [NavChrome] layout packs, unifying
+     * radar perimeter, sound-radar reticle, crosshair, concentric rings, and heading cone alpha.
+     */
+    fun radarChromeProfileFor(navChrome: NavChrome): RadarChromeProfile {
+        val perimeterStyle = when (navChrome) {
+            NavChrome.PIP_BOY -> RadarPerimeterStyle.PIP_BOY_SCOPE
+
+            NavChrome.STARGATE_COMMAND -> RadarPerimeterStyle.STARGATE_CHEVRONS
+
+            NavChrome.LIQUID_GLASS -> RadarPerimeterStyle.LIQUID_GLASS_HALO
+
+            NavChrome.ORBITAL_HUD -> RadarPerimeterStyle.ORBITAL_DUAL_RING
+
+            NavChrome.M3_EXPRESSIVE -> RadarPerimeterStyle.M3_SUBTLE_FILL
+
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.WIN95_CLASSIC,
+            -> RadarPerimeterStyle.RETRO_BEVEL_RING
+
+            NavChrome.FRUTIGER_AERO,
+            NavChrome.MAC_AQUA,
+            -> RadarPerimeterStyle.GLOSS_SPECULAR_RING
+
+            NavChrome.PSP_XMB -> RadarPerimeterStyle.XMB_SILK_RING
+
+            NavChrome.CYBERPUNK -> RadarPerimeterStyle.CYBERPUNK_CHAMFER
+
+            NavChrome.TOP_PIVOT -> RadarPerimeterStyle.TOP_PIVOT_TICKS
+
+            NavChrome.LEFT_RAIL -> RadarPerimeterStyle.ART_DECO_PERIMETER
+
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.COMPACT_DOCK,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            NavChrome.SKEUOMORPH,
+            -> RadarPerimeterStyle.STANDARD
+        }
+        val soundRadarReticleStyle = when (navChrome) {
+            NavChrome.STARGATE_COMMAND -> SoundRadarReticleStyle.STARGATE_CHEVRONS
+
+            NavChrome.PIP_BOY -> SoundRadarReticleStyle.PIP_BOY_COMPASS
+
+            NavChrome.CYBERPUNK -> SoundRadarReticleStyle.CYBERPUNK_OCTAGON
+
+            NavChrome.FRUTIGER_AERO -> SoundRadarReticleStyle.FRUTIGER_AERO_ORB
+
+            NavChrome.LEFT_RAIL -> SoundRadarReticleStyle.ART_DECO_PERIMETER
+
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.TOP_PIVOT,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.COMPACT_DOCK,
+            NavChrome.LIQUID_GLASS,
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.WIN95_CLASSIC,
+            NavChrome.PSP_XMB,
+            NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            NavChrome.SKEUOMORPH,
+            -> SoundRadarReticleStyle.CARDINAL_TICKS
+        }
+        val crosshairStyle = when (navChrome) {
+            NavChrome.STARGATE_COMMAND -> RadarCrosshairStyle.STARGATE_RETICLE
+
+            NavChrome.CYBERPUNK -> RadarCrosshairStyle.CYBERPUNK
+
+            NavChrome.TOP_PIVOT -> RadarCrosshairStyle.TOP_PIVOT_PRIMARY
+
+            NavChrome.LEFT_RAIL -> RadarCrosshairStyle.ART_DECO
+
+            NavChrome.PIP_BOY -> RadarCrosshairStyle.PIP_BOY_DELEGATED
+
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.COMPACT_DOCK,
+            NavChrome.LIQUID_GLASS,
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.WIN95_CLASSIC,
+            NavChrome.FRUTIGER_AERO,
+            NavChrome.PSP_XMB,
+            NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            NavChrome.SKEUOMORPH,
+            -> RadarCrosshairStyle.STANDARD_OUTLINE
+        }
+        val ringStyle = when (navChrome) {
+            NavChrome.CYBERPUNK -> RadarRingStyle.CYBERPUNK
+
+            NavChrome.LEFT_RAIL -> RadarRingStyle.ART_DECO
+
+            NavChrome.PIP_BOY -> RadarRingStyle.PIP_BOY
+
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.TOP_PIVOT,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.COMPACT_DOCK,
+            NavChrome.STARGATE_COMMAND,
+            NavChrome.LIQUID_GLASS,
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.WIN95_CLASSIC,
+            NavChrome.FRUTIGER_AERO,
+            NavChrome.PSP_XMB,
+            NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            NavChrome.SKEUOMORPH,
+            -> RadarRingStyle.STANDARD
+        }
+        val headingConeAlpha = when (navChrome) {
+            NavChrome.PIP_BOY -> 0.22f
+
+            NavChrome.STARGATE_COMMAND -> 0.26f
+
+            NavChrome.CYBERPUNK -> 0.28f
+
+            NavChrome.LIQUID_GLASS -> 0.18f
+
+            NavChrome.ORBITAL_HUD -> 0.20f
+
+            NavChrome.M3_EXPRESSIVE -> 0.26f
+
+            NavChrome.TOP_PIVOT -> 0.28f
+
+            NavChrome.LEFT_RAIL -> 0.25f
+
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.COMPACT_DOCK,
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.WIN95_CLASSIC,
+            NavChrome.FRUTIGER_AERO,
+            NavChrome.PSP_XMB,
+            NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            NavChrome.SKEUOMORPH,
+            -> 0.22f
+        }
+        val headingConeCrtAlpha = if (navChrome == NavChrome.PIP_BOY) 0.30f else headingConeAlpha
+        return RadarChromeProfile(
+            perimeterStyle = perimeterStyle,
+            soundRadarReticleStyle = soundRadarReticleStyle,
+            crosshairStyle = crosshairStyle,
+            ringStyle = ringStyle,
+            headingConeAlpha = headingConeAlpha,
+            headingConeCrtAlpha = headingConeCrtAlpha,
         )
     }
 
@@ -2538,8 +3063,28 @@ object LookResolver {
         wireframeBorderWidth: Dp = 1.dp,
     ): Dp = when (navChrome) {
         NavChrome.TOP_PIVOT -> 3.dp
+
         NavChrome.BRUTALIST, NavChrome.BOTTOM_TERMINAL -> wireframeBorderWidth
-        else -> 2.dp
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.SKEUOMORPH,
+        NavChrome.CYBERPUNK,
+        -> 2.dp
     }
 
     /**
@@ -2597,7 +3142,7 @@ object LookResolver {
 
     /**
      * Pure, JVM-testable resolver for [DesktopMenuBarTokens] (all 6 fields).
-     * Enforces at least `24.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for WCAG 2.2 SC 2.5.8 compliance.
+     * Enforces at least `48.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for Android 48dp touch-target compliance.
      */
     fun resolveDesktopMenuBarChrome(
         desktopAdaptation: DesktopAdaptation,
@@ -2616,7 +3161,7 @@ object LookResolver {
             isChamfer = isChamfer,
         )
         return ResolvedDesktopMenuBarChrome(
-            height = menuBar.height.coerceAtLeast(24.dp),
+            height = menuBar.height.coerceAtLeast(48.dp),
             fontSize = menuBar.fontSize,
             letterSpacingEm = menuBar.letterSpacingEm,
             textTransform = menuBar.textTransform,
@@ -2634,7 +3179,7 @@ object LookResolver {
 
     /**
      * Pure, JVM-testable resolver for [DesktopTaskbarTokens] (all 4 fields).
-     * Enforces at least `24.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for WCAG 2.2 SC 2.5.8 compliance.
+     * Enforces at least `48.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for Android 48dp touch-target compliance.
      */
     fun resolveDesktopTaskbarChrome(
         desktopAdaptation: DesktopAdaptation,
@@ -2643,7 +3188,7 @@ object LookResolver {
     ): ResolvedDesktopTaskbarChrome {
         val taskbar = desktopAdaptation.taskbar
         return ResolvedDesktopTaskbarChrome(
-            height = taskbar.height.coerceAtLeast(24.dp),
+            height = taskbar.height.coerceAtLeast(48.dp),
             buttonRadius = taskbar.buttonRadius,
             buttonShape = resolveDesktopCornerShape(
                 radius = taskbar.buttonRadius,
@@ -2665,23 +3210,23 @@ object LookResolver {
      */
     fun resolveDesktopCameraHudChrome(
         desktopAdaptation: DesktopAdaptation,
-        isBevel: Boolean = false,
+        isSharpBevel: Boolean = false,
         flatOverlayChrome: Boolean = false,
         isChamfer: Boolean = false,
     ): ResolvedDesktopCameraHudChrome {
         val cameraHud = desktopAdaptation.cameraHud
-        val suppressShadow = isBevel || flatOverlayChrome
+        val suppressShadow = isSharpBevel || flatOverlayChrome
         return ResolvedDesktopCameraHudChrome(
             panelRadius = cameraHud.panelRadius,
             panelShape = resolveDesktopCornerShape(
                 radius = cameraHud.panelRadius,
-                forceSharp = isBevel,
+                forceSharp = isSharpBevel,
                 isChamfer = isChamfer,
             ),
             buttonRadius = cameraHud.buttonRadius,
             buttonShape = resolveDesktopCornerShape(
                 radius = cameraHud.buttonRadius,
-                forceSharp = isBevel,
+                forceSharp = isSharpBevel,
                 isChamfer = isChamfer,
             ),
             shadow = if (flatOverlayChrome) DesktopShadowSpec.NONE else cameraHud.shadow,
@@ -2703,6 +3248,8 @@ object LookResolver {
 
     private fun isSwissGridLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.SWISS_GRID || (layout.look.head == HeadStyle.STACK && layout.look.card == CardStyle.RULE)
 
+    private fun isBrutalistLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.BRUTALIST
+
     fun resolveFloaterChrome(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -2719,25 +3266,28 @@ object LookResolver {
         val sweep = desktopAdaptation.sweep
         val isEditorialPress = isPressEditorialLayout(layout)
         val isSwissGrid = isSwissGridLayout(layout)
+        val isBrutalist = isBrutalistLayout(layout)
         val rawHeaderStyle = when {
             isEditorialPress -> DesktopHeaderStyle.EDITORIAL
             isSwissGrid -> DesktopHeaderStyle.RULE
+            isBrutalist -> DesktopHeaderStyle.FLAT
             else -> wc.headerStyle
         }
         val cornerStyle = when {
             isEditorialPress -> DesktopCornerStyle.QUIET
-            isSwissGrid -> DesktopCornerStyle.SHARP
+            isSwissGrid || isBrutalist -> DesktopCornerStyle.SHARP
             else -> wc.cornerStyle
         }
-        val effectivePanelRadius = if (isSwissGrid) 0.dp else wc.panelRadius
-        val effectiveControlRadius = if (isSwissGrid) 0.dp else wc.controlRadius
-        val effectiveTitleCapRadius = if (isSwissGrid) 0.dp else sweep.titleCapRadius
+        val effectivePanelRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.panelRadius
+        val effectiveControlRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.controlRadius
+        val effectiveTitleCapRadius = if (isSwissGrid || isBrutalist) 0.dp else sweep.titleCapRadius
         val surfaceTreatment = surfaceTreatmentFor(layout)
         val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
         val isFrostedTreatment = surfaceTreatment == SurfaceTreatment.FROSTED
         val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
         val isSweepDesk = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             (
                 layout.look.head == HeadStyle.SWEEP ||
                     (!isGlossTreatment && !isAquaPorcelainTreatment && rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW)
@@ -2755,6 +3305,7 @@ object LookResolver {
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
         val isMacAquaChrome = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
@@ -2771,6 +3322,7 @@ object LookResolver {
         val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
         val isGeometricStepped = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             (isArtDecoRuleLayout || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
             !isBevelFrame &&
             !isTitlebarChrome &&
@@ -2780,6 +3332,7 @@ object LookResolver {
         val headerStyle = if (isGeometricStepped) DesktopHeaderStyle.GEOMETRIC_STEPPED else rawHeaderStyle
         val isGlassChrome = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
@@ -2788,7 +3341,7 @@ object LookResolver {
             (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment || isFrostedTreatment)
 
         val shape: Shape = when {
-            isBevelFrame || isSharpFlatOverlay || isSwissGrid -> RectangleShape
+            isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist -> RectangleShape
 
             isMacAquaChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
@@ -2892,7 +3445,7 @@ object LookResolver {
                 }
             }
 
-            isFlatOverlay -> DesktopShadowSpec.NONE
+            isFlatOverlay || isBrutalist -> DesktopShadowSpec.NONE
 
             !wc.shadow.enabled -> DesktopShadowSpec.NONE
 
@@ -2905,7 +3458,7 @@ object LookResolver {
                 color = wc.shadow.color.copy(alpha = (wc.shadow.color.alpha * 0.65f).coerceIn(0f, 1f)),
             )
         }
-        val elevation: Dp = if (isBevelFrame || isFlatOverlay) {
+        val elevation: Dp = if (isBevelFrame || isFlatOverlay || isBrutalist) {
             0.dp
         } else {
             resolveDesktopShadowElevation(
@@ -3098,9 +3651,10 @@ object LookResolver {
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
         val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
-        val showElbowBar = !isEditorialPress && !isSwissGrid && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
+        val showElbowBar = !isEditorialPress && !isSwissGrid && !isBrutalist && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
         val elbowBadgeVisible = !isEditorialPress &&
             !isSwissGrid &&
+            !isBrutalist &&
             (
                 (isSweepDesk && (layout.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
                     (sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER)
@@ -3134,7 +3688,7 @@ object LookResolver {
         }
         val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
         val actionButtonShape = when {
-            isTitlebarChrome || isBevelFrame || isSharpFlatOverlay || isGeometricStepped || isSwissGrid -> RectangleShape
+            isTitlebarChrome || isBevelFrame || isSharpFlatOverlay || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
             isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
             effectiveControlRadius <= 0.dp -> RectangleShape
             else -> RoundedCornerShape(effectiveControlRadius)
@@ -3220,7 +3774,8 @@ object LookResolver {
         val resolvedDesktopAdaptation = if (
             layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
             isPressEditorialLayout(layout) ||
-            isSwissGridLayout(layout)
+            isSwissGridLayout(layout) ||
+            isBrutalistLayout(layout)
         ) {
             layout.desktopAdaptation
         } else {
@@ -4119,13 +4674,9 @@ object LookResolver {
         }
         val isCyberpunkOrWireframeHud = usesWireframeHud || layout.navChrome == NavChrome.CYBERPUNK
         val hudOverlayBorderWidth = if (usesWireframeHud) controlBorderWidth else 1.5.dp
-        val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else 0.94f
+        val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudBannerSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
-        val hudMacroStripSurfaceAlpha = when {
-            isBrutalist -> 1.0f
-            isCyberpunkOrWireframeHud -> HUD_OVERLAY_SURFACE_ALPHA
-            else -> 0.82f
-        }
+        val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudBorderSurfaces = listOf(
             cardContrastSurface,
             panelSurface,
@@ -4248,6 +4799,8 @@ object LookResolver {
             toolPanelChrome = toolPanelChromeFor(layout),
             hudChipChrome = hudChipChromeFor(layout),
             sectionTitleChrome = sectionTitleChromeFor(layout),
+            worldChatChrome = worldChatChromeFor(layout.navChrome),
+            radarChrome = radarChromeProfileFor(layout.navChrome),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
             cardStackSpacing = cardStackSpacingFor(layout),

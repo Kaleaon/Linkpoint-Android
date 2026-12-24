@@ -80,6 +80,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -365,7 +366,7 @@ fun VoiceCockpitPill(
                     }
                 } else {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
                     ) {
@@ -852,7 +853,7 @@ internal fun VoiceAudioFocusSuspendedBanner(
             .testTag("voice_audio_focus_suspended_banner"),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -898,7 +899,7 @@ internal fun VoiceAudioFocusSuspendedBanner(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = stringResource(R.string.social_voice_action_resume_audio),
                     maxLines = 1,
@@ -1314,6 +1315,7 @@ fun VoiceControlsSheet(
                         R.string.social_voice_ptt_state_idle
                     },
                 )
+                val look = LocalLinkpointLook.current
                 ThemedHoldActionButton(
                     active = pttActive,
                     onHoldStart = { voice.setUserPttState(true) },
@@ -1321,10 +1323,17 @@ fun VoiceControlsSheet(
                     onAccessibleActivate = { voice.toggleUserPttState() },
                     contentDescription = holdLabel,
                     stateDescription = holdStateDesc,
-                    shape = LocalLinkpointLook.current.chipShape,
+                    shape = look.chipShape,
                     containerColor = if (pttActive) cs.primary else cs.primaryContainer,
                     contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
-                    border = if (pttActive) LocalLinkpointLook.current.borderStroke(color = cs.onPrimary.copy(alpha = 0.35f), width = 2.dp) else null,
+                    border = if (pttActive) {
+                        look.borderStroke(
+                            color = cs.onPrimary.copy(alpha = 0.35f),
+                            width = look.emphasisBorderWidth(),
+                        )
+                    } else {
+                        null
+                    },
                     pointerInputKey = voice,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1333,7 +1342,7 @@ fun VoiceControlsSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1342,7 +1351,7 @@ fun VoiceControlsSheet(
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(
                             text = holdLabel,
                             style = MaterialTheme.typography.labelLarge,
@@ -1373,7 +1382,7 @@ fun VoiceControlsSheet(
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(toggleLabel)
                 }
             } else {
@@ -1419,7 +1428,7 @@ fun VoiceControlsSheet(
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(
                         when {
                             listenOnly -> stringResource(R.string.social_voice_action_enable_mic)
@@ -1751,7 +1760,7 @@ private fun ParticipantMixerRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
@@ -2260,7 +2269,7 @@ fun ChatVoiceBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
@@ -2319,7 +2328,7 @@ fun ChatVoiceBar(
                         .testTag("chat_voice_mode_button"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
@@ -2415,7 +2424,7 @@ fun ChatVoiceBar(
                             color = holdContentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         )
                     }
                 } else {
@@ -2481,7 +2490,7 @@ fun ChatVoiceBar(
                             .testTag("chat_voice_mute_button"),
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -2502,7 +2511,7 @@ fun ChatVoiceBar(
             }
             LinkpointInlineStatusBanner(
                 feedback = channelActionState.feedback,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN) },
                 testTag = "chat_voice_bar_feedback_banner",
             )
@@ -2637,7 +2646,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

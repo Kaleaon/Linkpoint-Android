@@ -261,8 +261,7 @@ class SharedRenderResourcePool(
     // would be served. Puts return an unstored candidate (non-null API);
     // gets/peeks/requests fail closed. Removal paths stay unguarded so a
     // legacy poisoned entry can still be cleaned up.
-    private fun isNullUuid(id: UUID): Boolean =
-        id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
+    private fun isNullUuid(id: UUID): Boolean = id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
 
     private fun isNullGeometryKey(key: SharedGeometryKey): Boolean = when (key) {
         is SharedGeometryKey.Mesh -> isNullUuid(key.assetId)
@@ -454,8 +453,7 @@ class SharedRenderResourcePool(
     }
 
     /** Peek without mutating hit/miss stats (useful for preload checks). */
-    fun peekTexture(id: UUID): SharedTextureEntry? =
-        if (isNullUuid(id)) null else synchronized(textureLock) { textureLru[id] }
+    fun peekTexture(id: UUID): SharedTextureEntry? = if (isNullUuid(id)) null else synchronized(textureLock) { textureLru[id] }
 
     /**
      * Store decoded [TextureData] in the cross-backend LRU pool.
@@ -712,8 +710,7 @@ class SharedRenderResourcePool(
     ): Boolean = !isNullUuid(id) &&
         textureStreamer.enqueueReadyForGpuIfPooled(id, priorityTier, distanceSq, highPriority, usageHint)
 
-    fun streamState(id: UUID): TextureStreamState? =
-        if (isNullUuid(id)) null else textureStreamer.streamState(id)
+    fun streamState(id: UUID): TextureStreamState? = if (isNullUuid(id)) null else textureStreamer.streamState(id)
 
     /** Look up a cached geometry entry and update LRU order. */
     fun getGeometry(key: SharedGeometryKey): SharedGeometryEntry? {

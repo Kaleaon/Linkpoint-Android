@@ -1,0 +1,292 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.LlsdBinary
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LegacyMaterialCodec
+import app.linkpoint.core.scene.LegacyMaterialFetcher
+import app.linkpoint.core.scene.LegacyMaterialPutEntry
+import app.linkpoint.core.scene.TextureTransform
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+import java.util.zip.Inflater
+
+class LegacyMaterialPutWriterTest {
+
+    private val normId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+    private val specId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+
+    @Suppress("UNCHECKED_CAST")
+    private fun decodePutEntries(xmlBytes: ByteArray): List<Map<String, Any?>> {
+        val outer = Llsd.parseXml(xmlBytes) as Map<String, Any?>
+        val zipped = outer["Zipped"] as ByteArray
+        val inflater = Inflater()
+        val out = ByteArrayOutputStream()
+        try {
+            inflater.setInput(zipped)
+            val buf = ByteArray(4096)
+            while (!inflater.finished()) {
+                val n = inflater.inflate(buf)
+                if (n <= 0) break
+                out.write(buf, 0, n)
+            }
+        } finally {
+            inflater.end()
+        }
+        val inner = LlsdBinary.parse(out.toByteArray()).value as Map<String, Any?>
+        return inner["FullMaterialsPerFace"] as List<Map<String, Any?>>
+    }
+
+    @Test
+    fun encodePutRequestEncodesFixedPointUvsSpecColorAndClearEntry() {
+        val material = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+            normMap = normId,
+            normTransform = TextureTransform(
+                offsetU = 0.25f,
+                offsetV = -0.5f,
+                scaleU = 2.5f,
+                scaleV = 3.0f,
+                rotation = 0.7854f,
+            ),
+            specMap = specId,
+            specTransform = TextureTransform(
+                offsetU = -0.125f,
+                offsetV = 0.75f,
+                scaleU = 4.0f,
+                scaleV = 1.5f,
+                rotation = -0.5f,
+            ),
+            specColorR = 1.0f,
+            specColorG = 0.5f,
+            specColorB = 0.0f,
+            specColorA = 1.0f,
+            specExp = 180,
+            envIntensity = 96,
+        )
+        val payload = LegacyMaterialCodec.encodePutRequest(
+            listOf(
+                LegacyMaterialPutEntry(localId = 1001L, face = 2, material = material),
+                LegacyMaterialPutEntry(localId = 1001L, face = 3, material = null),
+            ),
+        )
+        val entries = decodePutEntries(payload)
+        assertEquals(2, entries.size)
+
+        val setEntry = entries[0]
+        assertEquals(1001, (setEntry["ID"] as Number).toInt())
+        assertEquals(2, (setEntry["Face"] as Number).toInt())
+        @Suppress("UNCHECKED_CAST")
+        val matMap = setEntry["Material"] as Map<String, Any?>
+        assertEquals(LegacyAlphaMode.MASK.wireValue, (matMap["DiffuseAlphaMode"] as Number).toInt())
+        assertEquals(128, (matMap["AlphaMaskCutoff"] as Number).toInt())
+        assertEquals(normId, matMap["NormMap"])
+        assertEquals(2500, (matMap["NormOffsetX"] as Number).toInt())
+        assertEquals(-5000, (matMap["NormOffsetY"] as Number).toInt())
+        assertEquals(25000, (matMap["NormRepeatX"] as Number).toInt())
+        assertEquals(30000, (matMap["NormRepeatY"] as Number).toInt())
+        assertEquals(7854, (matMap["NormRotation"] as Number).toInt())
+        assertEquals(specId, matMap["SpecMap"])
+        assertEquals(-1250, (matMap["SpecOffsetX"] as Number).toInt())
+        assertEquals(7500, (matMap["SpecOffsetY"] as Number).toInt())
+        assertEquals(40000, (matMap["SpecRepeatX"] as Number).toInt())
+        assertEquals(15000, (matMap["SpecRepeatY"] as Number).toInt())
+        assertEquals(-5000, (matMap["SpecRotation"] as Number).toInt())
+        @Suppress("UNCHECKED_CAST")
+        val specColor = matMap["SpecColor"] as List<Number>
+        assertEquals(listOf(255, 128, 0, 255), specColor.map { it.toInt() })
+        assertEquals(180, (matMap["SpecExp"] as Number).toInt())
+        assertEquals(96, (matMap["EnvIntensity"] as Number).toInt())
+
+        // Clearing a face omits the Material key so the simulator removes the legacy material.
+        val clearEntry = entries[1]
+        assertEquals(1001, (clearEntry["ID"] as Number).toInt())
+        assertEquals(3, (clearEntry["Face"] as Number).toInt())
+        assertFalse(clearEntry.containsKey("Material"))
+    }
+
+    @Test
+    fun commitLegacyFaceMaterialsSendsHttpPutPreservingHttpAndHttpsCapUrlsAndGuardsSyntheticAndConcurrency() = runBlocking {
+        // Verify both https:// (SL) and http:// (OpenSim) capability URLs are preserved verbatim.
+        for (capUrl in listOf("https://sim.test/cap/render-materials", "http://opensim.test:9000/CAPS/rm/")) {
+            val sim = FakeSim()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val putRequests = ArrayList<Pair<String, ByteArray>>()
+            val gateStarted = CompletableDeferred<Unit>()
+            val gateRelease = CompletableDeferred<Unit>()
+            var blockNextPut = false
+
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "https://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("RenderMaterials" to capUrl)).toByteArray(),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+
+                override suspend fun put(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    putRequests += url to body
+                    if (blockNextPut) {
+                        blockNextPut = false
+                        val _ = gateStarted.complete(Unit)
+                        gateRelease.await()
+                    }
+                    return HttpResponse(200, Llsd.toXml(mapOf("Zipped" to ByteArray(0))).toByteArray())
+                }
+            }
+
+            val session = createTestViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val fetcher = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { session.capabilities.value["RenderMaterials"] },
+            )
+            try {
+                val login = LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = "",
+                    circuitCode = 77,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "https://sim.test/seed",
+                    firstName = "Legacy",
+                    lastName = "Tester",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    inventorySkeleton = emptyList(),
+                    mfaHash = null,
+                    raw = emptyMap(),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitState(what = "RenderMaterials") {
+                    "RenderMaterials" in it
+                }
+                assertEquals(capUrl, session.capabilities.value["RenderMaterials"])
+
+                // Synthetic local texture UUID in normal or specular map must be rejected before HTTP PUT.
+                val syntheticUuid = LocalTextureRegistry.generateSyntheticUuid(1L, 1_700_000_000_000L)
+                val syntheticMat = LegacyMaterial(normMap = syntheticUuid)
+                assertFalse(
+                    session.commitLegacyFaceMaterials(
+                        localId = 5001L,
+                        faceIndices = listOf(0, 1),
+                        material = syntheticMat,
+                        legacyMaterialFetcher = fetcher,
+                    ),
+                )
+                assertTrue(putRequests.isEmpty())
+
+                // Valid material commits over HTTP PUT using the exact verbatim capability URL.
+                val validMat = LegacyMaterial(
+                    diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+                    normMap = normId,
+                    specMap = specId,
+                    specExp = 140,
+                    envIntensity = 64,
+                )
+                assertTrue(
+                    session.commitLegacyFaceMaterials(
+                        localId = 5001L,
+                        faceIndices = listOf(0, 2),
+                        material = validMat,
+                        legacyMaterialFetcher = fetcher,
+                    ),
+                )
+                assertEquals(1, putRequests.size)
+                assertEquals(capUrl, putRequests[0].first)
+                val decoded = decodePutEntries(putRequests[0].second)
+                assertEquals(listOf(0, 2), decoded.map { (it["Face"] as Number).toInt() })
+
+                // Concurrent overlapping commit must be rejected cleanly while the first PUT is in flight.
+                blockNextPut = true
+                val firstJob = async {
+                    session.commitLegacyFaceMaterials(
+                        localId = 5001L,
+                        faceIndices = listOf(1),
+                        material = validMat,
+                        legacyMaterialFetcher = fetcher,
+                    )
+                }
+                gateStarted.await()
+                assertFalse(
+                    session.commitLegacyFaceMaterials(
+                        localId = 5001L,
+                        faceIndices = listOf(3),
+                        material = validMat,
+                        legacyMaterialFetcher = fetcher,
+                    ),
+                )
+                val _ = gateRelease.complete(Unit)
+                assertTrue(firstJob.await())
+                assertEquals(2, putRequests.size)
+
+                // Clearing a face sends an entry with no Material key.
+                assertTrue(
+                    session.commitLegacyFaceMaterials(
+                        localId = 5001L,
+                        faceIndices = listOf(0),
+                        material = null,
+                        legacyMaterialFetcher = fetcher,
+                    ),
+                )
+                val clearDecoded = decodePutEntries(putRequests[2].second)
+                assertEquals(1, clearDecoded.size)
+                assertEquals(0, (clearDecoded[0]["Face"] as Number).toInt())
+                assertFalse(clearDecoded[0].containsKey("Material"))
+            } finally {
+                scope.cancel()
+                sim.close()
+            }
+        }
+    }
+}

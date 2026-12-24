@@ -5,6 +5,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
@@ -1267,6 +1268,10 @@ class LocalTextureRegistry(
 
         /** True when [material] references any synthetic local texture UUID in any slot. */
         fun containsSyntheticUuid(material: GltfMaterial): Boolean = material.textures.values.any { isLocalTextureId(it) }
+
+        /** True when [material] references any synthetic local texture UUID in `normMap` or `specMap`. */
+        fun containsSyntheticUuid(material: LegacyMaterial): Boolean = (material.normMap?.let(::isLocalTextureId) == true) ||
+            (material.specMap?.let(::isLocalTextureId) == true)
 
         /**
          * Sanitize an avatar [TextureEntry] before sending `AgentSetAppearance` so NO synthetic

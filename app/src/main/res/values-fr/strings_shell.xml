@@ -468,11 +468,13 @@
         <item quantity="many">%1$d prims exportés vers .zip LOD + physique · fichiers : %2$d</item>
         <item quantity="other">%1$d prims exportés vers .zip LOD + physique · fichiers : %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">Exportation COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s dépasse la limite de %3$d faces (nombre de faces : %2$d). Choisissez Diviser les maillages ou Réaffecter le surplus pour exporter.</string>
     <string name="offline_build_collada_face_policy_title">Politique de limite de 8 faces</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + Physique .zip</string>
     <string name="offline_build_collada_format_single_dae">Fichier .dae unique</string>
     <string name="offline_build_collada_format_title">Format</string>
+    <string name="offline_build_collada_inspecting_faces">Vérification des limites de faces des prims…</string>
     <string name="offline_build_collada_policy_fail">Échouer (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Réaffecter le surplus</string>
     <string name="offline_build_collada_policy_split">Diviser les maillages</string>
@@ -605,9 +607,16 @@
     <string name="offline_grid_iar_summary">Version %1$s · Dossiers : %2$s · Objets : %3$s · Ressources : %4$s</string>
     <string name="offline_grid_iar_working">Lecture de l\'archive .iar…</string>
     <string name="offline_grid_pfs_open_btn">Ouvrir .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">Ouvrir et remplacer</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">Restaurer et remplacer</string>
+    <string name="offline_grid_pfs_overwrite_open_message">L\'ouverture d\'un projet .pfs remplace la scène actuelle, efface l\'historique d\'annulation et écrase la sauvegarde automatique.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">Remplacer la scène actuelle ?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">La restauration de la sauvegarde automatique remplace la scène actuelle, efface l\'historique d\'annulation et écrase les modifications non enregistrées.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">Restaurer le projet enregistré ?</string>
     <string name="offline_grid_pfs_recover_btn">Restaurer la sauvegarde</string>
     <string name="offline_grid_pfs_recovery_available">Sauvegarde automatique ou journal d\'annulation détecté.</string>
     <string name="offline_grid_pfs_save_btn">Enregistrer .pfs</string>
+    <string name="offline_grid_pfs_working_status">Traitement du projet .pfs…</string>
     <string name="offline_hub_accounts_label">Compte</string>
     <string name="offline_hub_chat_all_channel">Tous (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Tous les canaux</string>
@@ -1000,6 +1009,11 @@
     <string name="service_live_update_rally_content_short">Rassemblement · %1$d/%2$d arrivés</string>
     <string name="service_region_restart_content">Redémarrage de la région</string>
     <string name="service_status_audio_muted">Audio du monde coupé</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="one">%1$d alt en ligne</item>
+        <item quantity="many">%1$d alts en ligne</item>
+        <item quantity="other">%1$d alts en ligne</item>
+    </plurals>
     <string name="service_status_connected">Connecté</string>
     <string name="service_status_connecting_grid">Connexion à la grille…</string>
     <string name="service_status_connecting_region">Connexion à %1$s…</string>

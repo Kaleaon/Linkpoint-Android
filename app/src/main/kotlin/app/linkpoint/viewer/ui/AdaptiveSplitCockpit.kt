@@ -63,6 +63,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -327,7 +328,7 @@ fun AdaptiveSplitCockpitPane(
                         .testTag("split_cockpit_tools_menu_trigger"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
@@ -415,7 +416,7 @@ fun AdaptiveSplitCockpitPane(
                                         Row(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                         ) {
@@ -516,8 +517,8 @@ fun AdaptiveSplitCockpitPane(
                     SplitCockpitPane.MAP -> MapScreen(host)
                     SplitCockpitPane.SEARCH -> GridSearchScreen(host)
                     SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
-                    SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
-                    SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
+                    SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { VoiceControlsSheet(host = host) }
+                    SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }
                     SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)
                     SplitCockpitPane.SOUND -> SoundScreen(host)
                 }

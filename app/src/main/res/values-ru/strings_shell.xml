@@ -480,11 +480,13 @@
         <item quantity="many">Экспортировано %1$d примов в .zip LOD + физика · файлы: %2$d</item>
         <item quantity="other">Экспортировано %1$d прима в .zip LOD + физика · файлы: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">Экспорт COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s превышает лимит в %3$d граней (число граней: %2$d). Выберите разделение мешей или переназначение избыточных граней для экспорта.</string>
     <string name="offline_build_collada_face_policy_title">Политика лимита 8 граней</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + физика .zip</string>
     <string name="offline_build_collada_format_single_dae">Один файл .dae</string>
     <string name="offline_build_collada_format_title">Формат</string>
+    <string name="offline_build_collada_inspecting_faces">Проверка лимитов граней примов…</string>
     <string name="offline_build_collada_policy_fail">Ошибка (&gt;8 граней)</string>
     <string name="offline_build_collada_policy_remap">Переназначить избыток</string>
     <string name="offline_build_collada_policy_split">Разделить меши</string>
@@ -624,9 +626,16 @@
     <string name="offline_grid_iar_summary">Версия %1$s · Папки: %2$s · Предметы: %3$s · Ассеты: %4$s</string>
     <string name="offline_grid_iar_working">Чтение архива .iar…</string>
     <string name="offline_grid_pfs_open_btn">Открыть .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">Открыть и заменить</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">Восстановить и заменить</string>
+    <string name="offline_grid_pfs_overwrite_open_message">Открытие проекта .pfs заменит текущую сцену, очистит историю отмен и перезапишет автосохранение.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">Заменить текущую сцену?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">Восстановление из автосохранения заменит текущую сцену, очистит историю отмен и перезапишет несохранённые правки.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">Восстановить сохранённый проект?</string>
     <string name="offline_grid_pfs_recover_btn">Восстановить автосохранение</string>
     <string name="offline_grid_pfs_recovery_available">Обнаружено несохранённое автосохранение или журнал отмен.</string>
     <string name="offline_grid_pfs_save_btn">Сохранить .pfs</string>
+    <string name="offline_grid_pfs_working_status">Обработка проекта .pfs…</string>
     <string name="offline_hub_accounts_label">Аккаунт</string>
     <string name="offline_hub_chat_all_channel">Все (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Все каналы</string>
@@ -1031,6 +1040,12 @@
     <string name="service_live_update_rally_content_short">Сбор · прибыли %1$d/%2$d</string>
     <string name="service_region_restart_content">Перезапуск региона</string>
     <string name="service_status_audio_muted">Звук мира отключён</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="one">%1$d альт в сети</item>
+        <item quantity="few">%1$d альта в сети</item>
+        <item quantity="many">%1$d альтов в сети</item>
+        <item quantity="other">%1$d альтов в сети</item>
+    </plurals>
     <string name="service_status_connected">Подключено</string>
     <string name="service_status_connecting_grid">Подключение к гриду…</string>
     <string name="service_status_connecting_region">Подключение к %1$s…</string>

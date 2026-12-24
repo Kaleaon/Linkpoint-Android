@@ -72,6 +72,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -192,7 +193,7 @@ internal fun ContactSetFilterBar(
         modifier = modifier
             .fillMaxWidth()
             .testTag("contact_sets_filter_bar"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -227,7 +228,7 @@ internal fun ContactSetFilterBar(
                     .testTag("contact_sets_filter_${set.id}"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
@@ -286,7 +287,7 @@ internal fun ContactSetBatchActionBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .testTag("contact_set_batch_bar"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
@@ -772,7 +773,7 @@ internal fun ContactSetsManagerContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
             .testTag("contact_sets_manager_content"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -806,7 +807,7 @@ internal fun ContactSetsManagerContent(
                         text = stringResource(R.string.social_contact_sets_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp),
+                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding),
                     )
                 } else {
                     LazyColumn(
@@ -973,7 +974,8 @@ internal fun ContactSetsManagerContent(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        val swatchShape = LocalLinkpointLook.current.swatchShape
+                        val look = LocalLinkpointLook.current
+                        val swatchShape = look.swatchShape
                         ContactSets.PALETTE_COLORS.forEachIndexed { idx, argb ->
                             val isPicked = selectedColor == argb
                             val swatchCd = stringResource(R.string.social_contact_set_color_swatch_cd, idx + 1)
@@ -1002,7 +1004,7 @@ internal fun ContactSetsManagerContent(
                                             if (isPicked) {
                                                 Modifier.themedBorder(
                                                     color = cs.onSurface,
-                                                    width = 2.5.dp,
+                                                    width = look.emphasisBorderWidth(2.5.dp),
                                                     shape = swatchShape,
                                                 )
                                             } else {
@@ -1512,9 +1514,9 @@ internal fun TeleportRallyStatusCard(
     ThemedCard(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .testTag("teleport_rally_status_card"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1704,7 +1706,7 @@ internal fun TeleportRallyDetailContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
             .testTag("teleport_rally_detail_sheet"),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
@@ -1895,11 +1897,11 @@ internal fun ConferenceSelectionActionBar(
         modifier = modifier
             .fillMaxWidth()
             .shellOverlayBottomPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag(barTestTag),
     ) {
         ThemedFlowActionRow(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalSpacing = 8.dp,
             verticalSpacing = 8.dp,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),

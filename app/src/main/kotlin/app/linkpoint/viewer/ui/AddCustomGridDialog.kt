@@ -47,6 +47,7 @@ import app.linkpoint.viewer.LanGridDiscoveryClient
 import app.linkpoint.viewer.NsdLanGridDiscoveryClient
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -80,8 +81,18 @@ internal fun AddCustomGridDialog(
             allowInsecureTls: Boolean,
         ) -> Unit
     )? = null,
+    onAddGridWithTlsPin: (
+        suspend (
+            rawUri: String,
+            nickname: String,
+            allowCleartextCaps: Boolean,
+            allowInsecureTls: Boolean,
+            tlsFingerprintSha256: String?,
+        ) -> Unit
+    )? = null,
     initialUri: String = "",
     initialLabel: String = "",
+    initialTlsFingerprintSha256: String? = null,
     onApplyScannedInviteCode: (String) -> Unit = {},
     discoveryClientFactory: ((Context) -> LanGridDiscoveryClient)? = null,
     editingGrid: Grid? = null,
@@ -125,6 +136,9 @@ internal fun AddCustomGridDialog(
     }
     var allowInsecureTls by rememberSaveable(editingGrid?.key) {
         mutableStateOf(editingGrid?.allowInsecureTls ?: false)
+    }
+    var tlsFingerprintSha256 by rememberSaveable(editingGrid?.key, initialTlsFingerprintSha256) {
+        mutableStateOf(editingGrid?.tlsFingerprintSha256 ?: initialTlsFingerprintSha256)
     }
     var resolvedGrid by remember(editingGrid?.key) { mutableStateOf(editingGrid) }
     var pendingLocalRegionConfirm by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
@@ -187,6 +201,7 @@ internal fun AddCustomGridDialog(
             onConfirm = {
                 uriText = scanned.loginUrl
                 nicknameText = scanned.label ?: context.getString(R.string.shell_local_region_default_name)
+                tlsFingerprintSha256 = scanned.tlsFingerprintSha256
                 onApplyScannedInviteCode(scanned.inviteCode)
                 errorMessage = null
                 pendingLocalRegionConfirm = null
@@ -251,11 +266,25 @@ internal fun AddCustomGridDialog(
                                     allowInsecureTls,
                                 )
                             } else {
+                                val tlsPinAdd = onAddGridWithTlsPin
                                 val transportAdd = onAddGridWithTransport
-                                if (transportAdd != null) {
-                                    transportAdd(uriText, nicknameText, allowCleartextCaps, allowInsecureTls)
-                                } else {
-                                    onAddGrid(uriText, nicknameText)
+                                when {
+                                    tlsPinAdd != null -> tlsPinAdd(
+                                        uriText,
+                                        nicknameText,
+                                        allowCleartextCaps,
+                                        allowInsecureTls,
+                                        tlsFingerprintSha256,
+                                    )
+
+                                    transportAdd != null -> transportAdd(
+                                        uriText,
+                                        nicknameText,
+                                        allowCleartextCaps,
+                                        allowInsecureTls,
+                                    )
+
+                                    else -> onAddGrid(uriText, nicknameText)
                                 }
                             }
                         } catch (e: CancellationException) {
@@ -311,7 +340,7 @@ internal fun AddCustomGridDialog(
                     .testTag("custom_grid_nearby_section"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     Row(
@@ -352,6 +381,8 @@ internal fun AddCustomGridDialog(
                                 onClick = {
                                     uriText = grid.loginUrl
                                     nicknameText = grid.displayName
+                                    // NSD is unauthenticated. Trust a self-signed pin only from confirmed pairing.
+                                    tlsFingerprintSha256 = null
                                     errorMessage = null
                                 },
                                 enabled = !probing,
@@ -365,7 +396,7 @@ internal fun AddCustomGridDialog(
                                     .testTag("custom_grid_nearby_item_$index"),
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                     verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
                                 ) {
                                     Text(
@@ -402,13 +433,16 @@ internal fun AddCustomGridDialog(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.qr_action_scan))
             }
         }
         ThemedTextField(
             value = uriText,
             onValueChange = {
+                if (it != uriText) {
+                    tlsFingerprintSha256 = null
+                }
                 uriText = it
                 errorMessage = null
                 refreshStatusMessage = null

@@ -8,6 +8,8 @@ import app.linkpoint.core.model.ParcelLandingType
 import app.linkpoint.core.model.ParcelMedia
 import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.ParcelUpdateFlags
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -425,6 +427,34 @@ class ParcelEditDraftTest {
         assertTrue(restored.hasDirtyFields)
         assertTrue(restored.serverChangedWhileDirty)
         assertEquals(99, restored.dismissedSwitchLocalId)
+    }
+
+    @Test
+    fun bomSentinelSnapshotAndMediaIdsNormalizeToNullBlankKept() {
+        val draft = ParcelEditDraft.fromParcel(
+            parcel().copy(
+                snapshotId = AvatarTextureSlots.BOM_HEAD,
+                media = ParcelMedia(
+                    url = "https://media.example/screen",
+                    mediaId = AvatarTextureSlots.BOM_UPPER,
+                    autoScale = true,
+                    type = "video/mp4",
+                    description = "Stage",
+                    width = 640,
+                    height = 480,
+                    loop = false,
+                ),
+            ),
+        )
+        assertNull(draft.snapshotId)
+        assertNull(draft.mediaTextureId)
+        assertNull(draft.withSnapshotId(AvatarTextureSlots.BOM_LOWER).snapshotId)
+        // Blank/invisible are real textures and stay.
+        assertEquals(FaceAppearance.BLANK_ID, draft.withSnapshotId(FaceAppearance.BLANK_ID).snapshotId)
+        assertEquals(
+            AvatarTextureSlots.IMG_INVISIBLE,
+            draft.withSnapshotId(AvatarTextureSlots.IMG_INVISIBLE).snapshotId,
+        )
     }
 
     @Test
