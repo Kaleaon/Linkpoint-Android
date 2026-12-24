@@ -23,6 +23,7 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -3058,6 +3059,12 @@ class UiLocalizationCoverageTest {
         ConnectionState.entries.forEach { record("ConnectionState.${it.name}", it.labelRes()) }
         GridSearchLandType.entries.forEach { record("GridSearchLandType.${it.name}", it.labelRes()) }
         GridSearchPlaceCategory.entries.forEach { record("GridSearchPlaceCategory.${it.name}", it.labelRes()) }
+        ParcelCategory.entries.forEach { record("ParcelCategory.${it.name}", it.labelRes()) }
+        assertEquals(
+            "ParcelCategory.labelRes() entries must be distinct",
+            ParcelCategory.entries.size,
+            ParcelCategory.entries.map { it.labelRes() }.toSet().size,
+        )
         GridSearchSortOrder.entries.forEach { record("GridSearchSortOrder.${it.name}", it.labelRes()) }
         GridSearchTab.entries.forEach { record("GridSearchTab.${it.name}", it.labelRes()) }
         MaturityRating.entries.forEach { record("MaturityRating.${it.name}", it.labelRes()) }
