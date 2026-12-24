@@ -1793,7 +1793,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = LinkpointIcons.Avatar.Profile,
+                                imageVector = LinkpointIcons.Avatar.ResidentRound,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
