@@ -24,6 +24,7 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.PromotionDispatchStatus
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
@@ -23146,9 +23147,10 @@ class ViewerSession(
     }
 
     /**
-     * Restore a single displaced attachment item from a try-on diff (respecting [attachmentRlvaGate]).
+     * Validate and resolve a displaced baseline attachment item on demand before detaching
+     * a try-on attachment from the same slot.
      */
-    fun restoreTryOnAttachmentItemResult(
+    suspend fun validateTryOnAttachmentRestoreResult(
         itemId: UUID,
         pointId: Int = 0,
     ): OutfitActionResult {
@@ -23156,15 +23158,64 @@ class ViewerSession(
             val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
-        val item = _inventory.value.findItem(itemId)
+        val item = resolveAuthoritativeInventoryItem(itemId)
             ?: return OutfitActionResult.Failed("Item is no longer available in Inventory.")
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        val inv = _inventory.value
+        val (resolved, targetId) = when (val linkResolution = wearingLinkResolver.resolve(item, inv)) {
+            is WearingLinkResolution.InTrash -> {
+                return OutfitActionResult.Failed("Restore \"${linkResolution.item.name}\" from Trash before attaching it.")
+            }
+
+            is WearingLinkResolution.Broken,
+            is WearingLinkResolution.NeedsFetch,
+            -> {
+                return OutfitActionResult.Failed("Could not load linked item \"${item.name}\"")
+            }
+
+            is WearingLinkResolution.Resolved -> linkResolution.targetItem to linkResolution.targetId
+        }
+        val gate = attachmentRlvaGate.canAttachInventoryItem(
+            itemId = resolved.id,
+            targetId = targetId,
+            attachmentPt = pointId.coerceAtLeast(0),
+            add = true,
+        )
+        if (gate is AttachmentRlvaGate.Decision.Blocked) {
+            return OutfitActionResult.BlockedByRlva(gate.reason)
+        }
+        return OutfitActionResult.Success(itemCount = 1)
+    }
+
+    /**
+     * Restore a single displaced attachment item from a try-on diff (respecting [attachmentRlvaGate]).
+     * Resolves unloaded inventory items on demand before attaching.
+     */
+    suspend fun restoreTryOnAttachmentItemResult(
+        itemId: UUID,
+        pointId: Int = 0,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        val item = resolveAuthoritativeInventoryItem(itemId)
+            ?: return OutfitActionResult.Failed("Item is no longer available in Inventory.")
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
         return attachInventoryItemResult(item = item, attachmentPt = pointId.coerceAtLeast(0), add = true)
     }
 
     /**
      * Restore a single displaced wearable item from a try-on diff.
+     * Resolves unloaded inventory items on demand before wearing.
      */
-    fun restoreTryOnWearableItemResult(
+    suspend fun restoreTryOnWearableItemResult(
         itemId: UUID,
         slot: WearableType,
     ): OutfitActionResult {
@@ -23172,8 +23223,12 @@ class ViewerSession(
             val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
-        val item = _inventory.value.findItem(itemId)
+        val item = resolveAuthoritativeInventoryItem(itemId)
             ?: return OutfitActionResult.Failed("Wearable is no longer available in Inventory.")
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
         return wearItemResult(item = item, replace = !slot.allowsMultipleLayers)
     }
 
@@ -23279,6 +23334,35 @@ class ViewerSession(
                 failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
             )
         }
+        // Batch-fetch any unloaded baseline attachment/wearable items outside the outfit mutation
+        // lock so network I/O never stalls concurrent outfit operations.
+        val baselineItemIds = LinkedHashSet<UUID>()
+        for (itemId in snapshot.attachmentsByItemId.keys) {
+            if (itemId != Messages.NULL_UUID) {
+                val _ = baselineItemIds.add(itemId)
+            }
+        }
+        for (layers in snapshot.wearablesBySlot.values) {
+            for (worn in layers) {
+                if (worn.itemId != Messages.NULL_UUID) {
+                    val _ = baselineItemIds.add(worn.itemId)
+                }
+            }
+        }
+        if (baselineItemIds.isNotEmpty() && _state.value == ConnectionState.CONNECTED && circuit != null && hasItemFetchCapability()) {
+            val preLockInv = _inventory.value
+            val unloadedBaselineIds = baselineItemIds.filter { preLockInv.findItem(it) == null }
+            if (unloadedBaselineIds.isNotEmpty()) {
+                val _ = fetchInventoryItems(unloadedBaselineIds)
+            }
+            val postFetchInv = _inventory.value
+            val baselineLinks = baselineItemIds.mapNotNull { id ->
+                postFetchInv.findItem(id)?.takeIf { it.assetType == AT_LINK }
+            }
+            if (baselineLinks.isNotEmpty()) {
+                ensureLinkTargetsLoaded(baselineLinks)
+            }
+        }
         return withOutfitMutationLock {
             if (!isConnectedForOutfitAction()) {
                 val msg = "Not connected to Second Life"
@@ -23291,6 +23375,16 @@ class ViewerSession(
             val inv = _inventory.value
             val cofId = inv.currentOutfitFolderId()
             val blockedSlots = ArrayList<TryOnBlockedSlot>()
+            val unresolvedItems = ArrayList<TryOnUnresolvedItem>()
+            val existingCofTargetIds = HashSet<UUID>().apply {
+                val cofEntries = cofId?.let { inv.items[it].orEmpty() }.orEmpty()
+                for (entry in cofEntries) {
+                    val _ = add(entry.id)
+                    if (entry.assetType == AT_LINK && entry.assetId != null) {
+                        val _ = add(entry.assetId)
+                    }
+                }
+            }
 
             // 1. Reconcile attachments: detach added try-on items, re-attach displaced baseline items.
             val currentAttachments = TryOnOutfitSandbox.collectCurrentAttachments(
@@ -23343,7 +23437,16 @@ class ViewerSession(
             val attachmentsToRestore = ArrayList<Pair<InventoryItem, TryOnAttachmentRecord>>()
             for ((itemId, baseRec) in snapshot.attachmentsByItemId) {
                 if (itemId in currentAttachments) continue
-                val invItem = inv.findItem(itemId) ?: continue
+                val invItem = inv.findItem(itemId)
+                    ?.let { inv.resolveItem(it) }
+                    ?.takeUnless { it.assetType == AT_LINK }
+                if (invItem == null) {
+                    unresolvedItems += TryOnUnresolvedItem(
+                        itemId = itemId,
+                        label = baseRec.name.ifBlank { baseRec.pointLabel },
+                    )
+                    continue
+                }
                 val gate = attachmentRlvaGate.canAttachInventoryItem(
                     itemId = invItem.id,
                     targetId = itemId,
@@ -23403,10 +23506,32 @@ class ViewerSession(
                     continue
                 }
                 if (baseLayers.isNotEmpty()) {
-                    desiredWearables[slot] = baseLayers
+                    val slotResolvedItems = ArrayList<InventoryItem>(baseLayers.size)
+                    var slotHasUnresolvedBaseline = false
                     for (worn in baseLayers) {
-                        inv.findItem(worn.itemId)?.let { wearableItemsToLink += it }
+                        if (worn.itemId == Messages.NULL_UUID) continue
+                        val resolvedItem = inv.findItem(worn.itemId)
+                            ?.let { inv.resolveItem(it) }
+                            ?.takeUnless { it.assetType == AT_LINK }
+                        if (resolvedItem != null) {
+                            slotResolvedItems += resolvedItem
+                        } else if (worn.itemId !in existingCofTargetIds) {
+                            slotHasUnresolvedBaseline = true
+                            unresolvedItems += TryOnUnresolvedItem(
+                                itemId = worn.itemId,
+                                label = worn.name.ifBlank { slot.label },
+                            )
+                        }
                     }
+                    if (slotHasUnresolvedBaseline) {
+                        // Guard COF link removal and keep current wearable state for this slot so
+                        // it does not lose its COF link silently when the baseline item cannot be
+                        // resolved for cofCoordinator.syncAddItems.
+                        if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
+                        continue
+                    }
+                    desiredWearables[slot] = baseLayers
+                    wearableItemsToLink += slotResolvedItems
                 }
                 for (cur in curLayers) {
                     if (cur.itemId !in baseIds) {
@@ -23499,6 +23624,7 @@ class ViewerSession(
                 detachedAttachmentCount = detachedTargetIds.size,
                 restoredWearableSlotCount = restoredWearableSlots.size,
                 blockedSlots = blockedSlots,
+                unresolvedItems = unresolvedItems,
                 failureMessage = if (!cofSyncOk) {
                     "Failed to update Current Outfit folder while reverting try-on changes."
                 } else {
@@ -32058,11 +32184,11 @@ class ViewerSession(
     fun promoteLocalTextureToServerAsset(
         localTextureId: UUID,
         serverAssetId: UUID,
-    ): Int {
+    ): PromotionDispatchStatus {
         val promotions = localTextures.promoteTexture(localTextureId, serverAssetId)
-        if (promotions.isEmpty()) return 0
+        if (promotions.isEmpty()) return PromotionDispatchStatus.of(boundPrims = 0, dispatchedPrims = 0)
         val byObject = promotions.groupBy { it.localId }
-        var updatedObjects = 0
+        var dispatchedObjects = 0
         for ((objLocalId, facePromotions) in byObject) {
             val obj = scene.get(objLocalId) ?: continue
             val te = obj.textures ?: TextureEntry(
@@ -32084,12 +32210,17 @@ class ViewerSession(
             val updatedTe = TextureEntry(default = nextDefault, faces = updatedFaces)
             if (_state.value == ConnectionState.CONNECTED && circuit != null) {
                 updateObjectTextureEntry(objLocalId, updatedTe)
+                dispatchedObjects += 1
             } else {
+                // Local-only preview update: not dispatched to the simulator, so it
+                // must not count toward a promoted-on-the-grid claim.
                 scene.updateObjectLocal(objLocalId) { it.copy(textures = updatedTe) }
             }
-            updatedObjects += 1
         }
-        return updatedObjects
+        return PromotionDispatchStatus.of(
+            boundPrims = byObject.size,
+            dispatchedPrims = dispatchedObjects,
+        )
     }
 
     /**
