@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.input.TextFieldValue
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -98,5 +99,46 @@ class ThemedTextFieldAccessibilityComposeTest {
 
         val node = composeRule.onNodeWithTag("region_field").fetchSemanticsNode()
         assertNull(node.config.getOrNull(SemanticsProperties.ContentDescription))
+    }
+
+    @Test
+    fun textFieldValueOverloadPreservesAccessibilityLabelAndErrorSemantics() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                var value by remember { mutableStateOf(TextFieldValue("")) }
+                ThemedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    placeholder = { Text("Enter script name") },
+                    accessibilityLabel = "Script name",
+                    errorMessage = "Script name is required",
+                    modifier = Modifier.testTag("script_name_field"),
+                )
+            }
+        }
+
+        val beforeNode = composeRule.onNodeWithTag("script_name_field").fetchSemanticsNode()
+        assertEquals(
+            listOf("Script name"),
+            beforeNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            "Script name is required",
+            beforeNode.config.getOrNull(SemanticsProperties.Error),
+        )
+        val _ = composeRule.onNodeWithText("Script name is required").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("script_name_field").performTextInput("main.lsl")
+        composeRule.waitForIdle()
+
+        val afterNode = composeRule.onNodeWithTag("script_name_field").fetchSemanticsNode()
+        assertEquals(
+            listOf("Script name"),
+            afterNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            "Script name is required",
+            afterNode.config.getOrNull(SemanticsProperties.Error),
+        )
     }
 }
