@@ -553,12 +553,18 @@ class AppearanceBakeCoordinatorTest {
                     url.startsWith("https://sim.test/ais/category/") && method == "POST" -> {
                         delay(40) // Deliberate latency so any race would fire UpdateAvatarAppearance prematurely
                         val nextVer = cofVersionCounter.incrementAndGet()
-                        val newLinkId = UUID.randomUUID().toString()
+                        val request = Llsd.parseXml(requireNotNull(body)).asLlsdMap()!!
+                        val links = (request["links"] as List<*>).map { link ->
+                            val target = link.asLlsdMap()!!["linked_id"] as UUID
+                            mapOf("item_id" to UUID.randomUUID(), "linked_id" to target)
+                        }
                         events += "AIS_POST:$nextVer"
                         eventSignal.signal()
                         HttpResponse(
                             200,
-                            """{"_embedded":{"links":[{"item_id":"$newLinkId"}]},"_categories_versions":{"$cofId":$nextVer}}""".toByteArray(),
+                            Llsd.toXml(
+                                mapOf("_embedded" to mapOf("links" to links), "_categories_versions" to mapOf(cofId.toString() to nextVer)),
+                            ).toByteArray(),
                         )
                     }
 
