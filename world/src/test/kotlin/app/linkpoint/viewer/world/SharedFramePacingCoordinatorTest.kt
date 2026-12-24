@@ -3051,7 +3051,7 @@ class SharedFramePacingCoordinatorTest {
         val coordinator = createCoordinator()
         val telemetry = FramePacingTelemetry(
             windowSize = 16,
-            gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_FRAME_COMPLETED,
+            gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
         )
 
         // Submit and complete 3 frames before polling.
@@ -3101,7 +3101,7 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(8.0f, snap.gpuDurationP50Ms!!, 0.01f)
         assertEquals(12.0f, snap.gpuDurationP95Ms!!, 0.01f)
         assertEquals(
-            app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_FRAME_COMPLETED,
+            app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
             snap.gpuDurationSource,
         )
 
@@ -3165,7 +3165,7 @@ class SharedFramePacingCoordinatorTest {
         val coordinator = createCoordinator()
         val telemetry = FramePacingTelemetry(
             windowSize = 16,
-            gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_GLES_DISJOINT_TIMER_QUERY,
+            gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
         )
         val displayTelemetry = DisplayPowerTelemetry(refreshRateHz = 60f)
         val _ = coordinator.syncDisplayTelemetry(

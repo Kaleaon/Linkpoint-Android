@@ -2205,16 +2205,16 @@ class SceneDiagnosticsTest {
     @Test
     fun `frameTelemetry serializes distinct Filament and GLES GPU duration sources`() {
         val sources = setOf(
-            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_FRAME_COMPLETED,
-            FramePerformanceTelemetry.GPU_SOURCE_GLES_DISJOINT_TIMER_QUERY,
+            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
             FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP,
             FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS,
         )
         assertEquals(4, sources.size)
 
         for (source in listOf(
-            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_FRAME_COMPLETED,
-            FramePerformanceTelemetry.GPU_SOURCE_GLES_DISJOINT_TIMER_QUERY,
+            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
         )) {
             val snap = SceneDiagnosticsSnapshot(
                 regionName = "GpuSourceRegion",

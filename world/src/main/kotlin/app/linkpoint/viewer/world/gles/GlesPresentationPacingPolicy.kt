@@ -168,6 +168,7 @@ internal fun reportGlesFramePacingAndAdpf(
     isSoftwareGlRenderer: Boolean = false,
     drainedGpuDurationsNanos: LongArray? = null,
     drainedGpuDurationCount: Int = 0,
+    gpuTelemetryAlreadyRecorded: Boolean = false,
 ): SharedFramePacingCoordinator.FrameCompletionResult {
     val frameResult = framePacing.recordRenderedFrame(
         frameTimeNanos = frameTimeNanos,
@@ -195,13 +196,13 @@ internal fun reportGlesFramePacingAndAdpf(
         geometryBytes = geometryBytes,
         shadowBufferBytes = shadowBufferBytes,
         cpuWorkNanos = frameResult.adpfCpuDurationNanos,
-        gpuWaitNanos = if (drainedGpuDurationsNanos != null && drainedGpuDurationCount > 0) {
+        gpuWaitNanos = if (gpuTelemetryAlreadyRecorded || (drainedGpuDurationsNanos != null && drainedGpuDurationCount > 0)) {
             FramePacingTelemetry.UNMEASURED_DURATION_NS
         } else {
             frameResult.measuredGpuDurationNanos
         },
-        gpuSamplesNanos = drainedGpuDurationsNanos,
-        gpuSampleCount = drainedGpuDurationCount,
+        gpuSamplesNanos = if (gpuTelemetryAlreadyRecorded) null else drainedGpuDurationsNanos,
+        gpuSampleCount = if (gpuTelemetryAlreadyRecorded) 0 else drainedGpuDurationCount,
     )
     performanceHintController.reportActualWorkDuration(
         totalDurationNanos = frameResult.adpfTotalDurationNanos,

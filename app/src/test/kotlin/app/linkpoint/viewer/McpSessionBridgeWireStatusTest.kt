@@ -633,8 +633,8 @@ class McpSessionBridgeWireStatusTest {
         val bridge = McpSessionBridgeImpl(host)
 
         for (source in listOf(
-            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_FRAME_COMPLETED,
-            FramePerformanceTelemetry.GPU_SOURCE_GLES_DISJOINT_TIMER_QUERY,
+            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
         )) {
             host.latestWorldStats.value = WorldStats(
                 fps = 60,

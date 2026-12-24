@@ -51,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemColors
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.ProvideTextStyle
@@ -162,6 +161,7 @@ import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedNavigationRailItem
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -2754,7 +2754,7 @@ internal fun AdaptiveM3NavigationRail(
 
 /**
  * Adaptive Material 3 rail item inside [AdaptiveM3NavigationRail].
- * Renders the stock Material 3 [NavigationRailItem] when the rail is unconstrained
+ * Renders [ThemedNavigationRailItem] when the rail is unconstrained
  * (`compressionPass == 0`), and smoothly switches to a height-solved Material 3 pill item
  * bound to [AdaptiveShellRailScope.itemHeight] (`>= 48.dp`) when vertical compression is active
  * so all 12 destinations fit cleanly inside landscape tablet viewports without vertical clipping.
@@ -2775,13 +2775,14 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     if (fitMetrics.compressionPass == 0) {
-        NavigationRailItem(
+        ThemedNavigationRailItem(
             selected = selected,
             onClick = onClick,
             icon = icon,
             label = label,
             colors = colors,
             interactionSource = interactionSource,
+            playInteractionSound = false,
             modifier = modifier.railItemModifier(selected = selected, applyMinHeight = false),
         )
     } else {
