@@ -138,6 +138,8 @@ class HudSharedMediaWebViewProducerTest {
         }
         if (play) {
             session.playObjectMedia(fullId, 0)
+        } else {
+            session.stopObjectMedia(fullId, 0)
         }
         return fullId
     }
@@ -600,6 +602,63 @@ class HudSharedMediaWebViewProducerTest {
             assertEquals(0, producer.pollAndProduce())
             assertEquals(0, producer.activePoolSize)
             assertEquals(hudB.toString().isNotEmpty(), true)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun focusingNonAutoplayHudFaceRendersOnNextCaptureTickWithoutSecondTap() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val hudId = UUID.randomUUID()
+            val entry = MediaEntry(
+                homeUrl = "https://example.com/hud-manual-panel",
+                currentUrl = "",
+                autoPlay = false,
+                firstClickInteract = false,
+                widthPx = 128,
+                heightPx = 128,
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 601L,
+                    fullId = hudId,
+                    attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                    position = Vec3.ZERO,
+                    mediaEntries = listOf(entry),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+
+            val createdSurfaces = mutableListOf<FakeSurface>()
+            var nowMs = 5_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+            )
+
+            // Before focus, non-autoplay HUD face must not allocate an offscreen WebView.
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, createdSurfaces.size)
+
+            // First tap focuses the face -> transitions to LOADING with homeUrl and renders on next capture tick.
+            session.focusObjectMedia(hudId, 0)
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, createdSurfaces.size)
+            assertEquals("https://example.com/hud-manual-panel", createdSurfaces.single().loadedUrl)
+            assertEquals(setOf(HudSharedMediaFaceKey(hudId, 0)), producer.activeFaceKeys)
+
+            val drained = session.drainMediaFrames()
+            assertEquals(1, drained.size)
+            assertEquals(hudId, drained.single().objectId)
+            assertEquals(0, drained.single().faceIndex)
         } finally {
             scope.cancel()
         }
