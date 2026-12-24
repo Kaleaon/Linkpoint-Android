@@ -10,6 +10,7 @@ plugins {
     id("linkpoint.build-logic")
     id("linkpoint.lint-limiter")
     id("linkpoint.kotlin-compile-limiter")
+    id("linkpoint.robolectric-test-limiter")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
     // Intentionally omits alias(libs.plugins.kotlin.compose) so ViewerHost and non-Compose

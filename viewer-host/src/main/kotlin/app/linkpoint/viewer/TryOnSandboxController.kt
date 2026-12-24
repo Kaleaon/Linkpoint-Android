@@ -11,11 +11,11 @@ import app.linkpoint.core.TryOnWearableDiffEntry
 import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.OutfitActionFeedback
 import app.linkpoint.viewer.ui.UiText
-import app.linkpoint.viewer.ui.attachmentPointLabelUiText
-import app.linkpoint.viewer.ui.labelRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -282,10 +282,10 @@ class TryOnSandboxController(
     private fun OutfitActionResult.toTryOnNoticeUiText(): UiText = when (this) {
         is OutfitActionResult.MandatoryBodyPart -> wearableType?.let { wt ->
             UiText.StringResource(
-                R.string.outfits_action_mandatory_body_part,
-                UiText.StringResource(wt.labelRes()),
+                ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_MANDATORY_BODY_PART),
+                UiText.StringResource(ViewerHostBridge.wearableTypeLabelRes(wt)),
             )
-        } ?: UiText.StringResource(R.string.outfits_action_mandatory_body_part_generic)
+        } ?: UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_MANDATORY_BODY_PART_GENERIC))
 
         else -> when (
             val feedback = InventoryActionLogic.resolveOutfitActionResult(this) { ok ->
@@ -298,12 +298,16 @@ class TryOnSandboxController(
     }
 
     private fun TryOnRevertResult.toRevertFailureNoticeUiText(): UiText = when (failureReason) {
-        TryOnRevertFailureReason.NOT_CONNECTED -> UiText.StringResource(R.string.try_on_notice_revert_not_connected)
+        TryOnRevertFailureReason.NOT_CONNECTED -> UiText.StringResource(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_REVERT_NOT_CONNECTED),
+        )
 
-        TryOnRevertFailureReason.COF_SYNC_FAILED -> UiText.StringResource(R.string.try_on_notice_revert_cof_sync_failed)
+        TryOnRevertFailureReason.COF_SYNC_FAILED -> UiText.StringResource(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED),
+        )
 
         null -> failureMessage?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
-            ?: UiText.StringResource(R.string.outfits_action_failed)
+            ?: UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED))
     }
 
     private fun formatBlockedRevertNotice(blockedSlots: List<TryOnBlockedSlot>): UiText {
@@ -311,14 +315,14 @@ class TryOnSandboxController(
             val wearableType = slot.wearableType
             val pointId = slot.pointId
             when {
-                wearableType != null -> UiText.StringResource(wearableType.labelRes())
-                pointId != null -> attachmentPointLabelUiText(pointId)
+                wearableType != null -> UiText.StringResource(ViewerHostBridge.wearableTypeLabelRes(wearableType))
+                pointId != null -> ViewerHostBridge.attachmentPointLabelUiText(pointId)
                 else -> UiText.DynamicString(slot.slotLabel)
             }
         }.distinct()
         val joinedSlots = slotLabels.reduce { acc, item ->
-            UiText.StringResource(R.string.try_on_notice_slot_list_pair, acc, item)
+            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_SLOT_LIST_PAIR), acc, item)
         }
-        return UiText.StringResource(R.string.try_on_notice_rlva_blocked_revert, joinedSlots)
+        return UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_RLVA_BLOCKED_REVERT), joinedSlots)
     }
 }

@@ -12,6 +12,7 @@ import app.linkpoint.viewer.flushOfflineBuildStudioIfInitialized
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.NotecardReaderLogic
+import app.linkpoint.viewer.ui.attachmentPointLabelUiText
 import app.linkpoint.viewer.ui.formatLocalized
 import app.linkpoint.viewer.ui.formatSaveOutfitResultMessage
 import app.linkpoint.viewer.ui.formatStatusLocalized
@@ -84,6 +85,7 @@ object AppViewerHostBridge {
                 },
                 formatSaveOutfitResult = { result -> formatSaveOutfitResultMessage(result) },
                 wearableTypeLabelRes = { type -> type.labelRes() },
+                attachmentPointLabelUiText = { pointId -> attachmentPointLabelUiText(pointId) },
                 formatExceptionUserFacing = { context, error, fallbackMessage -> if (fallbackMessage != null) error.toUserFacingError(context, fallbackMessage = fallbackMessage) else error.toUserFacingError(context) },
                 formatAppearanceSyncFailed = { context, failed -> failed.formatLocalized(context) },
                 offlineBuildStudioStorageContributor = { filesDir, tierDefaultsProvider ->

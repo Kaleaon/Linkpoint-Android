@@ -771,6 +771,10 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.RELATIVE_AGE_HOURS_AGO -> R.string.relative_age_hours_ago
         ViewerHostStringKey.RELATIVE_AGE_DAYS_AGO -> R.string.relative_age_days_ago
         ViewerHostStringKey.RELATIVE_AGE_MONTHS_AGO -> R.string.relative_age_months_ago
+        ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED -> R.string.try_on_notice_revert_cof_sync_failed
+        ViewerHostStringKey.TRY_ON_NOTICE_REVERT_NOT_CONNECTED -> R.string.try_on_notice_revert_not_connected
+        ViewerHostStringKey.TRY_ON_NOTICE_RLVA_BLOCKED_REVERT -> R.string.try_on_notice_rlva_blocked_revert
+        ViewerHostStringKey.TRY_ON_NOTICE_SLOT_LIST_PAIR -> R.string.try_on_notice_slot_list_pair
     }
 
     @PluralsRes

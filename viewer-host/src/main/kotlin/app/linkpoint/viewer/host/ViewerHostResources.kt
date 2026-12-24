@@ -770,6 +770,10 @@ enum class ViewerHostStringKey(
     RELATIVE_AGE_HOURS_AGO("%1\$sh ago"),
     RELATIVE_AGE_DAYS_AGO("%1\$sd ago"),
     RELATIVE_AGE_MONTHS_AGO("%1\$smo ago"),
+    TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED("Failed to update Current Outfit folder while reverting try-on changes."),
+    TRY_ON_NOTICE_REVERT_NOT_CONNECTED("Not connected to Second Life. Connect first to revert try-on changes."),
+    TRY_ON_NOTICE_RLVA_BLOCKED_REVERT("RLVa blocked revert for: %1\$s"),
+    TRY_ON_NOTICE_SLOT_LIST_PAIR("%1\$s, %2\$s"),
 }
 
 enum class ViewerHostPluralKey(

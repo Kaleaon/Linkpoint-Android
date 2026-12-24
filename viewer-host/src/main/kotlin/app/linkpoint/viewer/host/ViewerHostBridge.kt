@@ -117,6 +117,9 @@ object ViewerHostBridge {
     private var wearableTypeLabelResImpl: (WearableType) -> Int = { 0 }
 
     @Volatile
+    private var attachmentPointLabelUiTextImpl: (Int) -> UiText = { pointId -> UiText.DynamicString("Attachment #$pointId") }
+
+    @Volatile
     private var formatExceptionUserFacingImpl: (Context, Exception, String?) -> String = { _, e, fb -> fb ?: e.message ?: e.javaClass.simpleName }
 
     @Volatile
@@ -185,6 +188,7 @@ object ViewerHostBridge {
         formatAutoReconnectStatus: (Context, AutoReconnectState) -> String? = { _, _ -> null },
         formatSaveOutfitResult: (SaveOutfitResult) -> UiText = { UiText.DynamicString(it.toString()) },
         wearableTypeLabelRes: (WearableType) -> Int = { 0 },
+        attachmentPointLabelUiText: (Int) -> UiText = { pointId -> UiText.DynamicString("Attachment #$pointId") },
         formatExceptionUserFacing: (Context, Exception, String?) -> String = { _, e, fb -> fb ?: e.message ?: e.javaClass.simpleName },
         formatAppearanceSyncFailed: (Context, AppearanceSyncState.Failed) -> String = { _, s -> s.toString() },
         offlineBuildStudioStorageContributor: (File, () -> DeviceTierDefaults) -> ExternalStorageContributor = offlineBuildStudioStorageContributorImpl,
@@ -225,6 +229,7 @@ object ViewerHostBridge {
         formatAutoReconnectStatusImpl = formatAutoReconnectStatus
         formatSaveOutfitResultImpl = formatSaveOutfitResult
         wearableTypeLabelResImpl = wearableTypeLabelRes
+        attachmentPointLabelUiTextImpl = attachmentPointLabelUiText
         formatExceptionUserFacingImpl = formatExceptionUserFacing
         formatAppearanceSyncFailedImpl = formatAppearanceSyncFailed
         offlineBuildStudioStorageContributorImpl = offlineBuildStudioStorageContributor
@@ -490,6 +495,11 @@ object ViewerHostBridge {
     fun wearableTypeLabelRes(type: WearableType): Int {
         ensureDiscovered()
         return wearableTypeLabelResImpl(type)
+    }
+
+    fun attachmentPointLabelUiText(pointId: Int): UiText {
+        ensureDiscovered()
+        return attachmentPointLabelUiTextImpl(pointId)
     }
 
     fun formatExceptionUserFacing(
