@@ -4,6 +4,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
+import org.gradle.api.tasks.testing.Test
 
 /**
  * Shared [BuildService] serializing Android Lint analysis/report tasks across modules
@@ -16,6 +17,13 @@ abstract class LintAnalysisLimiter : BuildService<BuildServiceParameters.None>
  * so parallel variant compilations do not exceed the Kotlin daemon heap budget.
  */
 abstract class KotlinCompileLimiter : BuildService<BuildServiceParameters.None>
+
+/**
+ * Shared [BuildService] capping concurrent Android [Test] tasks (including Robolectric,
+ * Roborazzi, and microbenchmark tasks) across modules so parallel worker JVMs do not
+ * exceed the 7.20 GiB container memory budget documented in `gradle.properties`.
+ */
+abstract class RobolectricTestLimiter : BuildService<BuildServiceParameters.None>
 
 /**
  * Lightweight marker plugin that puts compiled `build-logic` task classes and helpers
@@ -64,6 +72,29 @@ class KotlinCompileLimiterPlugin : Plugin<Project> {
             }
         target.tasks
             .matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }
+            .configureEach { task ->
+                task.usesService(limiter)
+            }
+    }
+}
+
+/**
+ * Registers the shared `appRobolectricTestLimiter` service (default `maxParallelUsages = 1`,
+ * overridable via `-Plinkpoint.maxConcurrentTestModules=<N>`) and attaches it to all [Test]
+ * tasks in the target project.
+ */
+class RobolectricTestLimiterPlugin : Plugin<Project> {
+    override fun apply(target: Project) {
+        val maxConcurrentTestModules = resolveConfiguredMaxConcurrentTestModules(target.providers)
+        val limiter =
+            target.gradle.sharedServices.registerIfAbsent(
+                "appRobolectricTestLimiter",
+                RobolectricTestLimiter::class.java,
+            ) { spec ->
+                spec.maxParallelUsages.set(maxConcurrentTestModules)
+            }
+        target.tasks
+            .withType(Test::class.java)
             .configureEach { task ->
                 task.usesService(limiter)
             }

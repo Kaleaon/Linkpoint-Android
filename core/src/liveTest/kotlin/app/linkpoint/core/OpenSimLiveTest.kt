@@ -30,15 +30,6 @@ import java.util.concurrent.atomic.AtomicReference
  * See tools/opensim/live.py for setting the simulator up.
  */
 class OpenSimLiveTest {
-    private suspend fun <T> eventually(timeoutMs: Long = 30_000, what: String, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(50)
-        }
-        throw AssertionError("timed out waiting for $what")
-    }
-
     private suspend fun login(http: UrlConnectionHttp, url: String): LoginResult = LoginClient.login(
         http,
         LoginRequest(
@@ -70,29 +61,57 @@ class OpenSimLiveTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
-            val result = recorder.measure("login", recorder.budgets.loginMs) {
-                val loginResult = loginPatiently(http, url!!)
-                s.connect(loginResult)
-                loginResult
+            val loginStartNs = System.nanoTime()
+            val result = loginPatiently(http, url!!)
+            val connectStartNs = System.nanoTime()
+            val regionHandshakeArrival = scope.async(start = CoroutineStart.UNDISPATCHED) {
+                val info = s.region.awaitStateValue(timeoutMs = 30_000L, what = "region handshake") {
+                    it?.takeIf { regionInfo -> !regionInfo.name.isNullOrEmpty() }
+                }
+                info to System.nanoTime()
             }
+            val capabilitiesArrival = scope.async(start = CoroutineStart.UNDISPATCHED) {
+                val caps = s.capabilities.awaitStateValue(timeoutMs = 30_000L, what = "capabilities") {
+                    it.takeIf { map -> map.isNotEmpty() }
+                }
+                caps to System.nanoTime()
+            }
+            s.connect(result)
+            recorder.recordOperationNanos("login", System.nanoTime() - loginStartNs, recorder.budgets.loginMs)
             assertEquals(ConnectionState.CONNECTED, s.state.value)
-            val region = recorder.measure("region_handshake", recorder.budgets.regionHandshakeMs) {
-                eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
-            }
+            val (region, regionDoneNs) = regionHandshakeArrival.await()
+            recorder.recordOperationNanos(
+                "region_handshake",
+                (regionDoneNs - connectStartNs).coerceAtLeast(1L),
+                recorder.budgets.regionHandshakeMs,
+            )
             println("LIVE region=${region.name} grid=${region.gridX},${region.gridY} water=${region.waterHeight} terrainInfo=${region.terrain != null}")
             val _ = recorder.measure("terrain_completion", recorder.budgets.terrainCompletionMs) {
-                eventually(what = "terrain") { s.heightmap.takeIf { it.isComplete } }
+                s.terrainVersion.awaitStateValue(timeoutMs = 30_000L, what = "terrain") {
+                    s.heightmap.takeIf { it.isComplete }
+                }
             }
             println("LIVE terrain complete; height at 128,128 = ${s.heightmap.at(128f, 128f)}")
-            val _ = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
-                eventually(what = "capabilities") { s.capabilities.value.takeIf { it.isNotEmpty() } }
-            }
+            val (_, capsDoneNs) = capabilitiesArrival.await()
+            recorder.recordOperationNanos(
+                "capabilities",
+                (capsDoneNs - connectStartNs).coerceAtLeast(1L),
+                recorder.budgets.capabilitiesMs,
+            )
             println("LIVE caps=${s.capabilities.value.keys.sorted()}")
             delay(5000)
             println("LIVE objects=${s.scene.size} avatars=${s.scene.snapshot().count { it.isAvatar }} inventoryRoot=${result.inventoryRootId}")
+            val chatMessage = "hello from Linkpoint core"
+            val baselineChatCount = s.chat.value.count { it.text == chatMessage }
             val chatStartNs = System.nanoTime()
-            s.sendChat("hello from Linkpoint core")
-            val _ = eventually(what = "own chat echo") { s.chat.value.lastOrNull { it.text == "hello from Linkpoint core" } }
+            s.sendChat(chatMessage)
+            val _ = s.chat.awaitStateValue(timeoutMs = 30_000L, what = "own chat echo") { list ->
+                if (list.count { it.text == chatMessage } > baselineChatCount) {
+                    list.lastOrNull { it.text == chatMessage }
+                } else {
+                    null
+                }
+            }
             recorder.recordOperation("chat_echo", (System.nanoTime() - chatStartNs) / 1_000_000L, recorder.budgets.chatEchoMs)
             recorder.recordCircuit(s.currentCircuit)
             s.logout()
@@ -430,7 +449,7 @@ class OpenSimLiveTest {
                 result
             }
             val caps = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
-                eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
+                s.capabilities.awaitStateValue(timeoutMs = 30_000L, what = "capabilities") { it.takeIf { map -> "GetTexture" in map } }
             }
             // Wait for the object stream to settle.
             var last = -1

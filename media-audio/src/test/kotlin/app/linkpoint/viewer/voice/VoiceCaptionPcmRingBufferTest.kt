@@ -114,4 +114,142 @@ class VoiceCaptionPcmRingBufferTest {
         assertEquals(4, ring.write(byteArrayOf(1, 2, 3, 4)))
         assertEquals(4, ring.availableBytes)
     }
+
+    @Test
+    fun repeatedWritePcm16PreservesNonZeroPositionLimitOrderAndReusesScratchBuffers() {
+        val ring = VoiceCaptionPcmRingBuffer(capacityBytes = 8_192)
+
+        // 16 kHz mono fast path with non-zero position, trailing bytes, and BIG_ENDIAN caller order
+        // (direct buffer exercises indexed ByteBuffer.get path).
+        val frames16k = 160
+        val prefixBytes = 12
+        val suffixBytes = 8
+        val direct16k = ByteBuffer.allocateDirect(prefixBytes + frames16k * 2 + suffixBytes)
+            .order(ByteOrder.BIG_ENDIAN)
+        for (i in 0 until frames16k) {
+            val sample = (i * 17 - 1000).toShort()
+            val idx = prefixBytes + i * 2
+            direct16k.put(idx, (sample.toInt() and 0xFF).toByte())
+            direct16k.put(idx + 1, ((sample.toInt() ushr 8) and 0xFF).toByte())
+        }
+        direct16k.position(prefixBytes)
+        direct16k.limit(prefixBytes + frames16k * 2)
+
+        repeat(4) {
+            val written = ring.writePcm16(
+                audioData = direct16k,
+                bitsPerSample = 16,
+                sampleRate = 16_000,
+                channelCount = 1,
+                numberOfFrames = frames16k,
+            )
+            assertEquals(frames16k * 2, written)
+            assertEquals(prefixBytes, direct16k.position())
+            assertEquals(prefixBytes + frames16k * 2, direct16k.limit())
+            assertEquals(ByteOrder.BIG_ENDIAN, direct16k.order())
+
+            val out = ByteArray(written)
+            assertEquals(written, ring.read(out, timeoutMs = 10L))
+            val outBuf = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until frames16k) {
+                assertEquals((i * 17 - 1000).toShort(), outBuf.short)
+            }
+        }
+        assertEquals(frames16k * 2, ring.byteScratchCapacity)
+        assertEquals(0, ring.monoScratchCapacity)
+
+        // 48 kHz stereo resample path with non-zero position and BIG_ENDIAN caller order.
+        val frames48k = 480
+        val heap48k = ByteBuffer.allocate(prefixBytes + frames48k * 4 + suffixBytes)
+            .order(ByteOrder.BIG_ENDIAN)
+        for (i in 0 until frames48k) {
+            val left = (-3000).toShort()
+            val right = 1000.toShort() // mono average = -1000
+            val idx = prefixBytes + i * 4
+            heap48k.put(idx, (left.toInt() and 0xFF).toByte())
+            heap48k.put(idx + 1, ((left.toInt() ushr 8) and 0xFF).toByte())
+            heap48k.put(idx + 2, (right.toInt() and 0xFF).toByte())
+            heap48k.put(idx + 3, ((right.toInt() ushr 8) and 0xFF).toByte())
+        }
+        heap48k.position(prefixBytes)
+        heap48k.limit(prefixBytes + frames48k * 4)
+
+        repeat(4) {
+            val written = ring.writePcm16(
+                audioData = heap48k,
+                bitsPerSample = 16,
+                sampleRate = 48_000,
+                channelCount = 2,
+                numberOfFrames = frames48k,
+            )
+            assertEquals(160 * 2, written)
+            assertEquals(prefixBytes, heap48k.position())
+            assertEquals(prefixBytes + frames48k * 4, heap48k.limit())
+            assertEquals(ByteOrder.BIG_ENDIAN, heap48k.order())
+
+            val out = ByteArray(written)
+            assertEquals(written, ring.read(out, timeoutMs = 10L))
+            val outBuf = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until 160) {
+                assertEquals((-1000).toShort(), outBuf.short)
+            }
+        }
+        assertEquals(frames48k, ring.monoScratchCapacity)
+        assertEquals(frames16k * 2, ring.byteScratchCapacity)
+    }
+
+    @Test
+    fun concurrentWritePcm16ClearAndResetRemainThreadSafe() {
+        val ring = VoiceCaptionPcmRingBuffer(capacityBytes = 2_048)
+        val frames48k = 480
+        val buf = ByteBuffer.allocate(frames48k * 4).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(frames48k) {
+            buf.putShort(500)
+            buf.putShort(1500)
+        }
+        buf.flip()
+
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val startLatch = CountDownLatch(1)
+        val writer1 = Thread {
+            startLatch.await()
+            runCatching {
+                repeat(150) {
+                    val _ = ring.writePcm16(buf, 16, 48_000, 2, frames48k)
+                }
+            }.onFailure(errors::add)
+        }
+        val writer2 = Thread {
+            startLatch.await()
+            runCatching {
+                repeat(150) {
+                    val _ = ring.writePcm16(buf, 16, 16_000, 1, 160)
+                }
+            }.onFailure(errors::add)
+        }
+        val controller = Thread {
+            startLatch.await()
+            runCatching {
+                val readBuf = ByteArray(320)
+                repeat(100) { idx ->
+                    val _ = ring.read(readBuf, timeoutMs = 1L)
+                    if (idx % 10 == 0) ring.clear()
+                    if (idx % 25 == 0) ring.reset()
+                }
+            }.onFailure(errors::add)
+        }
+
+        writer1.start()
+        writer2.start()
+        controller.start()
+        startLatch.countDown()
+
+        writer1.join(5_000L)
+        writer2.join(5_000L)
+        controller.join(5_000L)
+
+        assertTrue("Unexpected concurrency errors: $errors", errors.isEmpty())
+        assertEquals(0, buf.position())
+        assertEquals(frames48k * 4, buf.limit())
+    }
 }

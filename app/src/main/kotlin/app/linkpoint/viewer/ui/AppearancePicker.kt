@@ -1150,7 +1150,7 @@ internal fun previewCardBorder(
 
     PreviewCardChrome.CYBERPUNK_CHAMFER -> previewLook.borderStroke(colorScheme.primary, width = 1.5.dp)
 
-    PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
+    PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.CRT_TERMINAL ->
         previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.85f), width = previewLook.controlBorderWidth)
@@ -1174,6 +1174,12 @@ internal fun previewCardUsesEditorialInkRules(
     previewCardChrome: PreviewCardChrome,
     navChrome: NavChrome,
 ): Boolean = previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE && navChrome == NavChrome.BOTTOM_EDITORIAL
+
+internal fun previewCardUsesHairlineInnerFrame(
+    previewCardChrome: PreviewCardChrome,
+    navChrome: NavChrome,
+): Boolean = previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE &&
+    (navChrome == NavChrome.SWISS_GRID || navChrome == NavChrome.BOTTOM_EDITORIAL)
 
 internal fun previewCardInnerContainerColor(
     useEditorialInkRules: Boolean,
@@ -1200,9 +1206,30 @@ internal fun previewCardTitleStyle(
     typography.labelLarge
 }
 
+@Composable
+internal fun LiveDesignPreviewCardForTest(
+    activeLayout: LayoutPack,
+    activePalette: PaletteDef,
+    crtEffectsEnabled: Boolean,
+    glassEffectsEnabled: Boolean,
+    crtPausedByPowerPolicy: Boolean = false,
+    glassPausedByPowerPolicy: Boolean = false,
+    largeTypeEnabled: Boolean = false,
+) {
+    LiveDesignPreviewCard(
+        activeLayout = activeLayout,
+        activePalette = activePalette,
+        crtEffectsEnabled = crtEffectsEnabled,
+        glassEffectsEnabled = glassEffectsEnabled,
+        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+        glassPausedByPowerPolicy = glassPausedByPowerPolicy,
+        largeTypeEnabled = largeTypeEnabled,
+    )
+}
+
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @Composable
-private fun LiveDesignPreviewCard(
+internal fun LiveDesignPreviewCard(
     activeLayout: LayoutPack,
     activePalette: PaletteDef,
     crtEffectsEnabled: Boolean,
@@ -1227,6 +1254,7 @@ private fun LiveDesignPreviewCard(
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
+    val useHairlineInnerFrame = previewCardUsesHairlineInnerFrame(previewLook.previewCardChrome, chrome)
     val cardColor = previewCardContainerColor(
         previewCardChrome = previewLook.previewCardChrome,
         cardSurface = previewLook.cardSurface,
@@ -1242,10 +1270,16 @@ private fun LiveDesignPreviewCard(
             Modifier.fillMaxWidth()
         }
 
-        PreviewCardChrome.BEVEL_3D ->
+        PreviewCardChrome.BEVEL_3D -> {
+            val retroBevel = previewLook.retroControlBevel
             Modifier
                 .fillMaxWidth()
-                .bevel3DFrame(raised = true, thickness = 2.dp)
+                .bevel3DFrame(
+                    raised = retroBevel.raisedPolarity,
+                    thickness = if (retroBevel.enabled) retroBevel.thickness else 2.dp,
+                    doubleBevel = retroBevel.doubleBevel,
+                )
+        }
 
         PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
             Modifier
@@ -1333,6 +1367,7 @@ private fun LiveDesignPreviewCard(
                     border = cardBorder,
                     useDefaultBorder = false,
                     tonalElevation = cardElevation,
+                    applySurfaceTreatment = false,
                     modifier = cardModifier.testTag("appearance_live_preview_card"),
                 ) {
                     val clippedBackdropModifier = if (
@@ -1377,15 +1412,17 @@ private fun LiveDesignPreviewCard(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.CARD,
                                 shape = previewLook.cardShape,
-                                containerColor = previewCardInnerContainerColor(useEditorialInkRules, cs),
-                                border = previewCardInnerBorder(useEditorialInkRules, previewLook, cs),
+                                containerColor = previewCardInnerContainerColor(useHairlineInnerFrame, cs),
+                                border = previewCardInnerBorder(useHairlineInnerFrame, previewLook, cs),
                                 useDefaultBorder = false,
-                                applySurfaceTreatment = !useEditorialInkRules,
+                                applySurfaceTreatment = !useHairlineInnerFrame,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(
                                         if (useEditorialInkRules) {
                                             Modifier.testTag("appearance_live_preview_editorial_frame")
+                                        } else if (useHairlineInnerFrame) {
+                                            Modifier.testTag("appearance_live_preview_swiss_frame")
                                         } else {
                                             Modifier
                                         },

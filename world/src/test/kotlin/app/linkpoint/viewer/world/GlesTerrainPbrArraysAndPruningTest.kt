@@ -5,6 +5,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -22,7 +23,9 @@ import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesTextureGlOps
 import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
+import app.linkpoint.viewer.world.shared.FilamentPreparationConfig
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1075,6 +1078,200 @@ class GlesTerrainPbrArraysAndPruningTest {
 
             env.updateDeviceTier(DeviceTier.STANDARD)
             assertEquals(0L, env.terrainStagingPoolPooledBytes)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun es3TerrainSliceReusesStrippedLosslessPreparedRgba8WithTopDownOrientationWithoutSliceCacheFetch() {
+        val httpGets = AtomicInteger(0)
+        val countingHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpGets.incrementAndGet()
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val harness = createCacheHarness(
+            isEs3 = true,
+            http = countingHttp,
+            capability = { "http://127.0.0.1:9999/asset" },
+        )
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                terrainArrayGlOps = glOps,
+            )
+            val dim = env.terrainPbrArrayDimension
+
+            // Bottom-up 8x8 RGBA8: y=0..3 (bottom half in image) is blue, y=4..7 (top half in image) is red.
+            val w = 8
+            val h = 8
+            val bottomUpBytes = ByteArray(w * h * 4)
+            for (y in 0 until h) {
+                val isTopHalfInImage = y >= h / 2
+                for (x in 0 until w) {
+                    val i = (y * w + x) * 4
+                    bottomUpBytes[i] = (if (isTopHalfInImage) 220 else 10).toByte()
+                    bottomUpBytes[i + 1] = (if (isTopHalfInImage) 20 else 40).toByte()
+                    bottomUpBytes[i + 2] = (if (isTopHalfInImage) 30 else 230).toByte()
+                    bottomUpBytes[i + 3] = 255.toByte()
+                }
+            }
+            val raw = TextureData(
+                width = w,
+                height = h,
+                hasAlpha = false,
+                levels = listOf(bottomUpBytes),
+                isFullyTransparent = false,
+                isPreviewMip = false,
+                targetMaxDimension = w,
+                pixelFormat = TexturePixelFormat.RGBA8,
+                usage = TextureUsage.SRGB_COLOR,
+                isTopDown = false,
+            )
+            // Off-thread preparation flips rows to top-down (y=0..3 red, y=4..7 blue) and strips raw levels.
+            val prepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = raw,
+                allowCompactRgb565 = false,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = false,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                    enabled = true,
+                ),
+            )!!
+            assertFalse(prepared.isCompactedRgb565)
+            val stripped = SharedTextureStreamer.stripRawLevels(raw)
+            assertTrue(stripped.levels.isEmpty())
+
+            val detail0 = UUID.randomUUID()
+            val _ = harness.pool.putTexture(detail0, stripped, prepared)
+            val region = terrainInfo(detailTextureIds = listOf(detail0, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L)))
+
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+
+            assertEquals(1, glOps.created.size)
+            val baseHandle = glOps.created[0].first
+            val detail0Upload = glOps.uploads.last { it.handle == baseHandle && it.layer == 0 }
+            val uploadedBytes = detail0Upload.bytes
+            assertEquals(dim * dim * 4, uploadedBytes.size)
+            // Top row (y=0) must remain red (flipVertical = false), bottom row (y=dim-1) must remain blue.
+            assertEquals("Top row R must remain red (flipVertical = false)", 220, uploadedBytes[0].toInt() and 0xFF)
+            assertEquals("Top row B must remain red (flipVertical = false)", 30, uploadedBytes[2].toInt() and 0xFF)
+            val bottomRowOffset = (dim - 1) * dim * 4
+            assertEquals("Bottom row R must remain blue (flipVertical = false)", 10, uploadedBytes[bottomRowOffset].toInt() and 0xFF)
+            assertEquals("Bottom row B must remain blue (flipVertical = false)", 230, uploadedBytes[bottomRowOffset + 2].toInt() and 0xFF)
+            assertEquals("Must not fall back to terrainSliceCache/HTTP when prepared RGBA8 is pooled", 0, httpGets.get())
+            assertNull("Must not enqueue duplicate fetch via terrainSliceCache.requestOrGet", harness.fetcher.requestedTargetDimension(detail0))
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun es3TerrainSliceRejectsStrippedLossyRgb565PreparedBuffer() {
+        val fallbackFetchRequested = CompletableDeferred<Unit>()
+        val countingHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = fallbackFetchRequested.complete(Unit)
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val harness = createCacheHarness(
+            isEs3 = true,
+            http = countingHttp,
+            capability = { "http://127.0.0.1:9999/asset" },
+        )
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                terrainArrayGlOps = glOps,
+            )
+            val solid = solidRgba(8, 200, 140, 80)
+            val raw = TextureData(
+                width = solid.width,
+                height = solid.height,
+                hasAlpha = solid.hasAlpha,
+                levels = solid.levels,
+                isFullyTransparent = solid.isFullyTransparent,
+                isPreviewMip = solid.isPreviewMip,
+                targetMaxDimension = solid.targetMaxDimension,
+                pixelFormat = solid.pixelFormat,
+                usage = TextureUsage.SRGB_COLOR,
+                isTopDown = false,
+            )
+            val preparedRgb565 = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = raw,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = true,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                    enabled = true,
+                ),
+            )!!
+            assertTrue(preparedRgb565.isCompactedRgb565)
+            val stripped = SharedTextureStreamer.stripRawLevels(raw)
+            val detail0 = UUID.randomUUID()
+            val _ = harness.pool.putTexture(detail0, stripped, preparedRgb565)
+
+            assertNull(
+                "peekPooledRgba8Level0 must reject lossy RGB565 prepared buffers",
+                harness.cache.peekPooledRgba8Level0(detail0),
+            )
+
+            val region = terrainInfo(detailTextureIds = listOf(detail0, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L)))
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+
+            assertTrue(
+                "ES 3.0 terrain must not upload lossy RGB565 prepared pixels as an RGBA8 slice",
+                glOps.uploads.isEmpty(),
+            )
+            val requested = kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(2_000L) {
+                    fallbackFetchRequested.await()
+                    true
+                } == true
+            }
+            assertTrue(
+                "ES 3.0 terrain must fall back to terrainSliceCache.requestOrGet when only lossy RGB565 is pooled",
+                requested,
+            )
         } finally {
             harness.close()
         }

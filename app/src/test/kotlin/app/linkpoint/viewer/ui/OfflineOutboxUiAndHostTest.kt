@@ -1,6 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -43,6 +49,8 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -658,6 +666,110 @@ class OfflineOutboxUiAndHostTest {
         val errorNode = composeRule.onNodeWithTag("offline_outbox_outfit_error").fetchSemanticsNode()
         assertEquals(LiveRegionMode.Assertive, errorNode.config.getOrNull(SemanticsProperties.LiveRegion))
         val _ = composeRule.onNodeWithTag("offline_outbox_outfit_error").assertIsDisplayed()
+    }
+
+    @Test
+    fun offlineOutboxTabDiscardStudioBuildPreservesFileOnUndoAndDeletesOnDismiss() {
+        val aliceScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val stagedFile = host.offlineOutboxStore.stageStudioBuild(
+            accountScope = aliceScope,
+            projectId = "proj-ui-undo",
+            enqueueId = "ui-1",
+        ) { out ->
+            out.write("ui-undo-pfs-bytes".toByteArray())
+        }
+        val original = (
+            host.offlineOutboxStore.enqueueStudioBuildSync(
+                accountScope = aliceScope,
+                projectId = "proj-ui-undo",
+                projectName = "UI Undo Tower",
+                pfsFilePath = stagedFile.absolutePath,
+            ) as OfflineOutboxResult.Ok
+            ).value
+        val account = OfflineHubAccountOption(
+            gridKey = Grid.AGNI.key,
+            gridLabel = Grid.AGNI.label,
+            residentName = "Alice Resident",
+            canonicalScope = aliceScope,
+            legacyAccountKey = aliceScope,
+        )
+        val snackHostState = SnackbarHostState()
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snackHostState) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        OfflineOutboxTab(host = host, account = account)
+                        LinkpointSnackbarHost(
+                            hostState = snackHostState,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1. Discard -> Undo restores entry and keeps staged .pfs file readable.
+        awaitComposeCondition {
+            composeRule.onAllNodesWithTag("offline_outbox_discard_${original.id}").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_outbox_discard_${original.id}").performClick()
+        awaitComposeCondition {
+            host.offlineOutboxStore.loadItems(aliceScope).isEmpty() &&
+                composeRule.onAllNodesWithTag("undo_snackbar_action").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue("Staged .pfs file must stay on disk while Undo snackbar is visible", stagedFile.isFile)
+        val _ = composeRule.onNodeWithTag("undo_snackbar_action").performClick()
+        awaitComposeCondition {
+            host.offlineOutboxStore.loadItems(aliceScope).size == 1
+        }
+        assertTrue(stagedFile.isFile)
+        assertEquals("ui-undo-pfs-bytes", stagedFile.readText())
+
+        // 2. Discard -> dismiss snackbar without Undo deletes staged .pfs file.
+        awaitComposeCondition {
+            composeRule.onAllNodesWithTag("offline_outbox_discard_${original.id}").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_outbox_discard_${original.id}").performClick()
+        awaitComposeCondition {
+            host.offlineOutboxStore.loadItems(aliceScope).isEmpty() &&
+                snackHostState.currentSnackbarData != null
+        }
+        composeRule.runOnIdle {
+            snackHostState.currentSnackbarData?.dismiss()
+        }
+        awaitComposeCondition {
+            !stagedFile.exists()
+        }
+        assertFalse(stagedFile.exists())
+    }
+
+    @Test
+    fun confirmedDiscardPendingOutboxStudioBuildDeletesStagedPfsFile() {
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val aliceScope = host.activeAccountKey()
+        val stagedFile = host.offlineOutboxStore.stageStudioBuild(
+            accountScope = aliceScope,
+            projectId = "proj-confirm-discard",
+            enqueueId = "confirm-1",
+        ) { out ->
+            out.write("confirm-discard-pfs".toByteArray())
+        }
+        val item = (
+            host.offlineOutboxStore.enqueueStudioBuildSync(
+                accountScope = aliceScope,
+                projectId = "proj-confirm-discard",
+                projectName = "Confirm Discard Build",
+                pfsFilePath = stagedFile.absolutePath,
+            ) as OfflineOutboxResult.Ok
+            ).value
+
+        host.discardPendingOutboxItem(item.id)
+        awaitComposeCondition {
+            host.offlineOutboxStore.loadItems(aliceScope).isEmpty() && !stagedFile.exists()
+        }
+        assertFalse(stagedFile.exists())
     }
 
     private fun awaitComposeCondition(
