@@ -1400,7 +1400,7 @@ object LayoutInvariantChecker {
             .onNodeWithTag(SPLIT_SECONDARY_PANE_TAG, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
 
-        if (hingeBounds.width.value < DEFAULT_MIN_CREASE_GAP_DP - 1f) {
+        if (hingeBounds.width.value < COMPACT_MIN_CREASE_GAP_DP - 1f) {
             addViolation(
                 LayoutInvariantRule.STRUCTURAL,
                 "tag='posture_hinge_spacer'",
@@ -1533,7 +1533,7 @@ object LayoutInvariantChecker {
             .onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
 
-        if (hingeBounds.height.value < DEFAULT_MIN_CREASE_GAP_DP - 1f) {
+        if (hingeBounds.height.value < COMPACT_MIN_CREASE_GAP_DP - 1f) {
             addViolation(
                 LayoutInvariantRule.STRUCTURAL,
                 "tag='posture_hinge_spacer'",
