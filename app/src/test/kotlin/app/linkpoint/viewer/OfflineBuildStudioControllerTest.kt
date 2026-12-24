@@ -4,8 +4,14 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.OfflinePrimShapePreset
 import app.linkpoint.viewer.ui.OfflineSceneBuildBackend
@@ -30,6 +36,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OfflineBuildStudioControllerTest {
@@ -341,6 +348,127 @@ class OfflineBuildStudioControllerTest {
         assertTrue("Expected pbrMaterials to be retained on autosave", matId in reloaded.pbrMaterials)
         assertArrayEquals(meshBytes, reloaded.assets[meshId]?.bytes)
         assertArrayEquals(sculptBytes, reloaded.assets[sculptId]?.bytes)
+    }
+
+    @Test
+    fun exportImportAutosaveAndRecoverPreserveMetadataMediaScriptsOverridesAndLocalTextures() = runTest {
+        val sourceAssets = newAssetStore(File(tempFilesDir, "v2-src-assets"))
+        val rgba = ByteArray(4 * 4 * 4) { 0x5A.toByte() }
+        val (overrideTexEntry, _) = sourceAssets.register(
+            displayName = "PBR Override Albedo",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = rgba,
+            hasAlpha = false,
+        )
+        val expectedPng = sourceAssets.readPngBytes(overrideTexEntry.id)
+        assertNotNull(expectedPng)
+
+        val exporterFiles = File(tempFilesDir, "v2-exporter")
+        val exporter = newController(
+            filesDir = exporterFiles,
+            assetStore = sourceAssets,
+            debounceMs = 60_000L,
+        )
+        val prim = exporter.state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val objId = prim.fullId!!
+        val media = listOf(
+            MediaEntry(homeUrl = "https://example.org/sign", currentUrl = "https://example.org/sign", autoPlay = true),
+        )
+        exporter.state.scene.updateObjectLocal(prim.localId) { it.copy(mediaEntries = media) }
+        val inspect = ObjectInspectInfo(
+            objectId = objId,
+            baseMask = InventoryPermissions.PERM_ALL,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            nextOwnerMask = InventoryPermissions.PERM_COPY,
+            saleType = 2,
+            salePrice = 120,
+            name = "Hero Signboard",
+            description = "Front entrance sign",
+            touchName = "Visit",
+            sitName = "Perch",
+        )
+        val script = TaskInventoryItem(
+            itemId = UUID.fromString("aaaaaaaa-1111-4222-8333-444444444444"),
+            parentId = objId,
+            assetId = UUID.fromString("bbbbbbbb-1111-4222-8333-444444444444"),
+            name = "SignRotator.lsl",
+            description = "Rotates sign",
+            assetType = 10,
+            invType = 10,
+        )
+        val override = MaterialOverride(
+            baseColor = floatArrayOf(0.9f, 0.8f, 0.7f, 1f),
+            metallicFactor = 0.65f,
+            roughnessFactor = 0.35f,
+            alphaMode = AlphaMode.MASK,
+            alphaCutoff = 0.5f,
+            textures = listOf(overrideTexEntry.id),
+        )
+        exporter.state.setInspectInfoInternal(prim.localId, inspect)
+        exporter.state.setTaskInventoryInternal(prim.localId, listOf(script))
+        exporter.state.scene.setLocalFaceOverride(prim.localId, 0, override)
+
+        // 1. Export & import into a fresh controller + asset store.
+        val pfsOut = ByteArrayOutputStream()
+        val exportResult = exporter.exportPfs(pfsOut, projectName = "Signboard Project")
+        assertEquals(1, exportResult.primCount)
+        assertEquals(1, exportResult.assetCount)
+
+        val importerAssets = newAssetStore(File(tempFilesDir, "v2-dst-assets"))
+        val importerFiles = File(tempFilesDir, "v2-importer")
+        val importer = newController(
+            filesDir = importerFiles,
+            assetStore = importerAssets,
+            debounceMs = 60_000L,
+        )
+        val importResult = importer.importPfs(ByteArrayInputStream(pfsOut.toByteArray()))
+        assertEquals(2, importResult.project.manifest.schemaVersion)
+        assertTrue(importResult.missingAssetIds.isEmpty())
+        assertEquals(inspect, importer.state.inspectInfoFor(prim.localId))
+        assertEquals(listOf(script), importer.state.taskInventoryFor(prim.localId))
+        assertEquals(media, importer.state.scene.get(prim.localId)?.mediaEntries)
+        assertEquals(override, importer.state.scene.overridesFor(prim.localId)?.get(0))
+        assertArrayEquals(expectedPng, importerAssets.readPngBytes(overrideTexEntry.id))
+
+        // 2. Autosave & recoverFromStore on a fresh controller pointing at the same store.
+        val recoveredAssets = newAssetStore(File(tempFilesDir, "v2-recovered-assets"))
+        val recoveredController = newController(
+            filesDir = importerFiles,
+            assetStore = recoveredAssets,
+            debounceMs = 60_000L,
+        )
+        val recovery = recoveredController.recoverFromStore()
+        assertNotNull(recovery.project)
+        assertEquals(inspect, recoveredController.state.inspectInfoFor(prim.localId))
+        assertEquals(listOf(script), recoveredController.state.taskInventoryFor(prim.localId))
+        assertEquals(media, recoveredController.state.scene.get(prim.localId)?.mediaEntries)
+        assertEquals(override, recoveredController.state.scene.overridesFor(prim.localId)?.get(0))
+        assertArrayEquals(expectedPng, recoveredAssets.readPngBytes(overrideTexEntry.id))
+
+        // 3. Importing a second project with matching localId clears stale metadata and scripts.
+        val projectB = app.linkpoint.core.sim.PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(projectName = "Clean Project B"),
+            prims = listOf(
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = prim.localId,
+                    name = "Prim #${prim.localId}",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+        )
+        val projectBBytes = ByteArrayOutputStream().also {
+            app.linkpoint.core.sim.PrimforgeProjectCodec.write(projectB, it)
+        }.toByteArray()
+        val _ = recoveredController.importPfs(ByteArrayInputStream(projectBBytes))
+        assertEquals("Object #${prim.localId}", recoveredController.state.inspectInfoFor(prim.localId)?.name)
+        assertTrue(recoveredController.state.taskInventoryFor(prim.localId).isEmpty())
+        assertEquals(null, recoveredController.state.scene.overridesFor(prim.localId))
     }
 
     @Test

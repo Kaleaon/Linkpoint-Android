@@ -1674,7 +1674,7 @@ internal fun PbrColorCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(

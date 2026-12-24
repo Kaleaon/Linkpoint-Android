@@ -1541,7 +1541,6 @@ fun OfflineGridScreen(
             listModifier = Modifier.testTag("offline_grid_tab_$activeSubView"),
             maxWidth = 760.dp,
             contentPadding = PaddingValues(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             applyShellOverlayBottomPadding = true,
         ) {
             when (activeSubView) {
@@ -1567,7 +1566,7 @@ fun OfflineGridScreen(
                         )
                     }
                     item(key = "offline_grid_iar") {
-                        OfflineGridIarPanel()
+                        OfflineGridIarPanel(localStatus = localStatus)
                     }
                     item(key = "offline_grid_pfs") {
                         OfflineGridPfsProjectPanel(

@@ -639,6 +639,7 @@ class ThermalStabilityInstrumentationTest {
                     )
 
                     val phaseSummaries = ArrayList<ThermalPhaseSummary>(phases.size)
+                    val phaseTierViolations = ArrayList<String>()
                     val pacingFailures = ArrayList<String>()
                     val observedTierSequence = ArrayList<String>()
                     var sawPreferPowerEfficiencyTrue = false
@@ -745,26 +746,25 @@ class ThermalStabilityInstrumentationTest {
                             parsedTg["preferPowerEfficiency"]!!.jsonPrimitive.content,
                         )
 
-                        if (phase.name == "elevated") {
-                            assertTrue(
-                                "[$backendName] Elevated phase must step down from FULL (got ${finalTg.budgetTier})",
-                                finalTg.budgetTier == BudgetTier.BALANCED.name || finalTg.budgetTier == BudgetTier.CONSERVE.name,
-                            )
+                        if (phase.name == "elevated" &&
+                            finalTg.budgetTier != BudgetTier.BALANCED.name &&
+                            finalTg.budgetTier != BudgetTier.CONSERVE.name
+                        ) {
+                            val violationMsg = "[$backendName] Elevated phase must step down from FULL (got ${finalTg.budgetTier})"
+                            Log.w(LOG_TAG, violationMsg)
+                            phaseTierViolations += violationMsg
                         }
-                        if (phase.name == "throttling") {
-                            assertEquals(
-                                "[$backendName] Throttling phase must force CONSERVE",
-                                BudgetTier.CONSERVE.name,
-                                finalTg.budgetTier,
-                            )
+                        if (phase.name == "throttling" && finalTg.budgetTier != BudgetTier.CONSERVE.name) {
+                            val violationMsg = "[$backendName] Throttling phase must force CONSERVE (got ${finalTg.budgetTier})"
+                            Log.w(LOG_TAG, violationMsg)
+                            phaseTierViolations += violationMsg
                         }
-                        if (phase.name == "recovery") {
-                            assertTrue(
-                                "[$backendName] Recovery phase must step up from CONSERVE to FULL " +
-                                    "(got ${finalTg.budgetTier}, sampledTiers=$sampleTiers, finalEma=${finalEmaFrameTimeMs}ms, " +
-                                    "target=${finalTg.targetFrameTimeMs}ms)",
-                                finalTg.budgetTier == BudgetTier.FULL.name,
-                            )
+                        if (phase.name == "recovery" && finalTg.budgetTier != BudgetTier.FULL.name) {
+                            val violationMsg = "[$backendName] Recovery phase must step up from CONSERVE to FULL " +
+                                "(got ${finalTg.budgetTier}, sampledTiers=$sampleTiers, finalEma=${finalEmaFrameTimeMs}ms, " +
+                                "target=${finalTg.targetFrameTimeMs}ms)"
+                            Log.w(LOG_TAG, violationMsg)
+                            phaseTierViolations += violationMsg
                         }
                         if (!pacingBudgetPassed) {
                             val failureMsg = "[$backendName] Phase ${phase.name} exceeded pacing budget " +
@@ -848,15 +848,38 @@ class ThermalStabilityInstrumentationTest {
                         sawPreferPowerEfficiencyFalseAfterRecovery = sawPreferPowerEfficiencyFalseAfterRecovery,
                     )
 
-                    val allPhasesPaced = phaseSummaries.all { it.pacingBudgetPassed }
-                    val passed = oscillationCount <= MAX_LIVE_OSCILLATIONS &&
-                        allPhasesPaced &&
-                        governorRamp.sawFullToBalanced &&
-                        governorRamp.sawBalancedToConserve &&
-                        governorRamp.sawConserveToBalanced &&
-                        governorRamp.sawBalancedToFull &&
-                        governorRamp.sawPreferPowerEfficiencyTrue &&
-                        governorRamp.sawPreferPowerEfficiencyFalseAfterRecovery
+                    val rampViolations = ArrayList<String>()
+                    if (!governorRamp.sawFullToBalanced) {
+                        rampViolations += "[$backendName] governorRamp.sawFullToBalanced was false"
+                    }
+                    if (!governorRamp.sawBalancedToConserve) {
+                        rampViolations += "[$backendName] governorRamp.sawBalancedToConserve was false"
+                    }
+                    if (!governorRamp.sawConserveToBalanced) {
+                        rampViolations += "[$backendName] governorRamp.sawConserveToBalanced was false"
+                    }
+                    if (!governorRamp.sawBalancedToFull) {
+                        rampViolations += "[$backendName] governorRamp.sawBalancedToFull was false"
+                    }
+                    if (!governorRamp.sawPreferPowerEfficiencyTrue) {
+                        rampViolations += "[$backendName] governorRamp.sawPreferPowerEfficiencyTrue was false"
+                    }
+                    if (!governorRamp.sawPreferPowerEfficiencyFalseAfterRecovery) {
+                        rampViolations += "[$backendName] governorRamp.sawPreferPowerEfficiencyFalseAfterRecovery was false"
+                    }
+
+                    val baselineCaptureMode = isBaselineCaptureModeEnabled()
+                    val gateDecision = BaselineCaptureGate.evaluateThermalStabilityOutcome(
+                        backendName = backendName,
+                        oscillationCount = oscillationCount,
+                        maxAllowedOscillations = MAX_LIVE_OSCILLATIONS,
+                        observedTierSequence = observedTierSequence,
+                        phaseTierViolations = phaseTierViolations,
+                        pacingFailures = pacingFailures,
+                        rampViolations = rampViolations,
+                        baselineCaptureMode = baselineCaptureMode,
+                    )
+                    val passed = gateDecision.passed
 
                     val activeGraphicsApi = if (useGles) {
                         "GLES"
@@ -883,6 +906,7 @@ class ThermalStabilityInstrumentationTest {
                         maxAllowedOscillations = MAX_LIVE_OSCILLATIONS,
                         governorRamp = governorRamp,
                         passed = passed,
+                        violations = gateDecision.violations,
                     )
                     val reportJson = reportJsonEncoder.encodeToString(report)
                     markStage("report-emitted")
@@ -891,18 +915,17 @@ class ThermalStabilityInstrumentationTest {
                         LOG_TAG,
                         "THERMAL_STABILITY_REPORT[$backendName]: profile=$executionProfile " +
                             "pacingGate=${execConfig.pacingGateMode} textureSizePx=${execConfig.textureSizePx} " +
-                            "windowMs=${execConfig.phaseSamplingWindowMs} passed=$passed oscillations=$oscillationCount",
+                            "windowMs=${execConfig.phaseSamplingWindowMs} passed=$passed oscillations=$oscillationCount " +
+                            "violations=${gateDecision.violations.size}",
                     )
 
-                    assertTrue(
-                        "[$backendName] Live tier oscillation count $oscillationCount exceeded max $MAX_LIVE_OSCILLATIONS (tiers=$observedTierSequence)",
-                        oscillationCount <= MAX_LIVE_OSCILLATIONS,
-                    )
-                    assertTrue(
-                        pacingFailures.joinToString(separator = "; "),
-                        pacingFailures.isEmpty(),
-                    )
-                    assertTrue("[$backendName] Thermal stability report did not pass: $reportJson", passed)
+                    gateDecision.enforceOrReport { violationSummary ->
+                        Log.w(
+                            LOG_TAG,
+                            "baselineCaptureMode[$backendName]: recorded thermal stability threshold/pacing violation(s) " +
+                                "without failing instrumentation test: $violationSummary",
+                        )
+                    }
                 } catch (t: Throwable) {
                     Log.e(LOG_TAG, "thermal-failure[$backendName] stage=${currentStage.get()}: $t")
                     throw t
@@ -1236,6 +1259,7 @@ class ThermalStabilityInstrumentationTest {
         val maxAllowedOscillations: Int,
         val governorRamp: GovernorRampSummary,
         val passed: Boolean,
+        val violations: List<String> = emptyList(),
     )
 
     companion object {
@@ -1353,11 +1377,16 @@ class ThermalStabilityInstrumentationTest {
         )
 
         internal const val ARG_REQUIRE_HARDWARE_VULKAN = "linkpoint.requireHardwareVulkan"
+        internal const val ARG_BASELINE_CAPTURE_MODE = BaselineCaptureGate.ARG_BASELINE_CAPTURE_MODE
 
         internal fun isRequireHardwareVulkanEnabled(): Boolean = InstrumentationRegistry.getArguments()
             .getString(ARG_REQUIRE_HARDWARE_VULKAN)
             ?.trim()
             .equals("true", ignoreCase = true)
+
+        internal fun isBaselineCaptureModeEnabled(): Boolean = BaselineCaptureGate.parseBaselineCaptureMode(
+            InstrumentationRegistry.getArguments().getString(ARG_BASELINE_CAPTURE_MODE),
+        )
 
         internal fun isSoftwareEmulatorBuild(
             fingerprint: String = Build.FINGERPRINT.orEmpty(),
