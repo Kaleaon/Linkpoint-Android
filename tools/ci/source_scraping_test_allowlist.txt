@@ -99,7 +99,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/LiveRegionsAndPanelFocusTest.kt 52
 app/src/test/kotlin/app/linkpoint/viewer/ui/LoginMfaFlowTest.kt 8
 app/src/test/kotlin/app/linkpoint/viewer/ui/LslScriptEditorLogicTest.kt 16
 app/src/test/kotlin/app/linkpoint/viewer/ui/MapRadarLogoAccessibilityTest.kt 21
-app/src/test/kotlin/app/linkpoint/viewer/ui/MapScreenRecompositionTest.kt 42
+app/src/test/kotlin/app/linkpoint/viewer/ui/MapScreenRecompositionTest.kt 33
 app/src/test/kotlin/app/linkpoint/viewer/ui/McpWorldHudSafetyContractTest.kt 63
 app/src/test/kotlin/app/linkpoint/viewer/ui/MoreNavigationAndConsolidationTest.kt 75
 app/src/test/kotlin/app/linkpoint/viewer/ui/MotionAndFrozenListAccessibilityTest.kt 47
@@ -136,7 +136,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/ScriptDialogInteractionUiTest.kt 5
 app/src/test/kotlin/app/linkpoint/viewer/ui/SellLandAndAbandonUiTest.kt 5
 app/src/test/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyleTest.kt 8
 app/src/test/kotlin/app/linkpoint/viewer/ui/SharedMediaSheetLogicTest.kt 28
-app/src/test/kotlin/app/linkpoint/viewer/ui/SharedStateAndParityTest.kt 9
+app/src/test/kotlin/app/linkpoint/viewer/ui/SharedStateAndParityTest.kt 7
 app/src/test/kotlin/app/linkpoint/viewer/ui/ShellErgonomicsAndA11yContractTest.kt 61
 app/src/test/kotlin/app/linkpoint/viewer/ui/ShoppingSheetsAndUnpackTest.kt 49
 app/src/test/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewFlowTest.kt 22
@@ -148,7 +148,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt 52
 app/src/test/kotlin/app/linkpoint/viewer/ui/UiSemanticTokenGuardrailTest.kt 13
 app/src/test/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystickContractTest.kt 20
 app/src/test/kotlin/app/linkpoint/viewer/ui/WindowPostureTest.kt 16
-app/src/test/kotlin/app/linkpoint/viewer/ui/WorldBackgroundRetentionTest.kt 35
+app/src/test/kotlin/app/linkpoint/viewer/ui/WorldBackgroundRetentionTest.kt 18
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldChatBarTest.kt 51
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldGesturesSourceTest.kt 5
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldHudSlotArchitectureTest.kt 38
@@ -158,7 +158,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/WorldObjectSheetLogicTest.kt 5
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldScreenOverlayScopingTest.kt 22
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldScreenVerticalAndGroundSitTest.kt 31
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldToolHostSplitTest.kt 78
-app/src/test/kotlin/app/linkpoint/viewer/ui/components/AccessibleControlsTest.kt 226
+app/src/test/kotlin/app/linkpoint/viewer/ui/components/AccessibleControlsTest.kt 220
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/AsyncUiStateAndViewTest.kt 40
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ControlAudioCuesComposeTest.kt 31
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/LinkpointLoadingStateTest.kt 23

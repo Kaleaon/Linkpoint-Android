@@ -121,7 +121,11 @@ internal fun WearableTextureThumbnail(
     loadingTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val validId = textureId?.takeUnless { AvatarTextureSlots.isUnsetTexture(it) || it == Messages.NULL_UUID }
+    val validId =
+        textureId?.takeUnless {
+            AvatarTextureSlots.isUnsetTexture(it) || it == Messages.NULL_UUID ||
+                AvatarTextureSlots.isBomSentinel(it)
+        }
     val hasTex = validId != null
     val maxDimensionPx = with(LocalDensity.current) { previewSize.roundToPx().coerceAtLeast(1) }
     var imageBitmap by remember(validId, maxDimensionPx) { mutableStateOf<ImageBitmap?>(null) }
