@@ -61,7 +61,8 @@ internal class ViewerSessionGestureHandler(
         val name: String,
     )
 
-    // The null UUID and the blank/invisible/BoM texture sentinels can never
+    // The null UUID and the blank/invisible/default-avatar/BoM texture
+    // sentinels can never
     // name a gesture asset: a gesture slot carrying one (corrupt or
     // hand-edited data) has no asset to fetch or activate, so never serve a
     // poisoned disk entry, download ?gesture_id= for it, or send
@@ -70,6 +71,7 @@ internal class ViewerSessionGestureHandler(
     private fun isSentinelGestureId(assetId: UUID): Boolean = assetId == Messages.NULL_UUID ||
         assetId == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        assetId == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(assetId)
 
     suspend fun fetchPendingGestureAssets() {

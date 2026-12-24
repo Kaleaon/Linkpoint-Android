@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">Replié</string>
     <string name="a11y_state_expanded">Déplié</string>
     <string name="action_cancel">Annuler</string>
+    <string name="action_close">Fermer</string>
     <string name="action_retry">Réessayer</string>
+    <string name="action_undo">Annuler</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
     <string name="appearance_grid_hover_min">-2.00 m</string>
     <string name="appearance_grid_hover_step_minus">-0.01 m</string>
@@ -1494,6 +1496,7 @@
     <string name="inventory_undo_action_move">le déplacement</string>
     <string name="inventory_undo_action_rename">le renommage</string>
     <string name="inventory_undo_action_trash">la mise à la Corbeille</string>
+    <string name="inventory_undo_action_triage">tri</string>
     <string name="inventory_undo_applied">%1$s annulé</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="one">%1$s annulé pour %2$d élément (%3$d en échec).</item>
@@ -2530,10 +2533,12 @@
     <string name="transactions_session_outflow">Sorties de session</string>
     <string name="try_on_action_copy_and_try_on">Copier et essayer</string>
     <string name="try_on_action_keep">Conserver</string>
+    <string name="try_on_action_keep_and_file">Garder et classer</string>
     <string name="try_on_action_remove_item_cd">Retirer %1$s</string>
     <string name="try_on_action_restore_item_cd">Restaurer %1$s</string>
     <string name="try_on_action_revert">Rétablir</string>
     <string name="try_on_action_reverting">Rétablissement…</string>
+    <string name="try_on_action_trash_demo_folders">Mettre les démos à la corbeille</string>
     <string name="try_on_action_try_on_folder">Essayer (réversible)</string>
     <string name="try_on_action_try_on_folder_desc">Porter en bac à sable avec diff en direct et retour en un geste</string>
     <string name="try_on_action_unpack_and_try_on">Déballer et essayer</string>
@@ -2560,17 +2565,79 @@
     <string name="try_on_diff_wearable_reordered">%1$s déplacé de la couche %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s a remplacé %2$s</string>
     <string name="try_on_diff_wearables_section_title">Vêtements et couches alpha</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="one">%1$d dossier classé dans %2$s.</item>
+        <item quantity="many">%1$d dossiers classés dans %2$s.</item>
+        <item quantity="other">%1$d dossiers classés dans %2$s.</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="one">%1$d dossier démo déplacé vers la corbeille.</item>
+        <item quantity="many">%1$d dossiers démo déplacés vers la corbeille.</item>
+        <item quantity="other">%1$d dossiers démo déplacés vers la corbeille.</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">Classer les dossiers d\'essai</string>
     <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Échec de la mise à jour du dossier Tenue actuelle lors du rétablissement de l\'essayage.</string>
     <string name="try_on_notice_revert_not_connected">Non connecté à Second Life. Connectez-vous d\'abord pour rétablir les changements d\'essayage.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa a bloqué le rétablissement pour : %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
     <string name="try_on_notice_unresolved_revert">Impossible de restaurer les éléments d\'origine manquants : %1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="one">Déplacer %1$d dossier démo refusé vers la corbeille ?</item>
+        <item quantity="many">Déplacer %1$d dossiers démo refusés vers la corbeille ?</item>
+        <item quantity="other">Déplacer %1$d dossiers démo refusés vers la corbeille ?</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">%1$s restauré</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d emplacement modifié</item>
         <item quantity="many">%1$d emplacements modifiés</item>
         <item quantity="other">%1$d emplacements modifiés</item>
     </plurals>
+    <string name="unpack_triage_action_button">Trier et classer</string>
+    <string name="unpack_triage_category_attachments">Objets attachés</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">Démos et autres tailles</string>
+    <string name="unpack_triage_category_huds">Interfaces HUD</string>
+    <string name="unpack_triage_category_landmarks">Repères</string>
+    <string name="unpack_triage_category_notecards">Notes</string>
+    <string name="unpack_triage_category_other">Autres éléments</string>
+    <string name="unpack_triage_category_scripts">Scripts LSL</string>
+    <string name="unpack_triage_category_wearables">Vêtements</string>
+    <string name="unpack_triage_choose_folder">Choisir un dossier…</string>
+    <string name="unpack_triage_confirm_default">Appliquer</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="one">Classer et jeter %1$d</item>
+        <item quantity="many">Classer et jeter %1$d</item>
+        <item quantity="other">Classer et jeter %1$d</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">Classer le dossier</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="one">Jeter %1$d élément</item>
+        <item quantity="many">Jeter %1$d éléments</item>
+        <item quantity="other">Jeter %1$d éléments</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">Destination de garde-robe</string>
+    <string name="unpack_triage_done_filed">Dossier classé dans la garde-robe.</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="one">Dossier classé et %1$d élément déplacé vers la corbeille.</item>
+        <item quantity="many">Dossier classé et %1$d éléments déplacés vers la corbeille.</item>
+        <item quantity="other">Dossier classé et %1$d éléments déplacés vers la corbeille.</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="one">%1$d élément déplacé vers la corbeille.</item>
+        <item quantity="many">%1$d éléments déplacés vers la corbeille.</item>
+        <item quantity="other">%1$d éléments déplacés vers la corbeille.</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">Sélectionner les éléments à mettre à la corbeille</string>
+    <string name="unpack_triage_keep_current_folder">Conserver dans le dossier actuel</string>
+    <string name="unpack_triage_no_copy_badge">Sans copie</string>
+    <string name="unpack_triage_no_items">Aucun élément trouvé dans ce dossier.</string>
+    <string name="unpack_triage_picker_title">Choisir un dossier de garde-robe</string>
+    <string name="unpack_triage_selected_destination">Déplacer le dossier vers %1$s</string>
+    <string name="unpack_triage_sheet_title">Trier et classer</string>
+    <string name="unpack_triage_spent_box_section">Boîte ouverte</string>
+    <string name="unpack_triage_trash_spent_box_hint">Mettre la boîte ouverte à la corbeille</string>
+    <string name="unpack_triage_undone">Modifications de tri annulées.</string>
     <string name="upload_encoding_on_device">Encodage de %1$s sur l\'appareil…</string>
     <string name="upload_failed_detail">Échec du téléversement de la ressource : %1$s</string>
     <string name="upload_failed_generic">Échec du téléversement de la ressource</string>

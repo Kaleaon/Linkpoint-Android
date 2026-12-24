@@ -26,7 +26,6 @@
     <string name="alt_monitor_title">مراقب الحسابات البديلة</string>
     <string name="alt_monitor_topbar_badge">البدائل · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">فتح مراقب الحسابات البديلة</string>
-    <string name="alt_monitor_topbar_badge_unread">البدائل · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="zero">%1$d غير مقروءة</item>
         <item quantity="one">%1$d غير مقروءة</item>
@@ -328,9 +327,20 @@
     <string name="group_notice_hide">إخفاء</string>
     <string name="group_notice_loading">جارٍ تحميل الإشعار…</string>
     <string name="group_notice_no_subject">(بدون موضوع)</string>
+    <string name="group_notices_digest_banner_action">فتح الإشعارات</string>
+    <string name="group_notices_digest_banner_empty">تصفّح الإشعارات المؤرشفة وهدايا المجموعات عبر جميع المجموعات المنضم إليها.</string>
+    <string name="group_notices_digest_banner_summary">%1$d إشعارات · %2$d غير مقروءة · %3$d بمرفقات</string>
+    <string name="group_notices_digest_banner_title">ملخص إشعارات المجموعات</string>
+    <string name="group_notices_digest_cached_status">عرض الإشعارات المخزنة مؤقتًا</string>
+    <string name="group_notices_digest_empty">لا توجد إشعارات مجموعات بعد. اضغط على تحديث لتحميل أحدث الإشعارات من مجموعاتك.</string>
+    <string name="group_notices_digest_refresh_progress">جارٍ تحديث %1$d من %2$d مجموعات…</string>
+    <string name="group_notices_digest_title">جميع إشعارات المجموعات (%1$d)</string>
+    <string name="group_notices_digest_unread_badge">غير مقروء</string>
+    <string name="group_notices_digest_updated_at">آخر تحديث %1$s</string>
     <string name="group_notices_empty_filter">لا توجد إشعارات تطابق عامل التصفية الحالي.</string>
     <string name="group_notices_filter_attachments">المرفقات</string>
     <string name="group_notices_filter_reset">مسح عوامل التصفية</string>
+    <string name="group_notices_filter_unread">غير مقروء</string>
     <string name="group_notices_refresh_cd">تحديث إشعارات المجموعة</string>
     <string name="group_notices_search_clear_cd">مسح بحث الإشعارات</string>
     <string name="group_notices_search_placeholder">البحث في الإشعارات…</string>
@@ -701,7 +711,14 @@
     <string name="social_accounts_grid_active">%1$s · نشطة</string>
     <string name="social_accounts_remove_resident_cd">إزالة %1$s</string>
     <string name="social_accounts_saved_password_cd">كلمة مرور محفوظة</string>
-    <string name="social_alt_monitor_limit_reached">يمكن مراقبة ما يصل إلى حسابين بديلين في وقت واحد.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="zero">الحد الأقصى للحسابات البديلة التي يمكن مراقبتها في وقت واحد: %1$d.</item>
+        <item quantity="one">يمكن مراقبة حساب بديل واحد على الأكثر في وقت واحد (%1$d).</item>
+        <item quantity="two">يمكن مراقبة حسابين بديلين على الأكثر في وقت واحد (%1$d).</item>
+        <item quantity="few">يمكن مراقبة ما يصل إلى %1$d حسابات بديلة في وقت واحد.</item>
+        <item quantity="many">يمكن مراقبة ما يصل إلى %1$d حسابًا بديلًا في وقت واحد.</item>
+        <item quantity="other">يمكن مراقبة ما يصل إلى %1$d حساب بديل في وقت واحد.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">احفظ كلمة مرور هذا الحساب لمراقبته في الخلفية.</string>
     <string name="social_alt_monitor_tos_required">اقبل شروط خدمة هذه الشبكة قبل المراقبة.</string>
     <string name="social_alt_switch_biometric_cancelled">تم إلغاء الفتح بالقياسات الحيوية. تم إلغاء تبديل الحساب.</string>

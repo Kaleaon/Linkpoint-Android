@@ -1,0 +1,697 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupNoticeDigestRefreshState
+import app.linkpoint.core.model.NoticeAttachmentState
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import java.util.Locale
+import java.util.UUID
+
+@Composable
+internal fun GroupsNoticesDigestSubView(
+    host: ViewerHost,
+    groups: List<GroupInfo>,
+    mergedNotices: List<GroupNoticeDigestItem>,
+    refreshState: GroupNoticeDigestRefreshState,
+    cachedLastRefreshedAtMs: Long?,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    uiScope: CoroutineScope,
+) {
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var attachmentsOnly by rememberSaveable { mutableStateOf(false) }
+    var unreadOnly by rememberSaveable { mutableStateOf(false) }
+    var sortMode by rememberSaveable { mutableStateOf(GroupNoticeSortMode.DATE_DESC) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var selectedGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedGroupFilter = remember(selectedGroupFilterId) {
+        selectedGroupFilterId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+    }
+    var expandedNoticeId by remember { mutableStateOf<UUID?>(null) }
+    var loadingNoticeId by remember { mutableStateOf<UUID?>(null) }
+    var noticeLoadError by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var noticeLoadAttempt by remember { mutableIntStateOf(0) }
+    var autoRefreshTriggered by remember { mutableStateOf(false) }
+
+    val noticeLoadFailedMsg = stringResource(R.string.group_notice_load_failed)
+    val noticeLoadTimeoutMsg = stringResource(R.string.group_notice_load_timeout)
+
+    val liveNoticeById = remember(mergedNotices) {
+        mergedNotices.mapNotNull { item -> item.liveNotice?.let { item.noticeId to it } }.toMap()
+    }
+
+    fun requestNoticeBodySafe(noticeId: UUID) {
+        noticeLoadError = null
+        loadingNoticeId = noticeId
+        noticeLoadAttempt++
+        var errorMsg: String? = null
+        val dispatched = try {
+            runConnectedSessionAction(
+                session = host.session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { errorMsg = it },
+            ) {
+                host.session.requestGroupNoticeBody(noticeId)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            errorMsg = e.toUserFacingError(ctx, fallbackMessage = noticeLoadFailedMsg)
+            false
+        }
+        if (!dispatched) {
+            loadingNoticeId = null
+            noticeLoadError = noticeId to (errorMsg ?: noticeLoadFailedMsg)
+        }
+    }
+
+    // Trigger one paced background refresh on first open while connected if not refreshed yet.
+    LaunchedEffect(isConnected, groups.size, refreshState.lastRefreshedAtMs) {
+        if (isConnected && !autoRefreshTriggered && groups.isNotEmpty() &&
+            refreshState.lastRefreshedAtMs == null && !refreshState.isRefreshing
+        ) {
+            autoRefreshTriggered = true
+            val _ = host.session.refreshGroupNoticeDigest()
+        }
+    }
+
+    LaunchedEffect(loadingNoticeId, noticeLoadError, liveNoticeById) {
+        val target = loadingNoticeId
+        if (target != null && liveNoticeById.containsKey(target)) {
+            loadingNoticeId = null
+        }
+        val failedTarget = noticeLoadError?.first
+        if (failedTarget != null && liveNoticeById.containsKey(failedTarget)) {
+            noticeLoadError = null
+        }
+    }
+
+    LaunchedEffect(loadingNoticeId, noticeLoadAttempt) {
+        val target = loadingNoticeId ?: return@LaunchedEffect
+        delay(GROUP_INLINE_LOAD_TIMEOUT_MS)
+        if (loadingNoticeId == target && !liveNoticeById.containsKey(target)) {
+            loadingNoticeId = null
+            noticeLoadError = target to noticeLoadTimeoutMsg
+        }
+    }
+
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val filteredNotices = remember(
+        mergedNotices,
+        searchQuery,
+        selectedGroupFilter,
+        attachmentsOnly,
+        unreadOnly,
+        sortMode,
+        activeLocaleTags,
+        defaultLocale,
+    ) {
+        GroupNoticeSortFilter.filterAndSortDigest(
+            items = mergedNotices,
+            query = searchQuery,
+            groupIdFilter = selectedGroupFilter,
+            attachmentsOnly = attachmentsOnly,
+            unreadOnly = unreadOnly,
+            sortMode = sortMode,
+            locale = defaultLocale,
+        )
+    }
+
+    val groupChipEntries = remember(mergedNotices, groups) {
+        val counts = LinkedHashMap<UUID, Int>()
+        val names = LinkedHashMap<UUID, String>()
+        for (g in groups) {
+            if (g.name.isNotBlank() && g.name != "—") {
+                names[g.id] = g.name
+            }
+        }
+        for (item in mergedNotices) {
+            counts[item.groupId] = (counts[item.groupId] ?: 0) + 1
+            if (item.groupId !in names && item.groupName.isNotBlank() && item.groupName != "—") {
+                names[item.groupId] = item.groupName
+            }
+        }
+        counts.entries
+            .sortedByDescending { it.value }
+            .map { (id, count) -> Triple(id, names[id] ?: "—", count) }
+    }
+
+    val effectiveUpdatedAtMs = refreshState.lastRefreshedAtMs ?: cachedLastRefreshedAtMs
+    val formattedUpdatedAt = remember(effectiveUpdatedAtMs, activeLocaleTags, defaultLocale) {
+        effectiveUpdatedAtMs?.let { GroupNoticeSortFilter.formatTimestampMs(it, locale = defaultLocale) }
+    }
+
+    ResponsiveLazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("groups_notices_digest_list"),
+        maxWidth = 760.dp,
+        applyShellOverlayBottomPadding = true,
+    ) {
+        item(key = "digest_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.group_notices_digest_title, mergedNotices.size),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.primary,
+                        modifier = Modifier.testTag("groups_digest_title"),
+                    )
+                    val statusText = when {
+                        refreshState.isRefreshing -> stringResource(
+                            R.string.group_notices_digest_refresh_progress,
+                            refreshState.completedGroups,
+                            refreshState.totalGroups,
+                        )
+
+                        formattedUpdatedAt != null -> stringResource(
+                            R.string.group_notices_digest_updated_at,
+                            formattedUpdatedAt,
+                        )
+
+                        mergedNotices.any { it.fromCache } -> stringResource(
+                            R.string.group_notices_digest_cached_status,
+                        )
+
+                        else -> null
+                    }
+                    if (statusText != null) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("groups_digest_status"),
+                        )
+                    }
+                }
+                ThemedIconButton(
+                    onClick = {
+                        val _ = runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                        ) {
+                            val _ = host.session.refreshGroupNoticeDigest()
+                        }
+                    },
+                    enabled = isConnected,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("groups_digest_refresh_button"),
+                ) {
+                    if (refreshState.isRefreshing) {
+                        CrystalLoader(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .testTag("groups_digest_refresh_progress"),
+                            variant = CrystalLoaderVariant.Inline,
+                            contentDescription = null,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Refresh,
+                            contentDescription = stringResource(R.string.group_notices_refresh_cd),
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "digest_controls") {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.group_notices_search_placeholder)) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            ThemedIconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("groups_digest_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.group_notices_search_clear_cd),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("groups_digest_search_input"),
+                )
+
+                ThemedFlowActionRow {
+                    ThemedChip(
+                        selected = attachmentsOnly,
+                        onClick = { attachmentsOnly = !attachmentsOnly },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = LinkpointIcons.Comms.Attach,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        label = { Text(stringResource(R.string.group_notices_filter_attachments)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("groups_digest_attachments_filter_chip"),
+                    )
+                    ThemedChip(
+                        selected = unreadOnly,
+                        onClick = { unreadOnly = !unreadOnly },
+                        label = { Text(stringResource(R.string.group_notices_filter_unread)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("groups_digest_unread_filter_chip"),
+                    )
+                    Box {
+                        val sortLabelRes = when (sortMode) {
+                            GroupNoticeSortMode.DATE_DESC -> R.string.group_notices_sort_date_desc
+                            GroupNoticeSortMode.DATE_ASC -> R.string.group_notices_sort_date_asc
+                            GroupNoticeSortMode.SUBJECT_ASC -> R.string.group_notices_sort_subject_asc
+                            GroupNoticeSortMode.SENDER_ASC -> R.string.group_notices_sort_sender_asc
+                        }
+                        ThemedChip(
+                            selected = sortMode != GroupNoticeSortMode.DATE_DESC,
+                            onClick = { sortMenuExpanded = true },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.System.Sliders,
+                                    contentDescription = stringResource(R.string.group_notices_sort_cd),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = { Text(stringResource(sortLabelRes)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("groups_digest_sort_button"),
+                        )
+                        ThemedDropdownMenu(
+                            expanded = sortMenuExpanded,
+                            onDismissRequest = { sortMenuExpanded = false },
+                        ) {
+                            GroupNoticeSortMode.entries.forEach { mode ->
+                                val modeLabelRes = when (mode) {
+                                    GroupNoticeSortMode.DATE_DESC -> R.string.group_notices_sort_date_desc
+                                    GroupNoticeSortMode.DATE_ASC -> R.string.group_notices_sort_date_asc
+                                    GroupNoticeSortMode.SUBJECT_ASC -> R.string.group_notices_sort_subject_asc
+                                    GroupNoticeSortMode.SENDER_ASC -> R.string.group_notices_sort_sender_asc
+                                }
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(modeLabelRes)) },
+                                    trailingIcon = if (sortMode == mode) {
+                                        { Icon(LinkpointIcons.Status.Confirm, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    selected = sortMode == mode,
+                                    onClick = {
+                                        sortMode = mode
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag(
+                                        "groups_digest_sort_option_${mode.name.lowercase(Locale.ROOT)}",
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (groupChipEntries.size > 1 || selectedGroupFilter != null) {
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
+                    ) {
+                        ThemedChip(
+                            selected = selectedGroupFilter == null,
+                            onClick = { selectedGroupFilterId = null },
+                            label = { Text(stringResource(R.string.social_info_all)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("groups_digest_group_chip_all"),
+                        )
+                        groupChipEntries.forEach { (groupId, groupName, count) ->
+                            ThemedChip(
+                                selected = selectedGroupFilter == groupId,
+                                onClick = {
+                                    selectedGroupFilterId = if (selectedGroupFilter == groupId) {
+                                        null
+                                    } else {
+                                        groupId.toString()
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = "${LocaleFormatters.isolateBidi(groupName)} ($count)",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("groups_digest_group_chip_$groupId"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (mergedNotices.isEmpty()) {
+            item(key = "digest_empty") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                        .testTag("groups_digest_empty_state"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.group_notices_digest_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        } else if (filteredNotices.isEmpty()) {
+            item(key = "digest_empty_filter") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                        .testTag("groups_digest_empty_filter_state"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.group_notices_empty_filter),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    ThemedButton(
+                        onClick = {
+                            searchQuery = ""
+                            attachmentsOnly = false
+                            unreadOnly = false
+                            selectedGroupFilterId = null
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("groups_digest_filter_reset_button"),
+                    ) {
+                        Text(stringResource(R.string.group_notices_filter_reset))
+                    }
+                }
+            }
+        } else {
+            items(filteredNotices, key = { it.noticeId }) { item ->
+                val isExpanded = expandedNoticeId == item.noticeId
+                val isLoading = loadingNoticeId == item.noticeId
+                val loadedNotice = item.liveNotice
+                val noticeError = noticeLoadError?.takeIf { it.first == item.noticeId }?.second
+                val formattedDate = remember(item.timestampMs, activeLocaleTags, defaultLocale) {
+                    GroupNoticeSortFilter.formatTimestampMs(item.timestampMs, locale = defaultLocale)
+                }
+                val attachmentLabel = if (item.hasAttachment) {
+                    val base = item.attachmentName
+                        ?: item.attachmentTypeLabel
+                        ?: stringResource(R.string.group_notice_attachment_generic)
+                    when (item.attachmentState) {
+                        NoticeAttachmentState.ACCEPTED ->
+                            "$base · ${stringResource(R.string.social_info_saved_to_inventory)}"
+
+                        NoticeAttachmentState.DECLINED ->
+                            "$base · ${stringResource(R.string.social_info_declined)}"
+
+                        NoticeAttachmentState.AVAILABLE -> base
+                    }
+                } else {
+                    null
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        shape = MaterialTheme.shapes.small,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = if (isExpanded) {
+                            cs.primary.copy(alpha = 0.65f)
+                        } else {
+                            cs.outlineVariant
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("groups_digest_row_${item.noticeId}")
+                            .audioClickable(role = Role.Button) {
+                                host.markDigestNoticeRead(item.noticeId)
+                                if (isExpanded) {
+                                    expandedNoticeId = null
+                                    if (loadingNoticeId == item.noticeId) {
+                                        loadingNoticeId = null
+                                    }
+                                    if (noticeLoadError?.first == item.noticeId) {
+                                        noticeLoadError = null
+                                    }
+                                } else {
+                                    expandedNoticeId = item.noticeId
+                                    if (loadedNotice == null) {
+                                        requestNoticeBodySafe(item.noticeId)
+                                    } else {
+                                        loadingNoticeId = null
+                                        if (noticeLoadError?.first == item.noticeId) {
+                                            noticeLoadError = null
+                                        }
+                                    }
+                                }
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(LocalLinkpointDensity.current.listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            Icon(
+                                LinkpointIcons.Comms.GroupNotice,
+                                contentDescription = null,
+                                tint = if (!item.isRead) cs.primary else cs.onSurfaceVariant,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = LocaleFormatters.isolateBidi(item.groupName.ifBlank { "—" }),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = cs.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f, fill = false)
+                                            .testTag("groups_digest_group_${item.noticeId}"),
+                                    )
+                                    if (!item.isRead) {
+                                        Text(
+                                            text = stringResource(R.string.group_notices_digest_unread_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = cs.tertiary,
+                                            modifier = Modifier.testTag("groups_digest_unread_badge_${item.noticeId}"),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = item.subject.ifBlank {
+                                        stringResource(R.string.group_notice_no_subject)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (!item.isRead) FontWeight.Bold else FontWeight.Medium,
+                                )
+                                val senderText = stringResource(
+                                    R.string.social_info_by_sender,
+                                    LocaleFormatters.isolateBidi(item.fromName.ifBlank { "—" }),
+                                )
+                                val metaText = if (formattedDate != null) {
+                                    "$senderText · $formattedDate"
+                                } else {
+                                    senderText
+                                }
+                                Text(
+                                    text = metaText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("groups_digest_meta_${item.noticeId}"),
+                                )
+                                if (attachmentLabel != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Comms.Attach,
+                                            contentDescription = null,
+                                            tint = cs.secondary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = attachmentLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.secondary,
+                                            modifier = Modifier.testTag("groups_digest_attachment_${item.noticeId}"),
+                                        )
+                                    }
+                                }
+                            }
+                            if (isLoading) {
+                                CrystalLoader(
+                                    modifier = Modifier.size(16.dp),
+                                    variant = CrystalLoaderVariant.Inline,
+                                    contentDescription = null,
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(
+                                        if (isExpanded) {
+                                            R.string.group_notice_hide
+                                        } else {
+                                            R.string.social_info_read
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.primary,
+                                )
+                            }
+                        }
+                    }
+
+                    if (isExpanded) {
+                        if (loadedNotice != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("groups_digest_inline_body_${item.noticeId}"),
+                            ) {
+                                GroupNoticeCard(
+                                    notice = loadedNotice,
+                                    host = host,
+                                    exportScope = uiScope,
+                                    showGroupName = true,
+                                )
+                            }
+                        } else if (isLoading) {
+                            LinkpointLoadingState(
+                                layout = LinkpointLoadingLayout.Inline,
+                                size = 16.dp,
+                                label = stringResource(R.string.group_notice_loading),
+                                labelStyle = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                                    .testTag("groups_digest_inline_loading_${item.noticeId}"),
+                            )
+                        } else if (noticeError != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                                    .testTag("groups_digest_inline_error_${item.noticeId}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            ) {
+                                Text(
+                                    text = noticeError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.error,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ThemedButton(
+                                    onClick = { requestNoticeBodySafe(item.noticeId) },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("groups_digest_retry_${item.noticeId}"),
+                                ) {
+                                    Text(stringResource(R.string.action_retry))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

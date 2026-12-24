@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,12 +15,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.AssetUploadQuote
@@ -29,6 +37,9 @@ import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.core.scene.MeshPhysicsDecompositionMode
 import app.linkpoint.core.scene.MeshPhysicsShapeMode
 import app.linkpoint.core.scene.MeshUploadOptions
+import app.linkpoint.viewer.PendingInboundUpload
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -281,5 +292,57 @@ class MeshUploadStudioComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("mesh_studio_tab_options").assertIsDisplayed()
         composeRule.onNodeWithTag("collada_convert_yup_switch").assertDoesNotExist()
+    }
+
+    @Test
+    fun assetUploadScreenConstrainedImageRetainsEncodedAssetAcrossMemoryTrims() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("asset_upload_constrained_trim_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(sp, deviceTierDefaults = DeviceTierDefaults.CONSTRAINED))
+        assertEquals(256, host.session.localTextures.maxDimension)
+
+        val tempDir = File(app.cacheDir, "upload_constrained_test_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val stagedFile = File(tempDir, "hero_512.png")
+        val bmp = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+        try {
+            FileOutputStream(stagedFile).use { out ->
+                val _ = bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+
+        try {
+            host.pendingInboundUpload.value = PendingInboundUpload.StagedImage(
+                filePath = stagedFile.absolutePath,
+                displayName = "hero_512.png",
+                sourceAppLabel = "Test",
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("dark")) {
+                    AssetUploadScreen(host = host)
+                }
+            }
+
+            // Wait for constrained image ingestion to finish and verify 256x256 J2C encoding notice
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("256×256", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithText("256×256", substring = true).performScrollTo().assertIsDisplayed()
+
+            // Both trim levels must leave the staged single asset and preview intact.
+            for (tier in listOf(MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE)) {
+                host.trimMemory(tier)
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("upload_status_notice")
+                    .performScrollTo()
+                    .assertTextContains("256×256", substring = true)
+                    .assertIsDisplayed()
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
     }
 }

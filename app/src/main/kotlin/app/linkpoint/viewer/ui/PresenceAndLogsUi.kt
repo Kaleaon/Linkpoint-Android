@@ -74,7 +74,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
-import app.linkpoint.viewer.CompanionSessionManager
 import app.linkpoint.viewer.CompanionStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -795,7 +794,7 @@ fun ChatLogHistorySheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val initialDisplayLimit = remember(host.deviceTier) { host.defaultChatLogDisplayWindow() }
-    var displayLimit by remember { mutableStateOf(initialDisplayLimit) }
+    var displayLimit by remember { mutableIntStateOf(initialDisplayLimit) }
     var window by remember {
         mutableStateOf(
             ChatLogWindow(
@@ -1360,6 +1359,8 @@ fun AltAccountSwitcherDialog(
 ) {
     val accounts by host.savedAccounts.collectAsStateWithLifecycle()
     val companionAlts by host.companionAlts.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val maxCompanionSessions = remember(deviceTier) { host.companionSessionManager.maxCompanionSessions() }
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
     val biometricUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
@@ -1526,7 +1527,7 @@ fun AltAccountSwitcherDialog(
                     val accountScope = profile.normalizedIdentity()
                     val isMonitored = companionAlts.any { it.accountScope == accountScope }
                     val monitorDisabled =
-                        !isMonitored && companionAlts.size >= CompanionSessionManager.MAX_COMPANION_SESSIONS
+                        !isMonitored && companionAlts.size >= maxCompanionSessions
                     val gridLabel = Grid.byKey(profile.gridKey, customGrids).label
                     val hasSavedPwd =
                         host.prefs
@@ -1558,9 +1559,9 @@ fun AltAccountSwitcherDialog(
                                         }
 
                                         is CompanionStartResult.LimitReached -> {
-                                            biometricSwitchError = context.getString(
-                                                R.string.social_alt_monitor_limit_reached,
-                                                CompanionSessionManager.MAX_COMPANION_SESSIONS,
+                                            biometricSwitchError = companionAltLimitMessage(
+                                                context = context,
+                                                limit = maxCompanionSessions,
                                             )
                                         }
 
