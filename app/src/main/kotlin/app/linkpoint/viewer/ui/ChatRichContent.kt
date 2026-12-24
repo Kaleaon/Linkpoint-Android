@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -117,6 +115,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -465,7 +464,7 @@ private fun LandmarkMapFallbackPanel(
             }
             .padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("landmark_card_fallback_panel"),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
@@ -562,7 +561,7 @@ internal fun LandmarkCard(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             Text(
                                 text = destination.region,
@@ -583,7 +582,7 @@ internal fun LandmarkCard(
                                     modifier = Modifier
                                         .clip(MaterialTheme.shapes.extraSmall)
                                         .background(cs.surfaceContainerLow)
-                                        .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall)
+                                        .themedBorder(width = 1.dp, color = cs.outlineVariant, shape = MaterialTheme.shapes.extraSmall)
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                         .testTag("landmark_card_maturity_badge"),
                                 )
@@ -649,7 +648,7 @@ internal fun LandmarkCard(
                             } else {
                                 null
                             },
-                            border = if (isSaved) BorderStroke(1.dp, cs.primary) else null,
+                            border = if (isSaved) look.borderStroke(color = cs.primary, width = 1.dp, enforceContrast = false) else null,
                             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

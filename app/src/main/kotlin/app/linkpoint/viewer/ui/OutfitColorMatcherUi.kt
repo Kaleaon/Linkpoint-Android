@@ -102,7 +102,7 @@ internal fun OutfitColorSwatchFilterBar(
             .fillMaxWidth()
             .selectableGroup()
             .testTag("${testTagPrefix}_color_filter_bar"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onMatchColorClick != null) {
@@ -174,7 +174,7 @@ internal fun OutfitColorSwatchFilterBar(
                         .background(Color(presetOpaque))
                         .themedBorder(
                             width = 1.dp,
-                            color = cs.outlineVariant.copy(alpha = 0.5f),
+                            color = cs.outlineVariant,
                             shape = swatchShape,
                         ),
                 )
@@ -212,7 +212,7 @@ internal fun OutfitDominantPaletteRow(
     ) {
         Row(
             modifier = Modifier.semantics { contentDescription = dotsDescription },
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (argb in dominantColors.take(maxDots)) {
@@ -223,7 +223,7 @@ internal fun OutfitDominantPaletteRow(
                         .background(Color(OutfitColorPalette.toOpaqueArgb(argb)))
                         .themedBorder(
                             width = 0.5.dp,
-                            color = cs.outlineVariant.copy(alpha = 0.6f),
+                            color = cs.outlineVariant,
                             shape = swatchShape,
                         ),
                 )
@@ -287,8 +287,8 @@ internal fun ManualColorSwatchPickerDialog(
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 for ((key, argb) in EXTENDED_MANUAL_SWATCHES) {
                     val opaque = OutfitColorPalette.toOpaqueArgb(argb)
@@ -331,7 +331,7 @@ internal fun ManualColorSwatchPickerDialog(
                                 .background(Color(opaque))
                                 .themedBorder(
                                     width = 1.dp,
-                                    color = cs.outlineVariant.copy(alpha = 0.6f),
+                                    color = cs.outlineVariant,
                                     shape = swatchShape,
                                 ),
                         )

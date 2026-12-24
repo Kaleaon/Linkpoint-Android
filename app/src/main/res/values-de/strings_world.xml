@@ -1485,7 +1485,10 @@
     <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Die Studio-Plandatei überschreitet das Limit von %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Das Rezzen von Prim \"%1$s\" wurde von der Viewer-Sitzung blockiert.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierte eingebettete Asset-Daten fehlen. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierter eingebetteter Asset-Datensatz fehlt. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</item>
+        <item quantity="other">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierte eingebettete Asset-Datensätze fehlen. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rezzen fehlgeschlagen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt.</item>
@@ -2014,7 +2017,7 @@
     <string name="world_build_studio_prev_part">Vorheriges Teil</string>
     <string name="world_build_studio_price_l">Preis (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
-    <string name="world_build_studio_prim_type_sculpted">Geformt (Sculpt)</string>
+    <string name="world_build_studio_prim_type_sculpted">Skulptiert</string>
     <string name="world_build_studio_profile_cut_begin">Profilschnitt Beginn</string>
     <string name="world_build_studio_profile_cut_end">Profilschnitt Ende</string>
     <string name="world_build_studio_quick_permissions">Schnelle Berechtigungen</string>
@@ -2104,18 +2107,18 @@
         <item quantity="one">%1$d Skript in %2$s gestoppt</item>
         <item quantity="other">%1$d Skripte in %2$s gestoppt</item>
     </plurals>
-    <string name="world_build_studio_sculpt_apply">Sculpt-Parameter anwenden</string>
+    <string name="world_build_studio_sculpt_apply">Skulpturparameter anwenden</string>
     <string name="world_build_studio_sculpt_invert">Invertieren</string>
-    <string name="world_build_studio_sculpt_map_label">Sculpt-Map-Textur</string>
-    <string name="world_build_studio_sculpt_map_pick">Textur wählen</string>
-    <string name="world_build_studio_sculpt_map_picker_title">Sculpt-Map-Textur wählen</string>
+    <string name="world_build_studio_sculpt_map_label">Skulpturtextur</string>
+    <string name="world_build_studio_sculpt_map_pick">Textur auswählen</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Skulpturtextur auswählen</string>
     <string name="world_build_studio_sculpt_mirror">Spiegeln</string>
-    <string name="world_build_studio_sculpt_status_updated">Sculpt-Parameter-Aktualisierung gesendet</string>
-    <string name="world_build_studio_sculpt_stitching">Nahtart</string>
+    <string name="world_build_studio_sculpt_status_updated">Aktualisierung der Skulpturparameter gesendet</string>
+    <string name="world_build_studio_sculpt_stitching">Nahttyp</string>
     <string name="world_build_studio_sculpt_stitching_cylinder">Zylinder</string>
     <string name="world_build_studio_sculpt_stitching_plane">Ebene</string>
     <string name="world_build_studio_sculpt_stitching_sphere">Kugel</string>
-    <string name="world_build_studio_sculpt_stitching_torus">Ring (Torus)</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Torus</string>
     <string name="world_build_studio_select_movable_only_label">Nur bewegliche Objekte auswählen</string>
     <string name="world_build_studio_select_movable_only_summary">Gesperrte oder unbewegliche Objekte überspringen</string>
     <string name="world_build_studio_select_owned_only_label">Nur eigene Objekte auswählen</string>
@@ -2126,7 +2129,7 @@
         <item quantity="other">%1$d Prims ausgewählt · Wurzel #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Verkauf festlegen</string>
-    <string name="world_build_studio_shape_mesh_read_only">Hochgeladene Mesh-Objekte besitzen schreibgeschützte Formgeometrie und können hier nicht geändert werden.</string>
+    <string name="world_build_studio_shape_mesh_read_only">Hochgeladene Mesh-Objekte haben eine schreibgeschützte Formgeometrie und können hier nicht geändert werden.</string>
     <string name="world_build_studio_shininess">Glanz</string>
     <string name="world_build_studio_shininess_high">Hoch</string>
     <string name="world_build_studio_shininess_low">Niedrig</string>
@@ -2312,7 +2315,10 @@
     <string name="world_command_palette_kill_switch_banner">Der Not-Aus ist aktiv. Alle Befehlsausführungen sind deaktiviert, bis er im Agenten-Kontrollzentrum wieder freigegeben wird.</string>
     <string name="world_command_palette_listening">Hört zu… Befehl sprechen</string>
     <string name="world_command_palette_listening_muted_voice">Hört zu… Raumstimme vorübergehend stummgeschaltet</string>
-    <string name="world_command_palette_matches_announcement">%1$d Treffer. Bester Treffer: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d Treffer. Bester Treffer: %2$s</item>
+        <item quantity="other">%1$d Treffer. Bester Treffer: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Keine passenden Befehle</string>
     <string name="world_command_palette_routine_started">Routine gestartet: %1$s</string>
     <string name="world_command_palette_run">Ausführen</string>
@@ -2901,7 +2907,10 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Maximale #include-Tiefe (%1$d) beim Einbinden von \"%2$s\" überschritten</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Maximale Gesamtanzahl an #include-Expansionen (%1$d) beim Einbinden von \"%2$s\" überschritten</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Maximale Anzahl Makroexpansionen (%1$d) beim Expandieren von %2$s überschritten</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Vorverarbeitete Skriptgröße (%1$d Bytes) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">Vorverarbeitete Skriptgröße (%1$d Byte) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</item>
+        <item quantity="other">Vorverarbeitete Skriptgröße (%1$d Bytes) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Doppeltes default:-Label in switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">\'{\' nach switch(%1$s) erwartet</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Nicht abgeschlossener switch-Block (\'}\' fehlt)</string>
@@ -3421,7 +3430,15 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Nicht unterstützter Asset-Typ für .oxp-Export</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Export gestoppt: %1$s überschreitet das Limit von %2$d MB pro Asset für dieses Gerät.</string>
     <string name="world_oxp_backup_export_button">.oxp exportieren</string>
-    <string name="world_oxp_backup_failed_downloads_detail">%1$d Assets und %2$d Inhaltselemente konnten nicht heruntergeladen werden.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">%1$d Asset konnte nicht heruntergeladen werden</item>
+        <item quantity="other">%1$d Assets konnten nicht heruntergeladen werden</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">%1$d Inhaltselement konnte nicht heruntergeladen werden</item>
+        <item quantity="other">%1$d Inhaltselemente konnten nicht heruntergeladen werden</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Export fehlgeschlagen (%1$d von %2$d Assets heruntergeladen): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Erlaubte Skripte, Notizkarten, Sounds und Animationen einbinden</string>
     <string name="world_oxp_backup_include_contents_title">Objektinhalte einschließen</string>

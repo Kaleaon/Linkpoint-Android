@@ -837,13 +837,19 @@
     <string name="group_preferences_subtitle">이 그룹에 대한 알림 및 프로필 목록 관리</string>
     <string name="group_preferences_title">계정 설정</string>
     <string name="group_role_abilities_clear">지우기</string>
-    <string name="group_role_abilities_count">%2$d개 중 %1$d개 사용 중</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="other">%2$d개 중 %1$d개 사용 중</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">사용 중만</string>
     <string name="group_role_abilities_heading">권한</string>
     <string name="group_role_abilities_no_matches">필터와 일치하는 권한이 없습니다.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d개 더</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="other">+%1$d개 더</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">권한 검색 지우기</string>
-    <string name="group_role_abilities_search_placeholder">%1$d개 권한 검색…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="other">%1$d개 권한 검색…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">모두 선택</string>
     <string name="group_role_action_delete">삭제</string>
     <string name="group_role_action_edit">편집</string>
@@ -1801,20 +1807,20 @@
     <string name="outfits_collapse_contents_cd">의상 구성 숨기기</string>
     <string name="outfits_color_dominant_dots_cd">의상의 주요 색상</string>
     <string name="outfits_color_filter_empty">이 색상 견본과 일치하는 저장된 의상이 없습니다.</string>
-    <string name="outfits_color_manual_picker_subtitle">지각적 색상 유사도로 의상을 필터링할 색상 견본을 선택하세요.</string>
+    <string name="outfits_color_manual_picker_subtitle">색상 견본을 선택하여 지각적 색상 유사도로 의상을 필터링합니다.</string>
     <string name="outfits_color_manual_picker_title">색상 견본 선택</string>
-    <string name="outfits_color_manual_swatch_fallback">색상 견본 수동 선택</string>
+    <string name="outfits_color_manual_swatch_fallback">견본 수동 선택</string>
     <string name="outfits_color_match_button">색상 맞추기</string>
-    <string name="outfits_color_match_button_cd">카메라로 실제 색상을 샘플링하여 의상 매칭</string>
-    <string name="outfits_color_match_percent">%1$d%% 일치</string>
+    <string name="outfits_color_match_button_cd">카메라로 실제 색상을 추출하여 어울리는 의상 찾기</string>
+    <string name="outfits_color_match_percent">일치율 %1$d%%</string>
     <string name="outfits_color_swatch_charcoal">차콜</string>
     <string name="outfits_color_swatch_clear_cd">색상 필터 지우기</string>
     <string name="outfits_color_swatch_cobalt">코발트</string>
-    <string name="outfits_color_swatch_crimson">크림슨</string>
-    <string name="outfits_color_swatch_emerald">딥 에메랄드</string>
-    <string name="outfits_color_swatch_gold">골드</string>
+    <string name="outfits_color_swatch_crimson">진홍색</string>
+    <string name="outfits_color_swatch_emerald">진한 에메랄드</string>
+    <string name="outfits_color_swatch_gold">금색</string>
     <string name="outfits_color_swatch_ivory">아이보리</string>
-    <string name="outfits_color_swatch_sampled">샘플링됨 %1$s</string>
+    <string name="outfits_color_swatch_sampled">추출한 색상: %1$s</string>
     <string name="outfits_detach_all">모두 분리</string>
     <string name="outfits_detach_all_confirm_body">착용 중인 모든 신체 부착물을 한 번에 분리합니다. HUD와 RLVa로 잠긴 부착물은 유지됩니다.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">착용 중인 모든 신체 부착물과 HUD를 한 번에 분리합니다. RLVa로 잠긴 부착물은 유지됩니다.</string>
@@ -1827,37 +1833,59 @@
     <string name="outfits_diagnostics_section_title">외형 진단</string>
     <string name="outfits_empty_contents">이 의상에 웨어러블이나 부착물이 없습니다.</string>
     <string name="outfits_expand_contents_cd">의상 구성 보기</string>
-    <string name="outfits_hygiene_broken_links_row">깨진 링크 (%1$d)</string>
+    <string name="outfits_hygiene_broken_links_row">끊어진 링크 (%1$d)</string>
     <string name="outfits_hygiene_button">정리</string>
-    <string name="outfits_hygiene_button_cd">옷장 정리 검사 열기</string>
+    <string name="outfits_hygiene_button_cd">옷장 정리 점검 열기</string>
     <string name="outfits_hygiene_cancel">취소</string>
-    <string name="outfits_hygiene_clean_badge">이상 없음</string>
-    <string name="outfits_hygiene_cleaned_broken">깨진 링크 %1$d개를 제거했습니다.</string>
-    <string name="outfits_hygiene_cleaned_combined">깨진 링크 %1$d개를 제거하고 빈 폴더 %2$d개를 삭제했습니다.</string>
-    <string name="outfits_hygiene_cleaned_empty">빈 의상 폴더 %1$d개를 삭제했습니다.</string>
+    <string name="outfits_hygiene_clean_badge">문제 없음</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="other">깨진 링크 %1$d개를 제거했습니다.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="other">깨진 링크 %1$d개를 제거했습니다</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s. 또한 %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="other">빈 의상 폴더 %1$d개를 삭제했습니다.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="other">빈 의상 폴더 %1$d개를 삭제했습니다</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">옷장 정리 중…</string>
     <string name="outfits_hygiene_cleanup_failed">일부 옷장 정리 작업을 완료하지 못했습니다.</string>
-    <string name="outfits_hygiene_close_cd">옷장 정리 닫기</string>
+    <string name="outfits_hygiene_close_cd">옷장 정리 점검 닫기</string>
     <string name="outfits_hygiene_confirm_action">지금 정리</string>
-    <string name="outfits_hygiene_confirm_broken_body">내 의상에서 깨진 링크 %1$d개를 제거할까요? 활성 현재 의상 및 라이브러리 링크는 수정되지 않습니다.</string>
-    <string name="outfits_hygiene_confirm_combined_body">깨진 링크 %1$d개를 제거하고 빈 의상 폴더 %2$d개를 휴지통으로 이동할까요?</string>
-    <string name="outfits_hygiene_confirm_empty_body">빈 의상 폴더 %1$d개를 휴지통으로 이동할까요?</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="other">내 의상에서 깨진 링크 %1$d개를 제거하시겠습니까? 현재 착용 중인 의상과 라이브러리 링크는 수정되지 않습니다.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="other">깨진 링크 %1$d개를 제거하고</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="other">빈 의상 폴더 %1$d개를 휴지통으로 이동하시겠습니까?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="other">빈 의상 폴더 %1$d개를 휴지통으로 이동하시겠습니까</item>
+    </plurals>
     <string name="outfits_hygiene_confirm_title">옷장 정리 확인</string>
-    <string name="outfits_hygiene_crawl_incomplete">인벤토리 동기화가 진행 중입니다. 오탐을 방지하기 위해 모든 폴더 로드가 완료될 때까지 깨진 링크 검사를 대기합니다.</string>
+    <string name="outfits_hygiene_crawl_incomplete">인벤토리 동기화가 진행 중입니다. 잘못된 감지를 방지하기 위해 모든 폴더를 불러온 뒤 끊어진 링크를 검사합니다.</string>
     <string name="outfits_hygiene_delete_empty_folders">빈 폴더 삭제</string>
-    <string name="outfits_hygiene_duplicate_summary">일치하는 항목 %1$d개</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="other">일치하는 항목 %1$d개</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">중복 (%1$d)</string>
-    <string name="outfits_hygiene_empty_category">이 카테고리에서 문제가 발견되지 않았습니다.</string>
+    <string name="outfits_hygiene_empty_category">이 범주에서 문제가 발견되지 않았습니다.</string>
     <string name="outfits_hygiene_empty_folders_row">빈 폴더 (%1$d)</string>
     <plurals name="outfits_hygiene_issues_count">
         <item quantity="other">문제 %1$d개</item>
     </plurals>
-    <string name="outfits_hygiene_offline_hint">깨진 링크나 빈 폴더를 정리하려면 그리드에 연결하세요.</string>
-    <string name="outfits_hygiene_remove_broken_links">깨진 링크 제거</string>
+    <string name="outfits_hygiene_offline_hint">끊어진 링크나 빈 폴더를 정리하려면 그리드에 연결하세요.</string>
+    <string name="outfits_hygiene_remove_broken_links">끊어진 링크 제거</string>
     <string name="outfits_hygiene_review_clean">검토 및 정리</string>
     <string name="outfits_hygiene_title">옷장 정리</string>
-    <string name="outfits_hygiene_unworn_days">%1$d일 전 마지막 착용</string>
-    <string name="outfits_hygiene_unworn_never">착용 기록 없음</string>
+    <string name="outfits_hygiene_unworn_days">마지막 착용: %1$d일 전</string>
+    <string name="outfits_hygiene_unworn_never">착용한 적 없음</string>
     <string name="outfits_hygiene_unworn_row">90일 이상 미착용 (%1$d)</string>
     <string name="outfits_item_added">%1$s 추가됨</string>
     <string name="outfits_item_badge_in_trash">휴지통에 있음</string>

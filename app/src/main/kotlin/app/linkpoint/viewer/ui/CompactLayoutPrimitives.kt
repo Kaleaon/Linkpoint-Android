@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -24,37 +22,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
  */
 internal val COMPACT_VIEWPORT_HEIGHT_BREAKPOINT: Dp = 600.dp
 
-@SuppressLint("ConfigurationScreenWidthHeight")
-@Composable
-internal fun rememberEffectiveViewportWidthDp(): Dp {
-    val windowWidth = rememberWindowWidthDp()
-    val configWidth = LocalConfiguration.current.screenWidthDp.dp
-    return when {
-        windowWidth > 0.dp && configWidth > 0.dp -> minOf(windowWidth, configWidth)
-        windowWidth > 0.dp -> windowWidth
-        else -> configWidth
-    }
-}
-
-@SuppressLint("ConfigurationScreenWidthHeight")
-@Composable
-private fun rememberEffectiveViewportHeightDp(): Dp {
-    val windowHeight = rememberWindowHeightDp()
-    val configHeight = LocalConfiguration.current.screenHeightDp.dp
-    return when {
-        windowHeight > 0.dp && configHeight > 0.dp -> minOf(windowHeight, configHeight)
-        windowHeight > 0.dp -> windowHeight
-        else -> configHeight
-    }
-}
-
 /**
  * Returns `true` when the active window width is strictly below
  * [SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT] (`360.dp`).
  */
 @Composable
 internal fun rememberIsUltraCompactWidth(): Boolean {
-    val windowWidth = rememberEffectiveViewportWidthDp()
+    val windowWidth = rememberWindowWidthDp()
     return windowWidth > 0.dp && windowWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
 }
 
@@ -67,8 +41,8 @@ internal fun rememberIsCompactViewport(
     minWidth: Dp = SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT,
     minHeight: Dp = COMPACT_VIEWPORT_HEIGHT_BREAKPOINT,
 ): Boolean {
-    val windowWidth = rememberEffectiveViewportWidthDp()
-    val windowHeight = rememberEffectiveViewportHeightDp()
+    val windowWidth = rememberWindowWidthDp()
+    val windowHeight = rememberWindowHeightDp()
     return (windowWidth > 0.dp && windowWidth < minWidth) ||
         (windowHeight > 0.dp && windowHeight < minHeight)
 }
@@ -92,7 +66,7 @@ internal fun ViewportBoundedSheetBody(
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     body: @Composable ColumnScope.(listModifier: Modifier) -> Unit,
 ) {
-    val windowHeight = rememberEffectiveViewportHeightDp()
+    val windowHeight = rememberWindowHeightDp()
     val effectiveMaxHeight = if (windowHeight > 0.dp) {
         (windowHeight * maxViewportHeightFraction)
             .coerceAtMost(maxHeight)

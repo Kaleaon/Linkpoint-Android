@@ -1336,7 +1336,7 @@ class OfflineBuildStudioComposeRobolectricTest {
     @Test
     fun pfsRecoverBypassesConfirmationWhenSceneIsEmptyAndClean() {
         val tempDir = Files.createTempDirectory("offline-studio-recover-empty-ui-test").toFile()
-        val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         try {
             val assetStore = StudioLocalAssetStore(
                 projectDir = File(tempDir, "studio_local_assets"),
@@ -1392,7 +1392,7 @@ class OfflineBuildStudioComposeRobolectricTest {
     @Test
     fun pfsRecoverRequiresConfirmationWhenSceneHasPrimsAndEdits() {
         val tempDir = Files.createTempDirectory("offline-studio-recover-dirty-ui-test").toFile()
-        val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         try {
             val assetStore = StudioLocalAssetStore(
                 projectDir = File(tempDir, "studio_local_assets"),

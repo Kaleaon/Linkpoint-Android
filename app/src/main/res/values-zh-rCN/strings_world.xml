@@ -1419,7 +1419,9 @@
     <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
     <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">查看器会话阻止了生成图元“%1$s”。</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="other">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">等待模拟器返回“%1$s”的 ObjectUpdate 超时。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
@@ -1711,13 +1713,13 @@
     <string name="world_build_studio_grid_units_label">单位 (m)</string>
     <string name="world_build_studio_grid_units_range_error">请输入 0.01 到 5.0 之间的数值</string>
     <string name="world_build_studio_hide_uuid">隐藏 UUID</string>
-    <string name="world_build_studio_hole_size_x">孔洞大小 X</string>
-    <string name="world_build_studio_hole_size_y">孔洞大小 Y</string>
+    <string name="world_build_studio_hole_size_x">孔洞尺寸 X</string>
+    <string name="world_build_studio_hole_size_y">孔洞尺寸 Y</string>
     <string name="world_build_studio_hollow">镂空</string>
-    <string name="world_build_studio_hollow_shape">空心形状</string>
+    <string name="world_build_studio_hollow_shape">镂空形状</string>
     <string name="world_build_studio_hollow_shape_circle">圆形</string>
     <string name="world_build_studio_hollow_shape_default">默认</string>
-    <string name="world_build_studio_hollow_shape_square">方形</string>
+    <string name="world_build_studio_hollow_shape_square">正方形</string>
     <string name="world_build_studio_hollow_shape_triangle">三角形</string>
     <string name="world_build_studio_inspect">检查</string>
     <string name="world_build_studio_invalid_number_error">无效数字</string>
@@ -1933,7 +1935,7 @@
     <string name="world_build_studio_prev_part">上一个部件</string>
     <string name="world_build_studio_price_l">价格(L$)</string>
     <string name="world_build_studio_prim_number">图元 #%1$d</string>
-    <string name="world_build_studio_prim_type_sculpted">雕刻体</string>
+    <string name="world_build_studio_prim_type_sculpted">雕塑体</string>
     <string name="world_build_studio_profile_cut_begin">轮廓切割起点</string>
     <string name="world_build_studio_profile_cut_end">轮廓切割终点</string>
     <string name="world_build_studio_quick_permissions">快速权限</string>
@@ -2015,18 +2017,18 @@
     <plurals name="world_build_studio_scripts_stop_all_status">
         <item quantity="other">已停止 %2$s 中的 %1$d 个脚本</item>
     </plurals>
-    <string name="world_build_studio_sculpt_apply">应用雕刻参数</string>
+    <string name="world_build_studio_sculpt_apply">应用雕塑参数</string>
     <string name="world_build_studio_sculpt_invert">反转</string>
-    <string name="world_build_studio_sculpt_map_label">雕刻贴图纹理</string>
+    <string name="world_build_studio_sculpt_map_label">雕塑贴图纹理</string>
     <string name="world_build_studio_sculpt_map_pick">选择纹理</string>
-    <string name="world_build_studio_sculpt_map_picker_title">选择雕刻贴图纹理</string>
+    <string name="world_build_studio_sculpt_map_picker_title">选择雕塑贴图纹理</string>
     <string name="world_build_studio_sculpt_mirror">镜像</string>
-    <string name="world_build_studio_sculpt_status_updated">已发送雕刻参数更新</string>
-    <string name="world_build_studio_sculpt_stitching">拼接类型</string>
+    <string name="world_build_studio_sculpt_status_updated">已发送雕塑参数更新</string>
+    <string name="world_build_studio_sculpt_stitching">缝合类型</string>
     <string name="world_build_studio_sculpt_stitching_cylinder">圆柱</string>
     <string name="world_build_studio_sculpt_stitching_plane">平面</string>
     <string name="world_build_studio_sculpt_stitching_sphere">球体</string>
-    <string name="world_build_studio_sculpt_stitching_torus">圆环</string>
+    <string name="world_build_studio_sculpt_stitching_torus">圆环体</string>
     <string name="world_build_studio_select_movable_only_label">仅选择可移动物体</string>
     <string name="world_build_studio_select_movable_only_summary">跳过已锁定或不可移动的物体</string>
     <string name="world_build_studio_select_owned_only_label">仅选择我的物体</string>
@@ -2036,7 +2038,7 @@
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">套装销售</string>
-    <string name="world_build_studio_shape_mesh_read_only">已上传的网格对象具有只读形状几何体，无法在此修改。</string>
+    <string name="world_build_studio_shape_mesh_read_only">已上传的网格对象的形状几何体为只读，无法在此修改。</string>
     <string name="world_build_studio_shininess">光泽度</string>
     <string name="world_build_studio_shininess_high">高</string>
     <string name="world_build_studio_shininess_low">低</string>
@@ -2057,7 +2059,7 @@
     <string name="world_build_studio_size_x">大小 X</string>
     <string name="world_build_studio_size_y">大小 Y</string>
     <string name="world_build_studio_size_z">大小 Z</string>
-    <string name="world_build_studio_skew">倾斜</string>
+    <string name="world_build_studio_skew">斜切</string>
     <string name="world_build_studio_specular_color">高光颜色</string>
     <string name="world_build_studio_specular_map">高光贴图</string>
     <string name="world_build_studio_specular_uv">高光 UV</string>
@@ -2221,7 +2223,9 @@
     <string name="world_command_palette_kill_switch_banner">紧急终止开关已启用。在代理控制中心重新启用之前，所有命令执行均已禁用。</string>
     <string name="world_command_palette_listening">正在聆听…请说出命令</string>
     <string name="world_command_palette_listening_muted_voice">正在聆听…空间语音已暂时静音</string>
-    <string name="world_command_palette_matches_announcement">%1$d 个匹配项。最佳匹配：%2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="other">%1$d 个匹配项。最佳匹配：%2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">无匹配命令</string>
     <string name="world_command_palette_routine_started">已启动流程：%1$s</string>
     <string name="world_command_palette_run">运行</string>
@@ -2791,7 +2795,9 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">包含 \"%2$s\" 时超出最大 #include 深度（%1$d）</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">包含 \"%2$s\" 时超出 #include 总展开次数上限（%1$d）</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">展开 %2$s 时超出最大宏展开次数（%1$d）</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">预处理后的脚本大小（%1$d 字节）超出 %2$d 字节（64 KiB）的上传限制</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="other">预处理后的脚本大小（%1$d 字节）超出 %2$d 字节（64 KiB）的上传限制</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">switch(%1$s) 中存在重复的 default: 标签</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">switch(%1$s) 后缺少 \'{\'</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">未结束的 switch 块（缺少 \'}\'）</string>
@@ -3296,7 +3302,13 @@
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp 导出不支持此资产类型</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">导出已停止：%1$s 超出此设备的单资源 %2$d MB 限制。</string>
     <string name="world_oxp_backup_export_button">导出 .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">有 %1$d 项资产和 %2$d 项内容下载失败。</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="other">%1$d 项资产下载失败</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="other">%1$d 项内容下载失败</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s；%2$s。</string>
     <string name="world_oxp_backup_failed_summary">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</string>
     <string name="world_oxp_backup_include_contents_summary">打包允许的脚本、记事卡、声音和动画</string>
     <string name="world_oxp_backup_include_contents_title">包含对象内容</string>

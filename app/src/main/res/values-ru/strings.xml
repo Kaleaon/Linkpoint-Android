@@ -891,13 +891,28 @@
     <string name="group_preferences_subtitle">Управление уведомлениями и отображением группы в профиле</string>
     <string name="group_preferences_title">Настройки</string>
     <string name="group_role_abilities_clear">Очистить</string>
-    <string name="group_role_abilities_count">Включено %1$d из %2$d</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">Включена %1$d из %2$d</item>
+        <item quantity="few">Включено %1$d из %2$d</item>
+        <item quantity="many">Включено %1$d из %2$d</item>
+        <item quantity="other">Включено %1$d из %2$d</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Только включенные</string>
     <string name="group_role_abilities_heading">Права</string>
     <string name="group_role_abilities_no_matches">Нет прав, соответствующих фильтру.</string>
-    <string name="group_role_abilities_overflow_chip">еще +%1$d</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">еще +%1$d</item>
+        <item quantity="few">еще +%1$d</item>
+        <item quantity="many">еще +%1$d</item>
+        <item quantity="other">еще +%1$d</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Очистить поиск прав</string>
-    <string name="group_role_abilities_search_placeholder">Поиск среди %1$d прав…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Поиск среди %1$d права…</item>
+        <item quantity="few">Поиск среди %1$d прав…</item>
+        <item quantity="many">Поиск среди %1$d прав…</item>
+        <item quantity="other">Поиск среди %1$d права…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Выбрать все</string>
     <string name="group_role_action_delete">Удалить</string>
     <string name="group_role_action_edit">Изменить</string>
@@ -2008,20 +2023,20 @@
     <string name="outfits_collapse_contents_cd">Скрыть содержимое наряда</string>
     <string name="outfits_color_dominant_dots_cd">Основные цвета наряда</string>
     <string name="outfits_color_filter_empty">Нет сохранённых нарядов, соответствующих этому образцу цвета.</string>
-    <string name="outfits_color_manual_picker_subtitle">Выберите образец для фильтрации нарядов по визуальной близости цвета.</string>
-    <string name="outfits_color_manual_picker_title">Выбрать образец цвета</string>
+    <string name="outfits_color_manual_picker_subtitle">Выберите образец для фильтрации нарядов по воспринимаемому сходству цветов.</string>
+    <string name="outfits_color_manual_picker_title">Выбор образца цвета</string>
     <string name="outfits_color_manual_swatch_fallback">Выбрать образец вручную</string>
-    <string name="outfits_color_match_button">Подобрать цвет</string>
-    <string name="outfits_color_match_button_cd">Считать реальный цвет камерой для подбора нарядов</string>
+    <string name="outfits_color_match_button">Подобрать по цвету</string>
+    <string name="outfits_color_match_button_cd">Снимите цвет реального объекта камерой для подбора нарядов</string>
     <string name="outfits_color_match_percent">Совпадение %1$d%%</string>
     <string name="outfits_color_swatch_charcoal">Угольный</string>
-    <string name="outfits_color_swatch_clear_cd">Сбросить фильтр цвета</string>
+    <string name="outfits_color_swatch_clear_cd">Сбросить цветовой фильтр</string>
     <string name="outfits_color_swatch_cobalt">Кобальтовый</string>
     <string name="outfits_color_swatch_crimson">Малиновый</string>
-    <string name="outfits_color_swatch_emerald">Глубокий изумрудный</string>
+    <string name="outfits_color_swatch_emerald">Тёмно-изумрудный</string>
     <string name="outfits_color_swatch_gold">Золотой</string>
     <string name="outfits_color_swatch_ivory">Слоновая кость</string>
-    <string name="outfits_color_swatch_sampled">Образец %1$s</string>
+    <string name="outfits_color_swatch_sampled">Образец: %1$s</string>
     <string name="outfits_detach_all">Снять все аксессуары</string>
     <string name="outfits_detach_all_confirm_body">Снимает все надетые аксессуары тела за один шаг. HUD и аксессуары под блокировкой RLVa останутся надетыми.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Снимает все надетые аксессуары тела и HUD за один шаг. Аксессуары под блокировкой RLVa останутся надетыми.</string>
@@ -2034,25 +2049,74 @@
     <string name="outfits_diagnostics_section_title">Диагностика внешности</string>
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
-    <string name="outfits_hygiene_broken_links_row">Битые ссылки (%1$d)</string>
-    <string name="outfits_hygiene_button">Очистка</string>
-    <string name="outfits_hygiene_button_cd">Открыть проверку порядка в гардеробе</string>
+    <string name="outfits_hygiene_broken_links_row">Неработающие ссылки (%1$d)</string>
+    <string name="outfits_hygiene_button">Проверка</string>
+    <string name="outfits_hygiene_button_cd">Открыть проверку гардероба</string>
     <string name="outfits_hygiene_cancel">Отмена</string>
-    <string name="outfits_hygiene_clean_badge">Всё чисто</string>
-    <string name="outfits_hygiene_cleaned_broken">Удалено битых ссылок: %1$d.</string>
-    <string name="outfits_hygiene_cleaned_combined">Удалено битых ссылок: %1$d, пустых папок: %2$d.</string>
-    <string name="outfits_hygiene_cleaned_empty">Удалено пустых папок нарядов: %1$d.</string>
+    <string name="outfits_hygiene_clean_badge">Всё в порядке</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Удалена %1$d битая ссылка.</item>
+        <item quantity="few">Удалено %1$d битые ссылки.</item>
+        <item quantity="many">Удалено %1$d битых ссылок.</item>
+        <item quantity="other">Удалено %1$d битых ссылок.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Удалена %1$d битая ссылка</item>
+        <item quantity="few">Удалено %1$d битые ссылки</item>
+        <item quantity="many">Удалено %1$d битых ссылок</item>
+        <item quantity="other">Удалено %1$d битых ссылок</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s и %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Удалена %1$d пустая папка наряда.</item>
+        <item quantity="few">Удалено %1$d пустые папки нарядов.</item>
+        <item quantity="many">Удалено %1$d пустых папок нарядов.</item>
+        <item quantity="other">Удалено %1$d пустых папок нарядов.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">удалена %1$d пустая папка наряда</item>
+        <item quantity="few">удалено %1$d пустые папки нарядов</item>
+        <item quantity="many">удалено %1$d пустых папок нарядов</item>
+        <item quantity="other">удалено %1$d пустых папок нарядов</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">Очистка гардероба…</string>
-    <string name="outfits_hygiene_cleanup_failed">Некоторые действия по очистке гардероба не удалось завершить.</string>
-    <string name="outfits_hygiene_close_cd">Закрыть очистку гардероба</string>
+    <string name="outfits_hygiene_cleanup_failed">Не удалось завершить некоторые операции по очистке гардероба.</string>
+    <string name="outfits_hygiene_close_cd">Закрыть проверку гардероба</string>
     <string name="outfits_hygiene_confirm_action">Очистить сейчас</string>
-    <string name="outfits_hygiene_confirm_broken_body">Удалить битые ссылки (%1$d) из «Мои наряды»? Активные ссылки текущего наряда и библиотеки никогда не изменяются.</string>
-    <string name="outfits_hygiene_confirm_combined_body">Удалить битые ссылки (%1$d) и переместить пустые папки нарядов (%2$d) в Корзину?</string>
-    <string name="outfits_hygiene_confirm_empty_body">Переместить пустые папки нарядов (%1$d) в Корзину?</string>
-    <string name="outfits_hygiene_confirm_title">Подтвердите очистку гардероба</string>
-    <string name="outfits_hygiene_crawl_incomplete">Синхронизация инвентаря ещё выполняется. Проверка битых ссылок ждёт загрузки всех папок, чтобы избежать ложных срабатываний.</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Удалить %1$d битую ссылку из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+        <item quantity="few">Удалить %1$d битые ссылки из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+        <item quantity="many">Удалить %1$d битых ссылок из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+        <item quantity="other">Удалить %1$d битых ссылок из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Удалить %1$d битую ссылку</item>
+        <item quantity="few">Удалить %1$d битые ссылки</item>
+        <item quantity="many">Удалить %1$d битых ссылок</item>
+        <item quantity="other">Удалить %1$d битых ссылок</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s и %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Переместить %1$d пустую папку наряда в корзину?</item>
+        <item quantity="few">Переместить %1$d пустые папки нарядов в корзину?</item>
+        <item quantity="many">Переместить %1$d пустых папок нарядов в корзину?</item>
+        <item quantity="other">Переместить %1$d пустых папок нарядов в корзину?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">переместить %1$d пустую папку наряда в корзину</item>
+        <item quantity="few">переместить %1$d пустые папки нарядов в корзину</item>
+        <item quantity="many">переместить %1$d пустых папок нарядов в корзину</item>
+        <item quantity="other">переместить %1$d пустых папок нарядов в корзину</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">Подтвердить очистку гардероба</string>
+    <string name="outfits_hygiene_crawl_incomplete">Инвентарь ещё синхронизируется. Проверка неработающих ссылок ожидает загрузки всех папок во избежание ложных срабатываний.</string>
     <string name="outfits_hygiene_delete_empty_folders">Удалить пустые папки</string>
-    <string name="outfits_hygiene_duplicate_summary">Совпадающих элементов: %1$d</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d совпадающий элемент</item>
+        <item quantity="few">%1$d совпадающих элемента</item>
+        <item quantity="many">%1$d совпадающих элементов</item>
+        <item quantity="other">%1$d совпадающих элементов</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">Дубликаты (%1$d)</string>
     <string name="outfits_hygiene_empty_category">В этой категории проблем не найдено.</string>
     <string name="outfits_hygiene_empty_folders_row">Пустые папки (%1$d)</string>
@@ -2062,13 +2126,13 @@
         <item quantity="many">%1$d проблем</item>
         <item quantity="other">%1$d проблемы</item>
     </plurals>
-    <string name="outfits_hygiene_offline_hint">Подключитесь к сетке, чтобы очистить битые ссылки или пустые папки.</string>
-    <string name="outfits_hygiene_remove_broken_links">Удалить битые ссылки</string>
+    <string name="outfits_hygiene_offline_hint">Подключитесь к гриду для удаления неработающих ссылок или пустых папок.</string>
+    <string name="outfits_hygiene_remove_broken_links">Удалить неработающие ссылки</string>
     <string name="outfits_hygiene_review_clean">Проверить и очистить</string>
-    <string name="outfits_hygiene_title">Порядок в гардеробе</string>
-    <string name="outfits_hygiene_unworn_days">Надевалось %1$d дн. назад</string>
-    <string name="outfits_hygiene_unworn_never">Никогда не надевалось</string>
-    <string name="outfits_hygiene_unworn_row">Не надевалось 90 дн.+ (%1$d)</string>
+    <string name="outfits_hygiene_title">Проверка гардероба</string>
+    <string name="outfits_hygiene_unworn_days">Последнее использование: %1$d дн. назад</string>
+    <string name="outfits_hygiene_unworn_never">Никогда не надевался</string>
+    <string name="outfits_hygiene_unworn_row">Не надевался 90 дней и более (%1$d)</string>
     <string name="outfits_item_added">Добавлено: %1$s</string>
     <string name="outfits_item_badge_in_trash">В корзине</string>
     <string name="outfits_item_detached">Откреплено: %1$s</string>

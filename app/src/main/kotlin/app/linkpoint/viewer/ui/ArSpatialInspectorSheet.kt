@@ -1068,6 +1068,7 @@ private fun InspectorDockActionPill(
         label = label,
         icon = icon,
         active = active,
+        checked = active,
         role = Role.Button,
         contentDescription = contentDescriptionText,
         onClick = onClick,

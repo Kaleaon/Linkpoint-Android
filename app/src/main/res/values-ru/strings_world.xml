@@ -1617,7 +1617,12 @@
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Создание прима «%1$s» было заблокировано сеансом клиента.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Создание остановлено до любой загрузки или прима: отсутствуют данные встроенных ресурсов: %1$d. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">Создание остановлено до любой загрузки или прима: отсутствует %1$d файл данных встроенного ресурса. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="few">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файла данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="many">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файлов данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="other">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файла данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Превышено время ожидания ObjectUpdate от симулятора для «%1$s».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Ошибка создания (%2$s). В мире уже создан %1$d прим.</item>
@@ -2176,7 +2181,7 @@
     <string name="world_build_studio_prev_part">Предыдущая часть</string>
     <string name="world_build_studio_price_l">Цена (L$)</string>
     <string name="world_build_studio_prim_number">Прим #%1$d</string>
-    <string name="world_build_studio_prim_type_sculpted">Скульпт</string>
+    <string name="world_build_studio_prim_type_sculpted">Скульптурный</string>
     <string name="world_build_studio_profile_cut_begin">Начало среза профиля</string>
     <string name="world_build_studio_profile_cut_end">Конец среза профиля</string>
     <string name="world_build_studio_quick_permissions">Быстрые права</string>
@@ -2306,7 +2311,7 @@
         <item quantity="other">Выбрано %1$d прима · Корень #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Настроить продажу</string>
-    <string name="world_build_studio_shape_mesh_read_only">Загруженные меш-объекты имеют геометрию формы только для чтения и не могут быть изменены здесь.</string>
+    <string name="world_build_studio_shape_mesh_read_only">Геометрия загруженных меш-объектов доступна только для чтения и не может быть изменена здесь.</string>
     <string name="world_build_studio_shininess">Блеск</string>
     <string name="world_build_studio_shininess_high">Высокий</string>
     <string name="world_build_studio_shininess_low">Низкий</string>
@@ -2327,7 +2332,7 @@
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>
     <string name="world_build_studio_size_z">Размер Z</string>
-    <string name="world_build_studio_skew">Перекос</string>
+    <string name="world_build_studio_skew">Скос</string>
     <string name="world_build_studio_specular_color">Цвет блика</string>
     <string name="world_build_studio_specular_map">Карта бликов</string>
     <string name="world_build_studio_specular_uv">UV бликов</string>
@@ -2494,7 +2499,12 @@
     <string name="world_command_palette_kill_switch_banner">Аварийный выключатель активен. Выполнение команд отключено до повторного включения в Центре управления агентами.</string>
     <string name="world_command_palette_listening">Слушаю… произнесите команду</string>
     <string name="world_command_palette_listening_muted_voice">Слушаю… пространственный голос временно отключён</string>
-    <string name="world_command_palette_matches_announcement">Совпадений: %1$d. Лучшее: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d совпадение. Лучшее: %2$s</item>
+        <item quantity="few">%1$d совпадения. Лучшее: %2$s</item>
+        <item quantity="many">%1$d совпадений. Лучшее: %2$s</item>
+        <item quantity="other">%1$d совпадения. Лучшее: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Нет подходящих команд</string>
     <string name="world_command_palette_routine_started">Сценарий запущен: %1$s</string>
     <string name="world_command_palette_run">Выполнить</string>
@@ -3121,7 +3131,12 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Превышена максимальная глубина #include (%1$d) при включении \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Превышено максимальное общее число включений #include (%1$d) при включении \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Превышено максимальное число раскрытий макросов (%1$d) при раскрытии %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Размер скрипта после препроцессинга (%1$d байт) превышает лимит загрузки %2$d байт (64 КиБ)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">Размер скрипта после препроцессинга (%1$d байт) превышает лимит загрузки %2$d байт (64 КиБ)</item>
+        <item quantity="few">Размер скрипта после препроцессинга (%1$d байта) превышает лимит загрузки %2$d байт (64 КиБ)</item>
+        <item quantity="many">Размер скрипта после препроцессинга (%1$d байт) превышает лимит загрузки %2$d байт (64 КиБ)</item>
+        <item quantity="other">Размер скрипта после препроцессинга (%1$d байта) превышает лимит загрузки %2$d байт (64 КиБ)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Повторяющаяся метка default: в switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Ожидалась \'{\' после switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Незавершённый блок switch (отсутствует \'}\')</string>
@@ -3671,7 +3686,19 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Неподдерживаемый тип ресурса для экспорта .oxp</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Экспорт остановлен: %1$s превышает лимит %2$d МБ на один ресурс для этого устройства.</string>
     <string name="world_oxp_backup_export_button">Экспорт .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">Не удалось загрузить %1$d ресурсов и %2$d элементов содержимого.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">Не удалось загрузить %1$d ресурс</item>
+        <item quantity="few">Не удалось загрузить %1$d ресурса</item>
+        <item quantity="many">Не удалось загрузить %1$d ресурсов</item>
+        <item quantity="other">Не удалось загрузить %1$d ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">не удалось загрузить %1$d элемент содержимого</item>
+        <item quantity="few">не удалось загрузить %1$d элемента содержимого</item>
+        <item quantity="many">не удалось загрузить %1$d элементов содержимого</item>
+        <item quantity="other">не удалось загрузить %1$d элемента содержимого</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Включить разрешённые скрипты, заметки, звуки и анимации</string>
     <string name="world_oxp_backup_include_contents_title">Включить содержимое объекта</string>

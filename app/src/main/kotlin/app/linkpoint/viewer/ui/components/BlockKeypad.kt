@@ -49,7 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.SoftKeyAction
-import app.linkpoint.viewer.ui.rememberEffectiveViewportWidthDp
+import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -938,7 +938,7 @@ private fun BlockKeypadReadoutWell(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = displayValue,
@@ -1038,7 +1038,7 @@ private fun BlockKeypadPresetRow(
 ) {
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val screenWidth = rememberEffectiveViewportWidthDp()
+    val screenWidth = rememberWindowWidthDp()
     val gridSpacing = if (screenWidth < BLOCK_KEYPAD_NARROW_SCREEN_BREAKPOINT) {
         density.listSpacing.coerceAtMost(4.dp)
     } else {

@@ -1749,7 +1749,14 @@
     <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
     <string name="world_build_rez_studio_plan_error_too_large">يتجاوز ملف خطة الاستوديو الحد الأقصى البالغ %1$d ميغابايت.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">حظرت جلسة العارض إنشاء الكائن \"%1$s\".</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">توقف الإنشاء قبل أي رفع أو إنشاء كائن: هناك %1$d من بيانات الأصول المدمجة المشار إليها مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="zero">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات الأصول المدمجة المشار إليها المفقودة (%1$d). أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+        <item quantity="one">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات أصل مدمج واحد مفقودة (%1$d). أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+        <item quantity="two">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات أصلين مدمجين مفقودة (%1$d). أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+        <item quantity="few">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات %1$d أصول مدمجة مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+        <item quantity="many">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات %1$d أصلًا مدمجًا مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+        <item quantity="other">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات %1$d أصل مدمج مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="zero">فشل الإنشاء (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d).</item>
@@ -2111,8 +2118,8 @@
     <string name="world_build_studio_grid_units_label">الوحدات (م)</string>
     <string name="world_build_studio_grid_units_range_error">أدخل قيمة بين 0.01 و5.0</string>
     <string name="world_build_studio_hide_uuid">إخفاء UUID</string>
-    <string name="world_build_studio_hole_size_x">حجم الفتحة X</string>
-    <string name="world_build_studio_hole_size_y">حجم الفتحة Y</string>
+    <string name="world_build_studio_hole_size_x">حجم الثقب X</string>
+    <string name="world_build_studio_hole_size_y">حجم الثقب Y</string>
     <string name="world_build_studio_hollow">تجويف</string>
     <string name="world_build_studio_hollow_shape">شكل التجويف</string>
     <string name="world_build_studio_hollow_shape_circle">دائرة</string>
@@ -2350,7 +2357,7 @@
     <string name="world_build_studio_remove_from_object_title">أبتعد عن الجسم؟</string>
     <string name="world_build_studio_repeat_u">تكرار U</string>
     <string name="world_build_studio_repeat_v">الكرر الخامس</string>
-    <string name="world_build_studio_revolutions">عدد الدورات</string>
+    <string name="world_build_studio_revolutions">الدورات</string>
     <string name="world_build_studio_rgb_channels">أحمر %1$d  أخضر %2$d  أزرق %3$d</string>
     <string name="world_build_studio_rot_x">دوران X</string>
     <string name="world_build_studio_rot_y">دوران Y</string>
@@ -2462,16 +2469,16 @@
     </plurals>
     <string name="world_build_studio_sculpt_apply">تطبيق معلمات النحت</string>
     <string name="world_build_studio_sculpt_invert">عكس</string>
-    <string name="world_build_studio_sculpt_map_label">خريطة نسيج النحت</string>
-    <string name="world_build_studio_sculpt_map_pick">اختر نسيجًا</string>
-    <string name="world_build_studio_sculpt_map_picker_title">اختر خريطة نسيج النحت</string>
-    <string name="world_build_studio_sculpt_mirror">انعكاس</string>
+    <string name="world_build_studio_sculpt_map_label">نسيج خريطة النحت</string>
+    <string name="world_build_studio_sculpt_map_pick">اختيار نسيج</string>
+    <string name="world_build_studio_sculpt_map_picker_title">اختيار نسيج خريطة النحت</string>
+    <string name="world_build_studio_sculpt_mirror">انعكاس مرآتي</string>
     <string name="world_build_studio_sculpt_status_updated">تم إرسال تحديث معلمات النحت</string>
-    <string name="world_build_studio_sculpt_stitching">نوع الربط</string>
+    <string name="world_build_studio_sculpt_stitching">نوع الوصل</string>
     <string name="world_build_studio_sculpt_stitching_cylinder">أسطوانة</string>
     <string name="world_build_studio_sculpt_stitching_plane">مستوى</string>
     <string name="world_build_studio_sculpt_stitching_sphere">كرة</string>
-    <string name="world_build_studio_sculpt_stitching_torus">طارة</string>
+    <string name="world_build_studio_sculpt_stitching_torus">حلقة طورية</string>
     <string name="world_build_studio_select_movable_only_label">تحديد الكائنات القابلة للتحريك فقط</string>
     <string name="world_build_studio_select_movable_only_summary">تخطي الكائنات المقفلة أو غير القابلة للتحريك</string>
     <string name="world_build_studio_select_owned_only_label">تحديد كائناتي فقط</string>
@@ -2486,7 +2493,7 @@
         <item quantity="other">تم تحديد %1$d مجسم · الجذر #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">مجموعة البيع</string>
-    <string name="world_build_studio_shape_mesh_read_only">كائنات الشبكة المرفوعة لها هندسة شكل للقراءة فقط ولا يمكن تعديلها هنا.</string>
+    <string name="world_build_studio_shape_mesh_read_only">هندسة شكل الكائنات الشبكية المرفوعة للقراءة فقط ولا يمكن تعديلها هنا.</string>
     <string name="world_build_studio_shininess">اللمعان</string>
     <string name="world_build_studio_shininess_high">مرتفع</string>
     <string name="world_build_studio_shininess_low">منخفض</string>
@@ -2676,7 +2683,14 @@
     <string name="world_command_palette_kill_switch_banner">مفتاح الإيقاف الطارئ مفعّل. تم تعطيل تنفيذ جميع الأوامر حتى إعادة التفعيل في مركز التحكم بالوكيل.</string>
     <string name="world_command_palette_listening">جارٍ الاستماع… انطق أمراً</string>
     <string name="world_command_palette_listening_muted_voice">جارٍ الاستماع… تم كتم الصوت المكاني مؤقتاً</string>
-    <string name="world_command_palette_matches_announcement">%1$d نتائج مطابقة. أفضل نتيجة: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="zero">لا توجد نتائج مطابقة (%1$d). أفضل نتيجة: %2$s</item>
+        <item quantity="one">نتيجة مطابقة واحدة (%1$d). أفضل نتيجة: %2$s</item>
+        <item quantity="two">نتيجتان مطابقتان (%1$d). أفضل نتيجة: %2$s</item>
+        <item quantity="few">%1$d نتائج مطابقة. أفضل نتيجة: %2$s</item>
+        <item quantity="many">%1$d نتيجة مطابقة. أفضل نتيجة: %2$s</item>
+        <item quantity="other">%1$d نتيجة مطابقة. أفضل نتيجة: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">لا توجد أوامر مطابقة</string>
     <string name="world_command_palette_routine_started">بدأ الإجراء: %1$s</string>
     <string name="world_command_palette_run">تشغيل</string>
@@ -3341,7 +3355,14 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">تم تجاوز الحد الأقصى لعمق #include (%1$d) أثناء تضمين \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">تم تجاوز الحد الأقصى لإجمالي توسيعات #include (%1$d) أثناء تضمين \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">تم تجاوز الحد الأقصى لتوسيعات الماكرو (%1$d) أثناء توسيع %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="zero">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="one">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="two">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="few">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="many">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="other">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">تسمية default: مكررة في switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">كان متوقعًا \'{\' بعد switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">كتلة switch غير مكتملة (ينقص \'}\')</string>
@@ -3921,7 +3942,23 @@
     <string name="world_oxp_backup_deny_unsupported_asset">نوع أصل غير مدعوم لتصدير .oxp</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">توقف التصدير: يتجاوز %1$s حد %2$d ميجابايت لكل أصل على هذا الجهاز.</string>
     <string name="world_oxp_backup_export_button">تصدير .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">تعذّر تنزيل %1$d أصول و%2$d عناصر محتوى.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="zero">لم يفشل تنزيل أي أصل (%1$d)</item>
+        <item quantity="one">تعذّر تنزيل أصل واحد (%1$d)</item>
+        <item quantity="two">تعذّر تنزيل أصلين (%1$d)</item>
+        <item quantity="few">تعذّر تنزيل %1$d أصول</item>
+        <item quantity="many">تعذّر تنزيل %1$d أصلًا</item>
+        <item quantity="other">تعذّر تنزيل %1$d أصل</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="zero">لم يفشل تنزيل أي عنصر محتوى (%1$d)</item>
+        <item quantity="one">تعذّر تنزيل عنصر محتوى واحد (%1$d)</item>
+        <item quantity="two">تعذّر تنزيل عنصري محتوى (%1$d)</item>
+        <item quantity="few">تعذّر تنزيل %1$d عناصر محتوى</item>
+        <item quantity="many">تعذّر تنزيل %1$d عنصر محتوى</item>
+        <item quantity="other">تعذّر تنزيل %1$d عنصر محتوى</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s؛ %2$s.</string>
     <string name="world_oxp_backup_failed_summary">فشل التصدير (تم تنزيل %1$d من %2$d أصول): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">تضمين النصوص البرمجية والبطاقات والأصوات والحركات المسموح بها</string>
     <string name="world_oxp_backup_include_contents_title">تضمين محتويات الكائن</string>

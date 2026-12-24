@@ -574,6 +574,8 @@
     <string name="offline_grid_iar_limit_entries">Archiv überschreitet Eintragslimit (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Archiveintrag überschreitet Größenlimit (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">Archiv überschreitet Ordnerlimit (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Kapazität des lokalen Asset-Speichers erreicht (%1$s); vorhandene Assets bleiben erhalten</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Maximale Anzahl lokaler Assets erreicht (%1$s); vorhandene Assets bleiben erhalten</string>
     <string name="offline_grid_iar_limit_items">Archiv überschreitet Objektlimit (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">Archiv überschreitet entpacktes Gesamtlimit (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">Archiv enthält einen unsicheren oder ungültigen Pfad.</string>
@@ -1296,6 +1298,16 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Wird geladen</string>
     <string name="shell_crystal_logo_content_description">Linkpoint-Kristall-Logo</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d B/s</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Getrennt</string>
+    <string name="shell_cyberpunk_telemetry_status_online">Verbunden</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Verbindung wird wiederhergestellt</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Simulator verzögert</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Simulator stabil</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Simulatorwarnung</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Verbindung wird hergestellt</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Bildrate: %1$s, Status: %2$s, Region: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Nicht verfügbar</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // GESPERRT</string>
     <string name="shell_design_pack_link">VERBINDUNG</string>

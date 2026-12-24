@@ -873,13 +873,25 @@
     <string name="group_preferences_subtitle">Avisos de control y listado de perfiles para este grupo</string>
     <string name="group_preferences_title">Preferencias</string>
     <string name="group_role_abilities_clear">Limpiar</string>
-    <string name="group_role_abilities_count">%1$d de %2$d activos</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d de %2$d activo</item>
+        <item quantity="many">%1$d de %2$d activos</item>
+        <item quantity="other">%1$d de %2$d activos</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Solo activos</string>
     <string name="group_role_abilities_heading">Permisos</string>
     <string name="group_role_abilities_no_matches">Ningún permiso coincide con tu filtro.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d más</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d más</item>
+        <item quantity="many">+%1$d más</item>
+        <item quantity="other">+%1$d más</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpiar búsqueda de permisos</string>
-    <string name="group_role_abilities_search_placeholder">Buscar en %1$d permisos…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Buscar en %1$d permiso…</item>
+        <item quantity="many">Buscar en %1$d permisos…</item>
+        <item quantity="other">Buscar en %1$d permisos…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Seleccionar todo</string>
     <string name="group_role_action_delete">Eliminar</string>
     <string name="group_role_action_edit">Editar</string>
@@ -1939,20 +1951,20 @@
     <string name="outfits_collapse_contents_cd">Ocultar contenido del atuendo</string>
     <string name="outfits_color_dominant_dots_cd">Colores dominantes del atuendo</string>
     <string name="outfits_color_filter_empty">Ningún atuendo guardado coincide con esta muestra de color.</string>
-    <string name="outfits_color_manual_picker_subtitle">Elige una muestra para filtrar atuendos por cercanía perceptiva de color.</string>
+    <string name="outfits_color_manual_picker_subtitle">Elige una muestra para filtrar atuendos por similitud perceptual del color.</string>
     <string name="outfits_color_manual_picker_title">Elegir una muestra de color</string>
     <string name="outfits_color_manual_swatch_fallback">Elegir muestra manualmente</string>
     <string name="outfits_color_match_button">Combinar color</string>
-    <string name="outfits_color_match_button_cd">Toma una muestra de un color real con la cámara para combinar atuendos</string>
+    <string name="outfits_color_match_button_cd">Captura un color del mundo real con la cámara para buscar atuendos similares</string>
     <string name="outfits_color_match_percent">%1$d%% de coincidencia</string>
-    <string name="outfits_color_swatch_charcoal">Carbón</string>
-    <string name="outfits_color_swatch_clear_cd">Borrar filtro de color</string>
-    <string name="outfits_color_swatch_cobalt">Cobalto</string>
+    <string name="outfits_color_swatch_charcoal">Gris carbón</string>
+    <string name="outfits_color_swatch_clear_cd">Quitar filtro de color</string>
+    <string name="outfits_color_swatch_cobalt">Azul cobalto</string>
     <string name="outfits_color_swatch_crimson">Carmesí</string>
-    <string name="outfits_color_swatch_emerald">Esmeralda profundo</string>
+    <string name="outfits_color_swatch_emerald">Verde esmeralda oscuro</string>
     <string name="outfits_color_swatch_gold">Dorado</string>
     <string name="outfits_color_swatch_ivory">Marfil</string>
-    <string name="outfits_color_swatch_sampled">Muestreado %1$s</string>
+    <string name="outfits_color_swatch_sampled">Muestra: %1$s</string>
     <string name="outfits_detach_all">Desacoplar todo</string>
     <string name="outfits_detach_all_confirm_body">Desacopla todos los anexos corporales puestos en un paso. Los HUD y los anexos bloqueados por RLVa permanecen puestos.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Desacopla todos los anexos corporales y los HUD puestos en un paso. Los anexos bloqueados por RLVa permanecen puestos.</string>
@@ -1966,24 +1978,64 @@
     <string name="outfits_empty_contents">No hay prendas ni anexos en este atuendo.</string>
     <string name="outfits_expand_contents_cd">Mostrar contenido del atuendo</string>
     <string name="outfits_hygiene_broken_links_row">Enlaces rotos (%1$d)</string>
-    <string name="outfits_hygiene_button">Limpieza</string>
-    <string name="outfits_hygiene_button_cd">Abrir auditoría de limpieza de vestuario</string>
+    <string name="outfits_hygiene_button">Mantenimiento</string>
+    <string name="outfits_hygiene_button_cd">Abrir la revisión del armario</string>
     <string name="outfits_hygiene_cancel">Cancelar</string>
-    <string name="outfits_hygiene_clean_badge">Todo limpio</string>
-    <string name="outfits_hygiene_cleaned_broken">Se eliminaron %1$d enlaces rotos.</string>
-    <string name="outfits_hygiene_cleaned_combined">Se eliminaron %1$d enlaces rotos y %2$d carpetas vacías.</string>
-    <string name="outfits_hygiene_cleaned_empty">Se eliminaron %1$d carpetas de atuendos vacías.</string>
-    <string name="outfits_hygiene_cleaning">Limpiando vestuario…</string>
-    <string name="outfits_hygiene_cleanup_failed">No se pudieron completar algunas acciones de limpieza del vestuario.</string>
-    <string name="outfits_hygiene_close_cd">Cerrar limpieza de vestuario</string>
+    <string name="outfits_hygiene_clean_badge">Todo en orden</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Se eliminó %1$d enlace roto.</item>
+        <item quantity="many">Se eliminaron %1$d enlaces rotos.</item>
+        <item quantity="other">Se eliminaron %1$d enlaces rotos.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Se eliminó %1$d enlace roto</item>
+        <item quantity="many">Se eliminaron %1$d enlaces rotos</item>
+        <item quantity="other">Se eliminaron %1$d enlaces rotos</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s y %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Se eliminó %1$d carpeta de atuendo vacía.</item>
+        <item quantity="many">Se eliminaron %1$d carpetas de atuendos vacías.</item>
+        <item quantity="other">Se eliminaron %1$d carpetas de atuendos vacías.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">se eliminó %1$d carpeta de atuendo vacía</item>
+        <item quantity="many">se eliminaron %1$d carpetas de atuendos vacías</item>
+        <item quantity="other">se eliminaron %1$d carpetas de atuendos vacías</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">Limpiando el armario…</string>
+    <string name="outfits_hygiene_cleanup_failed">No se pudieron completar algunas operaciones de limpieza del armario.</string>
+    <string name="outfits_hygiene_close_cd">Cerrar el mantenimiento del armario</string>
     <string name="outfits_hygiene_confirm_action">Limpiar ahora</string>
-    <string name="outfits_hygiene_confirm_broken_body">¿Eliminar %1$d enlaces rotos de Mis atuendos? Los enlaces activos de Atuendo actual y Biblioteca nunca se modifican.</string>
-    <string name="outfits_hygiene_confirm_combined_body">¿Eliminar %1$d enlaces rotos y mover %2$d carpetas de atuendos vacías a la Papelera?</string>
-    <string name="outfits_hygiene_confirm_empty_body">¿Mover %1$d carpetas de atuendos vacías a la Papelera?</string>
-    <string name="outfits_hygiene_confirm_title">Confirmar limpieza de vestuario</string>
-    <string name="outfits_hygiene_crawl_incomplete">La sincronización del inventario sigue en curso. La comprobación de enlaces rotos espera a que se carguen todas las carpetas para evitar falsos positivos.</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">¿Eliminar %1$d enlace roto de Mis atuendos? Los enlaces del atuendo actual activo y de la biblioteca nunca se modifican.</item>
+        <item quantity="many">¿Eliminar %1$d enlaces rotos de Mis atuendos? Los enlaces del atuendo actual activo y de la biblioteca nunca se modifican.</item>
+        <item quantity="other">¿Eliminar %1$d enlaces rotos de Mis atuendos? Los enlaces del atuendo actual activo y de la biblioteca nunca se modifican.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">¿Eliminar %1$d enlace roto</item>
+        <item quantity="many">¿Eliminar %1$d enlaces rotos</item>
+        <item quantity="other">¿Eliminar %1$d enlaces rotos</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s y %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">¿Mover %1$d carpeta de atuendo vacía a la papelera?</item>
+        <item quantity="many">¿Mover %1$d carpetas de atuendos vacías a la papelera?</item>
+        <item quantity="other">¿Mover %1$d carpetas de atuendos vacías a la papelera?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">mover %1$d carpeta de atuendo vacía a la papelera</item>
+        <item quantity="many">mover %1$d carpetas de atuendos vacías a la papelera</item>
+        <item quantity="other">mover %1$d carpetas de atuendos vacías a la papelera</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">Confirmar limpieza del armario</string>
+    <string name="outfits_hygiene_crawl_incomplete">El inventario aún se está sincronizando. La revisión de enlaces rotos espera a que se carguen todas las carpetas para evitar falsos positivos.</string>
     <string name="outfits_hygiene_delete_empty_folders">Eliminar carpetas vacías</string>
-    <string name="outfits_hygiene_duplicate_summary">%1$d elementos coincidentes</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d elemento coincidente</item>
+        <item quantity="many">%1$d elementos coincidentes</item>
+        <item quantity="other">%1$d elementos coincidentes</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">Duplicados (%1$d)</string>
     <string name="outfits_hygiene_empty_category">No se encontraron problemas en esta categoría.</string>
     <string name="outfits_hygiene_empty_folders_row">Carpetas vacías (%1$d)</string>
@@ -1992,13 +2044,13 @@
         <item quantity="many">%1$d problemas</item>
         <item quantity="other">%1$d problemas</item>
     </plurals>
-    <string name="outfits_hygiene_offline_hint">Conéctate a la red para limpiar enlaces rotos o carpetas vacías.</string>
+    <string name="outfits_hygiene_offline_hint">Conéctate a la cuadrícula para limpiar enlaces rotos o carpetas vacías.</string>
     <string name="outfits_hygiene_remove_broken_links">Eliminar enlaces rotos</string>
     <string name="outfits_hygiene_review_clean">Revisar y limpiar</string>
-    <string name="outfits_hygiene_title">Limpieza de vestuario</string>
-    <string name="outfits_hygiene_unworn_days">Último uso hace %1$dd</string>
+    <string name="outfits_hygiene_title">Mantenimiento del armario</string>
+    <string name="outfits_hygiene_unworn_days">Último uso: hace %1$d d</string>
     <string name="outfits_hygiene_unworn_never">Nunca usado</string>
-    <string name="outfits_hygiene_unworn_row">Sin usar 90d+ (%1$d)</string>
+    <string name="outfits_hygiene_unworn_row">Sin usar durante 90 días o más (%1$d)</string>
     <string name="outfits_item_added">Se añadió %1$s</string>
     <string name="outfits_item_badge_in_trash">En la papelera</string>
     <string name="outfits_item_detached">Se quitó el adjunto %1$s</string>

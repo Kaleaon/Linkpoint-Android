@@ -855,13 +855,22 @@
     <string name="group_preferences_subtitle">Kontrollbenachrichtigungen und Profilliste für diese Gruppe</string>
     <string name="group_preferences_title">Präferenzen</string>
     <string name="group_role_abilities_clear">Leeren</string>
-    <string name="group_role_abilities_count">%1$d von %2$d aktiv</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d von %2$d aktiv</item>
+        <item quantity="other">%1$d von %2$d aktiv</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Nur aktive</string>
     <string name="group_role_abilities_heading">Berechtigungen</string>
     <string name="group_role_abilities_no_matches">Keine Berechtigungen entsprechen dem Filter.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d weitere</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d weitere</item>
+        <item quantity="other">+%1$d weitere</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Berechtigungssuche leeren</string>
-    <string name="group_role_abilities_search_placeholder">%1$d Berechtigungen durchsuchen…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">%1$d Berechtigung durchsuchen…</item>
+        <item quantity="other">%1$d Berechtigungen durchsuchen…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Alle auswählen</string>
     <string name="group_role_action_delete">Löschen</string>
     <string name="group_role_action_edit">Bearbeiten</string>
@@ -1868,20 +1877,20 @@
     <string name="outfits_arc_unlimited">Unbegrenzt</string>
     <string name="outfits_arc_within_limit">Innerhalb des Limits von %1$s</string>
     <string name="outfits_collapse_contents_cd">Outfit-Inhalt ausblenden</string>
-    <string name="outfits_color_dominant_dots_cd">Dominante Outfit-Farben</string>
-    <string name="outfits_color_filter_empty">Keine gespeicherten Outfits passen zu diesem Farbfeld.</string>
-    <string name="outfits_color_manual_picker_subtitle">Wähle ein Farbfeld, um Outfits nach wahrgenommener Farbähnlichkeit zu filtern.</string>
-    <string name="outfits_color_manual_picker_title">Farbfeld auswählen</string>
-    <string name="outfits_color_manual_swatch_fallback">Farbfeld manuell wählen</string>
+    <string name="outfits_color_dominant_dots_cd">Dominierende Outfitfarben</string>
+    <string name="outfits_color_filter_empty">Keine gespeicherten Outfits entsprechen diesem Farbmuster.</string>
+    <string name="outfits_color_manual_picker_subtitle">Wählen Sie ein Farbmuster, um Outfits nach wahrgenommener Farbähnlichkeit zu filtern.</string>
+    <string name="outfits_color_manual_picker_title">Farbmuster auswählen</string>
+    <string name="outfits_color_manual_swatch_fallback">Farbmuster manuell auswählen</string>
     <string name="outfits_color_match_button">Farbe abgleichen</string>
-    <string name="outfits_color_match_button_cd">Mit der Kamera eine reale Farbe erfassen, um Outfits abzugleichen</string>
+    <string name="outfits_color_match_button_cd">Eine Farbe aus der realen Welt mit der Kamera erfassen, um Outfits abzugleichen</string>
     <string name="outfits_color_match_percent">%1$d%% Übereinstimmung</string>
     <string name="outfits_color_swatch_charcoal">Anthrazit</string>
-    <string name="outfits_color_swatch_clear_cd">Farbfilter zurücksetzen</string>
-    <string name="outfits_color_swatch_cobalt">Kobalt</string>
+    <string name="outfits_color_swatch_clear_cd">Farbfilter löschen</string>
+    <string name="outfits_color_swatch_cobalt">Kobaltblau</string>
     <string name="outfits_color_swatch_crimson">Karmesinrot</string>
-    <string name="outfits_color_swatch_emerald">Tiefes Smaragdgrün</string>
-    <string name="outfits_color_swatch_gold">Goldfarben</string>
+    <string name="outfits_color_swatch_emerald">Dunkles Smaragdgrün</string>
+    <string name="outfits_color_swatch_gold">Gold</string>
     <string name="outfits_color_swatch_ivory">Elfenbein</string>
     <string name="outfits_color_swatch_sampled">Erfasst: %1$s</string>
     <string name="outfits_detach_all">Alle Anhänge abnehmen</string>
@@ -1897,24 +1906,55 @@
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
     <string name="outfits_hygiene_broken_links_row">Defekte Links (%1$d)</string>
-    <string name="outfits_hygiene_button">Pflege</string>
-    <string name="outfits_hygiene_button_cd">Garderoben-Prüfung öffnen</string>
+    <string name="outfits_hygiene_button">Aufräumen</string>
+    <string name="outfits_hygiene_button_cd">Outfit-Aufräumprüfung öffnen</string>
     <string name="outfits_hygiene_cancel">Abbrechen</string>
     <string name="outfits_hygiene_clean_badge">Alles in Ordnung</string>
-    <string name="outfits_hygiene_cleaned_broken">%1$d defekte Links entfernt.</string>
-    <string name="outfits_hygiene_cleaned_combined">%1$d defekte Links entfernt und %2$d leere Ordner gelöscht.</string>
-    <string name="outfits_hygiene_cleaned_empty">%1$d leere Outfit-Ordner gelöscht.</string>
-    <string name="outfits_hygiene_cleaning">Garderobe wird bereinigt…</string>
-    <string name="outfits_hygiene_cleanup_failed">Einige Bereinigungsaktionen für die Garderobe konnten nicht abgeschlossen werden.</string>
-    <string name="outfits_hygiene_close_cd">Garderoben-Pflege schließen</string>
-    <string name="outfits_hygiene_confirm_action">Jetzt bereinigen</string>
-    <string name="outfits_hygiene_confirm_broken_body">%1$d defekte Links aus Meine Outfits entfernen? Aktive Links in Aktuelles Outfit und Bibliothek werden niemals geändert.</string>
-    <string name="outfits_hygiene_confirm_combined_body">%1$d defekte Links entfernen und %2$d leere Outfit-Ordner in den Papierkorb verschieben?</string>
-    <string name="outfits_hygiene_confirm_empty_body">%1$d leere Outfit-Ordner in den Papierkorb verschieben?</string>
-    <string name="outfits_hygiene_confirm_title">Garderoben-Bereinigung bestätigen</string>
-    <string name="outfits_hygiene_crawl_incomplete">Die Inventarsynchronisierung läuft noch. Prüfungen auf defekte Links warten, bis alle Ordner geladen sind, um Fehlalarme zu vermeiden.</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">%1$d defekter Link wurde entfernt.</item>
+        <item quantity="other">%1$d defekte Links wurden entfernt.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">%1$d defekter Link entfernt</item>
+        <item quantity="other">%1$d defekte Links entfernt</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s und %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">%1$d leerer Outfit-Ordner wurde gelöscht.</item>
+        <item quantity="other">%1$d leere Outfit-Ordner wurden gelöscht.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">%1$d leerer Outfit-Ordner gelöscht</item>
+        <item quantity="other">%1$d leere Outfit-Ordner gelöscht</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">Kleiderschrank wird aufgeräumt…</string>
+    <string name="outfits_hygiene_cleanup_failed">Einige Aufräumaktionen konnten nicht abgeschlossen werden.</string>
+    <string name="outfits_hygiene_close_cd">Outfit-Aufräumprüfung schließen</string>
+    <string name="outfits_hygiene_confirm_action">Jetzt aufräumen</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">%1$d defekten Link aus „Meine Outfits“ entfernen? Links des aktiven aktuellen Outfits und der Bibliothek werden nie geändert.</item>
+        <item quantity="other">%1$d defekte Links aus „Meine Outfits“ entfernen? Links des aktiven aktuellen Outfits und der Bibliothek werden nie geändert.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">%1$d defekten Link entfernen</item>
+        <item quantity="other">%1$d defekte Links entfernen</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s und %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">%1$d leeren Outfit-Ordner in den Papierkorb verschieben?</item>
+        <item quantity="other">%1$d leere Outfit-Ordner in den Papierkorb verschieben?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">%1$d leeren Outfit-Ordner in den Papierkorb verschieben</item>
+        <item quantity="other">%1$d leere Outfit-Ordner in den Papierkorb verschieben</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">Aufräumen bestätigen</string>
+    <string name="outfits_hygiene_crawl_incomplete">Die Inventarsynchronisierung läuft noch. Die Prüfung auf defekte Links wartet auf das Laden aller Ordner, um Fehlalarme zu vermeiden.</string>
     <string name="outfits_hygiene_delete_empty_folders">Leere Ordner löschen</string>
-    <string name="outfits_hygiene_duplicate_summary">%1$d passende Objekte</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d übereinstimmendes Element</item>
+        <item quantity="other">%1$d übereinstimmende Elemente</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">Duplikate (%1$d)</string>
     <string name="outfits_hygiene_empty_category">Keine Probleme in dieser Kategorie gefunden.</string>
     <string name="outfits_hygiene_empty_folders_row">Leere Ordner (%1$d)</string>
@@ -1924,11 +1964,11 @@
     </plurals>
     <string name="outfits_hygiene_offline_hint">Verbinde dich mit dem Grid, um defekte Links oder leere Ordner zu bereinigen.</string>
     <string name="outfits_hygiene_remove_broken_links">Defekte Links entfernen</string>
-    <string name="outfits_hygiene_review_clean">Prüfen &amp; bereinigen</string>
-    <string name="outfits_hygiene_title">Garderoben-Pflege</string>
-    <string name="outfits_hygiene_unworn_days">Zuletzt vor %1$d T. getragen</string>
+    <string name="outfits_hygiene_review_clean">Prüfen und aufräumen</string>
+    <string name="outfits_hygiene_title">Kleiderschrank aufräumen</string>
+    <string name="outfits_hygiene_unworn_days">Zuletzt getragen: vor %1$d Tg.</string>
     <string name="outfits_hygiene_unworn_never">Nie getragen</string>
-    <string name="outfits_hygiene_unworn_row">90 T.+ ungetragen (%1$d)</string>
+    <string name="outfits_hygiene_unworn_row">Seit mindestens 90 Tagen nicht getragen (%1$d)</string>
     <string name="outfits_item_added">%1$s hinzugefügt</string>
     <string name="outfits_item_badge_in_trash">Im Papierkorb</string>
     <string name="outfits_item_detached">%1$s abgenommen</string>

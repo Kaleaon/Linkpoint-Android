@@ -555,6 +555,8 @@
     <string name="offline_grid_iar_limit_entries">アーカイブのエントリ数上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">エントリサイズが上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">フォルダ数の上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">ローカルアセットストアの容量上限に達しました（%1$s）。既存のアセットは保持されます</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">ローカルアセット数の上限に達しました（%1$s）。既存のアセットは保持されます</string>
     <string name="offline_grid_iar_limit_items">アイテム数の上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">展開後の合計サイズが上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">アーカイブに安全でない、または不正なパスが含まれています。</string>
@@ -1244,6 +1246,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · オンライン</string>
     <string name="shell_crystal_loader_content_description">読み込み中</string>
     <string name="shell_crystal_logo_content_description">Linkpointクリスタルロゴ</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d フレーム/秒</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">オフライン</string>
+    <string name="shell_cyberpunk_telemetry_status_online">オンライン</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">再接続中</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">シミュレーター遅延</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">シミュレーター正常</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">シミュレーター警告</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">接続中</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">フレームレート: %1$s、状態: %2$s、リージョン: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">利用不可</string>
     <string name="shell_design_pack_chevron">シェブロン %1$s・%2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s・%2$s // ロック</string>
     <string name="shell_design_pack_link">リンク</string>

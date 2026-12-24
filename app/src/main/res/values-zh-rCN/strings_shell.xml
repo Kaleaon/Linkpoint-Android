@@ -555,6 +555,8 @@
     <string name="offline_grid_iar_limit_entries">归档超出条目数量上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">归档条目超出大小上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">归档超出文件夹数量上限 (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">本地资产存储已达到容量上限（%1$s），现有资产已保留</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">本地资产数量已达到上限（%1$s），现有资产已保留</string>
     <string name="offline_grid_iar_limit_items">归档超出物品数量上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">归档超出解压后总大小上限 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">归档包含不安全或格式错误的路径。</string>
@@ -1244,6 +1246,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · 在线</string>
     <string name="shell_crystal_loader_content_description">正在加载</string>
     <string name="shell_crystal_logo_content_description">Linkpoint 水晶标志</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d 帧/秒</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">离线</string>
+    <string name="shell_cyberpunk_telemetry_status_online">在线</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">正在重新连接</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">模拟器延迟</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">模拟器正常</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">模拟器警告</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">正在连接</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">帧率：%1$s，状态：%2$s，区域：%3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">不可用</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // 锁起</string>
     <string name="shell_design_pack_link">链接</string>

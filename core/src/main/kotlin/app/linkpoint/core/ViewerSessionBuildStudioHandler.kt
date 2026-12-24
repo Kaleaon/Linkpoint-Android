@@ -1414,7 +1414,8 @@ internal class ViewerSessionBuildStudioHandler(
                 return fetchRawTextureBytesForExport(assetId)
             }
             // Non-texture export (sound/notecard/script/animation/material):
-            // the null UUID and the blank/invisible/BoM texture sentinels can
+            // the null UUID and the blank/invisible/default-avatar/BoM
+            // texture sentinels can
             // never name such an asset, so refuse the full sentinel set before
             // any disk-cache serve or ViewerAsset/UDP fetch, matching the
             // notecard/landmark/LSL paths.
