@@ -25,6 +25,8 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SaveOutfitResult
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.OutfitThumbnailProvenance
@@ -646,6 +648,69 @@ class OutfitLookbookSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("wardrobe_hygiene_confirm_ok").performClick()
         composeRule.waitForIdle()
         assertEquals(1, deleteEmptyCount)
+    }
+
+    @Test
+    fun resolveOutfitRemoteTextureIdSkipsBomSentinelsButKeepsBlankAndInvisible() {
+        val outfitId = UUID.fromString("00000000-0000-4000-8000-000000000d01")
+        val legacyAssetId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+        fun folder(thumbnailId: UUID?) = InventoryFolder(
+            id = outfitId,
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000d02"),
+            name = "Sentinel Outfit",
+            typeDefault = 47,
+            version = 1,
+            thumbnailId = thumbnailId,
+        )
+        fun inventoryWithLegacy(assetId: UUID) = InventoryState(
+            rootId = UUID.fromString("00000000-0000-4000-8000-000000000d03"),
+            folders = mapOf(outfitId to folder(null)),
+            items = mapOf(
+                outfitId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("00000000-0000-4000-8000-000000000d10"),
+                        parentId = outfitId,
+                        name = "Legacy Snapshot",
+                        description = "",
+                        assetType = InventoryActionLogic.ASSET_TEXTURE,
+                        invType = 0,
+                        flags = 0,
+                        assetId = assetId,
+                    ),
+                ),
+            ),
+            loaded = setOf(outfitId),
+        )
+
+        // A BoM synced thumbnail names no texture (parseLlsdThumbnailId
+        // semantics): resolution falls through to the legacy texture.
+        assertEquals(
+            legacyAssetId,
+            resolveOutfitRemoteTextureId(
+                folder(AvatarTextureSlots.BOM_HEAD),
+                inventoryWithLegacy(legacyAssetId),
+            ),
+        )
+        // BoM in both slots resolves to no remote texture, never a fetch
+        // or synced-cache save under the sentinel id.
+        assertNull(
+            resolveOutfitRemoteTextureId(
+                folder(AvatarTextureSlots.BOM_UPPER),
+                inventoryWithLegacy(AvatarTextureSlots.BOM_AUX3),
+            ),
+        )
+        // Blank/invisible stay real thumbnail textures.
+        assertEquals(
+            FaceAppearance.BLANK_ID,
+            resolveOutfitRemoteTextureId(folder(FaceAppearance.BLANK_ID), inventoryWithLegacy(legacyAssetId)),
+        )
+        assertEquals(
+            AvatarTextureSlots.IMG_INVISIBLE,
+            resolveOutfitRemoteTextureId(
+                folder(AvatarTextureSlots.IMG_INVISIBLE),
+                inventoryWithLegacy(legacyAssetId),
+            ),
+        )
     }
 
     private fun solidRgbaTexture(

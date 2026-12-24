@@ -809,6 +809,8 @@ class ThemedModalChromeContractTest {
         "SecurityBiometricSettingsPanel.kt",
         "AccountMaturitySettingsPanel.kt",
         "SettingsChatCommandAndAutoReplaceSection.kt",
+        "AutoReplaceSettingsDialogHost.kt",
+        "SettingsOverheadChatBubblesSection.kt",
         "McpControlCenterScreen.kt",
     )
 
