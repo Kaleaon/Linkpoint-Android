@@ -120,6 +120,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
@@ -5713,7 +5714,7 @@ private fun RuleAndRailShell(
                                 start = 4.dp,
                                 end = 4.dp,
                             ).testTag("shell_rule_rail_wordmark"),
-                        foregroundColor = cs.onSurface,
+                        foregroundColor = cs.primary,
                         surfaceColor = cs.surfaceContainerLow,
                     )
                     val accentSpacer = if (isCompressed) 2.dp else 6.dp
@@ -5734,6 +5735,12 @@ private fun RuleAndRailShell(
                         surfaceColor = cs.surfaceContainerLow,
                     ).color
                 val itemHairlineThickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp)
+                val activeTabContentColor = ColorContrast.bestOnColor(
+                    container = cs.primaryContainer,
+                    preferred = cs.onPrimaryContainer,
+                    alternate = cs.onSurface,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
                 for (dest in NavDestination.ALL_ITEMS) {
                     val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
@@ -5745,7 +5752,7 @@ private fun RuleAndRailShell(
                             .defaultMinSize(minWidth = 48.dp)
                             .railItemModifier(selected = active)
                             .clip(navShape)
-                            .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
+                            .background(if (active) cs.primaryContainer else Color.Transparent)
                             .drawBehind {
                                 val strokePx = itemHairlineThickness.toPx()
                                 val y = size.height - strokePx * 0.5f
@@ -5786,7 +5793,7 @@ private fun RuleAndRailShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = badgeCount,
-                                tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                tint = if (active) activeTabContentColor else cs.onSurfaceVariant,
                                 modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
                                 iconSize = if (isCompressed) 18.dp else 20.dp,
                                 active = active,
@@ -5797,7 +5804,7 @@ private fun RuleAndRailShell(
                                 ShellTabLabelCasing.UPPERCASE,
                                 useRailLabel = true,
                             )
-                            val railTabColor = if (active) cs.onSurface else cs.onSurfaceVariant
+                            val railTabColor = if (active) activeTabContentColor else cs.onSurfaceVariant
                             val baseLabelStyle = MaterialTheme.typography.labelSmall
                             val railTabStyle = if (isCompressed) {
                                 baseLabelStyle.copy(
@@ -5870,19 +5877,49 @@ private fun RuleAndRailShell(
                             )
                         },
                     ) {
-                        ShellHeaderRow(
-                            state = state,
-                            modifier =
-                            Modifier
-                                .padding(
-                                    start = 12.dp,
-                                    end = 4.dp,
-                                    top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
-                                    bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
-                                ).testTag("shell_rule_rail_header_row"),
-                            subtitleText = state.subtitle.uppercase(),
-                            titleStyle = MaterialTheme.typography.titleSmall,
+                        val headerTitleColor = ColorContrast.ensureMinContrast(
+                            fg = cs.primary,
+                            bg = cs.surface,
+                            minRatio = ColorContrast.WCAG_AA_TEXT,
                         )
+                        val showRuleSubtitle = !compactPolicy.collapseHeaderToSingleLine && state.subtitle.isNotBlank()
+                        Column(Modifier.fillMaxWidth()) {
+                            ShellHeaderRow(
+                                state = state,
+                                modifier =
+                                Modifier
+                                    .padding(
+                                        start = 12.dp,
+                                        end = 4.dp,
+                                        top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                                        bottom = if (compactPolicy.collapseHeaderToSingleLine || showRuleSubtitle) 0.dp else 6.dp,
+                                    ).testTag("shell_rule_rail_header_row"),
+                                subtitleText = "",
+                                titleStyle = MaterialTheme.typography.titleSmall,
+                                titleColor = headerTitleColor,
+                                titleFontWeight = FontWeight.SemiBold,
+                                titleLetterSpacing = 0.35.em,
+                                collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
+                            )
+                            if (showRuleSubtitle) {
+                                Text(
+                                    text = state.subtitle.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.16.em),
+                                    color = ColorContrast.ensureMinContrast(
+                                        fg = cs.onSurfaceVariant,
+                                        bg = cs.surface,
+                                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                                    ),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 6.dp)
+                                        .testTag("shell_rule_rail_subtitle"),
+                                )
+                            }
+                        }
                     }
                 }
             },
@@ -5901,6 +5938,12 @@ private fun RuleAndRailShell(
                         style = ThemedDividerStyle.DOUBLE_EDITORIAL,
                     )
                     val barHorizontalPadding = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)
+                    val activeCompactTabContentColor = ColorContrast.bestOnColor(
+                        container = cs.primaryContainer,
+                        preferred = cs.onPrimaryContainer,
+                        alternate = cs.onSurface,
+                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                    )
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -5920,7 +5963,7 @@ private fun RuleAndRailShell(
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                 .clip(navShape)
-                                .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
+                                .background(if (active) cs.primaryContainer else Color.Transparent)
                                 .shellTabSelectable(
                                     selected = active,
                                     shape = navShape,
@@ -5945,14 +5988,14 @@ private fun RuleAndRailShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = badgeCount,
-                                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                    tint = if (active) activeCompactTabContentColor else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                    color = if (active) activeCompactTabContentColor else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,

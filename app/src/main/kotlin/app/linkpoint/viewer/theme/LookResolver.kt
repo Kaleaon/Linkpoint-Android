@@ -1622,6 +1622,12 @@ object LookResolver {
                 fg to bg
             }
 
+            look.head == HeadStyle.RULE -> {
+                val bg = colorScheme.surfaceContainer
+                val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                fg to bg
+            }
+
             look.card in setOf(
                 CardStyle.SOFT,
                 CardStyle.BEVEL,
