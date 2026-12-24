@@ -62,6 +62,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -1183,7 +1184,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_places_state") {
                             LinkpointAsyncStateContainer(
                                 state = placesState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
                                 loadingContent = { label -> SkeletonCardList(contentDescription = label) },
@@ -1272,7 +1273,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_land_sales_state") {
                             LinkpointAsyncStateContainer(
                                 state = landSalesState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
                                 loadingContent = { label -> SkeletonCardList(contentDescription = label) },
@@ -1348,7 +1349,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_people_state") {
                             LinkpointAsyncStateContainer(
                                 state = peopleState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
                                 loadingContent = { label -> SkeletonCardList(contentDescription = label) },
@@ -1419,7 +1420,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_events_state") {
                             LinkpointAsyncStateContainer(
                                 state = eventsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
                                 loadingContent = { label -> SkeletonCardList(contentDescription = label) },
@@ -1494,7 +1495,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_groups_state") {
                             LinkpointAsyncStateContainer(
                                 state = groupsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
                                 loadingContent = { label -> SkeletonCardList(contentDescription = label) },
@@ -1564,7 +1565,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_classifieds_state") {
                             LinkpointAsyncStateContainer(
                                 state = classifiedsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
                                 loadingContent = { label -> SkeletonCardList(contentDescription = label) },
@@ -2567,7 +2568,7 @@ private fun EmptySearchHint(text: String) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
-            .padding(vertical = 12.dp)
+            .padding(vertical = LocalLinkpointDensity.current.cardPadding)
             .linkpointPoliteStatus(),
     )
 }

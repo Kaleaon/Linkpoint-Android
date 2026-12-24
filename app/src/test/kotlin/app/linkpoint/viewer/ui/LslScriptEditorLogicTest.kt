@@ -165,6 +165,35 @@ class LslScriptEditorLogicTest {
         assertTrue(LslScriptEditorLogic.isMaskedOrMissingAssetId(UUID(0L, 0L)))
         assertFalse(LslScriptEditorLogic.isMaskedOrMissingAssetId(concreteAsset))
 
+        // Blank/invisible/BoM sentinel asset IDs are masked too, never ViewerAsset-fetched:
+        // task scripts route to transfer, inventory scripts fail closed.
+        for (sentinel in listOf(
+            UUID.fromString("5748decc-f629-461c-9a36-a35a221fe21f"),
+            UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837"),
+            UUID.fromString("8dcd4a48-2d37-4909-9f78-f7a9eb4ef903"),
+            UUID.fromString("5a9f4a74-30f2-821c-b88d-70499d3e7183"),
+        )) {
+            assertTrue(LslScriptEditorLogic.isMaskedOrMissingAssetId(sentinel))
+            assertEquals(
+                LslScriptLoadMode.TASK_TRANSFER,
+                LslScriptEditorLogic.resolveLoadMode(
+                    isTaskScript = true,
+                    assetId = sentinel,
+                    isNewScript = false,
+                    readOnly = false,
+                ),
+            )
+            assertEquals(
+                LslScriptLoadMode.MISSING_ASSET_ERROR,
+                LslScriptEditorLogic.resolveLoadMode(
+                    isTaskScript = false,
+                    assetId = sentinel,
+                    isNewScript = false,
+                    readOnly = false,
+                ),
+            )
+        }
+
         // Existing modifiable task scripts with masked asset IDs must fetch via SIM_INV_ITEM transfer,
         // NEVER falling back to NEW_SCRIPT_TEMPLATE.
         assertEquals(

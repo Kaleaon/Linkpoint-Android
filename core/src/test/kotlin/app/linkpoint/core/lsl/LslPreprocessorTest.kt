@@ -123,6 +123,47 @@ class LslPreprocessorTest {
     }
 
     @Test
+    fun `include resolution refuses sentinel asset ids without fetching`() = runTest {
+        val rootId = UUID.randomUUID()
+        for (sentinel in listOf(
+            UUID(0L, 0L),
+            UUID.fromString("5748decc-f629-461c-9a36-a35a221fe21f"),
+            UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837"),
+            UUID.fromString("8dcd4a48-2d37-4909-9f78-f7a9eb4ef903"),
+            UUID.fromString("5a9f4a74-30f2-821c-b88d-70499d3e7183"),
+        )) {
+            val item = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = rootId,
+                name = "masked.lsl",
+                assetId = sentinel,
+                assetType = 10,
+                invType = 10,
+                description = "",
+            )
+            val inventory = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                ),
+                items = mapOf(rootId to listOf(item)),
+                loaded = setOf(rootId),
+            )
+            var fetchCalls = 0
+            val resolver = InventoryLslIncludeResolver(
+                inventoryProvider = { inventory },
+                fetchAssetText = {
+                    fetchCalls++
+                    "integer X = 1;"
+                },
+            )
+            val result = resolver.resolveInclude("masked.lsl")
+            assertTrue(result is LslIncludeResult.Error)
+            assertEquals(0, fetchCalls)
+        }
+    }
+
+    @Test
     fun `circular include is detected and reported with diagnostic`() = runTest {
         val files = mapOf(
             "a.lsl" to "#include \"b.lsl\"\ninteger A = 1;",
