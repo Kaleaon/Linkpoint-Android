@@ -1740,6 +1740,14 @@
     <string name="world_build_studio_features_section_physics">Física</string>
     <string name="world_build_studio_features_section_projector">Proyector de luz</string>
     <string name="world_build_studio_features_section_reflection_probe">Sonda de reflexión</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">Distancia máx.</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">Límite: %1$sm</string>
+    <string name="world_build_studio_filter_movable_chip">Movibles</string>
+    <string name="world_build_studio_filter_my_objects_chip">Mis objetos</string>
+    <string name="world_build_studio_filter_rejected_generic">Omitido por los filtros de selección activos</string>
+    <string name="world_build_studio_filter_rejected_not_movable">Omitido: el objeto está bloqueado o no es movible</string>
+    <string name="world_build_studio_filter_rejected_not_owned">Omitido: el objeto no te pertenece</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">Omitido: el objeto supera el límite de selección de %1$sm</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Corrige los campos numéricos no válidos antes de aplicar</string>
     <string name="world_build_studio_flag_locked">Bloqueado</string>
     <string name="world_build_studio_flag_phantom">Fantasma</string>
@@ -1756,13 +1764,14 @@
     <string name="world_build_studio_grid_frame_world">Mundo</string>
     <string name="world_build_studio_grid_options">Opciones de cuadrícula</string>
     <string name="world_build_studio_grid_options_saved_status">Opciones de cuadrícula guardadas</string>
-    <string name="world_build_studio_grid_options_title">Opciones de cuadrícula</string>
+    <string name="world_build_studio_grid_options_title">Opciones de cuadrícula y selección</string>
     <string name="world_build_studio_grid_precision_dec_cd">Reducir precisión decimal</string>
     <string name="world_build_studio_grid_precision_inc_cd">Aumentar precisión decimal</string>
     <string name="world_build_studio_grid_reference_label">Objeto de referencia</string>
     <string name="world_build_studio_grid_reference_none">Selecciona un prim como referencia</string>
     <string name="world_build_studio_grid_rotation_step_label">Paso de rotación (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">Introduce un valor entre 0,01 y 359,99</string>
+    <string name="world_build_studio_grid_section_title">Cuadrícula</string>
     <string name="world_build_studio_grid_snap_off">Ajustar</string>
     <string name="world_build_studio_grid_snap_on">Ajustar: %1$sm</string>
     <string name="world_build_studio_grid_sub_units_label">Ajustar a subunidades</string>
@@ -1774,6 +1783,7 @@
     <string name="world_build_studio_invalid_number_error">Número no válido</string>
     <string name="world_build_studio_invalid_uuid_error">Ingrese un UUID válido de 36 caracteres o elija el Inventario.</string>
     <string name="world_build_studio_legacy_tint_color">Color de tinte</string>
+    <string name="world_build_studio_limit_select_distance_label">Limitar distancia de selección</string>
     <string name="world_build_studio_link">Enlace</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">%1$d prim vinculado (raíz #%2$d)</item>
@@ -1810,6 +1820,9 @@
     <string name="world_build_studio_mapping">Mapeo</string>
     <string name="world_build_studio_mapping_default">Predeterminado</string>
     <string name="world_build_studio_mapping_planar">Plano</string>
+    <string name="world_build_studio_max_select_distance_label">Distancia máx. de selección (m)</string>
+    <string name="world_build_studio_max_select_distance_range_error">Introduce un valor entre 1 y 256</string>
+    <string name="world_build_studio_max_select_distance_range_hint">Rango: 1 a 256 m desde el avatar</string>
     <string name="world_build_studio_media_active_title">Multimedia activa · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Multimedia activa · Tamaño automático</string>
     <string name="world_build_studio_media_align_uv">Alinear UV</string>
@@ -2069,6 +2082,11 @@
         <item quantity="many">Se detuvieron %1$d scripts en %2$s</item>
         <item quantity="other">Se detuvieron %1$d scripts en %2$s</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">Seleccionar solo objetos movibles</string>
+    <string name="world_build_studio_select_movable_only_summary">Omitir objetos bloqueados o no movibles</string>
+    <string name="world_build_studio_select_owned_only_label">Seleccionar solo mis objetos</string>
+    <string name="world_build_studio_select_owned_only_summary">Ignorar prims de otros residentes</string>
+    <string name="world_build_studio_selection_filters_section_title">Filtros de selección</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim seleccionado · #%2$d</item>
         <item quantity="many">%1$d prims seleccionados · Root #%2$d</item>

@@ -261,6 +261,10 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_GRID_DECIMAL_PRECISION, SettingsCategory.APPEARANCE_UI, PrefValueType.INT))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_STRETCH_BOTH_SIDES, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_STRETCH_TEXTURES, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_BUILD_SELECT_OWNED_ONLY, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROCESSOR_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_OPTIMIZER, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_SWITCH, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -603,6 +607,13 @@ fun Prefs.loadBuildGridSettings(): BuildGridSettings = BuildGridSettings(
     decimalPrecision = sp.getInt(Prefs.KEY_BUILD_GRID_DECIMAL_PRECISION, BuildGridSettings.DEFAULT_DECIMAL_PRECISION),
     stretchBothSides = sp.getBoolean(Prefs.KEY_BUILD_STRETCH_BOTH_SIDES, true),
     stretchTextures = sp.getBoolean(Prefs.KEY_BUILD_STRETCH_TEXTURES, false),
+    selectOwnedOnly = sp.getBoolean(Prefs.KEY_BUILD_SELECT_OWNED_ONLY, false),
+    selectMovableOnly = sp.getBoolean(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, false),
+    limitSelectDistance = sp.getBoolean(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, true),
+    maxSelectDistanceMeters = sp.getFloat(
+        Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS,
+        BuildGridSettings.DEFAULT_MAX_SELECT_DISTANCE_METERS,
+    ),
 ).sanitized()
 
 fun Prefs.saveBuildGridSettings(settings: BuildGridSettings) {
@@ -616,6 +627,10 @@ fun Prefs.saveBuildGridSettings(settings: BuildGridSettings) {
         putInt(Prefs.KEY_BUILD_GRID_DECIMAL_PRECISION, clean.decimalPrecision)
         putBoolean(Prefs.KEY_BUILD_STRETCH_BOTH_SIDES, clean.stretchBothSides)
         putBoolean(Prefs.KEY_BUILD_STRETCH_TEXTURES, clean.stretchTextures)
+        putBoolean(Prefs.KEY_BUILD_SELECT_OWNED_ONLY, clean.selectOwnedOnly)
+        putBoolean(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, clean.selectMovableOnly)
+        putBoolean(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, clean.limitSelectDistance)
+        putFloat(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, clean.maxSelectDistanceMeters)
     }
 }
 
