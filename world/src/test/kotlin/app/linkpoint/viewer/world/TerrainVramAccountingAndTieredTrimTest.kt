@@ -694,6 +694,7 @@ class TerrainVramAccountingAndTieredTrimTest {
         setField(filamentRenderer, "destroyed", false)
         setField(filamentRenderer, "gpuTextures", gpuTextures)
         setField(filamentRenderer, "splitSpecularGpuCacheLazy", lazy(LazyThreadSafetyMode.NONE) { error("unused") })
+        setField(filamentRenderer, "splitTransmissionThicknessGpuCacheLazy", lazy(LazyThreadSafetyMode.NONE) { error("unused") })
         setField(filamentRenderer, "terrain", terrain)
         setField(filamentRenderer, "primCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
         setField(filamentRenderer, "foliageCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })

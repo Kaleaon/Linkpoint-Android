@@ -1602,6 +1602,9 @@ object TextureRebindLogic {
         if (useFlagParam == "uUseNormalMap" || useFlagParam == "uUseClearcoatNormalMap") {
             return if (replacementIsRg8) 2f else 1f
         }
+        if (useFlagParam == "uUseTransmissionThicknessMap") {
+            return 1f
+        }
         return null
     }
 
@@ -3926,6 +3929,10 @@ class Materials(
         specularKhr: TextureTransform? = null,
         specularTextureRequiresShaderSrgbDecode: Boolean = false,
         specularChannelMask: Float = 0f,
+        transmissionThicknessTexture: Texture? = null,
+        transmissionKhr: TextureTransform? = null,
+        thicknessKhr: TextureTransform? = null,
+        transmissionThicknessChannelMask: Float = 0f,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val refractMaterial = primLitRefract
@@ -3982,6 +3989,10 @@ class Materials(
             specularKhr = specularKhr,
             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
             specularChannelMask = specularChannelMask,
+            transmissionThicknessTexture = transmissionThicknessTexture,
+            transmissionKhr = transmissionKhr,
+            thicknessKhr = thicknessKhr,
+            transmissionThicknessChannelMask = transmissionThicknessChannelMask,
         )
     }
 
@@ -4197,6 +4208,10 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode: Boolean = false,
         anisotropyTexture: Texture? = null,
         anisotropyKhr: TextureTransform? = null,
+        transmissionThicknessTexture: Texture? = null,
+        transmissionKhr: TextureTransform? = null,
+        thicknessKhr: TextureTransform? = null,
+        transmissionThicknessChannelMask: Float = 0f,
         cutoff: Float = 0f,
         useTwoPass: Boolean = false,
         stripTint: Boolean = false,
@@ -4211,6 +4226,7 @@ class Materials(
         val validClearcoatNormal = validBindableTexture(clearcoatNormalTexture)
         val validSheen = validBindableTexture(sheenTexture)
         val validAnisotropy = validBindableTexture(anisotropyTexture)
+        val validTransmissionThickness = validBindableTexture(transmissionThicknessTexture)
         val wantsExtendedPbr = resolved.legacySpecular == null && (
             validClearcoat != null ||
                 validClearcoatNormal != null ||
@@ -4230,6 +4246,9 @@ class Materials(
         val kccn = clearcoatNormalKhr ?: TextureTransform()
         val ksh = sheenKhr ?: TextureTransform()
         val kan = anisotropyKhr ?: TextureTransform()
+        val isRefract = cacheKind == CacheKind.LIT_REFRACT
+        val ktr = if (isRefract) transmissionKhr ?: TextureTransform() else TextureTransform()
+        val kth = if (isRefract) thicknessKhr ?: TextureTransform() else TextureTransform()
         val isRg8Normal = validNormal != null && normalMapIsRg8
         val isRg8ClearcoatNormal = useExtendedPbr && validClearcoatNormal != null && clearcoatNormalMapIsRg8
         val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
@@ -4239,6 +4258,8 @@ class Materials(
         val effectiveSpecularChannelMask = if (validSpecular != null) specularChannelMask else 0f
         val effectiveClearcoatChannelMask = if (useExtendedPbr && validClearcoat != null) clearcoatChannelMask else 0f
         val effectiveSheenChannelMask = if (useExtendedPbr && validSheen != null) sheenChannelMask else 0f
+        val effectiveTransmissionThicknessMask =
+            if (isRefract && validTransmissionThickness != null) transmissionThicknessChannelMask else 0f
         val textureNative = safeTextureNativeObject(validTex)
         val normalNative = safeTextureNativeObject(validNormal)
         val mrNative = safeTextureNativeObject(validMr)
@@ -4249,6 +4270,7 @@ class Materials(
         val clearcoatNormalNative = if (useExtendedPbr) safeTextureNativeObject(validClearcoatNormal) else 0L
         val sheenNative = if (useExtendedPbr) safeTextureNativeObject(validSheen) else 0L
         val anisotropyNative = if (useExtendedPbr) safeTextureNativeObject(validAnisotropy) else 0L
+        val transmissionThicknessNative = if (isRefract) safeTextureNativeObject(validTransmissionThickness) else 0L
         val key = when (cacheKind) {
             CacheKind.LIT -> LitMaterialKey.ofOpaque(
                 app = app,
@@ -4392,6 +4414,10 @@ class Materials(
                 khrSpecular = ks,
                 specularTextureRequiresShaderSrgbDecode = specularNeedsSrgbDecode,
                 specularChannelMask = effectiveSpecularChannelMask,
+                transmissionThicknessNative = transmissionThicknessNative,
+                khrTransmission = ktr,
+                khrThickness = kth,
+                transmissionThicknessChannelMask = effectiveTransmissionThicknessMask,
             )
 
             CacheKind.AVATAR_SKIN_SSS -> LitMaterialKey.ofSubsurface(
@@ -4488,6 +4514,10 @@ class Materials(
                     sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
                     anisotropyTexture = if (useExtendedPbr) validAnisotropy else null,
                     kan = kan,
+                    transmissionThicknessTexture = if (isRefract) validTransmissionThickness else null,
+                    ktr = ktr,
+                    kth = kth,
+                    transmissionThicknessChannelMask = effectiveTransmissionThicknessMask,
                     stripTint = stripTint && !useExtendedPbr,
                 )
                 mi.setParameter("uGlow", app.glow)
@@ -4566,6 +4596,10 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode: Boolean = false,
         anisotropyTexture: Texture? = null,
         kan: TextureTransform = TextureTransform(),
+        transmissionThicknessTexture: Texture? = null,
+        ktr: TextureTransform = TextureTransform(),
+        kth: TextureTransform = TextureTransform(),
+        transmissionThicknessChannelMask: Float = 0f,
         stripTint: Boolean = false,
     ) {
         val uColor = if (stripTint) floatArrayOf(1f, 1f, 1f, 1f) else LitMaterial.resolveLitColor(app, resolved)
@@ -4732,6 +4766,30 @@ class Materials(
             mi.setParameter("uProjMap", white, sampler)
             applyLocalBoxProbeToInstance(mi, null, null)
             applyIblDiffuseShToInstance(mi)
+            if (cacheKind == CacheKind.LIT_REFRACT) {
+                val boundTransmissionThickness = if (legacySpec != null) null else transmissionThicknessTexture
+                mi.setParameter(
+                    "uUseTransmissionThicknessMap",
+                    if (boundTransmissionThickness != null) 1f else 0f,
+                )
+                mi.setParameter(
+                    "uTransmissionThicknessChannelMask",
+                    if (boundTransmissionThickness != null) transmissionThicknessChannelMask else 0f,
+                )
+                mi.setParameter("uKhrTransmissionXform", ktr.offsetU, ktr.offsetV, ktr.scaleU, ktr.scaleV)
+                mi.setParameter("uKhrTransmissionRotation", ktr.rotation)
+                mi.setParameter("uKhrThicknessXform", kth.offsetU, kth.offsetV, kth.scaleU, kth.scaleV)
+                mi.setParameter("uKhrThicknessRotation", kth.rotation)
+                mi.setParameter("uTransmissionThicknessMap", boundTransmissionThickness ?: white, sampler)
+                trackTextureBinding(
+                    boundTransmissionThickness,
+                    mi,
+                    cacheKind,
+                    cacheKey,
+                    "uTransmissionThicknessMap",
+                    "uUseTransmissionThicknessMap",
+                )
+            }
         }
         if (!skipDoubleSidedOverride) {
             mi.setDoubleSided(resolved.doubleSided)

@@ -276,7 +276,6 @@
     <string name="commerce_linden_payment_modal_confirm_upload_l">حمولة مؤكدة (&#x2066;L$ %1$s&#x2069;)</string>
     <string name="commerce_linden_payment_modal_current_balance">الرصيد الحالي</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">المبلغ &#x2066;L$&#x2069;</string>
-    <string name="commerce_linden_payment_modal_enter_positive_l_integer">أدخل عدداً صحيحاً موجباً من &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_exact_amount">المبلغ الدقيق</string>
     <string name="commerce_linden_payment_modal_note">ملاحظة</string>
     <string name="commerce_linden_payment_modal_object">اعتراض</string>
@@ -503,7 +502,6 @@
     <string name="commerce_upload_mesh_tab_lod">مستوى التفاصيل</string>
     <string name="commerce_upload_mesh_tab_options">الخيارات</string>
     <string name="commerce_upload_mesh_tab_physics">الفيزياء</string>
-    <string name="commerce_upload_multi_lod_physics_hull">متعدد مستويات التفاصيل وهيكل الفيزياء</string>
     <string name="commerce_upload_notecard_preflight_title">فحص أولي لبطاقة الملاحظة</string>
     <string name="commerce_upload_notice_cancelled">تم إلغاء الرفع — لم يتم خصم أي &#x2066;L$&#x2069;.</string>
     <string name="commerce_upload_notice_collada_converted">تم تحويل Collada (.dae) %1$s glTF 2.0 + LLMesh متعدد LOD (%2$s) في %3$d مللي ثانية.</string>
@@ -512,7 +510,6 @@
     <string name="commerce_upload_notice_copied_uuid">تم نسخ معرّف UUID %1$s إلى الحافظة.</string>
     <string name="commerce_upload_notice_encoded_bvh">تم ترميز BVH ← SL .anim v1.0 (%1$s، الأولوية %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">تم الترميز إلى JPEG2000 .j2c (%1$d×%2$d، %3$s).</string>
-    <string name="commerce_upload_notice_memory_trimmed">تم مسح الأصل المُعدّ لتحرير الذاكرة. أعد تحديد الملف للمتابعة.</string>
     <string name="commerce_upload_notice_ogg_ready">صوت Ogg Vorbis جاهز (%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="zero">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</item>
@@ -555,15 +552,10 @@
     <string name="commerce_upload_stat_geometry">الهندسة</string>
     <string name="commerce_upload_stat_gltf_binary">ثنائي glTF 2.0 (.glb)</string>
     <string name="commerce_upload_stat_grid_llmesh_payload">حمولة LLMesh للشبكة</string>
-    <string name="commerce_upload_stat_high_lod">مستوى تفاصيل عالٍ (LOD)</string>
     <string name="commerce_upload_stat_lines_characters">الأسطر / الأحرف</string>
-    <string name="commerce_upload_stat_low_lod">مستوى تفاصيل منخفض (LOD)</string>
-    <string name="commerce_upload_stat_lowest_lod">أدنى مستوى تفاصيل (LOD)</string>
-    <string name="commerce_upload_stat_medium_lod">مستوى تفاصيل متوسط (LOD)</string>
     <string name="commerce_upload_stat_metallic_roughness">المعدنية / الخشونة</string>
     <string name="commerce_upload_stat_ogg_vorbis_output">مخرجات Ogg Vorbis</string>
     <string name="commerce_upload_stat_payload_size">حجم الحمولة</string>
-    <string name="commerce_upload_stat_physics_hull">غلاف الفيزياء</string>
     <string name="commerce_upload_stat_priority">الأولوية</string>
     <string name="commerce_upload_stat_skeleton_joints">مفاصل الهيكل العظمي</string>
     <string name="commerce_upload_stat_source_axis_unit">محور / وحدة المصدر</string>

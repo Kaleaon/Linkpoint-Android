@@ -210,6 +210,10 @@ internal data class LitMaterialKey(
     val absorptionR: Float = 0f,
     val absorptionG: Float = 0f,
     val absorptionB: Float = 0f,
+    val transmissionThicknessNative: Long = 0L,
+    val khrTransmission: TextureTransform = TextureTransform(),
+    val khrThickness: TextureTransform = TextureTransform(),
+    val transmissionThicknessChannelMask: Float = 0f,
     val legacySpecularMode: Boolean = false,
     val specColorR: Float = 1f,
     val specColorG: Float = 1f,
@@ -273,6 +277,10 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode: Boolean = false,
             anisotropyNative: Long = 0L,
             khrAnisotropy: TextureTransform = TextureTransform(),
+            transmissionThicknessNative: Long = 0L,
+            khrTransmission: TextureTransform = TextureTransform(),
+            khrThickness: TextureTransform = TextureTransform(),
+            transmissionThicknessChannelMask: Float = 0f,
             stripTint: Boolean = false,
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
@@ -361,6 +369,11 @@ internal data class LitMaterialKey(
                 absorptionR = absorption?.getOrElse(0) { 0f } ?: 0f,
                 absorptionG = absorption?.getOrElse(1) { 0f } ?: 0f,
                 absorptionB = absorption?.getOrElse(2) { 0f } ?: 0f,
+                transmissionThicknessNative = if (refractive) transmissionThicknessNative else 0L,
+                khrTransmission = if (refractive) khrTransmission else TextureTransform(),
+                khrThickness = if (refractive) khrThickness else TextureTransform(),
+                transmissionThicknessChannelMask =
+                if (refractive && transmissionThicknessNative != 0L) transmissionThicknessChannelMask else 0f,
                 legacySpecularMode = legacySpec != null,
                 specColorR = legacySpec?.specColorR ?: 1f,
                 specColorG = legacySpec?.specColorG ?: 1f,
@@ -634,6 +647,10 @@ internal data class LitMaterialKey(
             khrSpecular: TextureTransform = TextureTransform(),
             specularTextureRequiresShaderSrgbDecode: Boolean = false,
             specularChannelMask: Float = 0f,
+            transmissionThicknessNative: Long = 0L,
+            khrTransmission: TextureTransform = TextureTransform(),
+            khrThickness: TextureTransform = TextureTransform(),
+            transmissionThicknessChannelMask: Float = 0f,
         ): LitMaterialKey = create(
             masked = false,
             blended = false,
@@ -661,6 +678,10 @@ internal data class LitMaterialKey(
             khrSpecular = khrSpecular,
             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
             specularChannelMask = specularChannelMask,
+            transmissionThicknessNative = transmissionThicknessNative,
+            khrTransmission = khrTransmission,
+            khrThickness = khrThickness,
+            transmissionThicknessChannelMask = transmissionThicknessChannelMask,
         )
 
         fun ofSubsurface(
