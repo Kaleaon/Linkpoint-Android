@@ -102,7 +102,7 @@ internal fun SpendGuardrailBanner(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = containerColor,
-        border = LocalLinkpointLook.current.borderStroke(color = borderColor.copy(alpha = 0.7f)),
+        border = LocalLinkpointLook.current.borderStroke(color = borderColor.copy(alpha = 0.7f), containerColor = containerColor),
         modifier = modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite }

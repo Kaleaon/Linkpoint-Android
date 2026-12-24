@@ -1110,19 +1110,8 @@ private fun resolveContainerAwareCallerBorder(
     resolvedContainerColor: Color,
     hasExplicitContainerColor: Boolean,
 ): BorderStroke? = when {
-    border != null -> {
-        val solidColor = (border.brush as? SolidColor)?.value
-        if (hasExplicitContainerColor && solidColor != null) {
-            val clampedColor = look.resolveInteractiveBorderColor(
-                color = solidColor,
-                containerColor = resolvedContainerColor,
-                clampOpaque = true,
-            )
-            if (clampedColor == solidColor) border else BorderStroke(border.width, clampedColor)
-        } else {
-            border
-        }
-    }
+    // A prebuilt stroke expresses caller intent, including deliberate disabled-state contrast opt-outs.
+    border != null -> border
 
     borderColor != null -> look.borderStroke(
         color = borderColor,

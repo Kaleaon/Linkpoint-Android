@@ -369,7 +369,7 @@ private fun AlignModeChip(
         containerColor = containerColor,
         contentColor = contentColor,
         shape = chipShape,
-        border = look.borderStroke(color = borderColor, width = 1.dp),
+        border = look.borderStroke(color = borderColor, width = 1.dp, containerColor = containerColor),
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(chipShape)
