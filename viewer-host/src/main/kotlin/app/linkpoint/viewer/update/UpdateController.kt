@@ -336,7 +336,7 @@ class UpdateController(
         }
     }
 
-    /** Download the release APK, then hand it to the installer (or the permission detour). */
+    /** Download + verify the release APK, then ask before installing it. */
     fun downloadAndInstall(release: ReleaseInfo) {
         clearNotificationState()
         val asset =
@@ -402,7 +402,9 @@ class UpdateController(
                     // carry the installed app's signing key before the system
                     // installer ever sees it. A mismatch deletes the file.
                     if (signerVerifier(file)) {
-                        installOrAskPermission(release, file)
+                        // Ask before installing: the verified APK waits in
+                        // ReadyToInstall until the user taps Install.
+                        installOrAskPermission(release, file, userConfirmedInstall = false)
                     } else {
                         val _ = runCatching { file.delete() }
                         _state.value =
@@ -506,6 +508,7 @@ class UpdateController(
     private fun installOrAskPermission(
         release: ReleaseInfo,
         apk: File,
+        userConfirmedInstall: Boolean,
     ) {
         if (!apk.isFile) {
             clearNotificationState()
@@ -516,9 +519,11 @@ class UpdateController(
                 )
             return
         }
-        if (!appInForeground.value) {
+        if (!userConfirmedInstall || !appInForeground.value) {
             _state.value = UpdateUiState.ReadyToInstall(release, apk)
-            if (!doNotDisturb.value && notifyAppUpdates.value) {
+            if (appInForeground.value) {
+                clearNotificationState()
+            } else if (!doNotDisturb.value && notifyAppUpdates.value) {
                 notificationPoster.postReadyToInstall(release)
             }
             return
@@ -546,7 +551,7 @@ class UpdateController(
     /** Launch the system installer for a verified APK waiting in [UpdateUiState.ReadyToInstall]. */
     fun installReady() {
         val s = _state.value as? UpdateUiState.ReadyToInstall ?: return
-        installOrAskPermission(s.release, s.apk)
+        installOrAskPermission(s.release, s.apk, userConfirmedInstall = true)
     }
 
     /**
@@ -586,7 +591,7 @@ class UpdateController(
     fun retryInstall() {
         val s = _state.value as? UpdateUiState.NeedsInstallPermission ?: return
         if (canRequestInstall()) {
-            installOrAskPermission(s.release, s.apk)
+            installOrAskPermission(s.release, s.apk, userConfirmedInstall = true)
         }
     }
 
