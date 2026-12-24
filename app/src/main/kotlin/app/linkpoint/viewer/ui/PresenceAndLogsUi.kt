@@ -1558,9 +1558,7 @@ fun AltAccountSwitcherDialog(
                                         }
 
                                         is CompanionStartResult.LimitReached -> {
-                                            biometricSwitchError = context.getString(
-                                                R.string.social_alt_monitor_limit_reached,
-                                            )
+                                            biometricSwitchError = companionAltLimitMessage(context)
                                         }
 
                                         CompanionStartResult.MissingSavedPassword -> {

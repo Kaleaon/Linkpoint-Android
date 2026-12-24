@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">Compresso</string>
     <string name="a11y_state_expanded">Espanso</string>
     <string name="action_cancel">Annulla</string>
+    <string name="action_close">Chiudi</string>
     <string name="action_retry">Riprova</string>
+    <string name="action_undo">Annulla</string>
     <string name="appearance_grid_hover_max">+2,00 m</string>
     <string name="appearance_grid_hover_min">-2,00 m</string>
     <string name="appearance_grid_hover_step_minus">-0,01 m</string>
@@ -1495,6 +1497,7 @@
     <string name="inventory_undo_action_move">spostamento</string>
     <string name="inventory_undo_action_rename">rinomina</string>
     <string name="inventory_undo_action_trash">spostamento nel Cestino</string>
+    <string name="inventory_undo_action_triage">riordino</string>
     <string name="inventory_undo_applied">Annullato: %1$s</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="one">Annullato %1$s per %2$d elemento (%3$d non riusciti).</item>
@@ -2581,10 +2584,12 @@
     <string name="transactions_session_outflow">Uscite sessione</string>
     <string name="try_on_action_copy_and_try_on">Copia e prova</string>
     <string name="try_on_action_keep">Mantieni</string>
+    <string name="try_on_action_keep_and_file">Mantieni e archivia</string>
     <string name="try_on_action_remove_item_cd">Rimuovi %1$s</string>
     <string name="try_on_action_restore_item_cd">Ripristina %1$s</string>
     <string name="try_on_action_revert">Ripristina</string>
     <string name="try_on_action_reverting">Ripristino…</string>
+    <string name="try_on_action_trash_demo_folders">Sposta demo nel Cestino</string>
     <string name="try_on_action_try_on_folder">Prova (reversibile)</string>
     <string name="try_on_action_try_on_folder_desc">Indossa in sandbox con diff live e ripristino con un tocco</string>
     <string name="try_on_action_unpack_and_try_on">Estrai e prova</string>
@@ -2611,17 +2616,79 @@
     <string name="try_on_diff_wearable_reordered">%1$s spostato dal livello %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s ha sostituito %2$s</string>
     <string name="try_on_diff_wearables_section_title">Indumenti e livelli alpha</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="one">%1$d cartella archiviata in %2$s.</item>
+        <item quantity="many">%1$d cartelle archiviate in %2$s.</item>
+        <item quantity="other">%1$d cartelle archiviate in %2$s.</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="one">%1$d cartella demo spostata nel Cestino.</item>
+        <item quantity="many">%1$d cartelle demo spostate nel Cestino.</item>
+        <item quantity="other">%1$d cartelle demo spostate nel Cestino.</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">Archivia cartelle prova</string>
     <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Impossibile aggiornare la cartella Outfit attuale durante il ripristino della prova.</string>
     <string name="try_on_notice_revert_not_connected">Non connesso a Second Life. Connettiti prima per ripristinare le modifiche della prova.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa ha bloccato il ripristino per: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
     <string name="try_on_notice_unresolved_revert">Impossibile ripristinare gli elementi di base mancanti: %1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="one">Spostare %1$d cartella demo scartata nel Cestino?</item>
+        <item quantity="many">Spostare %1$d cartelle demo scartate nel Cestino?</item>
+        <item quantity="other">Spostare %1$d cartelle demo scartate nel Cestino?</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">Ripristinato %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d slot modificato</item>
         <item quantity="many">%1$d slot modificati</item>
         <item quantity="other">%1$d slot modificati</item>
     </plurals>
+    <string name="unpack_triage_action_button">Riordina e archivia</string>
+    <string name="unpack_triage_category_attachments">Allegati</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">Demo e taglie alternative</string>
+    <string name="unpack_triage_category_huds">Pannelli HUD</string>
+    <string name="unpack_triage_category_landmarks">Segnaposti</string>
+    <string name="unpack_triage_category_notecards">Biglietti</string>
+    <string name="unpack_triage_category_other">Altri elementi</string>
+    <string name="unpack_triage_category_scripts">Script LSL</string>
+    <string name="unpack_triage_category_wearables">Indumenti</string>
+    <string name="unpack_triage_choose_folder">Scegli cartella…</string>
+    <string name="unpack_triage_confirm_default">Applica</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="one">Archivia e cestina %1$d</item>
+        <item quantity="many">Archivia e cestina %1$d</item>
+        <item quantity="other">Archivia e cestina %1$d</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">Archivia cartella</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="one">Cestina %1$d elemento</item>
+        <item quantity="many">Cestina %1$d elementi</item>
+        <item quantity="other">Cestina %1$d elementi</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">Destinazione guardaroba</string>
+    <string name="unpack_triage_done_filed">Cartella archiviata nel guardaroba.</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="one">Cartella archiviata e %1$d elemento spostato nel Cestino.</item>
+        <item quantity="many">Cartella archiviata e %1$d elementi spostati nel Cestino.</item>
+        <item quantity="other">Cartella archiviata e %1$d elementi spostati nel Cestino.</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="one">%1$d elemento spostato nel Cestino.</item>
+        <item quantity="many">%1$d elementi spostati nel Cestino.</item>
+        <item quantity="other">%1$d elementi spostati nel Cestino.</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">Seleziona gli elementi da spostare nel Cestino</string>
+    <string name="unpack_triage_keep_current_folder">Mantieni nella cartella attuale</string>
+    <string name="unpack_triage_no_copy_badge">Non copiabile</string>
+    <string name="unpack_triage_no_items">Nessun elemento trovato in questa cartella.</string>
+    <string name="unpack_triage_picker_title">Scegli cartella guardaroba</string>
+    <string name="unpack_triage_selected_destination">Sposta cartella in %1$s</string>
+    <string name="unpack_triage_sheet_title">Riordina e archivia</string>
+    <string name="unpack_triage_spent_box_section">Scatola aperta</string>
+    <string name="unpack_triage_trash_spent_box_hint">Sposta la scatola aperta nel Cestino</string>
+    <string name="unpack_triage_undone">Modifiche di riordino annullate.</string>
     <string name="upload_encoding_on_device">Codifica di %1$s sul dispositivo…</string>
     <string name="upload_failed_detail">Caricamento della risorsa non riuscito: %1$s</string>
     <string name="upload_failed_generic">Caricamento della risorsa non riuscito</string>

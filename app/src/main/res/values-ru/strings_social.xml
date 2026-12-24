@@ -644,7 +644,12 @@
     <string name="social_accounts_grid_active">%1$s · Активна</string>
     <string name="social_accounts_remove_resident_cd">Удалить %1$s</string>
     <string name="social_accounts_saved_password_cd">Сохранённый пароль</string>
-    <string name="social_alt_monitor_limit_reached">Одновременно можно отслеживать не более 2 альтов.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">Одновременно можно отслеживать не более %1$d альта.</item>
+        <item quantity="few">Одновременно можно отслеживать не более %1$d альтов.</item>
+        <item quantity="many">Одновременно можно отслеживать не более %1$d альтов.</item>
+        <item quantity="other">Одновременно можно отслеживать не более %1$d альта.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">Сохраните пароль этого аккаунта для фонового отслеживания.</string>
     <string name="social_alt_monitor_tos_required">Примите условия обслуживания этой сети перед отслеживанием.</string>
     <string name="social_alt_switch_biometric_cancelled">Биометрическая разблокировка отменена. Смена аккаунта прервана.</string>
