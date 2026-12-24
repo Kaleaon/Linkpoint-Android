@@ -38,6 +38,8 @@ import app.linkpoint.core.sim.IarLimitType
 import app.linkpoint.core.sim.IarMalformedPathException
 import app.linkpoint.core.sim.IarReadLimits
 import app.linkpoint.viewer.LocalGridRuntime
+import app.linkpoint.viewer.LocalGridServerNotRunningException
+import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -59,6 +61,7 @@ import java.util.UUID
 
 @Composable
 internal fun OfflineGridIarPanel(
+    localStatus: LocalGridStatus = LocalGridStatus.Stopped,
     modifier: Modifier = Modifier,
     inspector: (InputStream, IarReadLimits) -> IarInspectResult = LocalGridRuntime::inspectIar,
     importer: (IarInspectResult, Set<UUID>?) -> IarImportSummary = LocalGridRuntime::importParsedIar,
@@ -112,6 +115,7 @@ internal fun OfflineGridIarPanel(
         selectedFolderIds = selectedFolderIds,
         iarWorking = iarWorking,
         iarNotice = iarNotice,
+        serverRunning = localStatus is LocalGridStatus.Hosting,
         onToggleFolder = { folderId ->
             selectedFolderIds = if (folderId in selectedFolderIds) {
                 selectedFolderIds - folderId
@@ -171,6 +175,7 @@ internal fun OfflineGridIarPanelContent(
     onToggleFolder: (UUID) -> Unit,
     onInspectIarClick: () -> Unit,
     onImportSelectedClick: () -> Unit,
+    serverRunning: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -187,6 +192,14 @@ internal fun OfflineGridIarPanelContent(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
+        if (!serverRunning) {
+            Text(
+                text = stringResource(R.string.offline_grid_iar_server_required),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("offline_grid_iar_server_required_notice"),
+            )
+        }
         if (iarWorking) {
             SkeletonDetail(
                 contentDescription = stringResource(R.string.offline_grid_iar_working),
@@ -310,7 +323,7 @@ internal fun OfflineGridIarPanelContent(
             }
             if (inspectedIar != null) {
                 ThemedButton(
-                    enabled = !iarWorking && (selectedFolderIds.isNotEmpty() || inspectedIar.folders.isEmpty()),
+                    enabled = serverRunning && !iarWorking && (selectedFolderIds.isNotEmpty() || inspectedIar.folders.isEmpty()),
                     onClick = onImportSelectedClick,
                     modifier = Modifier
                         .weight(1f)
@@ -339,9 +352,12 @@ internal fun OfflineGridIarPanelContent(
 }
 
 internal fun formatIarImportError(context: Context, error: Throwable): String {
+    val serverNotRunningEx = findLocalGridServerNotRunningException(error)
     val limitEx = findIarLimitExceededException(error)
     val malformedPathEx = findIarMalformedPathException(error)
     val detail = when {
+        serverNotRunningEx != null -> context.getString(R.string.offline_grid_iar_server_required)
+
         limitEx != null -> when (limitEx.limitType) {
             IarLimitType.MAX_ENTRIES -> context.getString(
                 R.string.offline_grid_iar_limit_entries,
@@ -378,6 +394,18 @@ internal fun formatIarImportError(context: Context, error: Throwable): String {
         )
     }
     return context.getString(R.string.offline_grid_iar_import_failed, detail)
+}
+
+private fun findLocalGridServerNotRunningException(error: Throwable): LocalGridServerNotRunningException? {
+    val visited = HashSet<Throwable>()
+    var current: Throwable? = error
+    var depth = 0
+    while (current != null && depth < 6 && visited.add(current)) {
+        if (current is LocalGridServerNotRunningException) return current
+        current = current.cause
+        depth++
+    }
+    return null
 }
 
 private fun findIarLimitExceededException(error: Throwable): IarLimitExceededException? {

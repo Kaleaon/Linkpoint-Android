@@ -59,6 +59,8 @@ STATUS_WARN = "WARN"
 STATUS_FAIL = "FAIL"
 STATUS_MISSING = "MISSING"
 
+REGRESSION_FAILURE_KINDS = ("regression", "p95_regression", "p05_regression")
+
 _STATUS_SEVERITY = {
     STATUS_OK: 0,
     STATUS_IMPROVED: 0,
@@ -701,6 +703,209 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
 
 
 _BENCHMARK_REPORTER_RECORD_RE = re.compile(r"\bBenchmarkReporter\.record\w*\s*\(")
+_NAMED_STRING_ARG_RE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:\\.|[^"\\])*)"$')
+_PLAIN_STRING_LITERAL_RE = re.compile(r'^"((?:\\.|[^"\\])*)"$')
+
+
+def _strip_kotlin_comments(source: str) -> str:
+    """Strip Kotlin // line comments and /* ... */ block comments while preserving string literals."""
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    in_string = False
+    in_raw_string = False
+    escaped = False
+    block_comment_depth = 0
+    while i < n:
+        if block_comment_depth > 0:
+            if source[i : i + 2] == "/*":
+                block_comment_depth += 1
+                i += 2
+            elif source[i : i + 2] == "*/":
+                block_comment_depth -= 1
+                i += 2
+            else:
+                if source[i] == "\n":
+                    out.append("\n")
+                i += 1
+            continue
+        if in_raw_string:
+            if source[i : i + 3] == '"""':
+                out.append('"""')
+                in_raw_string = False
+                i += 3
+            else:
+                out.append(source[i])
+                i += 1
+            continue
+        if in_string:
+            ch = source[i]
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if source[i : i + 2] == "//":
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+        if source[i : i + 2] == "/*":
+            block_comment_depth = 1
+            i += 2
+            continue
+        if source[i : i + 3] == '"""':
+            out.append('"""')
+            in_raw_string = True
+            i += 3
+            continue
+        ch = source[i]
+        if ch == '"':
+            in_string = True
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _split_top_level_args(args_str: str) -> list[str]:
+    """Split a Kotlin argument list on top-level commas, respecting quotes and nested brackets."""
+    parts: list[str] = []
+    cur: list[str] = []
+    depth = 0
+    in_string = False
+    escaped = False
+    for ch in args_str:
+        if in_string:
+            cur.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+            cur.append(ch)
+        elif ch in "([{":
+            depth += 1
+            cur.append(ch)
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+            cur.append(ch)
+        elif ch == "," and depth == 0:
+            part = "".join(cur).strip()
+            if part:
+                parts.append(part)
+            cur = []
+        else:
+            cur.append(ch)
+    tail = "".join(cur).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _unescape_static_kotlin_string(raw_inner: str) -> str | None:
+    """Return literal string value if it contains no unescaped Kotlin $ interpolation."""
+    i = 0
+    n = len(raw_inner)
+    chars: list[str] = []
+    while i < n:
+        ch = raw_inner[i]
+        if ch == "\\":
+            if i + 1 >= n:
+                return None
+            nxt = raw_inner[i + 1]
+            chars.append(nxt)
+            i += 2
+        elif ch == "$":
+            return None
+        else:
+            chars.append(ch)
+            i += 1
+    value = "".join(chars).strip()
+    return value if value else None
+
+
+def extract_static_benchmark_metrics(source: str, default_suite: str) -> list[tuple[str, str]]:
+    """Extract statically resolvable `(suite, metric)` pairs from `BenchmarkReporter.record*()` calls.
+
+    Dynamic or string-interpolated metric names (containing `$` or non-literal expressions) are
+    skipped so only exact literal metric keys are returned.
+    """
+    cleaned = _strip_kotlin_comments(source)
+    seen: set[tuple[str, str]] = set()
+    results: list[tuple[str, str]] = []
+
+    for match in _BENCHMARK_REPORTER_RECORD_RE.finditer(cleaned):
+        start = match.end()
+        depth = 1
+        i = start
+        n = len(cleaned)
+        in_string = False
+        escaped = False
+        while i < n and depth > 0:
+            ch = cleaned[i]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_string = False
+            else:
+                if ch == '"':
+                    in_string = True
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+            i += 1
+        if depth != 0:
+            continue
+
+        args = _split_top_level_args(cleaned[start : i - 1])
+        suite_val = default_suite
+        metric_val: str | None = None
+        has_named_metric = False
+        for arg in args:
+            named_match = _NAMED_STRING_ARG_RE.match(arg)
+            if named_match:
+                arg_name, raw_val = named_match.group(1), named_match.group(2)
+                if arg_name == "suite":
+                    resolved_suite = _unescape_static_kotlin_string(raw_val)
+                    if resolved_suite:
+                        suite_val = resolved_suite
+                elif arg_name == "metric":
+                    has_named_metric = True
+                    metric_val = _unescape_static_kotlin_string(raw_val)
+            elif re.match(r"^metric\s*=", arg):
+                has_named_metric = True
+
+        if not has_named_metric and len(args) >= 2:
+            if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*\s*=", args[0]):
+                first_lit = _PLAIN_STRING_LITERAL_RE.match(args[0])
+                if first_lit:
+                    resolved_suite = _unescape_static_kotlin_string(first_lit.group(1))
+                    if resolved_suite:
+                        suite_val = resolved_suite
+            if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*\s*=", args[1]):
+                second_lit = _PLAIN_STRING_LITERAL_RE.match(args[1])
+                if second_lit:
+                    metric_val = _unescape_static_kotlin_string(second_lit.group(1))
+
+        if metric_val:
+            pair = (suite_val, metric_val)
+            if pair not in seen:
+                seen.add(pair)
+                results.append(pair)
+
+    return results
 
 
 def discover_jvm_benchmark_suites(repo_root: str) -> dict[str, str]:
@@ -749,6 +954,7 @@ def validate_benchmark_suite_completeness(
     *,
     reported_suites: set[str] | None = None,
     baseline_doc: dict[str, Any] | None = None,
+    require_static_metrics: bool = False,
 ) -> list[dict[str, str]]:
     """Validate that all discovered `*BenchmarkTest.kt` suites emit BenchmarkReporter metrics and reports."""
     suites = discover_jvm_benchmark_suites(repo_root)
@@ -767,13 +973,19 @@ def validate_benchmark_suite_completeness(
 
     if baseline_doc is not None:
         baseline_suites: set[str] = set()
+        baseline_keys: set[str] = set()
         benchmarks = baseline_doc.get("benchmarks")
         if isinstance(benchmarks, dict):
             for key, entry in benchmarks.items():
+                if isinstance(key, str) and key.strip():
+                    baseline_keys.add(key.strip())
                 if isinstance(entry, dict) and isinstance(entry.get("suite"), str) and entry["suite"].strip():
                     baseline_suites.add(entry["suite"].strip())
+                    if isinstance(entry.get("metric"), str) and entry["metric"].strip():
+                        baseline_keys.add(f"{entry['suite'].strip()}::{entry['metric'].strip()}")
                 elif isinstance(key, str) and "::" in key:
                     baseline_suites.add(key.split("::", 1)[0].strip())
+        root = os.path.abspath(repo_root)
         for suite_name, rel_path in suites.items():
             if suite_name not in baseline_suites:
                 errors.append({
@@ -783,6 +995,25 @@ def validate_benchmark_suite_completeness(
                         f"(refresh tools/ci/benchmark_baseline.json to track this suite)"
                     ),
                 })
+                continue
+            if not require_static_metrics:
+                continue
+            abs_path = os.path.join(root, rel_path)
+            try:
+                with open(abs_path, encoding="utf-8") as fh:
+                    content = fh.read()
+            except OSError:
+                continue
+            for metric_suite, metric_name in extract_static_benchmark_metrics(content, suite_name):
+                metric_key = f"{metric_suite}::{metric_name}"
+                if metric_key not in baseline_keys:
+                    errors.append({
+                        "file": rel_path,
+                        "message": (
+                            f"Benchmark metric '{metric_key}' is missing from baseline JSON "
+                            f"(refresh tools/ci/benchmark_baseline.json to track this metric)"
+                        ),
+                    })
 
     return errors
 
@@ -804,6 +1035,7 @@ def validate_baseline_document(
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
     require_renderer_trace_baselines: bool = False,
+    spread_warnings: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Strictly validate a benchmark baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -1115,12 +1347,16 @@ def validate_baseline_document(
         ):
             spread_ratio = entry_p95 / entry_median
             if spread_ratio > effective_max_spread:
-                raise ValueError(
+                spread_msg = (
                     f"Baseline entry {key!r} has bimodal/noisy p95-to-median spread ratio "
                     f"({spread_ratio:.2f}x = {entry_p95:.6g} / {entry_median:.6g}) "
                     f"> maxP95ToMedianRatio ({effective_max_spread:.2f}x); "
                     f"split mixed paths, improve warmup/sampling, or set 'allowBimodalSpread': true."
                 )
+                if spread_warnings is not None:
+                    spread_warnings.append({"key": key, "message": spread_msg})
+                else:
+                    raise ValueError(spread_msg)
 
     dense_prefetch_key = "AvatarPrefetchBenchmarkTest::dense_15k_prefetch_pass"
     sparse_prefetch_key = "AvatarPrefetchBenchmarkTest::sparse_prefetch_pass"
@@ -1362,6 +1598,7 @@ def load_baseline(
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
     require_renderer_trace_baselines: bool = False,
+    spread_warnings: list[dict[str, str]] | None = None,
 ) -> dict[str, Any] | None:
     if not baseline_path:
         return None
@@ -1375,6 +1612,7 @@ def load_baseline(
         require_run_provenance=require_run_provenance,
         require_max_spread=require_max_spread,
         require_renderer_trace_baselines=require_renderer_trace_baselines,
+        spread_warnings=spread_warnings,
     )
 
 
@@ -2388,6 +2626,9 @@ def emit_annotations(
     failures: list[dict[str, str]],
     parse_errors: list[dict[str, str]],
     stream=None,
+    *,
+    downgrade_regression_errors: bool = False,
+    downgrade_missing_errors: bool = False,
 ) -> None:
     out = stream or sys.stdout
     for err in parse_errors:
@@ -2397,7 +2638,13 @@ def emit_annotations(
     for item in failures:
         title = escape_annotation_property(item["key"])
         body = escape_annotation_value(item["message"])
-        print(f"::error title={title}::{body}", file=out)
+        kind = item.get("kind")
+        is_downgraded = (
+            (downgrade_regression_errors and kind in REGRESSION_FAILURE_KINDS)
+            or (downgrade_missing_errors and kind == "missing")
+        )
+        level = "warning" if is_downgraded else "error"
+        print(f"::{level} title={title}::{body}", file=out)
     for item in warnings:
         title = escape_annotation_property(item["key"])
         body = escape_annotation_value(item["message"])
@@ -2639,6 +2886,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     ap.add_argument(
+        "--warn-on-spread",
+        action="store_true",
+        help=(
+            "When used with --validate-baseline, emit ::warning annotations for entries "
+            "exceeding maxP95ToMedianRatio instead of failing validation (intended for "
+            "nightly candidate refresh artifacts only)."
+        ),
+    )
+    ap.add_argument(
         "--provenance-workflow",
         default="",
         help="Source workflow name to record in commit.workflow when using --write-baseline.",
@@ -2775,9 +3031,23 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--no-fail-on-regression",
         action="store_true",
         help=(
-            "Do not exit non-zero on median or p95 regression failures "
-            "(missing benchmarks, missing renderer trace metrics, CPU-only fallback rejections, "
-            "and parse errors still fail)."
+            "Do not exit non-zero on median, p95, or p05 regression failures and downgrade "
+            "their annotations to warnings (missing benchmarks, missing renderer trace metrics, "
+            "CPU-only fallback rejections, and parse errors still fail)."
+        ),
+    )
+    ap.add_argument(
+        "--require-static-benchmark-metrics",
+        action="store_true",
+        help="Require literal metric coverage when validating a freshly measured JVM candidate with --check-suites-root. Enable for committed baselines only after reviewed promotion.",
+    )
+    ap.add_argument(
+        "--allow-missing-metrics",
+        action="store_true",
+        help=(
+            "Do not exit non-zero on missing baseline benchmark cases and downgrade "
+            "their annotations to warnings (refresh-mode flag for renamed or removed "
+            "benchmarks; normal verification runs must omit this flag)."
         ),
     )
     ap.add_argument(
@@ -2798,6 +3068,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.validate_baseline:
+        spread_warnings: list[dict[str, str]] | None = [] if args.warn_on_spread else None
         try:
             baseline_doc = load_baseline(
                 args.validate_baseline,
@@ -2805,6 +3076,7 @@ def main(argv: list[str] | None = None) -> int:
                 require_run_provenance=args.require_run_provenance,
                 require_max_spread=args.require_max_spread,
                 require_renderer_trace_baselines=args.require_renderer_trace_baselines,
+                spread_warnings=spread_warnings,
             )
             assert baseline_doc is not None
             if args.check_refresh_workflow:
@@ -2817,6 +3089,7 @@ def main(argv: list[str] | None = None) -> int:
                 suite_errors = validate_benchmark_suite_completeness(
                     args.check_suites_root,
                     baseline_doc=baseline_doc,
+                    require_static_metrics=args.require_static_benchmark_metrics,
                 )
                 if suite_errors:
                     details = "; ".join(f"{e['file']}: {e['message']}" for e in suite_errors)
@@ -2824,15 +3097,25 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"Baseline validation failed for {args.validate_baseline}: {exc}", file=sys.stderr)
             return 1
+        if spread_warnings:
+            for item in spread_warnings:
+                title = escape_annotation_property(item["key"])
+                body = escape_annotation_value(item["message"])
+                print(f"::warning title={title}::{body}")
         extra = (
             f", aligned with {args.check_refresh_workflow}"
             if args.check_refresh_workflow
             else ""
         )
+        warn_suffix = (
+            f", {len(spread_warnings)} spread warning(s)"
+            if spread_warnings
+            else ""
+        )
         print(
             f"[report_benchmarks] OK: validated {args.validate_baseline} "
             f"({len(baseline_doc['benchmarks'])} benchmark case(s), "
-            f"schemaVersion={baseline_doc['schemaVersion']}{extra})."
+            f"schemaVersion={baseline_doc['schemaVersion']}{extra}{warn_suffix})."
         )
         return 0
 
@@ -2947,7 +3230,13 @@ def main(argv: list[str] | None = None) -> int:
             fh.write("\n")
 
     if not upstream_failed:
-        emit_annotations(comparison["warnings"], comparison["failures"], parse_errors)
+        emit_annotations(
+            comparison["warnings"],
+            comparison["failures"],
+            parse_errors,
+            downgrade_regression_errors=args.no_fail_on_regression,
+            downgrade_missing_errors=args.allow_missing_metrics,
+        )
 
     markdown = render_markdown(
         comparison,
@@ -2973,11 +3262,16 @@ def main(argv: list[str] | None = None) -> int:
     if file_count == 0 or parse_errors:
         return 1
     if comparison["failures"]:
-        has_non_regression_failure = any(
-            item.get("kind") not in ("regression", "p95_regression")
+        exempt_kinds: set[str] = set()
+        if args.no_fail_on_regression:
+            exempt_kinds.update(REGRESSION_FAILURE_KINDS)
+        if args.allow_missing_metrics:
+            exempt_kinds.add("missing")
+        has_blocking_failure = any(
+            item.get("kind") not in exempt_kinds
             for item in comparison["failures"]
         )
-        if has_non_regression_failure or not args.no_fail_on_regression:
+        if has_blocking_failure:
             return 1
     return 0
 
