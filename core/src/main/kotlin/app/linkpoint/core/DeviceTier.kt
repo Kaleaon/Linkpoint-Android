@@ -179,6 +179,8 @@ data class DeviceTierDefaults(
     val localGridServerConfig: LocalGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
     val environmentAcousticsEnabled: Boolean = true,
     val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
+    val voiceCaptionMaxStoredSegments: Int = STANDARD_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+    val voiceCaptionRingBufferBytes: Int = STANDARD_VOICE_CAPTION_RING_BUFFER_BYTES,
     val legacyBakeFetchConcurrency: Int = STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY,
     val legacyBakeCompositeConcurrency: Int = STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
     val legacyBakeUploadConcurrency: Int = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
@@ -418,6 +420,12 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES: Int = 8
         const val STANDARD_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
         const val HIGH_END_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
+        const val CONSTRAINED_VOICE_CAPTION_MAX_STORED_SEGMENTS: Int = 64
+        const val STANDARD_VOICE_CAPTION_MAX_STORED_SEGMENTS: Int = 200
+        const val HIGH_END_VOICE_CAPTION_MAX_STORED_SEGMENTS: Int = 200
+        const val CONSTRAINED_VOICE_CAPTION_RING_BUFFER_BYTES: Int = 32 * 1024
+        const val STANDARD_VOICE_CAPTION_RING_BUFFER_BYTES: Int = 64 * 1024
+        const val HIGH_END_VOICE_CAPTION_RING_BUFFER_BYTES: Int = 64 * 1024
         const val CONSTRAINED_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 2
         const val STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 6
         const val HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY: Int = 6
@@ -632,6 +640,8 @@ data class DeviceTierDefaults(
             localGridServerConfig = CONSTRAINED_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = false,
             maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
+            voiceCaptionMaxStoredSegments = CONSTRAINED_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+            voiceCaptionRingBufferBytes = CONSTRAINED_VOICE_CAPTION_RING_BUFFER_BYTES,
             legacyBakeFetchConcurrency = CONSTRAINED_LEGACY_BAKE_FETCH_CONCURRENCY,
             legacyBakeCompositeConcurrency = CONSTRAINED_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
             legacyBakeUploadConcurrency = CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY,
@@ -764,6 +774,8 @@ data class DeviceTierDefaults(
             localGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
+            voiceCaptionMaxStoredSegments = STANDARD_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+            voiceCaptionRingBufferBytes = STANDARD_VOICE_CAPTION_RING_BUFFER_BYTES,
             legacyBakeFetchConcurrency = STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY,
             legacyBakeCompositeConcurrency = STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
             legacyBakeUploadConcurrency = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
@@ -896,6 +908,8 @@ data class DeviceTierDefaults(
             localGridServerConfig = HIGH_END_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,
+            voiceCaptionMaxStoredSegments = HIGH_END_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+            voiceCaptionRingBufferBytes = HIGH_END_VOICE_CAPTION_RING_BUFFER_BYTES,
             legacyBakeFetchConcurrency = HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY,
             legacyBakeCompositeConcurrency = HIGH_END_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
             legacyBakeUploadConcurrency = HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY,

@@ -14688,6 +14688,7 @@ class ViewerHost(
         animations.updateTierLimits(streamingTier)
         sounds.updateTierLimits(streamingTier)
         soundController.updateMaxBinauralSources(nextDefaults.maxBinauralAudioSources)
+        voiceLiveCaptions.updateMaxStoredSegments(nextDefaults.voiceCaptionMaxStoredSegments)
         val prevTextureMaxDim = textures.maxDimension
         textures.updateTierLimits(TextureMemoryTier.fromDeviceTier(newTier))
         if (!prefs.hasPersistedKey("max_texture_dimension")) {
@@ -15967,6 +15968,7 @@ class ViewerHost(
         }
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
+        voiceLiveCaptions.trimMemory(tier)
         bugReporter.trimMemory(tier)
         uiSounds.trimMemory(aggressive = aggressive)
         val _ = scope.launch(Dispatchers.IO) {
