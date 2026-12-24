@@ -131,6 +131,17 @@ internal class MeshSliceDownloader(
     private var _maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
 
     @Volatile
+    private var _downloadsPaused: Boolean = false
+
+    val downloadsPaused: Boolean
+        get() = _downloadsPaused
+
+    /** Pauses new HTTP requests without discarding already-cached mesh slices. */
+    fun setDownloadsPaused(paused: Boolean) {
+        _downloadsPaused = paused
+    }
+
+    @Volatile
     var maxCachedBytes: Long = maxCachedBytes.coerceAtLeast(0L)
         private set
 
@@ -1080,6 +1091,11 @@ internal class MeshSliceDownloader(
     ): HttpResponse = activeGate.withPermit {
         if (generation.get() != reqGen) {
             throw CancellationException("MeshSliceDownloader reset for grid switch")
+        }
+        // Check after acquiring the permit, so a queued header, LOD, skin or
+        // fallback request cannot start while Pocket Mode is active.
+        if (_downloadsPaused) {
+            throw CancellationException("Mesh download paused")
         }
         telemetry.beginHttpRequest()
         val httpStartNs = System.nanoTime()

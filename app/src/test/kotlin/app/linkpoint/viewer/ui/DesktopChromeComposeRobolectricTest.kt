@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -14,12 +16,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -36,6 +41,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -65,6 +72,10 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
@@ -74,6 +85,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.DesktopTextTransform
@@ -97,6 +110,8 @@ import app.linkpoint.viewer.ui.components.resolveDesktopDropdownMenuItemShape
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlShape
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -2511,6 +2526,32 @@ class DesktopChromeComposeRobolectricTest {
             resolveDesktopTaskbarFocusIndicatorShape(brutalistLook),
         )
 
+        // Metro (CardStyle.FLAT + CornerProfile.SHARP) keeps controlBorderWidth and RectangleShape focus indicator
+        val metroCs = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+        val metroExtra = buildLinkpointExtraColors(palette, LayoutPacks.METRO, metroCs)
+        val metroLook = LookResolver.resolve(
+            LayoutPacks.METRO,
+            metroCs,
+            metroExtra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertEquals(
+            "Metro active taskbar border must stay look.controlBorderWidth",
+            metroLook.controlBorderWidth,
+            resolveDesktopTaskbarControlBorderWidth(metroLook, isActive = true),
+        )
+        assertEquals(
+            "Metro inactive taskbar border must stay look.controlBorderWidth",
+            metroLook.controlBorderWidth,
+            resolveDesktopTaskbarControlBorderWidth(metroLook, isActive = false),
+        )
+        assertEquals(
+            "Metro focused pill indicator must use RectangleShape",
+            RectangleShape,
+            resolveDesktopTaskbarFocusIndicatorShape(metroLook),
+        )
+
         // Non-Brutalist packs retain their own resolved tokens without leaking Brutalist overrides
         val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
         val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, polishedCs)
@@ -2591,6 +2632,31 @@ class DesktopChromeComposeRobolectricTest {
             resolveDesktopBarBorder(lcarsLook, lcarsCs.outlineVariant),
         )
 
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE, m3Cs)
+        val m3Look = LookResolver.resolve(
+            LayoutPacks.M3_EXPRESSIVE,
+            m3Cs,
+            m3Extra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertNull("M3_EXPRESSIVE CardStyle.TONAL has null panelBorder", m3Look.panelBorder)
+        assertNull(
+            "M3_EXPRESSIVE desktop bar border must be null instead of falling back to borderStroke",
+            resolveDesktopBarBorder(m3Look, m3Cs.outlineVariant),
+        )
+        assertEquals(
+            "M3_EXPRESSIVE active taskbar control border width must be 0dp",
+            0.dp,
+            resolveDesktopTaskbarControlBorderWidth(m3Look, isActive = true),
+        )
+        assertEquals(
+            "M3_EXPRESSIVE inactive taskbar control border width must be 0dp",
+            0.dp,
+            resolveDesktopTaskbarControlBorderWidth(m3Look, isActive = false),
+        )
+
         val floaters = listOf(
             DesktopFloaterEntry(id = "inventory", titleRes = R.string.tab_inventory, isOpen = true, isFocused = true),
             DesktopFloaterEntry(id = "chat", titleRes = R.string.tab_chat, isOpen = true, isMinimized = true),
@@ -2653,6 +2719,94 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, pillClicks)
         assertEquals(1, camHudClicks)
+    }
+
+    @Test
+    fun desktopWorkspaceShell_bindsTaskbarCamHudToViewerHostWithSingleToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalVisible = host.desktopCameraHudVisible.value
+        val originalPendingNav = host.pendingTabNavigation.value
+
+        try {
+            host.setDesktopCameraHudVisible(false)
+            originalPendingNav?.let { host.consumeTabNavigation(it.first) }
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    val camHudVisible by host.desktopCameraHudVisible.collectAsStateWithLifecycle()
+                    val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                        DesktopWorkspaceShell(
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    camHudActive = camHudVisible,
+                                    onToggleCamHud = {
+                                        host.toggleDesktopCameraHudVisible()
+                                        if (host.desktopCameraHudVisible.value) {
+                                            val _ = host.requestAppNavigation(tab = "WORLD")
+                                        }
+                                    },
+                                ),
+                            ),
+                        ) {
+                            WorldScreenHudTestHost(
+                                host = host,
+                                selection = selection,
+                                hasDesktopTaskbar = true,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Exactly one desktop_taskbar_cam_hud_toggle exists (inside DesktopTaskbar; floating toggle suppressed)
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(1)
+            val toggleNode = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+            assertEquals(
+                ToggleableState.Off,
+                toggleNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState),
+            )
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+
+            // Clicking taskbar CAM HUD enables ViewerHost.desktopCameraHudVisible, shows DesktopCameraHud, and requests WORLD
+            val _ = toggleNode.performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.desktopCameraHudVisible.value)
+            assertEquals("WORLD", host.pendingTabNavigation.value?.second)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(1)
+            assertEquals(
+                ToggleableState.On,
+                composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(SemanticsProperties.ToggleableState),
+            )
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            // Closing DesktopCameraHud via its own close button updates ViewerHost and clears taskbar active state
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_close").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.desktopCameraHudVisible.value)
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+            assertEquals(
+                ToggleableState.Off,
+                composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(SemanticsProperties.ToggleableState),
+            )
+        } finally {
+            host.pendingTabNavigation.value?.let { host.consumeTabNavigation(it.first) }
+            host.setDesktopCameraHudVisible(originalVisible)
+        }
     }
 
     @Test
@@ -2955,6 +3109,100 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
     }
 
+    @Test
+    fun stargateDesktopChrome_rendersMenuBarDropdownsTaskbarAndStatusStrip() {
+        val stargatePalette = Palettes.byKey("stargate_sg1")
+        var capturedLook: app.linkpoint.viewer.theme.ResolvedLook? = null
+        val toggledFloaters = mutableListOf<String>()
+        val clickedPills = mutableListOf<String>()
+        val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+        var camHudActive by mutableStateOf(true)
+        var appearanceClicks = 0
+        var balanceClicks = 0
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val dockButtons = defaultDesktopDockButtons(activeIds = setOf(DesktopDockButtonId.FLY))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = stargatePalette,
+                layout = LayoutPacks.STARGATE,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.STARGATE_COMMAND,
+                        state = makeDesktopState(
+                            isWide = true,
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenAppearance = { appearanceClicks++ },
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = floaters,
+                                camHudActive = camHudActive,
+                                dockButtons = dockButtons,
+                                onToggleFloater = { toggledFloaters += it },
+                                onFloaterPillClick = { clickedPills += it },
+                                onToggleCamHud = { camHudActive = !camHudActive },
+                                onDockButtonClick = { clickedDockButtons += it },
+                            ),
+                        ),
+                    ) {
+                        Text("Stargate Desktop Workspace Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val resolvedLook = requireNotNull(capturedLook)
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(resolvedLook))
+
+        // Menu bar, buttons, and status strip render
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_region").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+
+        // Status strip clicks remain wired
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, balanceClicks)
+        assertEquals(1, appearanceClicks)
+
+        // Dropdown menu opens and toggles floater items
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_view").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("inventory"), toggledFloaters)
+
+        // Taskbar focus indicator, pills, CAM HUD toggle, and dock buttons render and respond to clicks
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("inventory"), clickedPills)
+        assertFalse(camHudActive)
+        assertEquals(listOf(DesktopDockButtonId.FLY), clickedDockButtons)
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun hoistedDesktopShortcuts_fireFromMenuBarDropdownAndTaskbarAndSuppressDuringInlineChat() {
@@ -3170,8 +3418,15 @@ class DesktopChromeComposeRobolectricTest {
             composeRule.mainClock.autoAdvance = false
             val _ = host.requestAppNavigation(tab = "PEOPLE")
             composeRule.mainClock.advanceTimeBy(100L)
-            val modeChip = composeRule.onNodeWithTag("persistent_pane_mode_chip")
-            val _ = modeChip.assertTextContains("Radar · Map")
+            val headerTitle = composeRule.onNodeWithTag("persistent_pane_header_title")
+            val bothChip = composeRule.onNodeWithTag("persistent_pane_mode_chip")
+            val radarChip = composeRule.onNodeWithTag("persistent_pane_mode_radar")
+            val mapChip = composeRule.onNodeWithTag("persistent_pane_mode_map")
+            val _ = headerTitle.assertTextEquals("RADAR · MAP")
+            val _ = bothChip.assertTextEquals("Radar · Map")
+            val _ = bothChip.assertIsSelected()
+            val _ = radarChip.assertIsNotSelected()
+            val _ = mapChip.assertIsNotSelected()
 
             val _ = flyDockBtn.performSemanticsAction(SemanticsActions.RequestFocus)
             composeRule.mainClock.advanceTimeBy(50L)
@@ -3181,7 +3436,11 @@ class DesktopChromeComposeRobolectricTest {
                 withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) }
             }
             composeRule.mainClock.advanceTimeBy(50L)
-            val _ = modeChip.assertTextEquals("Radar")
+            val _ = headerTitle.assertTextEquals("RADAR")
+            val _ = radarChip.assertIsSelected()
+            val _ = bothChip.assertIsNotSelected()
+            val _ = mapChip.assertIsNotSelected()
+            val _ = bothChip.assertTextEquals("Radar · Map")
 
             // Ctrl+Shift+Tab cycles RADAR -> BOTH
             val _ = flyDockBtn.performKeyInput {
@@ -3190,14 +3449,20 @@ class DesktopChromeComposeRobolectricTest {
                 }
             }
             composeRule.mainClock.advanceTimeBy(50L)
-            val _ = modeChip.assertTextContains("Radar · Map")
+            val _ = headerTitle.assertTextEquals("RADAR · MAP")
+            val _ = bothChip.assertIsSelected()
+            val _ = radarChip.assertIsNotSelected()
+            val _ = mapChip.assertIsNotSelected()
 
             // Ctrl+K remains functional and cycles BOTH -> RADAR
             val _ = flyDockBtn.performKeyInput {
                 withKeyDown(Key.CtrlLeft) { pressKey(Key.K) }
             }
             composeRule.mainClock.advanceTimeBy(50L)
-            val _ = modeChip.assertTextEquals("Radar")
+            val _ = headerTitle.assertTextEquals("RADAR")
+            val _ = radarChip.assertIsSelected()
+            val _ = bothChip.assertIsNotSelected()
+            val _ = mapChip.assertIsNotSelected()
         } finally {
             composeRule.mainClock.autoAdvance = true
             host.worldInput.textInputFocused = previousTextInputFocused
@@ -3335,6 +3600,50 @@ class DesktopChromeComposeRobolectricTest {
         host.reportWorldTool("NONE")
         host.reportBuildUndoRedoAvailability(canUndo = false, canRedo = false)
         host.pendingDesktopBuildCommand.value = null
+    }
+
+    @Test
+    fun executeDesktopMenuAction_nonFloatersMoreActionsPreserveReturnDestination() {
+        val host = testHost()
+        val session = host.session
+
+        val nonFloatersMoreActions = listOf(
+            DesktopMenuAction.UploadAsset to "ASSET_UPLOAD",
+            DesktopMenuAction.OpenAbout to "HELP_GRID_STATUS",
+            DesktopMenuAction.OpenGestures to "GESTURES",
+            DesktopMenuAction.OpenAreaSearch to "AREA_SEARCH",
+            DesktopMenuAction.ShowKeyboardShortcuts to "CONTROLS",
+            DesktopMenuAction.OpenPreferences to "SETTINGS",
+            DesktopMenuAction.OpenDiagnostics to "DIAGNOSTICS",
+            DesktopMenuAction.OpenCache to "CACHE",
+        )
+        for ((action, expectedMoreScreen) in nonFloatersMoreActions) {
+            host.pendingTabNavigation.value = null
+            host.pendingTabReturnPreserve.value = null
+            host.pendingMoreNavigation.value = null
+            executeDesktopMenuAction(
+                action = action,
+                host = host,
+                session = session,
+                onOpenAppearance = {},
+                onSelectDestination = {},
+                onToggleFloater = {},
+                isDesktopFloatersMode = false,
+            )
+            val tabReq = host.pendingTabNavigation.value
+            assertNotNull("Expected tab navigation for $action", tabReq)
+            assertEquals("MORE", tabReq?.second)
+            assertEquals(expectedMoreScreen, host.pendingMoreNavigation.value?.second)
+            assertEquals(
+                "Non-floaters $action must preserve returnDestination",
+                tabReq?.first,
+                host.pendingTabReturnPreserve.value,
+            )
+        }
+
+        host.pendingTabNavigation.value = null
+        host.pendingTabReturnPreserve.value = null
+        host.pendingMoreNavigation.value = null
     }
 
     @Test
@@ -3778,6 +4087,16 @@ class DesktopChromeComposeRobolectricTest {
         val polishedLook = resolveLook(LayoutPacks.POLISHED)
         val skeuoLook = resolveLook(LayoutPacks.SKEUOMORPH)
         val aeroLook = resolveLook(LayoutPacks.FRUTIGER_AERO)
+        val stargatePalette = Palettes.byKey("stargate_sg1")
+        val stargateCs = buildLinkpointColorScheme(stargatePalette, LayoutPacks.STARGATE)
+        val stargateExtra = buildLinkpointExtraColors(stargatePalette, LayoutPacks.STARGATE, stargateCs)
+        val stargateLook = LookResolver.resolve(
+            LayoutPacks.STARGATE,
+            stargateCs,
+            stargateExtra,
+            stargatePalette.effects,
+            stargatePalette.desktopAdaptation,
+        )
 
         // Taskbar focus indicator shape: RectangleShape for sharp bevel (WIN95, WINAMP) & sharp box (BRUTALIST), CircleShape for rounded packs
         assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(win95Look))
@@ -3786,12 +4105,17 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(skeuoLook))
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(aeroLook))
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
 
-        // Dropdown menu item shape: RectangleShape for sharp bevel packs, RoundedCornerShape for rounded packs
+        // Dropdown menu item shape: RectangleShape for sharp bevel packs, CutCornerShape for chamfer packs, RoundedCornerShape for rounded packs
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(winampLook))
         assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is androidx.compose.foundation.shape.RoundedCornerShape)
         assertTrue(resolveDesktopDropdownMenuItemShape(skeuoLook) is androidx.compose.foundation.shape.RoundedCornerShape)
+        assertEquals(
+            CutCornerShape(stargateLook.desktopAdaptation.menuBar.dropdownRadius),
+            resolveDesktopDropdownMenuItemShape(stargateLook),
+        )
 
         // Win95ClassicShell desktop mode renders desktop_menu_status_strip alongside desktop_menu_buttons_row
         var desktopModeEnabled by mutableStateOf(true)
@@ -3935,6 +4259,221 @@ class DesktopChromeComposeRobolectricTest {
         val metroStyle = readTextStyle(metroFileHeader, "Metro File menu header")
         assertEquals(11.sp, metroStyle.fontSize)
         assertEquals(0.02.em, metroStyle.letterSpacing)
+    }
+
+    @Test
+    fun chamferedDesktopChrome_resolvesCutCornerShapesAndRendersAcrossStargateCyberpunkSharpAndRoundedPacks() {
+        val basePalette = Palettes.byKey("ink")
+
+        fun resolveLookFor(pack: app.linkpoint.viewer.theme.LayoutPack): app.linkpoint.viewer.theme.ResolvedLook {
+            val cs = buildLinkpointColorScheme(basePalette, pack)
+            val extra = buildLinkpointExtraColors(basePalette, pack, cs)
+            return LookResolver.resolve(pack, cs, extra, basePalette.effects, pack.desktopAdaptation)
+        }
+
+        val stargateLook = resolveLookFor(LayoutPacks.STARGATE)
+        val cyberpunkLook = resolveLookFor(CanonicalLayoutPacks.CYBERPUNK)
+        val win95Look = resolveLookFor(LayoutPacks.WIN95)
+        val polishedLook = resolveLookFor(LayoutPacks.POLISHED)
+
+        // Dropdown menu item shape resolves CutCornerShape for chamfer packs, RectangleShape for sharp bevel, RoundedCornerShape for rounded
+        assertEquals(CutCornerShape(6.dp), resolveDesktopDropdownMenuItemShape(stargateLook))
+        assertEquals(CutCornerShape(10.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
+        assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
+        assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is RoundedCornerShape)
+
+        // Menu bar & taskbar chrome resolvers match CardStyle.CHAMFER
+        val stargateMenu = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = stargateLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(stargateLook),
+            isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(4.dp), stargateMenu.controlShape)
+        assertEquals(CutCornerShape(6.dp), stargateMenu.dropdownShape)
+
+        val stargateTaskbar = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = stargateLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(stargateLook),
+            isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(4.dp), stargateTaskbar.buttonShape)
+        assertEquals(CutCornerShape(4.dp), stargateTaskbar.quickChatShape)
+
+        val cyberpunkMenu = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(8.dp), cyberpunkMenu.controlShape)
+        assertEquals(CutCornerShape(10.dp), cyberpunkMenu.dropdownShape)
+
+        val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.buttonShape)
+        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.quickChatShape)
+
+        // Render full DesktopMenuBar (with open dropdown) and DesktopTaskbar across Stargate, Cyberpunk, Win95, and Polished
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = basePalette,
+                layout = activePack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(),
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                    DesktopTaskbar(
+                        state = makeDesktopState(),
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+
+        val packs = listOf(
+            LayoutPacks.STARGATE,
+            CanonicalLayoutPacks.CYBERPUNK,
+            LayoutPacks.WIN95,
+            LayoutPacks.POLISHED,
+        )
+        for (pack in packs) {
+            composeRule.runOnIdle { activePack = pack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuDropdownFallbackRespectsLiveShortcutGatingState() {
+        val dispatched = mutableListOf<DesktopMenuAction>()
+        var gating by mutableStateOf(
+            DesktopShortcutGatingState(
+                textInputFocused = false,
+                hasOpenShellModal = false,
+                hasOpenWorldOverlay = true,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                onMenuAction = { dispatched += it },
+                                shortcutGating = gating,
+                                onPreviewShortcutKeyEvent = null,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val dropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_file")
+        val _ = dropdown.assertIsDisplayed()
+
+        // 1. World overlay open -> fallback must suppress Ctrl+Q, Ctrl+Shift+H, and Ctrl+M.
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+            withKeyDown(Key.CtrlLeft) {
+                withKeyDown(Key.ShiftLeft) { pressKey(Key.H) }
+            }
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.M) }
+        }
+        composeRule.waitForIdle()
+        assertTrue("World overlay must suppress fallback shortcuts", dispatched.isEmpty())
+        val _ = dropdown.assertIsDisplayed()
+
+        // 2. Shell modal open -> fallback must suppress shortcuts.
+        gating = DesktopShortcutGatingState(
+            textInputFocused = false,
+            hasOpenShellModal = true,
+            hasOpenWorldOverlay = false,
+        )
+        composeRule.waitForIdle()
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.M) }
+        }
+        composeRule.waitForIdle()
+        assertTrue("Shell modal must suppress fallback shortcuts", dispatched.isEmpty())
+        val _ = dropdown.assertIsDisplayed()
+
+        // 3. Text input focused -> fallback must suppress shortcuts.
+        gating = DesktopShortcutGatingState(
+            textInputFocused = true,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = false,
+        )
+        composeRule.waitForIdle()
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+            withKeyDown(Key.CtrlLeft) {
+                withKeyDown(Key.ShiftLeft) { pressKey(Key.H) }
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue("Focused text input must suppress fallback shortcuts", dispatched.isEmpty())
+        val _ = dropdown.assertIsDisplayed()
+
+        // 4. Clearing all gates restores fallback shortcut dispatch and closes the dropdown.
+        gating = DesktopShortcutGatingState()
+        composeRule.waitForIdle()
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.Logout), dispatched)
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            withKeyDown(Key.CtrlLeft) {
+                withKeyDown(Key.ShiftLeft) { pressKey(Key.H) }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(DesktopMenuAction.Logout, DesktopMenuAction.TeleportHome),
+            dispatched,
+        )
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.M) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                DesktopMenuAction.Logout,
+                DesktopMenuAction.TeleportHome,
+                DesktopMenuAction.ToggleWorldMap,
+            ),
+            dispatched,
+        )
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -4098,6 +4637,366 @@ class DesktopChromeComposeRobolectricTest {
             host.setDesktopFloatersEnabled(previousFloatersEnabled)
             host.layoutPackController.updateState { previousLayout }
         }
+    }
+
+    @Test
+    fun desktopTaskbarCamHudToggle_bindsToViewerHostAndSuppressesDuplicateFloatingToggle() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        val previousCamHudVisible = host.desktopCameraHudVisible.value
+        host.setDesktopFloatersEnabled(true)
+        host.setDesktopCameraHudVisible(false)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "WORLD")
+        try {
+            composeRule.setContent {
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            worldViewportOverride = { isWorldVisible, isZen, toggleZen, focusChat ->
+                                WorldScreenHudTestHost(
+                                    host = host,
+                                    selection = selection,
+                                    isActive = isWorldVisible,
+                                    zenMode = isZen,
+                                    onToggleZen = toggleZen,
+                                    onFocusChat = focusChat,
+                                    hasDesktopTaskbar = !isZen,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Exactly one CAM HUD toggle exists in desktop mode (inside DesktopTaskbar).
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(1)
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+
+            // Clicking the taskbar CAM HUD toggle enables ViewerHost.desktopCameraHudVisible and shows DesktopCameraHud.
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.desktopCameraHudVisible.value)
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(1)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertExists()
+
+            // Closing DesktopCameraHud via its own close button clears ViewerHost state and taskbar active indicator.
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_close").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.desktopCameraHudVisible.value)
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            host.setDesktopCameraHudVisible(previousCamHudVisible)
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
+    }
+
+    @Test
+    fun desktopTaskbarCamHudToggle_fromNonWorldDestinationNavigatesToWorldWhenEnabling() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        val previousCamHudVisible = host.desktopCameraHudVisible.value
+        host.setDesktopFloatersEnabled(true)
+        host.setDesktopCameraHudVisible(false)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "CHAT")
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            worldViewportOverride = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            assertEquals("CHAT", host.activeAppTab.value)
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+
+            // Enabling CAM HUD from CHAT toggles ViewerHost state and navigates to WORLD.
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.desktopCameraHudVisible.value)
+            assertEquals("WORLD", host.activeAppTab.value)
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertExists()
+
+            // Disabling CAM HUD from CHAT does not force navigation back to WORLD.
+            val _ = host.requestAppNavigation(tab = "CHAT")
+            composeRule.waitForIdle()
+            assertEquals("CHAT", host.activeAppTab.value)
+
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.desktopCameraHudVisible.value)
+            assertEquals("CHAT", host.activeAppTab.value)
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            host.setDesktopCameraHudVisible(previousCamHudVisible)
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
+    }
+
+    @Test
+    fun desktopWorkspaceShell_liquidGlassRendersFloatingCapsulesAndControlsInGlassAndOpaqueFallbackModes() {
+        var glassEnabled by mutableStateOf(true)
+        var capturedOverlayInsetsTop = 0.dp
+        var capturedOverlayInsetsBottom = 0.dp
+        val sentMessages = mutableListOf<String>()
+        var camHudClicks = 0
+        val floaterClicks = mutableListOf<String>()
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                "map" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("liquid_glass"),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ) {
+                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LIQUID_GLASS,
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = floaters,
+                                    camHudActive = true,
+                                    onSendNearbyChat = { sentMessages += it },
+                                    onFloaterPillClick = { floaterClicks += it },
+                                    onToggleCamHud = { camHudClicks++ },
+                                ),
+                            ),
+                        ) {
+                            val insets = LocalShellOverlayInsets.current
+                            capturedOverlayInsetsTop = insets.calculateTopPadding()
+                            capturedOverlayInsetsBottom = insets.calculateBottomPadding()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("desktop_liquid_glass_full_bleed_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Glass-enabled mode: floating frosted overlay shell with full-bleed content & reported insets
+        val _ = composeRule.onNodeWithTag("desktop_workspace_frosted_shell").assertIsDisplayed()
+        val contentBounds = composeRule.onNodeWithTag("desktop_liquid_glass_full_bleed_content").getUnclippedBoundsInRoot()
+        val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Full-bleed content must start behind floating menu bar (top=${contentBounds.top})",
+            contentBounds.top <= 1.dp,
+        )
+        assertTrue(
+            "Floating menu bar capsule must be inset horizontally (left=${menuBounds.left})",
+            menuBounds.left > 0.dp,
+        )
+        assertTrue(
+            "Floating taskbar capsule must be inset horizontally (left=${taskbarBounds.left})",
+            taskbarBounds.left > 0.dp,
+        )
+        assertTrue(
+            "Overlay top inset must be reported ($capturedOverlayInsetsTop)",
+            capturedOverlayInsetsTop >= LayoutPacks.LIQUID_GLASS.desktopAdaptation.menuBar.height,
+        )
+        assertTrue(
+            "Overlay bottom inset must be reported ($capturedOverlayInsetsBottom)",
+            capturedOverlayInsetsBottom >= LayoutPacks.LIQUID_GLASS.desktopAdaptation.taskbar.height,
+        )
+
+        // All taskbar controls (chat, focused/minimized/unfocused pills, CAM HUD) are displayed and interactive
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_map_unfocused").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertIsDisplayed()
+
+        // Verify pill shape resolution for FROSTED controls
+        val liquidGlassCs = buildLinkpointColorScheme(Palettes.byKey("liquid_glass"), LayoutPacks.LIQUID_GLASS)
+        val liquidGlassExtra = buildLinkpointExtraColors(Palettes.byKey("liquid_glass"), LayoutPacks.LIQUID_GLASS, liquidGlassCs)
+        val liquidGlassLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, liquidGlassCs, liquidGlassExtra)
+        assertEquals(
+            RoundedCornerShape(999.dp),
+            resolveDesktopTaskbarControlShape(liquidGlassLook, RectangleShape),
+        )
+
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Hello Glass")
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("Hello Glass"), sentMessages)
+        assertEquals(listOf("radar"), floaterClicks)
+        assertEquals(1, camHudClicks)
+
+        // Switch to glassEnabled = false (opaque high-contrast fallback) and confirm geometry & interactivity remain intact
+        composeRule.runOnIdle { glassEnabled = false }
+        composeRule.waitForIdle()
+
+        val fallbackMenuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val fallbackTaskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        assertEquals(menuBounds.left, fallbackMenuBounds.left)
+        assertEquals(taskbarBounds.left, fallbackTaskbarBounds.left)
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, camHudClicks)
+    }
+
+    @Test
+    fun desktopWorkspaceShell_liquidGlassDecouplesImeInsetsFromOverlayHeightAndPreventsDoubleShift() {
+        var hostView: View? = null
+        var densityValue = 1f
+        var capturedOverlayInsetsBottom = 0.dp
+        val sentMessages = mutableListOf<String>()
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            densityValue = LocalDensity.current.density
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("liquid_glass"),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LIQUID_GLASS,
+                        state = makeDesktopState(
+                            selectedDestination = NavDestination.CHAT,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = defaultDesktopFloaters(),
+                                onSendNearbyChat = { sentMessages += it },
+                            ),
+                        ),
+                    ) {
+                        val overlayInsets = LocalShellOverlayInsets.current
+                        capturedOverlayInsetsBottom = overlayInsets.calculateBottomPadding()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(overlayInsets)
+                                .testTag("desktop_liquid_glass_ime_content"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootView = requireNotNull(hostView)
+        val baselineOverlayBottom = capturedOverlayInsetsBottom
+        val baselineContentBounds = composeRule
+            .onNodeWithTag("desktop_liquid_glass_ime_content")
+            .getUnclippedBoundsInRoot()
+        val baselineTaskbarBounds = composeRule
+            .onNodeWithTag("desktop_taskbar")
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Baseline bottom overlay inset must cover taskbar height ($baselineOverlayBottom)",
+            baselineOverlayBottom >= LayoutPacks.LIQUID_GLASS.desktopAdaptation.taskbar.height,
+        )
+
+        // Dispatch a 240dp soft keyboard IME inset and verify single-IME shift (no double counting).
+        val imeHeightDp = 240.dp
+        val imeHeightPx = (imeHeightDp.value * densityValue).toInt()
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(rootView, insets)
+        }
+        composeRule.waitForIdle()
+
+        val imeOverlayBottom = capturedOverlayInsetsBottom
+        val imeContentBounds = composeRule
+            .onNodeWithTag("desktop_liquid_glass_ime_content")
+            .getUnclippedBoundsInRoot()
+        val imeTaskbarBounds = composeRule
+            .onNodeWithTag("desktop_taskbar")
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "LocalShellOverlayInsets bottom padding must stay equal to non-IME taskbar height " +
+                "(baseline=$baselineOverlayBottom, ime=$imeOverlayBottom)",
+            kotlin.math.abs((imeOverlayBottom - baselineOverlayBottom).value) <= 1f,
+        )
+
+        val taskbarLiftDp = baselineTaskbarBounds.bottom - imeTaskbarBounds.bottom
+        assertTrue(
+            "DesktopTaskbar must remain visible and lift by one IME height ($imeHeightDp), actual lift=$taskbarLiftDp",
+            kotlin.math.abs((taskbarLiftDp - imeHeightDp).value) <= 2f,
+        )
+
+        val contentShiftDp = baselineContentBounds.bottom - imeContentBounds.bottom
+        assertTrue(
+            "Destination content must shift up by exactly one IME height ($imeHeightDp), actual shift=$contentShiftDp",
+            kotlin.math.abs((contentShiftDp - imeHeightDp).value) <= 2f,
+        )
+
+        // Inline chat input in DesktopTaskbar remains visible and interactive while IME is open.
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Above keyboard")
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("Above keyboard"), sentMessages)
     }
 
     private fun readTextStyle(

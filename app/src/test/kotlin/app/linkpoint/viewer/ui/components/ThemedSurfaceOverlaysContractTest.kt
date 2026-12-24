@@ -15,11 +15,14 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -40,16 +43,24 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.QuickReplySendResult
 import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastKind
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -58,10 +69,14 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.M3ExpressiveShell
 import app.linkpoint.viewer.ui.MoreProfileCard
+import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.PrivacyShieldScreenshotBanner
 import app.linkpoint.viewer.ui.RegionRestartCountdownBadge
+import app.linkpoint.viewer.ui.ShellChromeState
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
+import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -496,7 +511,9 @@ class ThemedSurfaceOverlaysContractTest {
                 border = explicitOverride,
                 borderColor = tint,
             )
-            if (look.surfaceTreatment == SurfaceTreatment.FROSTED && overridePolicy.useShaderBackdrop) {
+            if (pack.look.card == CardStyle.FLAT) {
+                assertEquals(null, overridePolicy.surfaceBorder)
+            } else if (look.surfaceTreatment == SurfaceTreatment.FROSTED && overridePolicy.useShaderBackdrop) {
                 assertEquals(null, overridePolicy.surfaceBorder)
                 assertEquals(scheme.error, overridePolicy.frostedRimBorderColor)
                 assertEquals(2.dp, overridePolicy.frostedRimBorderWidth)
@@ -511,7 +528,20 @@ class ThemedSurfaceOverlaysContractTest {
                 border = explicitOverride,
                 borderColor = tint,
             )
-            assertEquals(explicitOverride, fallbackOverridePolicy.surfaceBorder)
+            if (pack.look.card == CardStyle.FLAT) {
+                assertEquals(null, fallbackOverridePolicy.surfaceBorder)
+                val (_, optOutOverridePolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    border = explicitOverride,
+                    borderColor = tint,
+                    useDefaultBorder = false,
+                )
+                assertEquals(explicitOverride, optOutOverridePolicy.surfaceBorder)
+            } else {
+                assertEquals(explicitOverride, fallbackOverridePolicy.surfaceBorder)
+            }
         }
     }
 
@@ -2083,6 +2113,284 @@ class ThemedSurfaceOverlaysContractTest {
 
         composeRule.onNodeWithTag("orbital_dropdown_menu").assertIsDisplayed()
         composeRule.onNodeWithTag("orbital_dropdown_item").assertIsDisplayed()
+    }
+
+    @Test
+    fun nestedThemedSurfaceInsideFrostedHostSkipsSecondShaderAcrossAllFourFrostedPacks() {
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        val palette = Palettes.ALL.first()
+        for (pack in frostedPacks) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+
+            // Outer surface outside any frosted host activates shader backdrop.
+            val (_, outerPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.CARD,
+                inFrostedHost = false,
+            )
+            assertTrue("${pack.key} outer ThemedSurface must activate shader backdrop", outerPolicy.useShaderBackdrop)
+            assertEquals(Color.Transparent, outerPolicy.surfaceColor)
+
+            // Nested surface inside an active frosted host must skip the second shader pass
+            // and render a lightweight tonal inset with a single subtle hairline border.
+            val (_, nestedPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.TILE,
+                inFrostedHost = true,
+            )
+            assertFalse("${pack.key} nested ThemedSurface must skip second shader backdrop", nestedPolicy.useShaderBackdrop)
+            assertTrue("${pack.key} nested tonal inset must remain translucent", nestedPolicy.surfaceColor.alpha in 0.01f..0.25f)
+            assertNotNull("${pack.key} nested tonal inset must retain a subtle hairline border", nestedPolicy.surfaceBorder)
+            assertEquals(0.dp, nestedPolicy.tonalElevation)
+            assertEquals(0.dp, nestedPolicy.shadowElevation)
+
+            // Explicit semantic accent container (e.g. selected segmented chip) keeps its fill without a second shader.
+            val (_, activeAccentPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.TILE,
+                containerColor = look.segActiveContainer,
+                useDefaultBorder = false,
+                inFrostedHost = true,
+            )
+            assertFalse("${pack.key} active chip inside frosted host must skip shader backdrop", activeAccentPolicy.useShaderBackdrop)
+            assertEquals(look.segActiveContainer, activeAccentPolicy.surfaceColor)
+
+            // Nested ThemedCard also suppresses second shader pass inside a frosted host.
+            val nestedCardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                inFrostedHost = true,
+            )
+            assertFalse("${pack.key} nested ThemedCard must skip second shader backdrop", nestedCardPolicy.useShaderBackdrop)
+
+            // When glass is disabled, frosted fallback remains opaque regardless of inFrostedHost.
+            val (_, disabledPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                inFrostedHost = true,
+            )
+            assertFalse(disabledPolicy.useShaderBackdrop)
+            assertEquals(1f, disabledPolicy.surfaceColor.alpha, 0.001f)
+        }
+
+        // Non-frosted packs (GLOSS, BEVEL, AQUA_PORCELAIN, STANDARD) are unaffected by inFrostedHost.
+        for (nonFrostedPack in listOf(LayoutPacks.FRUTIGER_AERO, LayoutPacks.WIN95, LayoutPacks.MAC_AQUA, LayoutPacks.SWISS)) {
+            val scheme = buildLinkpointColorScheme(palette, nonFrostedPack)
+            val extra = buildLinkpointExtraColors(palette, nonFrostedPack)
+            val look = LookResolver.resolve(nonFrostedPack, scheme, extra)
+            val (_, baseline) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                inFrostedHost = false,
+            )
+            val (_, withFlag) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                inFrostedHost = true,
+            )
+            assertEquals("${nonFrostedPack.key} policy must be unchanged", baseline, withFlag)
+        }
+    }
+
+    @Test
+    fun themedDockedSheetAndFrostedSurfacePropagateFrostedHostScopeAcrossAllFourFrostedPacks() {
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        val palette = Palettes.ALL.first()
+        val observedSheetHost = mutableMapOf<String, Boolean>()
+        val observedSheetInk = mutableMapOf<String, Color>()
+        val observedSurfaceHost = mutableMapOf<String, Boolean>()
+        val observedSurfaceInk = mutableMapOf<String, Color>()
+        val expectedInk = mutableMapOf<String, Color>()
+
+        composeRule.setContent {
+            Column {
+                for (pack in frostedPacks) {
+                    LinkpointTheme(palette = palette, layout = pack) {
+                        val look = LocalLinkpointLook.current
+                        expectedInk[pack.key] = look.liquidGlassForeground
+                        CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                            ThemedDockedSheetSurface(paneTitleText = "Sheet ${pack.key}") {
+                                observedSheetHost[pack.key] = LocalFrostedBackdropHost.current
+                                observedSheetInk[pack.key] = LocalContentColor.current
+                                ThemedSurface(role = ThemedSurfaceRole.TILE) {
+                                    Text("Nested in sheet ${pack.key}")
+                                }
+                            }
+                            ThemedSurface(role = ThemedSurfaceRole.CARD) {
+                                observedSurfaceHost[pack.key] = LocalFrostedBackdropHost.current
+                                observedSurfaceInk[pack.key] = LocalContentColor.current
+                                ThemedSurface(role = ThemedSurfaceRole.TILE) {
+                                    Text("Nested in surface ${pack.key}")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (pack in frostedPacks) {
+            assertTrue("${pack.key} ThemedDockedSheetSurface must set LocalFrostedBackdropHost=true", observedSheetHost[pack.key] == true)
+            assertEquals("${pack.key} ThemedDockedSheetSurface must provide liquidGlassForeground", expectedInk[pack.key], observedSheetInk[pack.key])
+            assertTrue("${pack.key} frosted ThemedSurface must set LocalFrostedBackdropHost=true", observedSurfaceHost[pack.key] == true)
+            assertEquals("${pack.key} frosted ThemedSurface must provide liquidGlassForeground", expectedInk[pack.key], observedSurfaceInk[pack.key])
+        }
+    }
+
+    @Test
+    fun m3ExpressiveParcelAudioBarSnackbarAndShellBodyHonorTonalAndShadowContracts() {
+        val palette = Palettes.byKey("material_design")
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, scheme, extra)
+
+        assertEquals(
+            "M3_EXPRESSIVE ParcelAudioBar tonal elevation must resolve to 0.dp",
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = look.shadowPolicy,
+                cardElevation = look.cardTonalElevation,
+                surfaceTreatment = look.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            "M3_EXPRESSIVE ParcelAudioBar shadow elevation must preserve 4.dp",
+            4.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = look.shadowPolicy,
+                cardElevation = look.cardElevation,
+                surfaceTreatment = look.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+
+        val snackbarStyle = resolveLinkpointSnackbarStyle(look, scheme)
+        assertEquals("M3_EXPRESSIVE snackbar tonalElevation must be 0.dp", 0.dp, snackbarStyle.tonalElevation)
+        assertTrue("M3_EXPRESSIVE snackbar shadow elevation must be >= 6.dp", snackbarStyle.elevation >= 6.dp)
+
+        var rootView: View? = null
+        var expectedBarBg = Color.Unspecified
+        var expectedSnackbarBg = Color.Unspecified
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = LayoutPacks.M3_EXPRESSIVE) {
+                expectedBarBg = MaterialTheme.colorScheme.surfaceContainerLow
+                expectedSnackbarBg = MaterialTheme.colorScheme.inverseSurface
+                val snackState = remember { SnackbarHostState() }
+                LaunchedEffect(Unit) {
+                    snackState.showSnackbar("Parcel updated")
+                }
+                val shellState = ShellChromeState(
+                    title = "Chat",
+                    subtitle = "Material 3 Expressive",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = snackState,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.CHAT,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                )
+                Column {
+                    ParcelAudioBarContent(
+                        audioState = ParcelAudioState(),
+                        audioSettings = AudioSettings(),
+                        compact = true,
+                        onPrimaryAction = {},
+                        onToggleMusicMute = {},
+                        onVolumeChange = {},
+                    )
+                    Box(modifier = Modifier.size(360.dp, 420.dp)) {
+                        M3ExpressiveShell(state = shellState) {
+                            Text("Body Content")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. ParcelAudioBar keeps exact surfaceContainerLow (0.dp tonal) while preserving non-zero shadowElevation
+        val audioBarNode = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed().fetchSemanticsNode()
+        val audioBarShadows = extractModifierShadowElevations(audioBarNode.layoutInfo.getModifierInfo().map { it.modifier })
+        assertTrue(
+            "M3_EXPRESSIVE ParcelAudioBar must preserve non-zero shadowElevation, got $audioBarShadows",
+            audioBarShadows.any { it > 0f },
+        )
+        val audioBarBitmap = captureNodeBitmap(checkNotNull(rootView), "parcel_audio_bar")
+        assertColorClose(
+            "M3_EXPRESSIVE ParcelAudioBar must render exact surfaceContainerLow without tonal tint",
+            expected = expectedBarBg,
+            actual = audioBarBitmap.pixelColor(2, 2),
+        )
+
+        // 2. LinkpointSnackbarHost keeps exact inverseSurface (0.dp tonal) while preserving non-zero shadowElevation
+        val snackbarNode = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed().fetchSemanticsNode()
+        val snackbarShadows = extractModifierShadowElevations(snackbarNode.layoutInfo.getModifierInfo().map { it.modifier })
+        assertTrue(
+            "M3_EXPRESSIVE LinkpointSnackbarHost must preserve non-zero shadowElevation, got $snackbarShadows",
+            snackbarShadows.any { it > 0f },
+        )
+        val snackbarBitmap = captureNodeBitmap(checkNotNull(rootView), "linkpoint_snackbar_surface")
+        assertColorClose(
+            "M3_EXPRESSIVE LinkpointSnackbarHost must render exact inverseSurface without tonal tint",
+            expected = expectedSnackbarBg,
+            actual = snackbarBitmap.pixelColor(snackbarBitmap.width / 2, 2),
+        )
+
+        // 3. M3ExpressiveShell body sheet zeroes shadowElevation so it does not inherit the 4.dp CARD drop shadow
+        val bodySheetNode = composeRule.onNodeWithTag("shell_m3_expressive_body_sheet").assertIsDisplayed().fetchSemanticsNode()
+        val bodySheetShadows = extractModifierShadowElevations(bodySheetNode.layoutInfo.getModifierInfo().map { it.modifier })
+        assertTrue(
+            "M3ExpressiveShell body sheet must resolve 0.dp shadowElevation, got $bodySheetShadows",
+            bodySheetShadows.all { it == 0f },
+        )
+    }
+
+    private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field ->
+                field.name == "shadowElevation" &&
+                    (field.type == Float::class.javaPrimitiveType || field.type == Float::class.javaObjectType)
+            }
+            ?.let { field ->
+                field.isAccessible = true
+                field.get(modifier) as? Float
+            }
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

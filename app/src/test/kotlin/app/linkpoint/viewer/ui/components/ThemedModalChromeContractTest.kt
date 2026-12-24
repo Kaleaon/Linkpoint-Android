@@ -405,13 +405,13 @@ class ThemedModalChromeContractTest {
                         assertTrue("${pack.key} (rounded ${pack.look.card}) must use RoundedCornerShape", shape is RoundedCornerShape)
                         assertTrue("${pack.key} (rounded ${pack.look.card}) leading edge must use RoundedCornerShape", leadingShape is RoundedCornerShape)
                     }
-                    val expectedHandle = if (pack.cornerSmall == 0.dp) {
+                    val expectedHandle = if (pack.isSharpCorners) {
                         SheetDragHandleStyle.SHARP_BAR
                     } else {
                         SheetDragHandleStyle.ROUNDED_PILL
                     }
                     assertEquals(
-                        "${pack.key} drag handle must match zero-radius vs micro-radius cornerSmall",
+                        "${pack.key} drag handle must match sharp vs rounded corner profile",
                         expectedHandle,
                         handle,
                     )
@@ -428,8 +428,13 @@ class ThemedModalChromeContractTest {
                 }
 
                 CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> {
-                    assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
-                    assertEquals("${pack.key} must use rounded pill handle", SheetDragHandleStyle.ROUNDED_PILL, handle)
+                    if (pack.isSharpCorners) {
+                        assertEquals("${pack.key} (sharp ${pack.look.card}) must use RectangleShape", RectangleShape, shape)
+                        assertEquals("${pack.key} (sharp ${pack.look.card}) must use sharp bar handle", SheetDragHandleStyle.SHARP_BAR, handle)
+                    } else {
+                        assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                        assertEquals("${pack.key} must use rounded pill handle", SheetDragHandleStyle.ROUNDED_PILL, handle)
+                    }
                 }
             }
         }
@@ -555,7 +560,7 @@ class ThemedModalChromeContractTest {
         val dialogSrc = readUiSource("components/ThemedDialog.kt")
         val sheetSrc = readUiSource("components/ThemedBottomSheet.kt")
         val confirmSrc = readUiSource("components/ConfirmDestructiveDialog.kt")
-        val overlaySrc = readUiSource("components/AccessibleControls.kt")
+        val overlaySrc = readUiSource("components/AccessibleControls.kt") + readUiSource("components/AccessibleModalOverlayHost.kt")
         val controlsSrc = readUiSource("components/ThemedControls.kt")
         val eventReminderSrc = readUiSource("EventReminderDialog.kt")
 
@@ -1344,6 +1349,10 @@ class ThemedModalChromeContractTest {
                     resolvedLook = look,
                 )
                 assertFalse("${elevatedPack.key} must not be classified as flatOverlayChrome", look.flatOverlayChrome)
+                assertFalse(
+                    "${elevatedPack.key} must not suppress tonal elevation",
+                    modal.panelStyle.suppressTonalElevation,
+                )
                 assertEquals("${elevatedPack.key} overlayShadowPolicy must remain ELEVATED", ShadowPolicy.ELEVATED, look.overlayShadowPolicy)
 
                 val elevatedDialog = chromeElevationFor(
@@ -1352,6 +1361,7 @@ class ThemedModalChromeContractTest {
                     bevelShadow = 3.dp,
                     isTransparentSurface = modal.surfaceColor == Color.Transparent,
                     flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                    suppressTonalElevation = modal.panelStyle.suppressTonalElevation,
                 )
                 assertEquals("${elevatedPack.key} dialog must preserve 6.dp tonal elevation", 6.dp, elevatedDialog.tonal)
                 assertEquals("${elevatedPack.key} dialog must preserve 12.dp shadow elevation", 12.dp, elevatedDialog.shadow)
@@ -1362,6 +1372,7 @@ class ThemedModalChromeContractTest {
                     bevelShadow = 2.dp,
                     isTransparentSurface = modal.surfaceColor == Color.Transparent,
                     flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                    suppressTonalElevation = modal.panelStyle.suppressTonalElevation,
                 )
                 assertEquals("${elevatedPack.key} sheet must preserve 6.dp tonal elevation", 6.dp, elevatedSheet.tonal)
                 assertEquals("${elevatedPack.key} sheet must preserve 10.dp shadow elevation", 10.dp, elevatedSheet.shadow)
@@ -1376,6 +1387,66 @@ class ThemedModalChromeContractTest {
                 assertEquals("${elevatedPack.key} active floater must preserve 12.dp elevation", 12.dp, elevatedFloater.elevation)
                 assertTrue("${elevatedPack.key} active floater must preserve enabled shadow", elevatedFloater.shadow.enabled)
             }
+        }
+    }
+
+    @Test
+    fun m3ExpressiveModalAndSnackbarOverlaysSuppressTonalElevationWhilePreservingDropShadows() {
+        val typography = Typography()
+        for (paletteKey in listOf("material_design", "material_design_dark", "ink")) {
+            val palette = Palettes.byKey(paletteKey)
+            val m3Pack = LayoutPacks.M3_EXPRESSIVE
+            val cs = buildLinkpointColorScheme(palette, m3Pack)
+            val extra = buildLinkpointExtraColors(palette, m3Pack, cs)
+            val look = LookResolver.resolve(m3Pack, cs, extra, palette.effects, palette.desktopAdaptation)
+            val modal = modalChromeTokens(
+                pack = m3Pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+            )
+
+            assertFalse("$paletteKey M3_EXPRESSIVE must not be flatOverlayChrome", modal.panelStyle.flatOverlayChrome)
+            assertTrue("$paletteKey M3_EXPRESSIVE must suppress tonal elevation", modal.panelStyle.suppressTonalElevation)
+
+            val dialogElevation = chromeElevationFor(
+                shadowPolicy = modal.panelStyle.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                isTransparentSurface = modal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                suppressTonalElevation = modal.panelStyle.suppressTonalElevation,
+            )
+            assertEquals("$paletteKey M3_EXPRESSIVE dialog tonal elevation must be 0.dp", 0.dp, dialogElevation.tonal)
+            assertEquals("$paletteKey M3_EXPRESSIVE dialog shadow elevation must remain 12.dp", 12.dp, dialogElevation.shadow)
+
+            val sheetElevation = chromeElevationFor(
+                shadowPolicy = modal.panelStyle.shadowPolicy,
+                elevatedShadow = 10.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = modal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                suppressTonalElevation = modal.panelStyle.suppressTonalElevation,
+            )
+            assertEquals("$paletteKey M3_EXPRESSIVE sheet tonal elevation must be 0.dp", 0.dp, sheetElevation.tonal)
+            assertEquals("$paletteKey M3_EXPRESSIVE sheet shadow elevation must remain 10.dp", 10.dp, sheetElevation.shadow)
+
+            val hudElevation = chromeElevationFor(
+                shadowPolicy = modal.panelStyle.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = modal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                suppressTonalElevation = modal.panelStyle.suppressTonalElevation,
+            )
+            assertEquals("$paletteKey M3_EXPRESSIVE HUD/panel tonal elevation must be 0.dp", 0.dp, hudElevation.tonal)
+            assertEquals("$paletteKey M3_EXPRESSIVE HUD/panel shadow elevation must remain 8.dp", 8.dp, hudElevation.shadow)
+
+            val snackbarStyle = resolveLinkpointSnackbarStyle(look, cs)
+            assertEquals("$paletteKey M3_EXPRESSIVE snackbar tonalElevation must be 0.dp", 0.dp, snackbarStyle.tonalElevation)
+            assertTrue("$paletteKey M3_EXPRESSIVE snackbar elevation must remain >= 6.dp", snackbarStyle.elevation >= 6.dp)
         }
     }
 

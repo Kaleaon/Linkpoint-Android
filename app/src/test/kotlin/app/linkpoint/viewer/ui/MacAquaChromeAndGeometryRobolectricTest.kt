@@ -377,10 +377,11 @@ class MacAquaChromeAndGeometryRobolectricTest {
     }
 
     @Test
-    fun worldChatBarAttachesMacAquaGelChromeAndPreservesTouchTargetHeight() {
+    fun worldChatBarAttachesMacAquaPorcelainSurfaceAndPreservesTouchTargetHeight() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var layout by mutableStateOf(LayoutPacks.MAC_AQUA)
         var glassEnabled by mutableStateOf(true)
+        val expectedInputRadius = "cornerRadius=${LayoutPacks.MAC_AQUA.cornerSmall.coerceAtLeast(10.dp).value}.dp"
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
@@ -413,26 +414,26 @@ class MacAquaChromeAndGeometryRobolectricTest {
                     info.modifier.javaClass.simpleName to info.modifier.toString()
                 }
             }
-            val gelSurfaceLayoutInfo = barLayoutInfos.firstOrNull { layoutInfo ->
+            val porcelainSurfaceLayoutInfo = barLayoutInfos.firstOrNull { layoutInfo ->
                 layoutInfo.getModifierInfo().any { info ->
-                    info.modifier.javaClass.simpleName == "ThemedMacAquaGelElement" &&
-                        info.modifier.toString().contains("cornerRadius=10.0.dp")
+                    info.modifier.javaClass.simpleName == "ThemedMacAquaPorcelainSurfaceElement" &&
+                        info.modifier.toString().contains(expectedInputRadius)
                 }
             }
             assertTrue(
-                "WorldChatBar under MAC_AQUA must attach ThemedMacAquaGelElement (glassEnabled=$effectsEnabled)",
-                gelSurfaceLayoutInfo != null,
+                "WorldChatBar under MAC_AQUA must attach ThemedMacAquaPorcelainSurfaceElement($expectedInputRadius) (glassEnabled=$effectsEnabled), got: $aquaMods",
+                porcelainSurfaceLayoutInfo != null,
             )
-            val panelSurfaceAndInnerBoxMods = barLayoutInfos
-                .filter { it === gelSurfaceLayoutInfo || it.parentInfo === gelSurfaceLayoutInfo }
+            val panelSurfaceAndParentMods = barLayoutInfos
+                .filter { it === porcelainSurfaceLayoutInfo || it === porcelainSurfaceLayoutInfo?.parentInfo }
                 .flatMap { layoutInfo ->
                     layoutInfo.getModifierInfo().map { info ->
                         info.modifier.javaClass.simpleName to info.modifier.toString()
                     }
                 }
             assertFalse(
-                "WorldChatBar panel surface under MAC_AQUA must not attach ThemedMacAquaPorcelainSurfaceElement (glassEnabled=$effectsEnabled)",
-                panelSurfaceAndInnerBoxMods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+                "WorldChatBar panel surface under MAC_AQUA must not attach ThemedMacAquaGelElement (glassEnabled=$effectsEnabled)",
+                panelSurfaceAndParentMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
             )
             assertFalse(
                 "WorldChatBar under MAC_AQUA must not attach 16.dp PANEL ThemedMacAquaPorcelainSurfaceElement (glassEnabled=$effectsEnabled)",
@@ -449,6 +450,10 @@ class MacAquaChromeAndGeometryRobolectricTest {
         composeRule.waitForIdle()
 
         val polishedMods = collectModifierNamesAndStrings(composeRule.onNodeWithTag("world_chat_bar").fetchSemanticsNode())
+        assertFalse(
+            "WorldChatBar under non-Aqua pack must not attach ThemedMacAquaPorcelainSurfaceElement",
+            polishedMods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+        )
         assertFalse(
             "WorldChatBar under non-Aqua pack must not attach ThemedMacAquaGelElement",
             polishedMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },

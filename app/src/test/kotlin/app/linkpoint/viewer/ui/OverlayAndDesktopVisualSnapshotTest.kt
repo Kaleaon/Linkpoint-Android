@@ -19,13 +19,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -93,6 +96,14 @@ object OverlayAndDesktopVisualSnapshotSpec {
     const val SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT = "overlay_themed_dialog_mac_aqua_light.png"
     const val SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT = "overlay_themed_sheet_bottom_sheet_mac_aqua_light.png"
 
+    const val SNAPSHOT_DESKTOP_STARGATE = "overlay_desktop_workspace_stargate.png"
+    const val SNAPSHOT_THEMED_DIALOG_STARGATE = "overlay_themed_dialog_stargate.png"
+    const val SNAPSHOT_SHEET_BOTTOM_STARGATE = "overlay_themed_sheet_bottom_sheet_stargate.png"
+
+    const val SNAPSHOT_THEMED_DIALOG_LCARS = "overlay_themed_dialog_lcars.png"
+    const val SNAPSHOT_THEMED_DIALOG_LCARS_RTL = "overlay_themed_dialog_lcars_rtl.png"
+    const val SNAPSHOT_SHEET_BOTTOM_LCARS = "overlay_themed_sheet_bottom_sheet_lcars.png"
+
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_DESKTOP_DARK,
         SNAPSHOT_DESKTOP_LIGHT,
@@ -113,6 +124,12 @@ object OverlayAndDesktopVisualSnapshotSpec {
         SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT,
         SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT,
         SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT,
+        SNAPSHOT_DESKTOP_STARGATE,
+        SNAPSHOT_THEMED_DIALOG_STARGATE,
+        SNAPSHOT_SHEET_BOTTOM_STARGATE,
+        SNAPSHOT_THEMED_DIALOG_LCARS,
+        SNAPSHOT_THEMED_DIALOG_LCARS_RTL,
+        SNAPSHOT_SHEET_BOTTOM_LCARS,
     )
 
     const val CONFIG_DESKTOP_INTERMEDIATE_840DP = "overlay_desktop_workspace_840dp"
@@ -157,6 +174,8 @@ class OverlayAndDesktopVisualSnapshotTest {
     private val darkPalette: PaletteDef by lazy { Palettes.ALL.first() }
     private val lightPalette: PaletteDef by lazy { CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE }
     private val aquaPinstripePalette: PaletteDef by lazy { Palettes.byKey("aqua_pinstripe") }
+    private val stargateAtlantisPalette: PaletteDef by lazy { Palettes.byKey("stargate_atlantis") }
+    private val lcarsTngPalette: PaletteDef by lazy { Palettes.byKey("lcars_tng") }
 
     @Before
     fun pinUtcTimeZone() {
@@ -273,6 +292,7 @@ class OverlayAndDesktopVisualSnapshotTest {
         palette: PaletteDef,
         app: TestLinkpointApp,
         layout: LayoutPack = LayoutPacks.DEFAULT,
+        showCameraHud: Boolean = false,
     ) {
         CompositionLocalProvider(LocalReduceMotionPreference provides true) {
             LinkpointTheme(palette = palette, layout = layout) {
@@ -303,6 +323,7 @@ class OverlayAndDesktopVisualSnapshotTest {
                     desktopChrome = DesktopChromeState(
                         enabled = true,
                         clockText = "14:25",
+                        camHudActive = showCameraHud,
                     ),
                 )
                 DesktopWorkspaceShell(state = state) {
@@ -310,21 +331,33 @@ class OverlayAndDesktopVisualSnapshotTest {
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "Ahern · Desktop Workspace",
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            Text(
-                                text = "32dp menu bar + 40dp taskbar with scaled typography tokens.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Ahern · Desktop Workspace",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                )
+                                Text(
+                                    text = "32dp menu bar + 40dp taskbar with scaled typography tokens.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (showCameraHud) {
+                                DesktopCameraHud(
+                                    camMode = CameraMode.ORBIT,
+                                    onAction = {},
+                                    onClose = {},
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(16.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1001,6 +1034,201 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            settleTimeMs = 1000L,
+        )
+        assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)
+        assertTrue(!observedTwoColumn)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopWorkspaceShellStargateSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            DesktopChromeSnapshotHost(
+                palette = stargateAtlantisPalette,
+                app = app,
+                layout = LayoutPacks.STARGATE,
+                showCameraHud = true,
+            )
+        }
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_STARGATE,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogStargateSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = stargateAtlantisPalette, layout = LayoutPacks.STARGATE) {
+                    ThemedDialog(
+                        title = "Gate Dialing Protocol",
+                        subtitle = "Pegasus Gate · 128,128",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Engage")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Confirm iris telemetry clearance before establishing an outbound wormhole link.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_STARGATE,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedBottomSheetStargateSnapshot() {
+        var observedPresentation: AdaptiveSheetPresentation? = null
+        var observedTwoColumn = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AdaptiveSheetSnapshotHost(
+                title = "SGC Telemetry Drawer",
+                subtitle = "Stargate Bottom Sheet",
+                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                palette = stargateAtlantisPalette,
+                layout = LayoutPacks.STARGATE,
+                onSpecObserved = { presentation, twoColumn ->
+                    observedPresentation = presentation
+                    observedTwoColumn = twoColumn
+                },
+            )
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_STARGATE,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            settleTimeMs = 1000L,
+        )
+        assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)
+        assertTrue(!observedTwoColumn)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogLcarsSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = lcarsTngPalette, layout = LayoutPacks.LCARS) {
+                    ThemedDialog(
+                        title = "LCARS Telemetry Override",
+                        subtitle = "Sector 001 · 128,128",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Engage")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Verify LCARS panel spine elbow geometry and controls in dialog chrome.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_LCARS,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogLcarsRtlSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                LinkpointTheme(palette = lcarsTngPalette, layout = LayoutPacks.LCARS) {
+                    ThemedDialog(
+                        title = "LCARS Telemetry Override",
+                        subtitle = "Sector 001 · 128,128",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Engage")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Verify mirrored LCARS panel spine elbow geometry in RTL dialog chrome.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_LCARS_RTL,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedBottomSheetLcarsSnapshot() {
+        var observedPresentation: AdaptiveSheetPresentation? = null
+        var observedTwoColumn = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AdaptiveSheetSnapshotHost(
+                title = "LCARS Telemetry Drawer",
+                subtitle = "LCARS Bottom Sheet",
+                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                palette = lcarsTngPalette,
+                layout = LayoutPacks.LCARS,
+                onSpecObserved = { presentation, twoColumn ->
+                    observedPresentation = presentation
+                    observedTwoColumn = twoColumn
+                },
+            )
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_LCARS,
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,
             settleTimeMs = 1000L,

@@ -1,0 +1,597 @@
+#!/usr/bin/env python3
+"""Fast pre-merge XML localization parity guardrail for :app Tier-1 catalogs.
+
+Aligned with app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt
+and app/src/test/resources/localization/english_passthrough_allowlist.txt using only
+the Python 3 standard library.
+
+Enforces four regression classes across app/src/main/res/values*/strings*.xml:
+  1. Positional placeholder parity, no unnumbered format specifiers, and CLDR plural
+     quantity parity for translated <string> and <plurals> entries.
+  2. No literal '(s)' plural suffixes in base English <string> resources
+     (e.g. 'argument(s)', while keeping standalone unit symbols like 'Ease-In (s)' exempt).
+  3. Compliance with app/src/test/resources/localization/english_passthrough_allowlist.txt
+     (no unallowlisted English passthroughs and no unknown allowlist sections).
+  4. Target-script presence in non-Latin Tier-1 locales (values-ar, values-ja,
+     values-ko, values-ru, values-zh-rCN), respecting allowlist and 12h->24h time exemptions.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from pathlib import Path
+import re
+import sys
+import unicodedata
+import xml.etree.ElementTree as ET
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_ALLOWLIST_REL_PATH = Path("app/src/test/resources/localization/english_passthrough_allowlist.txt")
+DEFAULT_RES_REL_PATH = Path("app/src/main/res")
+
+TIER1_LOCALES: dict[str, frozenset[str]] = {
+    "values-es": frozenset({"one", "many", "other"}),
+    "values-pt-rBR": frozenset({"one", "many", "other"}),
+    "values-fr": frozenset({"one", "many", "other"}),
+    "values-de": frozenset({"one", "other"}),
+    "values-it": frozenset({"one", "many", "other"}),
+    "values-ru": frozenset({"one", "few", "many", "other"}),
+    "values-ja": frozenset({"other"}),
+    "values-ko": frozenset({"other"}),
+    "values-zh-rCN": frozenset({"other"}),
+    "values-ar": frozenset({"zero", "one", "two", "few", "many", "other"}),
+}
+
+TARGET_SCRIPT_REGEX_BY_LOCALE: dict[str, re.Pattern[str]] = {
+    "values-ar": re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]"),
+    "values-ja": re.compile(r"[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF]"),
+    "values-ko": re.compile(r"[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]"),
+    "values-ru": re.compile(r"[\u0400-\u04FF]"),
+    "values-zh-rCN": re.compile(r"[\u4E00-\u9FFF]"),
+}
+
+# Regexes intentionally kept 1:1 with UiLocalizationCoverageTest.kt.
+UNNUMBERED_FORMAT_RE = re.compile(r"(?<!%)%(?!%|\d+\$)[sdfoxegacSDX]")
+POSITIONAL_FORMAT_RE = re.compile(
+    r"(?<!%)%(\d+)\$(?:[-+# 0,(]*(?:\d+)?(?:\.\d+)?)?([sdfoxegacSDX])"
+)
+FORMAT_PLACEHOLDER_STRIP_RE = re.compile(
+    r"%(?:\d+\$)?(?:[-+# 0,(]*(?:\d+)?(?:\.\d+)?)?[sdfoxegacSDX]|%%"
+)
+BASE_ASCII_LETTER_RE = re.compile(r"[A-Za-z]")
+PLURAL_SUFFIX_RE = re.compile(r"\b[A-Za-z]+\(s\)")
+PASSTHROUGH_WHITESPACE_RE = re.compile(r"[\s\u00A0]+")
+TIME_12_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b", re.IGNORECASE)
+TIME_24_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
+
+
+@dataclass(frozen=True)
+class BaseStringEntry:
+    translatable: bool
+    formatted: bool
+    text: str
+    stripped_text: str
+    has_ascii_letters: bool
+    normalized_text: str
+    placeholders: dict[int, str]
+
+
+@dataclass(frozen=True)
+class BasePluralEntry:
+    item_texts: frozenset[str]
+    normalized_item_texts: frozenset[str]
+    other_text: str
+    other_has_ascii_letters: bool
+    placeholders: dict[int, str]
+
+
+@dataclass(frozen=True)
+class LocalizationViolation:
+    category: str
+    location: str
+    detail: str
+
+    def format(self) -> str:
+        return f"[{self.category}] {self.location}: {self.detail}"
+
+
+def extract_placeholders(text: str) -> dict[int, str]:
+    result: dict[int, str] = {}
+    for match in POSITIONAL_FORMAT_RE.finditer(text):
+        result[int(match.group(1))] = match.group(2).lower()
+    return result
+
+
+def normalize_for_passthrough_comparison(text: str) -> str:
+    kept_chars: list[str] = []
+    for ch in text.lower():
+        cat = unicodedata.category(ch)
+        if cat[0] in ("L", "N") or ch.isspace() or ch in "%$":
+            kept_chars.append(ch)
+    collapsed = PASSTHROUGH_WHITESPACE_RE.sub(" ", "".join(kept_chars))
+    return collapsed.strip()
+
+
+def is_valid_time_12_to_24_conversion(base_text: str, localized_text: str) -> bool:
+    return bool(TIME_12_HOUR_RE.search(base_text) and TIME_24_HOUR_RE.search(localized_text))
+
+
+def parse_english_passthrough_allowlist(allowlist_path: Path) -> dict[str, set[str]]:
+    sections: dict[str, set[str]] = {}
+    current_section: str | None = None
+    for idx, raw_line in enumerate(allowlist_path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section_name = line[1:-1].strip()
+            current_section = section_name
+            sections.setdefault(section_name, set())
+        else:
+            if current_section is None:
+                raise ValueError(
+                    f"Allowlist entry before section header at {allowlist_path.name}:{idx}: {line}"
+                )
+            sections[current_section].add(line)
+    return sections
+
+
+def _element_text(element: ET.Element) -> str:
+    return "".join(element.itertext())
+
+
+def discover_base_string_catalogs(base_dir: Path) -> list[str]:
+    if not base_dir.is_dir():
+        return []
+    return sorted(p.name for p in base_dir.glob("strings*.xml") if p.is_file())
+
+
+def check_xml_localization(
+    res_dir: Path,
+    allowlist_path: Path,
+    *,
+    require_tier1: bool = False,
+) -> list[LocalizationViolation]:
+    violations: list[LocalizationViolation] = []
+    base_dir = res_dir / "values"
+    xml_files = discover_base_string_catalogs(base_dir)
+    if not xml_files:
+        violations.append(
+            LocalizationViolation(
+                category="missing_catalog",
+                location=str(base_dir),
+                detail="no base values/strings*.xml catalogs found",
+            )
+        )
+        return violations
+
+    base_strings_by_file: dict[str, dict[str, BaseStringEntry]] = {}
+    base_plurals_by_file: dict[str, dict[str, BasePluralEntry]] = {}
+
+    # 1. Parse and validate base English catalogs.
+    for file_name in xml_files:
+        base_file = base_dir / file_name
+        try:
+            root = ET.parse(base_file).getroot()
+        except ET.ParseError as exc:
+            violations.append(
+                LocalizationViolation(
+                    category="xml_parse_error",
+                    location=f"values/{file_name}",
+                    detail=str(exc),
+                )
+            )
+            continue
+
+        strings: dict[str, BaseStringEntry] = {}
+        plurals: dict[str, BasePluralEntry] = {}
+
+        for child in root:
+            name = child.attrib.get("name", "")
+            if child.tag == "string":
+                translatable = child.attrib.get("translatable") != "false"
+                formatted = child.attrib.get("formatted") != "false"
+                text = _element_text(child)
+                if formatted and UNNUMBERED_FORMAT_RE.search(text):
+                    violations.append(
+                        LocalizationViolation(
+                            category="unnumbered_placeholder",
+                            location=f"values/{file_name}:string:{name}",
+                            detail=f'unnumbered format specifier in "{text}"',
+                        )
+                    )
+                if PLURAL_SUFFIX_RE.search(text):
+                    violations.append(
+                        LocalizationViolation(
+                            category="plural_suffix",
+                            location=f"values/{file_name}:string:{name}",
+                            detail=f'embeds literal plural suffix "(s)" (use <plurals>): "{text}"',
+                        )
+                    )
+                base_without_ph = FORMAT_PLACEHOLDER_STRIP_RE.sub("", text)
+                has_ascii = BASE_ASCII_LETTER_RE.search(base_without_ph) is not None
+                strings[name] = BaseStringEntry(
+                    translatable=translatable,
+                    formatted=formatted,
+                    text=text,
+                    stripped_text=text.strip(),
+                    has_ascii_letters=has_ascii,
+                    normalized_text=normalize_for_passthrough_comparison(text) if has_ascii else "",
+                    placeholders=extract_placeholders(text) if formatted else {},
+                )
+            elif child.tag == "plurals":
+                quantities: dict[str, str] = {}
+                for item in child.findall("item"):
+                    quantity = item.attrib.get("quantity", "")
+                    item_text = _element_text(item)
+                    quantities[quantity] = item_text
+                    if UNNUMBERED_FORMAT_RE.search(item_text):
+                        violations.append(
+                            LocalizationViolation(
+                                category="unnumbered_placeholder",
+                                location=f"values/{file_name}:plurals:{name}[{quantity}]",
+                                detail=f'unnumbered format specifier in "{item_text}"',
+                            )
+                        )
+                if "one" not in quantities:
+                    violations.append(
+                        LocalizationViolation(
+                            category="base_plural_quantity",
+                            location=f"values/{file_name}:plurals:{name}",
+                            detail="base <plurals> must define 'one' quantity",
+                        )
+                    )
+                if "other" not in quantities:
+                    violations.append(
+                        LocalizationViolation(
+                            category="base_plural_quantity",
+                            location=f"values/{file_name}:plurals:{name}",
+                            detail="base <plurals> must define 'other' quantity",
+                        )
+                    )
+                other_text = quantities.get("other", "")
+                item_texts = frozenset(t.strip() for t in quantities.values())
+                other_without_ph = FORMAT_PLACEHOLDER_STRIP_RE.sub("", other_text)
+                plurals[name] = BasePluralEntry(
+                    item_texts=item_texts,
+                    normalized_item_texts=frozenset(
+                        normalize_for_passthrough_comparison(t) for t in item_texts
+                    ),
+                    other_text=other_text,
+                    other_has_ascii_letters=BASE_ASCII_LETTER_RE.search(other_without_ph) is not None,
+                    placeholders=extract_placeholders(other_text),
+                )
+
+        base_strings_by_file[file_name] = strings
+        base_plurals_by_file[file_name] = plurals
+
+    # Determine whether Tier-1 localization packs are present in this res_dir.
+    present_locale_dirs = [
+        child.name
+        for child in res_dir.iterdir()
+        if child.is_dir() and child.name.startswith("values-") and (child / "strings.xml").is_file()
+    ]
+    if not present_locale_dirs and not require_tier1:
+        return violations
+
+    if not allowlist_path.is_file():
+        violations.append(
+            LocalizationViolation(
+                category="missing_allowlist",
+                location=str(allowlist_path),
+                detail="english_passthrough_allowlist.txt is missing",
+            )
+        )
+        return violations
+
+    try:
+        allowlist = parse_english_passthrough_allowlist(allowlist_path)
+    except ValueError as exc:
+        violations.append(
+            LocalizationViolation(
+                category="allowlist_syntax",
+                location=allowlist_path.name,
+                detail=str(exc),
+            )
+        )
+        return violations
+
+    valid_sections = {"global"} | set(TIER1_LOCALES.keys())
+    unknown_sections = sorted(set(allowlist.keys()) - valid_sections)
+    if unknown_sections:
+        violations.append(
+            LocalizationViolation(
+                category="allowlist_unknown_section",
+                location=allowlist_path.name,
+                detail=f"unknown sections: {unknown_sections}",
+            )
+        )
+
+    # 2. Validate every Tier-1 locale catalog.
+    for locale_dir_name, expected_quantities in TIER1_LOCALES.items():
+        locale_dir = res_dir / locale_dir_name
+        if not locale_dir.is_dir():
+            violations.append(
+                LocalizationViolation(
+                    category="missing_locale_dir",
+                    location=locale_dir_name,
+                    detail="missing Tier-1 locale directory",
+                )
+            )
+            continue
+
+        allowed = allowlist.get("global", set()) | allowlist.get(locale_dir_name, set())
+        script_regex = TARGET_SCRIPT_REGEX_BY_LOCALE.get(locale_dir_name)
+
+        for file_name in xml_files:
+            if file_name not in base_strings_by_file:
+                continue
+            locale_file = locale_dir / file_name
+            if not locale_file.is_file():
+                violations.append(
+                    LocalizationViolation(
+                        category="missing_catalog",
+                        location=f"{locale_dir_name}/{file_name}",
+                        detail="missing translated catalog",
+                    )
+                )
+                continue
+
+            try:
+                root = ET.parse(locale_file).getroot()
+            except ET.ParseError as exc:
+                violations.append(
+                    LocalizationViolation(
+                        category="xml_parse_error",
+                        location=f"{locale_dir_name}/{file_name}",
+                        detail=str(exc),
+                    )
+                )
+                continue
+
+            base_strings = base_strings_by_file[file_name]
+            base_plurals = base_plurals_by_file[file_name]
+
+            for child in root:
+                name = child.attrib.get("name", "")
+                if child.tag == "string":
+                    base_entry = base_strings.get(name)
+                    if base_entry is None or not base_entry.translatable:
+                        continue
+                    text = _element_text(child)
+                    if not text.strip():
+                        violations.append(
+                            LocalizationViolation(
+                                category="blank_translation",
+                                location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                detail="translation is blank",
+                            )
+                        )
+                        continue
+
+                    if base_entry.formatted:
+                        if UNNUMBERED_FORMAT_RE.search(text):
+                            violations.append(
+                                LocalizationViolation(
+                                    category="unnumbered_placeholder",
+                                    location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                    detail=f'unnumbered format specifier in "{text}"',
+                                )
+                            )
+                        actual_placeholders = extract_placeholders(text)
+                        if actual_placeholders != base_entry.placeholders:
+                            violations.append(
+                                LocalizationViolation(
+                                    category="placeholder_mismatch",
+                                    location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                    detail=(
+                                        f"expected={base_entry.placeholders} "
+                                        f'actual={actual_placeholders} text="{text}"'
+                                    ),
+                                )
+                            )
+
+                    is_allowlisted = f"string:{name}" in allowed
+                    if not is_allowlisted:
+                        has_target_script = (
+                            script_regex.search(text) is not None if script_regex is not None else False
+                        )
+                        is_passthrough = base_entry.has_ascii_letters and (
+                            text.strip() == base_entry.stripped_text
+                            or (
+                                not has_target_script
+                                and normalize_for_passthrough_comparison(text) == base_entry.normalized_text
+                            )
+                        )
+                        if is_passthrough:
+                            violations.append(
+                                LocalizationViolation(
+                                    category="english_passthrough",
+                                    location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                    detail=f'unallowlisted English passthrough ("{text}")',
+                                )
+                            )
+
+                        if (
+                            script_regex is not None
+                            and not has_target_script
+                            and base_entry.has_ascii_letters
+                            and not is_valid_time_12_to_24_conversion(base_entry.text, text)
+                        ):
+                            violations.append(
+                                LocalizationViolation(
+                                    category="missing_target_script",
+                                    location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                    detail=f'missing target script for {locale_dir_name} ("{text}")',
+                                )
+                            )
+
+                elif child.tag == "plurals":
+                    base_plural = base_plurals.get(name)
+                    if base_plural is None:
+                        continue
+                    items: dict[str, str] = {}
+                    for item in child.findall("item"):
+                        quantity = item.attrib.get("quantity", "")
+                        item_text = _element_text(item)
+                        if quantity in items:
+                            violations.append(
+                                LocalizationViolation(
+                                    category="duplicate_plural_quantity",
+                                    location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                    detail=f"duplicate quantity '{quantity}'",
+                                )
+                            )
+                        items[quantity] = item_text
+
+                    if set(items.keys()) != set(expected_quantities):
+                        violations.append(
+                            LocalizationViolation(
+                                category="plural_quantity_mismatch",
+                                location=f"{locale_dir_name}/{file_name}:plurals:{name}",
+                                detail=(
+                                    f"expected={sorted(expected_quantities)} "
+                                    f"actual={sorted(items.keys())}"
+                                ),
+                            )
+                        )
+
+                    for quantity, item_text in items.items():
+                        if not item_text.strip():
+                            violations.append(
+                                LocalizationViolation(
+                                    category="blank_translation",
+                                    location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                    detail="plural translation is blank",
+                                )
+                            )
+                            continue
+                        if UNNUMBERED_FORMAT_RE.search(item_text):
+                            violations.append(
+                                LocalizationViolation(
+                                    category="unnumbered_placeholder",
+                                    location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                    detail=f'unnumbered format specifier in "{item_text}"',
+                                )
+                            )
+                        actual_placeholders = extract_placeholders(item_text)
+                        if actual_placeholders != base_plural.placeholders:
+                            violations.append(
+                                LocalizationViolation(
+                                    category="placeholder_mismatch",
+                                    location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                    detail=(
+                                        f"expected={base_plural.placeholders} "
+                                        f'actual={actual_placeholders} text="{item_text}"'
+                                    ),
+                                )
+                            )
+
+                        is_allowlisted = (
+                            f"plurals:{name}" in allowed
+                            or f"plurals:{name}[{quantity}]" in allowed
+                        )
+                        if not is_allowlisted:
+                            has_target_script = (
+                                script_regex.search(item_text) is not None
+                                if script_regex is not None
+                                else False
+                            )
+                            is_passthrough = item_text.strip() in base_plural.item_texts or (
+                                not has_target_script
+                                and normalize_for_passthrough_comparison(item_text)
+                                in base_plural.normalized_item_texts
+                            )
+                            if is_passthrough:
+                                violations.append(
+                                    LocalizationViolation(
+                                        category="english_passthrough",
+                                        location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                        detail=f'unallowlisted English passthrough ("{item_text}")',
+                                    )
+                                )
+
+                            if (
+                                script_regex is not None
+                                and not has_target_script
+                                and base_plural.other_has_ascii_letters
+                                and not is_valid_time_12_to_24_conversion(base_plural.other_text, item_text)
+                            ):
+                                violations.append(
+                                    LocalizationViolation(
+                                        category="missing_target_script",
+                                        location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                        detail=f'missing target script for {locale_dir_name} ("{item_text}")',
+                                    )
+                                )
+
+    return violations
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Validate :app XML localization parity, placeholders, plural suffixes, "
+            "English passthrough allowlist compliance, and non-Latin target scripts."
+        )
+    )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=REPO_ROOT,
+        help="Path to the repository root (defaults to the repo containing this script).",
+    )
+    parser.add_argument(
+        "--res-dir",
+        type=Path,
+        default=None,
+        help="Optional override for app/src/main/res directory.",
+    )
+    parser.add_argument(
+        "--allowlist",
+        type=Path,
+        default=None,
+        help="Optional override for english_passthrough_allowlist.txt.",
+    )
+    parser.add_argument(
+        "--require-tier1",
+        action="store_true",
+        help="Fail if Tier-1 locale directories are absent.",
+    )
+    args = parser.parse_args(argv)
+
+    repo_root = args.repo_root.resolve()
+    res_dir = args.res_dir.resolve() if args.res_dir is not None else (repo_root / DEFAULT_RES_REL_PATH)
+    allowlist_path = (
+        args.allowlist.resolve()
+        if args.allowlist is not None
+        else (repo_root / DEFAULT_ALLOWLIST_REL_PATH)
+    )
+
+    violations = check_xml_localization(
+        res_dir=res_dir,
+        allowlist_path=allowlist_path,
+        require_tier1=args.require_tier1,
+    )
+    if violations:
+        print(
+            f"check_xml_localization_guardrails error: found {len(violations)} XML localization violation(s):",
+            file=sys.stderr,
+        )
+        for violation in violations[:50]:
+            print(f"  - {violation.format()}", file=sys.stderr)
+        if len(violations) > 50:
+            print(f"  ... and {len(violations) - 50} more violation(s).", file=sys.stderr)
+        return 1
+
+    base_catalogs = discover_base_string_catalogs(res_dir / "values")
+    print(
+        f"[check_xml_localization_guardrails] OK: validated {len(base_catalogs)} base catalog(s) "
+        f"across Tier-1 XML localization guardrails."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

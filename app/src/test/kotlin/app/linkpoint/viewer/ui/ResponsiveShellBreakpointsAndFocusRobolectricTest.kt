@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,7 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -45,13 +50,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
@@ -86,6 +95,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -1052,6 +1062,186 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun ruleAndRailShell_rendersGoldHeaderCenteredSubtitleWordmarkAndPrimaryContainerActiveTabs() {
+        runTest {
+            testHost().errorRecoveryManager.setOnlineStatus(true)
+        }
+        val decoPalette = Palettes.byKey("deco")
+        val ruleRailLayout = LayoutPacks.RULE_RAIL
+        val decoCs = buildLinkpointColorScheme(decoPalette, ruleRailLayout)
+        var isWide by mutableStateOf(true)
+        var viewportWidth by mutableStateOf(1024.dp)
+        var viewportHeight by mutableStateOf(768.dp)
+        var isCompactHeight by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.CHAT)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = decoPalette, layout = ruleRailLayout) {
+                Box(Modifier.requiredSize(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LEFT_RAIL,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = viewportWidth,
+                        ),
+                    ) {
+                        Text("Art Deco gold chrome body")
+                    }
+                }
+            }
+        }
+
+        fun textLayoutFor(matcher: SemanticsMatcher): TextLayoutResult {
+            val layouts = mutableListOf<TextLayoutResult>()
+            val node = composeRule.onNode(matcher, useUnmergedTree = true).fetchSemanticsNode()
+            val resolved = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true
+            assertTrue("Expected TextLayoutResult for $matcher", resolved && layouts.isNotEmpty())
+            return layouts.first()
+        }
+
+        fun captureTagBitmap(tag: String): Bitmap {
+            composeRule.waitForIdle()
+            val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val fullBitmap = createBitmap(
+                width = rootView.width.coerceAtLeast(1),
+                height = rootView.height.coerceAtLeast(1),
+                config = Bitmap.Config.ARGB_8888,
+            )
+            composeRule.runOnIdle {
+                rootView.draw(Canvas(fullBitmap))
+            }
+            val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+            val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+            val right = bounds.right.roundToInt().coerceIn(left + 1, fullBitmap.width)
+            val bottom = bounds.bottom.roundToInt().coerceIn(top + 1, fullBitmap.height)
+            return Bitmap.createBitmap(fullBitmap, left, top, right - left, bottom - top)
+        }
+
+        composeRule.waitForIdle()
+
+        // Wide viewport: top masthead title uses WCAG-verified primary gold, SemiBold, and 0.35.em tracking.
+        val wideTitleLayout = textLayoutFor(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                hasAnyAncestor(hasTestTag("shell_header_title_slot")),
+        )
+        assertEquals("Art Deco shell title color must be primary gold", decoCs.primary, wideTitleLayout.layoutInput.style.color)
+        assertEquals("Art Deco shell title weight must be SemiBold", FontWeight.SemiBold, wideTitleLayout.layoutInput.style.fontWeight)
+        assertEquals("Art Deco shell title tracking must be 0.35.em", 0.35.em, wideTitleLayout.layoutInput.style.letterSpacing)
+
+        // Centered 0.16.em subtitle sits below header row and above bottom hairline divider.
+        val wideSubtitleLayout = textLayoutFor(hasTestTag("shell_rule_rail_subtitle"))
+        assertEquals("Art Deco subtitle tracking must be 0.16.em", 0.16.em, wideSubtitleLayout.layoutInput.style.letterSpacing)
+        assertEquals("Art Deco subtitle must be centered", TextAlign.Center, wideSubtitleLayout.layoutInput.style.textAlign)
+        assertEquals(
+            "Art Deco subtitle color must be WCAG-verified onSurfaceVariant",
+            ColorContrast.ensureMinContrast(decoCs.onSurfaceVariant, decoCs.surface, ColorContrast.WCAG_AA_TEXT),
+            wideSubtitleLayout.layoutInput.style.color,
+        )
+        val wideHeaderRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
+        val wideSubtitleBounds = composeRule.onNodeWithTag("shell_rule_rail_subtitle").getUnclippedBoundsInRoot()
+        val wideBottomDividerBounds = composeRule.onNodeWithTag("shell_rule_rail_bottom_header_divider").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Art Deco subtitle (${wideSubtitleBounds.top}) must render below header row (${wideHeaderRowBounds.bottom})",
+            wideSubtitleBounds.top >= wideHeaderRowBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Art Deco bottom header divider (${wideBottomDividerBounds.top}) must render below subtitle (${wideSubtitleBounds.bottom})",
+            wideBottomDividerBounds.top >= wideSubtitleBounds.bottom - 0.5.dp,
+        )
+
+        // Stacked rail wordmark uses primary gold.
+        val linkWordmarkLayout = textLayoutFor(
+            hasText("LINK") and hasAnyAncestor(hasTestTag("shell_rule_rail_wordmark")),
+        )
+        val pointWordmarkLayout = textLayoutFor(
+            hasText("POINT") and hasAnyAncestor(hasTestTag("shell_rule_rail_wordmark")),
+        )
+        assertEquals("Art Deco wordmark LINK must be primary gold", decoCs.primary, linkWordmarkLayout.layoutInput.style.color)
+        assertEquals("Art Deco wordmark POINT must be primary gold", decoCs.primary, pointWordmarkLayout.layoutInput.style.color)
+
+        // Active rail tab uses primaryContainer background and onPrimaryContainer label color.
+        val activeRailLabelLayout = textLayoutFor(hasTestTag("nav_tab_label_chat"))
+        val inactiveRailLabelLayout = textLayoutFor(hasTestTag("nav_tab_label_people"))
+        assertEquals(
+            "Active Art Deco rail tab label must use onPrimaryContainer",
+            decoCs.onPrimaryContainer,
+            activeRailLabelLayout.layoutInput.style.color,
+        )
+        assertEquals(
+            "Inactive Art Deco rail tab label must use onSurfaceVariant",
+            decoCs.onSurfaceVariant,
+            inactiveRailLabelLayout.layoutInput.style.color,
+        )
+        val activeRailBitmap = captureTagBitmap("nav_tab_chat")
+        val railSamplePixel = activeRailBitmap.getPixel(activeRailBitmap.width - 2, 2)
+        assertEquals(
+            "Active Art Deco rail tab container must render primaryContainer",
+            decoCs.primaryContainer.toArgb(),
+            railSamplePixel,
+        )
+
+        // Compact 360dp viewport: title ellipsizes cleanly without clipping, subtitle stays centered,
+        // and active compact bottom-bar tab uses primaryContainer + onPrimaryContainer.
+        composeRule.runOnUiThread {
+            isWide = false
+            viewportWidth = 360.dp
+            viewportHeight = 720.dp
+        }
+        composeRule.waitForIdle()
+
+        val compactTitleLayout = textLayoutFor(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                hasAnyAncestor(hasTestTag("shell_header_title_slot")),
+        )
+        assertEquals(decoCs.primary, compactTitleLayout.layoutInput.style.color)
+        assertEquals(0.35.em, compactTitleLayout.layoutInput.style.letterSpacing)
+        val compactHeaderRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
+        val compactSubtitleBounds = composeRule.onNodeWithTag("shell_rule_rail_subtitle").getUnclippedBoundsInRoot()
+        val compactBottomDividerBounds = composeRule.onNodeWithTag("shell_rule_rail_bottom_header_divider").getUnclippedBoundsInRoot()
+        assertTrue(
+            "360dp compact Art Deco header row must fit within 360dp width",
+            compactHeaderRowBounds.right <= 360.5.dp,
+        )
+        assertTrue(
+            "360dp compact Art Deco subtitle must sit between header row and bottom hairline",
+            compactSubtitleBounds.top >= compactHeaderRowBounds.bottom - 0.5.dp &&
+                compactBottomDividerBounds.top >= compactSubtitleBounds.bottom - 0.5.dp,
+        )
+        val activeCompactLabelLayout = textLayoutFor(
+            hasText("CHAT") and hasAnyAncestor(hasTestTag("nav_tab_chat")),
+        )
+        assertEquals(
+            "Active Art Deco compact bottom tab label must use onPrimaryContainer",
+            decoCs.onPrimaryContainer,
+            activeCompactLabelLayout.layoutInput.style.color,
+        )
+        val activeCompactTabBitmap = captureTagBitmap("nav_tab_chat")
+        val compactSamplePixel = activeCompactTabBitmap.getPixel(activeCompactTabBitmap.width - 2, activeCompactTabBitmap.height - 2)
+        assertEquals(
+            "Active Art Deco compact bottom tab container must render primaryContainer",
+            decoCs.primaryContainer.toArgb(),
+            compactSamplePixel,
+        )
+
+        // Compact-height single-line mode suppresses the centered subtitle row cleanly.
+        composeRule.runOnUiThread {
+            viewportWidth = 640.dp
+            viewportHeight = 360.dp
+            isCompactHeight = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("shell_rule_rail_subtitle").assertCountEquals(0)
+        composeRule.onNodeWithTag("shell_rule_rail_header_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_rule_rail_bottom_header_divider").assertIsDisplayed()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun ruleAndRailShell_keepsVerticalCellsWideLabelsAndNoOverflowAt840x800And1024x768() {
         var viewportWidth by mutableStateOf(840.dp)
         var viewportHeight by mutableStateOf(800.dp)
@@ -1156,6 +1346,14 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     "Compressed Art Deco rail tab ${dest.testTagKey} label at ${width}x$height must render on a single line",
                     1,
                     textLayout.lineCount,
+                )
+                assertFalse(
+                    "Compressed Art Deco rail tab ${dest.testTagKey} label at ${width}x$height must not clip or ellipsize " +
+                        "(didOverflowWidth=${textLayout.didOverflowWidth}, didOverflowHeight=${textLayout.didOverflowHeight}, " +
+                        "size=${textLayout.size}, constraints=${textLayout.layoutInput.constraints}, " +
+                        "mpW=${textLayout.multiParagraph.width}, mpH=${textLayout.multiParagraph.height}, " +
+                        "letterSpacing=${textLayout.layoutInput.style.letterSpacing})",
+                    textLayout.hasVisualOverflow,
                 )
             }
         }

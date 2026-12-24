@@ -442,9 +442,23 @@ class MacAquaGelTest {
                 onSurface = cs.onSurface,
                 specularHighlight = lp.specularHighlight,
                 enabled = false,
+                surface = cs.surface,
             )
-            assertEquals(0.38f, disabledTab.base.alpha, alphaTolerance)
-            assertEquals(0.38f, disabledTab.contentColor!!.alpha, alphaTolerance)
+            val disabledTabFg = disabledTab.contentColor!!
+            assertEquals(1f, disabledTab.base.alpha, alphaTolerance)
+            assertEquals(1f, disabledTabFg.alpha, alphaTolerance)
+            assertTrue(
+                "Disabled segmented tab base should remain distinct from enabled base on ${palette.key}",
+                disabledTab.base != enabledTab.base,
+            )
+            assertTrue(
+                "Disabled segmented tab contrast vs base < 3.0 on ${palette.key}",
+                ColorContrast.contrastRatio(disabledTabFg, disabledTab.base) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Disabled segmented tab contrast vs specular peak < 3.0 on ${palette.key}",
+                ColorContrast.contrastRatio(disabledTabFg, disabledTab.specularPeakSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
 
             val (chipFg, _) = hudChipColors(
                 active = true,
@@ -476,8 +490,21 @@ class MacAquaGelTest {
                 specularHighlight = lp.specularHighlight,
                 enabled = false,
             )
-            assertEquals(0.38f, disabledChip.base.alpha, alphaTolerance)
-            assertEquals(0.38f, disabledChip.contentColor!!.alpha, alphaTolerance)
+            val disabledChipFg = disabledChip.contentColor!!
+            assertEquals(1f, disabledChip.base.alpha, alphaTolerance)
+            assertEquals(1f, disabledChipFg.alpha, alphaTolerance)
+            assertTrue(
+                "Disabled HUD chip base should remain distinct from enabled base on ${palette.key}",
+                disabledChip.base != enabledChip.base,
+            )
+            assertTrue(
+                "Disabled HUD chip contrast vs base < 3.0 on ${palette.key}",
+                ColorContrast.contrastRatio(disabledChipFg, disabledChip.base) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Disabled HUD chip contrast vs specular peak < 3.0 on ${palette.key}",
+                ColorContrast.contrastRatio(disabledChipFg, disabledChip.specularPeakSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
 
             val flatChip = macAquaGelColorStops(enabledChip.base, enabledChip.highlight, glassEnabled = false)
             assertEquals(enabledChip.base, flatChip.flatFillColor)

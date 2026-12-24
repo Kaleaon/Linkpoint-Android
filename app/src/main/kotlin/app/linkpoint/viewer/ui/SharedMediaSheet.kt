@@ -47,7 +47,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -116,12 +115,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.SkinSlider
-import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -132,15 +128,14 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -261,23 +256,21 @@ object SharedMediaLogic {
         pickedFaceIndex: Int,
         mediaImpl: MediaImplState?,
         settingAllows: Boolean = true,
-    ): ResolvedMediaFace? {
-        if (!settingAllows) return null
-        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
-        val shouldInteract = ObjectMediaPlayback.firstClickShouldInteract(
-            focused = mediaImpl?.focused == true,
-            firstClickInteract = entry.firstClickInteract,
-            settingAllows = settingAllows,
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): ResolvedMediaFace? = ObjectMediaPlayback.shouldOpenSharedMediaOnFirstClick(
+        obj = obj,
+        pickedFaceIndex = pickedFaceIndex,
+        mediaImpl = mediaImpl,
+        settingAllows = settingAllows,
+        isOwner = isOwner,
+        isGroupMember = isGroupMember,
+    )?.let {
+        ResolvedMediaFace(
+            faceIndex = it.faceIndex,
+            entry = it.entry,
+            isPickedFace = it.isPickedFace,
         )
-        return if (shouldInteract) {
-            ResolvedMediaFace(
-                faceIndex = pickedFaceIndex,
-                entry = entry,
-                isPickedFace = true,
-            )
-        } else {
-            null
-        }
     }
 
     /**
@@ -290,28 +283,28 @@ object SharedMediaLogic {
         pickedFaceIndex: Int,
         mediaImpl: MediaImplState?,
         settingAllows: Boolean = true,
-    ): ResolvedMediaFace? {
-        if (!settingAllows) return null
-        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
-        val shouldInteract = ObjectMediaPlayback.firstClickShouldInteract(
-            focused = mediaImpl?.focused == true,
-            firstClickInteract = entry.firstClickInteract,
-            settingAllows = settingAllows,
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): ResolvedMediaFace? = ObjectMediaPlayback.shouldFocusSharedMediaOnFirstClick(
+        obj = obj,
+        pickedFaceIndex = pickedFaceIndex,
+        mediaImpl = mediaImpl,
+        settingAllows = settingAllows,
+        isOwner = isOwner,
+        isGroupMember = isGroupMember,
+    )?.let {
+        ResolvedMediaFace(
+            faceIndex = it.faceIndex,
+            entry = it.entry,
+            isPickedFace = it.isPickedFace,
         )
-        return if (!shouldInteract) {
-            ResolvedMediaFace(
-                faceIndex = pickedFaceIndex,
-                entry = entry,
-                isPickedFace = true,
-            )
-        } else {
-            null
-        }
     }
 
     /**
      * Evaluates a two-tap Shared Media interaction on [pickedFaceIndex]:
      * - When [mediaEnabled] is false, always returns [SharedMediaTapDecision.Fallthrough].
+     * - When [ObjectMediaPlayback.permitsInteract] denies the actor relation ([isOwner],
+     *   [isGroupMember]), returns [SharedMediaTapDecision.Fallthrough].
      * - When the face qualifies for immediate interaction (either `firstClickInteract = true` or
      *   already focused), returns [SharedMediaTapDecision.OpenSheet].
      * - When [mediaEnabled] is true and the face has an unfocused `firstClickInteract = false`
@@ -323,21 +316,32 @@ object SharedMediaLogic {
         pickedFaceIndex: Int,
         mediaImpl: MediaImplState?,
         mediaEnabled: Boolean,
-    ): SharedMediaTapDecision {
-        if (!mediaEnabled) return SharedMediaTapDecision.Fallthrough
-        val resolved = shouldOpenSharedMediaOnFirstClick(
+        isOwner: Boolean = false,
+        isGroupMember: Boolean = false,
+    ): SharedMediaTapDecision = when (
+        val decision = ObjectMediaPlayback.evaluateMediaTap(
             obj = obj,
             pickedFaceIndex = pickedFaceIndex,
             mediaImpl = mediaImpl,
-            settingAllows = true,
+            mediaEnabled = mediaEnabled,
+            isOwner = isOwner,
+            isGroupMember = isGroupMember,
         )
-        if (resolved != null) return SharedMediaTapDecision.OpenSheet(resolved)
-        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex)
-        return if (entry != null) {
-            SharedMediaTapDecision.FocusFace(pickedFaceIndex, entry)
-        } else {
-            SharedMediaTapDecision.Fallthrough
-        }
+    ) {
+        is ObjectMediaPlayback.MediaTapDecision.OpenSheet -> SharedMediaTapDecision.OpenSheet(
+            ResolvedMediaFace(
+                faceIndex = decision.face.faceIndex,
+                entry = decision.face.entry,
+                isPickedFace = decision.face.isPickedFace,
+            ),
+        )
+
+        is ObjectMediaPlayback.MediaTapDecision.FocusFace -> SharedMediaTapDecision.FocusFace(
+            faceIndex = decision.faceIndex,
+            entry = decision.entry,
+        )
+
+        ObjectMediaPlayback.MediaTapDecision.Fallthrough -> SharedMediaTapDecision.Fallthrough
     }
 
     /** True when the actor satisfies [MediaEntry.permsControl] for this media face. */
@@ -1466,21 +1470,9 @@ fun SharedMediaSheet(
                                 SharedMediaLogic.formatMediaTimestamp(shownPosMs),
                                 SharedMediaLogic.formatMediaTimestamp(durationMs),
                             )
-                            val performHaptic = rememberHapticPerformer()
-                            val performUiAudio = rememberUiAudioPerformer()
-                            val scrubberHapticTracker = remember {
-                                SliderHapticTracker(initialValue = displayFraction, valueRange = 0f..1f, steps = 0)
-                            }
-                            SideEffect {
-                                scrubberHapticTracker.sync(displayFraction, 0f..1f, 0)
-                            }
-                            SkinSlider(
+                            ThemedSlider(
                                 value = displayFraction,
                                 onValueChange = { frac ->
-                                    if (scrubberHapticTracker.onUserValueChange(frac, 0f..1f, 0)) {
-                                        performHaptic(HapticEffect.SLIDER_STEP)
-                                        performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                                    }
                                     isScrubbing = true
                                     scrubPositionFraction = frac
                                 },
@@ -1961,13 +1953,16 @@ private fun TransportCircleButton(
     stateDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     ThemedClickableSurface(
         onClick = onClick,
         enabled = enabled,
         shape = LocalLinkpointLook.current.buttonShape,
-        color = if (enabled) cs.surfaceContainerHigh else cs.surfaceContainer,
-        contentColor = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.45f),
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = if (enabled) 1f else 0.4f)),
+        color = if (enabled) cs.surfaceContainerHigh else stateTokens.filledTonalIconButtonDisabledContainerColor,
+        contentColor = if (enabled) cs.onSurface else stateTokens.filledTonalIconButtonDisabledContentColor,
+        border = LocalLinkpointLook.current.borderStroke(
+            color = if (enabled) cs.outlineVariant else stateTokens.buttonOutlinedDisabledBorderColor,
+        ),
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .then(
@@ -2110,9 +2105,10 @@ internal fun SharedMediaRecoveryOverlay(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Row(
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
                 onClick = onRetry,

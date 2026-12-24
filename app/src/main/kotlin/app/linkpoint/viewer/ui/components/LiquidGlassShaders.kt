@@ -454,9 +454,19 @@ internal class LiquidGlassDrawCache {
         highlight: Color,
         isLight: Boolean,
         refractionStrength: Float,
-        computeContrast: () -> Color = {
-            ColorContrast.ensureMinContrastAgainstAll(
-                fg = outlineVariant,
+        computeContrast: (() -> Color)? = null,
+    ): Color {
+        val targetBorderColor = explicitBorderColor ?: outlineVariant
+        if (!hasCachedGlassBorderContrast ||
+            cachedGlassOutlineVariant != targetBorderColor ||
+            cachedGlassOpaqueSurface != opaqueSurfaceColor ||
+            cachedGlassTint != tint ||
+            cachedGlassHighlight != highlight ||
+            cachedGlassIsLight != isLight ||
+            cachedGlassRefractionStrength != refractionStrength
+        ) {
+            cachedGlassBorderColor = computeContrast?.invoke() ?: ColorContrast.ensureMinContrastAgainstAll(
+                fg = targetBorderColor,
                 backgrounds = listOf(opaqueSurfaceColor, tint.copy(alpha = 1f)) +
                     ColorContrast.liquidGlassCompositeEnvelope(
                         tint = tint,
@@ -466,19 +476,7 @@ internal class LiquidGlassDrawCache {
                     ),
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
-        },
-    ): Color {
-        if (explicitBorderColor != null) return explicitBorderColor
-        if (!hasCachedGlassBorderContrast ||
-            cachedGlassOutlineVariant != outlineVariant ||
-            cachedGlassOpaqueSurface != opaqueSurfaceColor ||
-            cachedGlassTint != tint ||
-            cachedGlassHighlight != highlight ||
-            cachedGlassIsLight != isLight ||
-            cachedGlassRefractionStrength != refractionStrength
-        ) {
-            cachedGlassBorderColor = computeContrast()
-            cachedGlassOutlineVariant = outlineVariant
+            cachedGlassOutlineVariant = targetBorderColor
             cachedGlassOpaqueSurface = opaqueSurfaceColor
             cachedGlassTint = tint
             cachedGlassHighlight = highlight
@@ -1191,6 +1189,254 @@ private fun DrawScope.drawFrutigerAeroGloss(
                 cornerRadius = topCorner,
                 style = rimStroke,
             )
+        }
+    }
+}
+
+/**
+ * Luminance-clamped Frutiger Aero gloss weights and resolved base/rim colors shared by
+ * [drawFrutigerAeroCanvasGloss] and [drawFrutigerAeroOrbGloss] so Canvas overlays match
+ * [Modifier.frutigerAeroGloss] and pass WCAG 2.2 AA contrast across all palettes.
+ */
+@Immutable
+internal data class FrutigerAeroGlossWeights(
+    val effectiveBase: Color,
+    val upperPeak: Float,
+    val upperFloor: Float,
+    val bottomPeak: Float,
+    val outerRimColor: Color,
+)
+
+/**
+ * Computes the opaque-aware base color, luminance-clamped upper specular / bottom aurora weights,
+ * and WCAG-verified outer rim color for a Frutiger Aero Canvas overlay.
+ */
+internal fun resolveFrutigerAeroGlossWeights(
+    base: Color,
+    accent: Color,
+    glassEnabled: Boolean,
+): FrutigerAeroGlossWeights {
+    val effectiveBase = resolveFrutigerAeroGlossBase(base, glassEnabled)
+    val baseLum = ColorContrast.relativeLuminance(effectiveBase)
+    val upperPeak = ColorContrast.aeroGlossUpperPeak(baseLum)
+    return FrutigerAeroGlossWeights(
+        effectiveBase = effectiveBase,
+        upperPeak = upperPeak,
+        upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO,
+        bottomPeak = ColorContrast.aeroGlossBottomPeak(baseLum),
+        outerRimColor = resolveFrutigerAeroOuterRimColor(effectiveBase, accent),
+    )
+}
+
+/**
+ * Shared `DrawScope` Frutiger Aero gloss helper for rounded-rectangle Canvas overlays
+ * (nameplates, hover text pills, tooltips, and caption pills). Renders the Aero base fill,
+ * luminance-clamped upper specular horizon gradient + bottom aurora glow, inner highlight rim,
+ * and contrast-verified outer rim with zero `Path` or `RuntimeShader` allocations.
+ */
+internal fun DrawScope.drawFrutigerAeroCanvasGloss(
+    topLeft: Offset,
+    size: Size,
+    cornerRadiusPx: Float,
+    base: Color,
+    accent: Color,
+    highlight: Color,
+    glassEnabled: Boolean = true,
+    borderColor: Color? = null,
+    borderWidthPx: Float = 1.dp.toPx(),
+    drawRim: Boolean = true,
+    alphaScale: Float = 1f,
+) {
+    val clampedScale = alphaScale.coerceIn(0f, 1f)
+    if (size.width <= 0f || size.height <= 0f || clampedScale <= 0f) return
+
+    val weights = resolveFrutigerAeroGlossWeights(
+        base = base,
+        accent = accent,
+        glassEnabled = glassEnabled,
+    )
+    val effectiveBase = if (clampedScale < 1f) {
+        weights.effectiveBase.copy(alpha = weights.effectiveBase.alpha * clampedScale)
+    } else {
+        weights.effectiveBase
+    }
+    val outerRimColor = (borderColor ?: weights.outerRimColor).let { rim ->
+        if (clampedScale < 1f) rim.copy(alpha = rim.alpha * clampedScale) else rim
+    }
+    val maxRadiusPx = (minOf(size.width, size.height) * 0.5f).coerceAtLeast(0f)
+    val clampedRadiusPx = cornerRadiusPx.coerceIn(0f, maxRadiusPx)
+    val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
+
+    val glossBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to highlight.copy(alpha = weights.upperPeak * clampedScale),
+            0.47f to highlight.copy(alpha = weights.upperFloor * clampedScale),
+            0.49f to Color.Transparent,
+            1.0f to accent.copy(alpha = weights.bottomPeak * clampedScale),
+        ),
+        startY = topLeft.y,
+        endY = topLeft.y + size.height,
+    )
+
+    drawRoundRect(
+        color = effectiveBase,
+        topLeft = topLeft,
+        size = size,
+        cornerRadius = corner,
+    )
+    drawRoundRect(
+        brush = glossBrush,
+        topLeft = topLeft,
+        size = size,
+        cornerRadius = corner,
+    )
+    if (drawRim) {
+        val insetPx = 1.dp.toPx()
+        if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
+            drawRoundRect(
+                color = highlight.copy(alpha = 0.42f * clampedScale),
+                topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
+                size = Size(
+                    (size.width - 2f * insetPx).coerceAtLeast(0f),
+                    (size.height - 2f * insetPx).coerceAtLeast(0f),
+                ),
+                cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
+                style = Stroke(width = insetPx),
+            )
+        }
+        drawRoundRect(
+            color = outerRimColor,
+            topLeft = topLeft,
+            size = size,
+            cornerRadius = corner,
+            style = Stroke(width = borderWidthPx),
+        )
+    }
+}
+
+/**
+ * Shared `DrawScope` Frutiger Aero gloss helper for circular (`innerRadius == 0f`) and annular
+ * (`innerRadius > 0f`) HUD controls (touch joystick disc & knob, radial pie menu ring, and
+ * peripheral sound radar ring). Uses stroke-based annular geometry to avoid per-frame `Path`
+ * allocations while matching [Modifier.frutigerAeroGloss] luminance-clamped highlights.
+ */
+internal fun DrawScope.drawFrutigerAeroOrbGloss(
+    center: Offset,
+    radius: Float,
+    base: Color,
+    accent: Color,
+    highlight: Color,
+    innerRadius: Float = 0f,
+    glassEnabled: Boolean = true,
+    borderColor: Color? = null,
+    borderWidthPx: Float = 1.dp.toPx(),
+    drawBase: Boolean = true,
+    drawRim: Boolean = true,
+    drawOuterRim: Boolean = true,
+    alphaScale: Float = 1f,
+) {
+    val clampedScale = alphaScale.coerceIn(0f, 1f)
+    if (radius <= 0f || clampedScale <= 0f) return
+
+    val weights = resolveFrutigerAeroGlossWeights(
+        base = base,
+        accent = accent,
+        glassEnabled = glassEnabled,
+    )
+    val effectiveBase = if (clampedScale < 1f) {
+        weights.effectiveBase.copy(alpha = weights.effectiveBase.alpha * clampedScale)
+    } else {
+        weights.effectiveBase
+    }
+    val outerRimColor = (borderColor ?: weights.outerRimColor).let { rim ->
+        if (clampedScale < 1f) rim.copy(alpha = rim.alpha * clampedScale) else rim
+    }
+    val glossBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to highlight.copy(alpha = weights.upperPeak * clampedScale),
+            0.47f to highlight.copy(alpha = weights.upperFloor * clampedScale),
+            0.49f to Color.Transparent,
+            1.0f to accent.copy(alpha = weights.bottomPeak * clampedScale),
+        ),
+        startY = center.y - radius,
+        endY = center.y + radius,
+    )
+    val insetPx = 1.dp.toPx()
+    val clampedInner = innerRadius.coerceIn(0f, radius)
+
+    if (clampedInner > 0f && clampedInner < radius) {
+        val ringWidth = radius - clampedInner
+        val midRadius = (radius + clampedInner) * 0.5f
+        val ringStroke = Stroke(width = ringWidth)
+        if (drawBase) {
+            drawCircle(
+                color = effectiveBase,
+                radius = midRadius,
+                center = center,
+                style = ringStroke,
+            )
+        }
+        drawCircle(
+            brush = glossBrush,
+            radius = midRadius,
+            center = center,
+            style = ringStroke,
+        )
+        if (drawRim) {
+            if (ringWidth > 2f * insetPx) {
+                drawCircle(
+                    color = highlight.copy(alpha = 0.42f * clampedScale),
+                    radius = (radius - insetPx).coerceAtLeast(clampedInner),
+                    center = center,
+                    style = Stroke(width = insetPx),
+                )
+            }
+            if (drawOuterRim) {
+                val rimStroke = Stroke(width = borderWidthPx)
+                drawCircle(
+                    color = outerRimColor,
+                    radius = radius,
+                    center = center,
+                    style = rimStroke,
+                )
+                drawCircle(
+                    color = outerRimColor,
+                    radius = clampedInner,
+                    center = center,
+                    style = rimStroke,
+                )
+            }
+        }
+    } else {
+        if (drawBase) {
+            drawCircle(
+                color = effectiveBase,
+                radius = radius,
+                center = center,
+            )
+        }
+        drawCircle(
+            brush = glossBrush,
+            radius = radius,
+            center = center,
+        )
+        if (drawRim) {
+            if (radius > insetPx) {
+                drawCircle(
+                    color = highlight.copy(alpha = 0.42f * clampedScale),
+                    radius = (radius - insetPx).coerceAtLeast(0f),
+                    center = center,
+                    style = Stroke(width = insetPx),
+                )
+            }
+            if (drawOuterRim) {
+                drawCircle(
+                    color = outerRimColor,
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = borderWidthPx),
+                )
+            }
         }
     }
 }
@@ -3112,12 +3358,15 @@ fun Modifier.pipBoyCornerBrackets(
 
 /**
  * Draws Cyberpunk chamfered corner neon accent ticks around a panel, sheet, or dialog.
+ * Top-left and top-right ticks use [topColor] (defaulting to [color]) so windows with a distinct
+ * titlebar surface can maintain independent contrast across top and bottom zones.
  */
 fun Modifier.cyberpunkCornerTicks(
     color: Color,
     cutSize: Dp = 8.dp,
     armLength: Dp = 10.dp,
     strokeWidth: Dp = 2.dp,
+    topColor: Color = color,
 ): Modifier = drawWithContent {
     drawContent()
     val minDim = minOf(size.width, size.height)
@@ -3128,13 +3377,13 @@ fun Modifier.cyberpunkCornerTicks(
     val w = size.width
     val h = size.height
     // Top-left chamfer + ticks
-    drawLine(color, Offset(half, cut), Offset(cut, half), sw)
-    drawLine(color, Offset(cut, half), Offset(cut + len, half), sw)
-    drawLine(color, Offset(half, cut), Offset(half, cut + len), sw)
+    drawLine(topColor, Offset(half, cut), Offset(cut, half), sw)
+    drawLine(topColor, Offset(cut, half), Offset(cut + len, half), sw)
+    drawLine(topColor, Offset(half, cut), Offset(half, cut + len), sw)
     // Top-right chamfer + ticks
-    drawLine(color, Offset(w - cut, half), Offset(w - half, cut), sw)
-    drawLine(color, Offset(w - cut - len, half), Offset(w - cut, half), sw)
-    drawLine(color, Offset(w - half, cut), Offset(w - half, cut + len), sw)
+    drawLine(topColor, Offset(w - cut, half), Offset(w - half, cut), sw)
+    drawLine(topColor, Offset(w - cut - len, half), Offset(w - cut, half), sw)
+    drawLine(topColor, Offset(w - half, cut), Offset(w - half, cut + len), sw)
     // Bottom-left chamfer + ticks
     drawLine(color, Offset(half, h - cut), Offset(cut, h - half), sw)
     drawLine(color, Offset(cut, h - half), Offset(cut + len, h - half), sw)
@@ -3695,6 +3944,89 @@ internal fun resolveThemedOutlinedButtonBorderPolicy(
     )
 }
 
+internal data class FrostedSurfaceTreatmentSpec(
+    val tint: Color,
+    val highlight: Color,
+    val isLight: Boolean,
+    val compositeEnvelope: List<Color>,
+    val rimBorderColor: Color,
+    val contentColor: Color,
+    val onSurface: Color,
+    val onSurfaceVariant: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for frosted [Modifier.themedSurfaceTreatment] containers.
+ * Derives polarity from [resolvedContainer] via [ColorContrast.isLightSurface], applies palette
+ * overlays before [ColorContrast.resolveLiquidGlassTint], and calibrates rim, primary content,
+ * `onSurface`, and `onSurfaceVariant` colors against the full frosted composite envelope.
+ */
+internal fun resolveFrostedSurfaceTreatment(
+    resolvedContainer: Color,
+    isLight: Boolean,
+    colorScheme: ColorScheme,
+    frostedRimBorderColor: Color = colorScheme.outlineVariant,
+    rawContentColor: Color = colorScheme.onSurface,
+    overlayColor: Color = Color.Unspecified,
+    overlayOpacity: Float = 0f,
+    overlayBlendMode: String? = null,
+    alpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+    refractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+): FrostedSurfaceTreatmentSpec {
+    val opaqueContainer = resolvedContainer.copy(alpha = 1f)
+    val isLightBackdrop = if (resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent) {
+        isLight
+    } else {
+        ColorContrast.isLightSurface(opaqueContainer)
+    }
+    val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
+    val overlaidContainer = applyLiquidGlassOverlayTint(
+        tint = opaqueContainer,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+    val calibratedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = overlaidContainer,
+        alpha = alpha,
+        highlight = highlight,
+        isLight = isLightBackdrop,
+        refractionStrength = refractionStrength,
+    )
+    val envelope = listOf(opaqueContainer) + ColorContrast.liquidGlassCompositeEnvelope(
+        tint = calibratedTint,
+        highlight = highlight,
+        isLight = isLightBackdrop,
+        refractionStrength = refractionStrength,
+    )
+    return FrostedSurfaceTreatmentSpec(
+        tint = calibratedTint,
+        highlight = highlight,
+        isLight = isLightBackdrop,
+        compositeEnvelope = envelope,
+        rimBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = frostedRimBorderColor,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+        contentColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawContentColor,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        ),
+        onSurface = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurface,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        ),
+        onSurfaceVariant = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurfaceVariant,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        ),
+    )
+}
+
 internal fun Modifier.themedSurfaceTreatment(
     surfaceTreatment: SurfaceTreatment,
     resolvedContainer: Color,
@@ -3713,19 +4045,20 @@ internal fun Modifier.themedSurfaceTreatment(
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = false,
     cornerRadii: SurfaceCornerRadii? = null,
+    doubleBevel: Boolean = bevelThickness >= 2.dp,
     bevelRaised: Boolean = true,
 ): Modifier {
-    val isLightBackdrop = if (resolvedContainer == Color.Unspecified) {
+    val isLightBackdrop = if (resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent) {
         isLight
     } else {
-        ColorContrast.relativeLuminance(resolvedContainer.copy(alpha = 1f)) >= 0.35
+        ColorContrast.isLightSurface(resolvedContainer)
     }
     val highlightColor = if (isLightBackdrop) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     return when {
         resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
-            bevel3DFrame(raised = bevelRaised, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
+            bevel3DFrame(raised = bevelRaised, thickness = bevelThickness, doubleBevel = doubleBevel)
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             roundedTactileBevel(
@@ -3788,29 +4121,27 @@ internal fun Modifier.themedSurfaceTreatment(
         )
 
         surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> {
-            val frostedHighlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
-            val frostedTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = resolvedContainer,
-                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                highlight = frostedHighlight,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            liquidGlassSurface(
-                tint = frostedTint,
-                accent = colorScheme.primary,
-                highlight = frostedHighlight,
-                cornerRadius = cornerRadius,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                glassEnabled = true,
-                borderColor = frostedRimBorderColor,
-                bottomCornerRadius = bottomCornerRadius,
-                rimWidth = frostedRimBorderWidth,
-                drawRim = drawRim,
+            val frostedSpec = resolveFrostedSurfaceTreatment(
+                resolvedContainer = resolvedContainer,
+                isLight = isLight,
+                colorScheme = colorScheme,
+                frostedRimBorderColor = frostedRimBorderColor,
                 overlayColor = overlayColor,
                 overlayOpacity = overlayOpacity,
                 overlayBlendMode = overlayBlendMode,
+            )
+            liquidGlassSurface(
+                tint = frostedSpec.tint,
+                accent = colorScheme.primary,
+                highlight = frostedSpec.highlight,
+                cornerRadius = cornerRadius,
+                isLight = frostedSpec.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                glassEnabled = true,
+                borderColor = frostedSpec.rimBorderColor,
+                bottomCornerRadius = bottomCornerRadius,
+                rimWidth = frostedRimBorderWidth,
+                drawRim = drawRim,
                 cornerRadii = cornerRadii,
             )
         }

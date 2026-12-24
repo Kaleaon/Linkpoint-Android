@@ -938,13 +938,14 @@ class Bevel3DFrameTest {
 
         val expectedOuterLight = expectedBevel.outerLight.compositeOver(capturedPanelSurface)
         val expectedOuterDark = expectedBevel.outerDark.compositeOver(capturedPanelSurface)
+        val expectedInnerDark = expectedBevel.innerDark.compositeOver(capturedPanelSurface)
         val doubleBlendedDark = expectedBevel.outerDark.compositeOver(expectedOuterDark)
 
-        // ThemedHudSurface: 2dp single-pass raised bevel on outer edges, interior surface at y = 2.
+        // ThemedHudSurface: canonical Win95 2dp double bevel (single-pass outer edges, interior surface at y = 4).
         val hudBitmap = captureNodeBitmap(rootView, "win95_hud_surface_single_bevel")
         assertColorClose("ThemedHudSurface top outer edge y=0 is single-pass highlight", expectedOuterLight, hudBitmap.pixelColor(32, 0))
         assertColorClose("ThemedHudSurface top outer edge y=1 is single-pass highlight", expectedOuterLight, hudBitmap.pixelColor(32, 1))
-        assertColorClose("ThemedHudSurface interior starts cleanly at y=2 (no second inner bevel)", capturedPanelSurface, hudBitmap.pixelColor(32, 2))
+        assertColorClose("ThemedHudSurface interior starts cleanly at y=4 after 2dp double bevel", capturedPanelSurface, hudBitmap.pixelColor(32, 4))
         assertColorClose("ThemedHudSurface bottom outer edge y=62 is single-pass shadow", expectedOuterDark, hudBitmap.pixelColor(32, 62))
         assertColorClose("ThemedHudSurface bottom outer edge y=63 is single-pass shadow", expectedOuterDark, hudBitmap.pixelColor(32, 63))
         assertTrue(
@@ -952,7 +953,7 @@ class Bevel3DFrameTest {
             abs(hudBitmap.pixelColor(32, 63).red - doubleBlendedDark.red) > 0.10f,
         )
 
-        // ThemedToolPanel: bottom 2dp outer bevel is single-pass shadow and y = height - 3 is clean panelSurface.
+        // ThemedToolPanel: canonical Win95 2dp double bevel (single-pass outer shadow at h-1..h-2, inner shadow at h-3..h-4, clean panelSurface at h-5).
         val panelBitmap = captureNodeBitmap(rootView, "win95_tool_panel_single_bevel")
         val midX = panelBitmap.width / 2
         val h = panelBitmap.height
@@ -963,9 +964,14 @@ class Bevel3DFrameTest {
             abs(panelBitmap.pixelColor(midX, h - 1).red - doubleBlendedDark.red) > 0.03f,
         )
         assertColorClose(
-            "ThemedToolPanel interior above 2dp bottom bevel is clean panelSurface (no second inner bevel)",
-            capturedPanelSurface,
+            "ThemedToolPanel inner bevel shadow at h-3 matches canonical Win95 innerDark",
+            expectedInnerDark,
             panelBitmap.pixelColor(midX, h - 3),
+        )
+        assertColorClose(
+            "ThemedToolPanel interior above 2dp double bevel is clean panelSurface",
+            capturedPanelSurface,
+            panelBitmap.pixelColor(midX, h - 5),
         )
     }
 
