@@ -159,6 +159,117 @@ class HypergridSuitcaseAndIarUiTest {
     }
 
     @Test
+    fun hypergridHopWarningCardShowsUnresolvedLinkStatusWithoutCopyButton() {
+        val suitcaseId = UUID.randomUUID()
+        val unresolvedLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Unloaded Travel Coat",
+            assetType = ViewerSession.AT_LINK,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val audit = HypergridOutfitAuditResult(
+            targetGridHost = "hg.osgrid.org:80",
+            suitcaseFolderId = suitcaseId,
+            auditedItemCount = 1,
+            findings = listOf(
+                HypergridAuditFinding(
+                    cofEntry = unresolvedLink,
+                    resolvedItem = unresolvedLink,
+                    issues = setOf(HypergridAuditIssue.UNRESOLVED_LINK),
+                    canCopyToSuitcase = false,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                HypergridHopWarningCard(
+                    audit = audit,
+                    copyingToSuitcase = false,
+                    suitcaseCopyNotice = null,
+                    onCopyEligibleToSuitcase = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("hypergrid_hop_warning_card").assertExists()
+        val _ = composeRule.onNodeWithText("Unloaded Travel Coat").assertExists()
+        val _ = composeRule.onNodeWithText("Unresolved outfit link (target not loaded)").assertExists()
+        composeRule.onNodeWithTag("hypergrid_copy_to_suitcase_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun hypergridHopWarningCardDisablesRetriesWhileRunningAndUpdatesAfterRemediation() {
+        val suitcaseId = UUID.randomUUID()
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Exportable Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_EXPORT,
+        )
+        val initialAudit = HypergridOutfitAuditResult(
+            targetGridHost = "hg.osgrid.org:80",
+            suitcaseFolderId = suitcaseId,
+            auditedItemCount = 1,
+            findings = listOf(
+                HypergridAuditFinding(
+                    cofEntry = item,
+                    resolvedItem = item,
+                    issues = setOf(HypergridAuditIssue.OUTSIDE_SUITCASE),
+                    canCopyToSuitcase = true,
+                ),
+            ),
+        )
+        val clearedAudit = HypergridOutfitAuditResult(
+            targetGridHost = "hg.osgrid.org:80",
+            suitcaseFolderId = suitcaseId,
+            auditedItemCount = 1,
+            findings = emptyList(),
+        )
+        val auditState = androidx.compose.runtime.mutableStateOf(initialAudit)
+        val runningState = androidx.compose.runtime.mutableStateOf(true)
+        val noticeState = androidx.compose.runtime.mutableStateOf<String?>(null)
+        var clicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val audit = auditState.value
+                if (audit.hasWarnings) {
+                    HypergridHopWarningCard(
+                        audit = audit,
+                        copyingToSuitcase = runningState.value,
+                        suitcaseCopyNotice = noticeState.value,
+                        onCopyEligibleToSuitcase = { clicks++ },
+                    )
+                }
+            }
+        }
+
+        // Disabled while running -> click does not fire callback.
+        val _ = composeRule.onNodeWithTag("hypergrid_copy_to_suitcase_button").performClick()
+        assertEquals(0, clicks)
+
+        // Partial notice renders when remediation reports failures.
+        runningState.value = false
+        noticeState.value = "Moved 1 to My Suitcase; 1 failed or locked"
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hypergrid_copy_to_suitcase_notice").assertExists()
+        val _ = composeRule.onNodeWithText("Moved 1 to My Suitcase; 1 failed or locked").assertExists()
+
+        // Warning card clears when audit has no more findings.
+        auditState.value = clearedAudit
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hypergrid_hop_warning_card").assertDoesNotExist()
+    }
+
+    @Test
     fun offlineGridIarPanelRendersFoldersAndInvokesImport() {
         val rootId = UUID.randomUUID()
         val folderId = UUID.randomUUID()

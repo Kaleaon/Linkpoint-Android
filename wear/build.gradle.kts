@@ -1,8 +1,12 @@
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
 import app.linkpoint.buildlogic.StampReleaseManifestTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.io.File
@@ -147,6 +151,13 @@ android {
             ?.takeIf { it.isNotEmpty() }
             ?: "1536m"
 
+    val configuredWearTestForkEvery =
+        resolveConfiguredTestForkEvery(
+            providers = providers,
+            moduleProp = "linkpoint.wearTestForkEvery",
+            defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
+        )
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
@@ -155,10 +166,10 @@ android {
             test.maxHeapSize = wearTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(5))
             configureAdaptiveMaxParallelForks(test, configuredWearTestMaxParallelForks, wearTestDefaultMaxForksCap)
-            test.jvmArgs(
-                "-XX:MaxMetaspaceSize=512m",
-                "-XX:+UseG1GC",
-                "-XX:SoftRefLRUPolicyMSPerMB=50",
+            configureTestWorkerIsolation(
+                test = test,
+                forkEvery = configuredWearTestForkEvery,
+                maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
             )
             prepareSharedRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)

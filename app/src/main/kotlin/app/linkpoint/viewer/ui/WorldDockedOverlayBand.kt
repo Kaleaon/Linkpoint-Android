@@ -135,7 +135,13 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                         border = if (look.look.card == CardStyle.TONAL) {
                             null
                         } else {
-                            look.borderStroke(cs.hudOverlayBorderColor(look, cs.tertiary))
+                            look.borderStroke(
+                                cs.hudOverlayBorderColor(
+                                    look = look,
+                                    baseColor = cs.tertiary,
+                                    surfaceBackground = standButtonColors.container,
+                                ),
+                            )
                         },
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
@@ -231,6 +237,14 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                 hit = targetHit,
                                 displayName = label,
                                 faceIndex = targetHit.faceIndex.coerceAtLeast(0),
+                            )
+                        },
+                        onInspectAttachments = { avatarId, avatarLocalId, avatarName ->
+                            selectedPick = null
+                            inspectAvatarAttachmentsTarget = InspectAvatarAttachmentsTarget(
+                                avatarId = avatarId,
+                                avatarLocalId = avatarLocalId,
+                                fallbackDisplayName = avatarName,
                             )
                         },
                         onViewInAr = { targetHit, displayName, landImpact ->

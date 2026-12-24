@@ -1,0 +1,263 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CanonicalPalettes
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Pure-JVM unit tests verifying WCAG 2.2 AA non-text contrast (>= 3.0:1) across all 64 canonical
+ * palettes for frosted and opaque [AdaptiveCompactNavBar] overflow chevrons and [LiquidGlassShell]
+ * landscape rail dividers, plus explicit merged-header height budgeting in [computeFitRailMetrics].
+ */
+class FrostedNavOverflowAndLiquidGlassRailBudgetTest {
+
+    @Test
+    fun frostedDockOverflowChevronsMeetWcagNonTextContrastAcrossAll64Palettes() {
+        val layout = LayoutPacks.LIQUID_GLASS
+        assertEquals(64, CanonicalPalettes.ALL.size)
+
+        for (palette in CanonicalPalettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val look = LookResolver.resolve(
+                layout = layout,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+            )
+
+            val overlaidDockBase = applyLiquidGlassOverlayTint(
+                tint = cs.surfaceContainerHigh,
+                overlayColor = look.paletteOverlayColor,
+                overlayOpacity = look.paletteOverlayOpacity,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+            val resolvedDockTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = overlaidDockBase,
+                alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+            )
+            val dockEnvelope = listOf(cs.surfaceContainerHigh.copy(alpha = 1f)) +
+                ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = resolvedDockTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+                )
+
+            val frostedChevron = resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = cs,
+                look = look,
+                surfaceTreatment = SurfaceTreatment.FROSTED,
+                fadeColor = cs.surfaceContainerHigh,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "[${palette.key}] Frosted default chevron must resolve to look.liquidGlassForeground",
+                look.liquidGlassForeground,
+                frostedChevron,
+            )
+            val worstFrostedContrast = dockEnvelope.minOf { ColorContrast.contrastRatio(frostedChevron, it) }
+            assertTrue(
+                "[${palette.key}] Frosted dock chevron contrast ${"%.2f".format(worstFrostedContrast)}:1 must be >= 3.0:1",
+                worstFrostedContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+
+            val glassDisabledChevron = resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = cs,
+                look = look,
+                surfaceTreatment = SurfaceTreatment.FROSTED,
+                fadeColor = cs.surfaceContainerHigh,
+                glassEnabled = false,
+            )
+            val opaqueFallbackContrast = ColorContrast.contrastRatio(
+                glassDisabledChevron,
+                cs.surfaceContainerHigh.copy(alpha = 1f),
+            )
+            assertTrue(
+                "[${palette.key}] Glass-disabled dock chevron contrast ${"%.2f".format(opaqueFallbackContrast)}:1 must be >= 3.0:1",
+                opaqueFallbackContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+        }
+    }
+
+    @Test
+    fun opaqueNavBarOverflowChevronsMeetWcagNonTextContrastAcrossAll64Palettes() {
+        val layout = LayoutPacks.M3_EXPRESSIVE
+        for (palette in CanonicalPalettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val look = LookResolver.resolve(
+                layout = layout,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+            )
+
+            for (bg in listOf(cs.surface, cs.surfaceContainer, cs.surfaceContainerHigh)) {
+                val chevron = resolveAdaptiveNavOverflowChevronTint(
+                    colorScheme = cs,
+                    look = look,
+                    surfaceTreatment = SurfaceTreatment.STANDARD,
+                    fadeColor = bg,
+                    glassEnabled = false,
+                )
+                val ratio = ColorContrast.contrastRatio(chevron, bg.copy(alpha = 1f))
+                assertTrue(
+                    "[${palette.key}] Opaque nav chevron contrast ${"%.2f".format(ratio)}:1 must be >= 3.0:1",
+                    ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun liquidGlassRailDividerMeetsWcagNonTextContrastAcrossAll64Palettes() {
+        val layout = LayoutPacks.LIQUID_GLASS
+        assertEquals(64, CanonicalPalettes.ALL.size)
+
+        for (palette in CanonicalPalettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val look = LookResolver.resolve(
+                layout = layout,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+            )
+
+            val overlaidRailBase = applyLiquidGlassOverlayTint(
+                tint = cs.surfaceContainerHigh,
+                overlayColor = look.paletteOverlayColor,
+                overlayOpacity = look.paletteOverlayOpacity,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+            val resolvedRailTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = overlaidRailBase,
+                alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
+            )
+            val railEnvelope = listOf(cs.surfaceContainerHigh.copy(alpha = 1f)) +
+                ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = resolvedRailTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
+                )
+
+            val frostedDivider = resolveLiquidGlassRailDividerColor(
+                colorScheme = cs,
+                look = look,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "[${palette.key}] Active frosted rail divider must use look.liquidGlassRimBorder",
+                look.liquidGlassRimBorder,
+                frostedDivider,
+            )
+            val worstFrostedContrast = railEnvelope.minOf { ColorContrast.contrastRatio(frostedDivider, it) }
+            assertTrue(
+                "[${palette.key}] Frosted rail divider contrast ${"%.2f".format(worstFrostedContrast)}:1 must be >= 3.0:1",
+                worstFrostedContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+
+            val opaqueDivider = resolveLiquidGlassRailDividerColor(
+                colorScheme = cs,
+                look = look,
+                glassEnabled = false,
+            )
+            val opaqueContrast = ColorContrast.contrastRatio(
+                opaqueDivider,
+                cs.surfaceContainerHigh.copy(alpha = 1f),
+            )
+            assertTrue(
+                "[${palette.key}] Glass-disabled rail divider contrast ${"%.2f".format(opaqueContrast)}:1 must be >= 3.0:1",
+                opaqueContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+        }
+    }
+
+    @Test
+    fun explicitChevronTintOverrideIsPreserved() {
+        val layout = LayoutPacks.LIQUID_GLASS
+        val palette = CanonicalPalettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, layout)
+        val extra = buildLinkpointExtraColors(palette, layout)
+        val look = LookResolver.resolve(layout, cs, extra, palette.effects)
+
+        val custom = Color(0xFF00E5FF)
+        assertEquals(
+            custom,
+            resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = cs,
+                look = look,
+                surfaceTreatment = SurfaceTreatment.FROSTED,
+                fadeColor = cs.surfaceContainerHigh,
+                glassEnabled = true,
+                explicitTint = custom,
+            ),
+        )
+    }
+
+    @Test
+    fun liquidGlassRailChromeBudgetReservesMergedHeaderAndDividerHeight() {
+        val gap = 4.8.dp
+        val divider = 1.dp
+
+        val unmerged = resolveLiquidGlassRailChromeBudget(
+            baseGap = gap,
+            mergeHeaderIntoRail = false,
+            dividerThickness = divider,
+        )
+        assertEquals(0.dp, unmerged.baseHeaderHeight)
+        assertEquals(0.dp, unmerged.extraFixedHeight)
+
+        val merged = resolveLiquidGlassRailChromeBudget(
+            baseGap = gap,
+            mergeHeaderIntoRail = true,
+            dividerThickness = divider,
+        )
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, merged.baseHeaderHeight)
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, merged.minHeaderHeight)
+        assertEquals(divider + gap, merged.extraFixedHeight)
+
+        val availableHeight = 350.dp
+        val unmergedMetrics = computeFitRailMetrics(
+            availableHeight = availableHeight,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 64.dp,
+            baseGap = gap,
+            baseHeaderHeight = unmerged.baseHeaderHeight,
+            minHeaderHeight = unmerged.minHeaderHeight,
+            extraFixedHeight = unmerged.extraFixedHeight,
+        )
+        val mergedMetrics = computeFitRailMetrics(
+            availableHeight = availableHeight,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 64.dp,
+            baseGap = gap,
+            baseHeaderHeight = merged.baseHeaderHeight,
+            minHeaderHeight = merged.minHeaderHeight,
+            extraFixedHeight = merged.extraFixedHeight,
+        )
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, mergedMetrics.headerHeight)
+        assertTrue(
+            "Merged rail total height (${mergedMetrics.totalHeight}) must account for header and divider beyond unmerged (${unmergedMetrics.totalHeight})",
+            mergedMetrics.totalHeight > unmergedMetrics.totalHeight,
+        )
+    }
+}
