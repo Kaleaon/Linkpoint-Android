@@ -2064,6 +2064,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">DESC</string>
     <string name="shell_subview_people_online_short">CON</string>
     <string name="shell_subview_search_classifieds_short">ANUN</string>
+    <string name="shell_subview_search_destinations_short">GUÍA</string>
     <string name="shell_subview_search_events_short">EVEN</string>
     <string name="shell_subview_search_people_short">GENTE</string>
     <string name="shell_subview_search_places_short">LUG</string>

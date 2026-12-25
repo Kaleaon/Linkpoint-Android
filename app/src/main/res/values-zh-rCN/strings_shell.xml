@@ -1936,6 +1936,7 @@
     <string name="shell_subview_people_offline_short">离线</string>
     <string name="shell_subview_people_online_short">在线</string>
     <string name="shell_subview_search_classifieds_short">广告</string>
+    <string name="shell_subview_search_destinations_short">推荐</string>
     <string name="shell_subview_search_events_short">活动</string>
     <string name="shell_subview_search_people_short">人物</string>
     <string name="shell_subview_search_places_short">地点</string>
