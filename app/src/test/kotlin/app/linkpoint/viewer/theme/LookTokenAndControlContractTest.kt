@@ -2286,6 +2286,10 @@ class LookTokenAndControlContractTest {
             assertEquals(tier.itemSpacing, tier.itemArrangement.spacing)
             assertEquals(tier.listSpacing, tier.listArrangement.spacing)
             assertEquals(tier.sectionSpacing, tier.sectionArrangement.spacing)
+            assertEquals(tier.microSpacing, tier.microContentPadding.calculateTopPadding())
+            assertEquals(tier.microSpacing, tier.microContentPadding.calculateBottomPadding())
+            assertEquals(tier.compactSpacing, tier.compactContentPadding.calculateTopPadding())
+            assertEquals(tier.compactSpacing, tier.compactContentPadding.calculateBottomPadding())
         }
         val swiss = LookResolver.densityTokensFor(LayoutPacks.SWISS)
         assertEquals(4.dp, swiss.microSpacing)
