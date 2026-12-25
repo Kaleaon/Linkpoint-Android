@@ -449,7 +449,7 @@
     <string name="hud_layout_one_handed_right">Pouce droit</string>
     <string name="hud_layout_one_handed_summary">Ancrer déplacement, actions, outils et bannières dans un coin inférieur en mode portrait</string>
     <string name="hud_layout_orientation_landscape">Paysage</string>
-    <string name="hud_layout_orientation_portrait">Portrait</string>
+    <string name="hud_layout_orientation_portrait">Orientation portrait</string>
     <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
     <string name="hud_layout_padding_custom_badge">Personnalisé</string>
     <string name="hud_layout_padding_horizontal_label">Marge horizontale</string>
