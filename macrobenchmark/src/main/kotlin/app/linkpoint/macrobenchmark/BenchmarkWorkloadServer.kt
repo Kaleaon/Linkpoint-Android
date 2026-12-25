@@ -298,6 +298,7 @@ internal class BenchmarkWorkloadServer(
     private val completedTeleportCounter = AtomicInteger(0)
     private val pendingTeleportTargetRegion = AtomicInteger(-1)
     private val textureRequestCount = AtomicInteger(0)
+    private val environmentTextureRequestCount = AtomicInteger(0)
     private val meshRequestCount = AtomicInteger(0)
     private val textureHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
     private val meshHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
@@ -305,6 +306,8 @@ internal class BenchmarkWorkloadServer(
     private val materialNotFoundCount = AtomicInteger(0)
     private val renderMaterialsRequestCount = AtomicInteger(0)
     private val httpNotFoundCount = AtomicInteger(0)
+    // Bounded by fixed route and membership labels, not by incoming URLs or identifiers.
+    private val httpNotFoundByCategory = ConcurrentHashMap<String, AtomicInteger>()
     private val udpPacketsReceived = AtomicInteger(0)
     private val avatarAnimationPacketCount = AtomicInteger(0)
     private val avatarAppearancePacketCount = AtomicInteger(0)
@@ -341,6 +344,9 @@ internal class BenchmarkWorkloadServer(
 
     val textureHits: Int
         get() = textureRequestCount.get()
+
+    val environmentTextureHits: Int
+        get() = environmentTextureRequestCount.get()
 
     val meshHits: Int
         get() = meshRequestCount.get()
@@ -412,10 +418,11 @@ internal class BenchmarkWorkloadServer(
     fun diagnosticSummary(): String = "server(running=$running, loginUrl=$loginUrl, " +
         "httpLogin=${loginRequestCount.get()}, httpSeed=${seedRequestCounter.get()}, " +
         "teleports=${completedTeleportCounter.get()}, activeRegion=$activeRegionIndex, " +
-        "tex=${textureRequestCount.get()}, mesh=${meshRequestCount.get()}, " +
+        "tex=${textureRequestCount.get()}, envTex=${environmentTextureRequestCount.get()}, mesh=${meshRequestCount.get()}, " +
         "distinctTexRegions=$distinctTextureRegionsCount, distinctMeshRegions=$distinctMeshRegionsCount, " +
         "viewerAsset=${viewerAssetRequestCount.get()}, material404=${materialNotFoundCount.get()}, " +
         "renderMaterials=${renderMaterialsRequestCount.get()}, http404=${httpNotFoundCount.get()}, " +
+        "http404Categories=${httpNotFoundDiagnostics()}, " +
         "avatarAnim=${avatarAnimationPacketCount.get()}, avatarApp=${avatarAppearancePacketCount.get()}, " +
         "animesh=${animeshObjectCount.get()}, particles=${particleObjectCount.get()}, " +
         "terse=${terseUpdatePacketCount.get()}, udpRx=${udpPacketsReceived.get()})"
@@ -568,13 +575,11 @@ internal class BenchmarkWorkloadServer(
                 "/tex" -> {
                     val idStr = queryParam(query, "texture_id")
                     val uuid = idStr?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                    val texSpec = uuid?.let { textureSpecById[it] }
-                    if (uuid == null || texSpec == null) {
-                        val _ = httpNotFoundCount.incrementAndGet()
+                    val payload = uuid?.let(::resolveTexturePayload)
+                    if (payload == null) {
+                        recordHttpNotFound("tex", uuid, idStr != null)
                         writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                     } else {
-                        val payload = getOrEncodeSyntheticJ2k(texSpec.seed, texSpec.dimension)
-                        recordTextureFetch(uuid)
                         writeHttpResponse(s, 200, "image/x-j2c", payload)
                     }
                 }
@@ -587,7 +592,7 @@ internal class BenchmarkWorkloadServer(
                         recordMeshFetch(uuid)
                         writeHttpResponse(s, 200, "application/vnd.ll.mesh", payload)
                     } else {
-                        val _ = httpNotFoundCount.incrementAndGet()
+                        recordHttpNotFound("mesh", uuid, idStr != null)
                         writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                     }
                 }
@@ -604,19 +609,17 @@ internal class BenchmarkWorkloadServer(
                                 writeHttpResponse(s, 200, "application/llsd+binary", payload)
                             } else {
                                 val _ = materialNotFoundCount.incrementAndGet()
-                                val _ = httpNotFoundCount.incrementAndGet()
+                                recordHttpNotFound("asset-material", materialId, idPresent = true)
                                 writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                             }
                         }
 
                         textureId != null -> {
-                            val texSpec = textureSpecById[textureId]
-                            if (texSpec != null) {
-                                val payload = getOrEncodeSyntheticJ2k(texSpec.seed, texSpec.dimension)
-                                recordTextureFetch(textureId)
+                            val payload = resolveTexturePayload(textureId)
+                            if (payload != null) {
                                 writeHttpResponse(s, 200, "image/x-j2c", payload)
                             } else {
-                                val _ = httpNotFoundCount.incrementAndGet()
+                                recordHttpNotFound("asset-texture", textureId, idPresent = true)
                                 writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                             }
                         }
@@ -627,13 +630,16 @@ internal class BenchmarkWorkloadServer(
                                 recordMeshFetch(meshId)
                                 writeHttpResponse(s, 200, "application/vnd.ll.mesh", payload)
                             } else {
-                                val _ = httpNotFoundCount.incrementAndGet()
+                                recordHttpNotFound("asset-mesh", meshId, idPresent = true)
                                 writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                             }
                         }
 
                         else -> {
-                            val _ = httpNotFoundCount.incrementAndGet()
+                            recordHttpNotFound(
+                                "asset-unrecognized",
+                                idPresent = listOf("material_id", "texture_id", "mesh_id").any { queryParam(query, it) != null },
+                            )
                             writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                         }
                     }
@@ -646,11 +652,41 @@ internal class BenchmarkWorkloadServer(
                 }
 
                 else -> {
-                    val _ = httpNotFoundCount.incrementAndGet()
+                    recordHttpNotFound("unhandled-route")
                     writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                 }
             }
         }
+    }
+
+    private fun resolveTexturePayload(id: UUID): ByteArray? {
+        val regionTexture = textureSpecById[id]
+        if (regionTexture != null) {
+            val payload = getOrEncodeSyntheticJ2k(regionTexture.seed, regionTexture.dimension)
+            recordTextureFetch(id)
+            return payload
+        }
+        val payload = BenchmarkEnvironmentTextures.payloadFor(id) ?: return null
+        val _ = environmentTextureRequestCount.incrementAndGet()
+        return payload
+    }
+
+    internal fun httpNotFoundDiagnostics(): Map<String, Int> =
+        httpNotFoundByCategory.mapValues { it.value.get() }.toSortedMap()
+
+    private fun recordHttpNotFound(route: String, id: UUID? = null, idPresent: Boolean = false) {
+        val membership = when {
+            route == "unhandled-route" -> "not-applicable"
+            !idPresent -> "missing-id"
+            id == null -> "invalid-id"
+            id == FaceAppearance.NULL_ID -> "zero-id"
+            id in textureSpecById -> "fixture-texture"
+            id in meshPayloadsById -> "fixture-mesh"
+            id in pbrMaterialPayloads -> "fixture-material"
+            else -> "outside-fixture"
+        }
+        val _ = httpNotFoundByCategory.computeIfAbsent("$route:$membership") { AtomicInteger(0) }.incrementAndGet()
+        val _ = httpNotFoundCount.incrementAndGet()
     }
 
     private fun recordTextureFetch(id: UUID) {
