@@ -2337,7 +2337,7 @@ internal fun OfflineBuildStudioScreen(
         splitSelection = splitSelection,
     )
     val useUnifiedCompactScroll = splitMode == SplitCockpitMode.NONE &&
-        (maxHeightDp < 440f || composeDensity.fontScale >= 1.5f)
+        (maxHeightDp < 440f || app.linkpoint.viewer.theme.currentEffectiveFontScale() >= 1.5f)
     val fillViewportHeight = splitMode != SplitCockpitMode.NONE
     val focusCoordinator = remember { BuildStudioFocusCoordinator() }
     var lastSettledSplitMode by remember { mutableStateOf(splitMode) }
@@ -2574,7 +2574,7 @@ internal fun OfflineBuildViewportControlBar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("offline_build_viewport_controls"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedHudChip(

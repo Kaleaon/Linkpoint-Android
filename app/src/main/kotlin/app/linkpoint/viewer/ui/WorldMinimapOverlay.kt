@@ -1640,7 +1640,7 @@ fun WorldMinimapOverlay(
                                 val pinColor = Color(pin.colorArgb)
                                 drawCircle(color = haloColor, radius = 6.2f, center = pinPt)
                                 drawCircle(color = pinColor, radius = 4.6f, center = pinPt)
-                                drawCircle(color = Color.White.copy(alpha = 0.85f), radius = 1.6f, center = pinPt)
+                                drawCircle(color = ColorContrast.WHITE.copy(alpha = 0.85f), radius = 1.6f, center = pinPt)
                             }
                         }
 

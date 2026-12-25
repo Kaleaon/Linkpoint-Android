@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -935,7 +934,7 @@ fun <T> ThemedSegmentedSelector(
                                     }
                                     Modifier
                                         .background(pillFill, segShape)
-                                        .border(1.dp, pillBorder, segShape)
+                                        .themedBorder(width = 1.dp, color = pillBorder, shape = segShape)
                                 }
 
                                 isFrostedMode -> Modifier

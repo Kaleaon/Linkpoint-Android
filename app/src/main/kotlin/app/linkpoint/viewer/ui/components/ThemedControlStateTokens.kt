@@ -1420,7 +1420,7 @@ private fun resolveContainerAwareCallerBorder(
                 containerColor = resolvedContainerColor,
                 clampOpaque = true,
             )
-            if (clampedColor == solidColor) border else BorderStroke(border.width, clampedColor)
+            if (clampedColor == solidColor) border else LookResolver.borderStroke(color = clampedColor, width = border.width)
         } else {
             border
         }
