@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -1099,6 +1100,7 @@ class PipBoyVisualSnapshotTest {
                         onDisableOverlay = {},
                         initialExpanded = true,
                         nowMsOverride = FIXED_TIMESTAMP_MS,
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
                     )
                 }
             }
@@ -1128,6 +1130,7 @@ class PipBoyVisualSnapshotTest {
                         vramBudgetMb = 512,
                         developerMode = false,
                         onDisablePerfMonitor = {},
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
                     )
                 }
             }

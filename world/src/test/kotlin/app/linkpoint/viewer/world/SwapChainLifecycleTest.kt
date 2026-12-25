@@ -2002,6 +2002,73 @@ class SwapChainLifecycleTest {
     }
 
     @Test
+    fun `createSwapChainGuarded returns null and invokes onFailure when native creation throws`() {
+        val failures = ArrayList<Throwable>()
+        var createCalls = 0
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = {},
+        )
+
+        val failedResult = coordinator.onSurfaceCreated {
+            createSwapChainGuarded(
+                isDestroyed = false,
+                isSurfaceValid = true,
+                create = {
+                    createCalls++
+                    throw IllegalStateException("native ANativeWindow already connected")
+                },
+                onFailure = { val _ = failures.add(it) },
+            )
+        }
+        assertNull(failedResult)
+        assertNull(coordinator.windowSwapChain)
+        assertEquals(1, createCalls)
+        assertEquals(1, failures.size)
+
+        // Destroyed renderer or invalid surface must skip native creation without logging failure.
+        val skippedDestroyed = createSwapChainGuarded<FakeSwapChain>(
+            isDestroyed = true,
+            isSurfaceValid = true,
+            create = {
+                createCalls++
+                FakeSwapChain("should-not-create")
+            },
+            onFailure = { val _ = failures.add(it) },
+        )
+        val skippedInvalid = createSwapChainGuarded<FakeSwapChain>(
+            isDestroyed = false,
+            isSurfaceValid = false,
+            create = {
+                createCalls++
+                FakeSwapChain("should-not-create")
+            },
+            onFailure = { val _ = failures.add(it) },
+        )
+        assertNull(skippedDestroyed)
+        assertNull(skippedInvalid)
+        assertEquals(1, createCalls)
+        assertEquals(1, failures.size)
+
+        // Subsequent valid surface creation succeeds cleanly.
+        val okResult = coordinator.onSurfaceCreated {
+            createSwapChainGuarded(
+                isDestroyed = false,
+                isSurfaceValid = true,
+                create = {
+                    createCalls++
+                    FakeSwapChain("win-recovered")
+                },
+                onFailure = { val _ = failures.add(it) },
+            )
+        }
+        assertEquals(FakeSwapChain("win-recovered"), okResult)
+        assertSame(okResult, coordinator.windowSwapChain)
+        assertEquals(2, createCalls)
+        assertEquals(1, failures.size)
+    }
+
+    @Test
     fun `isFilamentVulkanNativeCrashTrace classifies issue 4350 Vulkan surface aborts and rejects non-Vulkan traces`() {
         val issue4350Tombstone = """
             SIGABRT

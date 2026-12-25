@@ -393,7 +393,7 @@ jobs:
         if: needs.detect-changes.outputs.app == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: true
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache (app-debug)
@@ -574,6 +574,7 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:testDebugUnitTest \
             :app:verifyRoborazziDebug \
             --dependency-verification=strict \
@@ -692,6 +693,7 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :viewer-contracts:lintDebug \
             :world:lintDebug \
             :viewer-data:lintDebug \
@@ -796,6 +798,7 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :viewer-contracts:lintRelease \
             :world:lintRelease \
             :viewer-data:lintRelease \
@@ -1092,6 +1095,7 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:pixel6Api34AtdDebugAndroidTest \
             -Plinkpoint.debugAbis=x86_64 \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \
@@ -1342,6 +1346,7 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :macrobenchmark:checkBenchmarkAarMetadata \
             :macrobenchmark:assembleBenchmark \
             -Plinkpoint.benchmarkAbis=x86_64 \
@@ -1389,6 +1394,7 @@ jobs:
           )
           GRADLE_RC=0
           ./gradlew "${GRADLE_ARGS[@]}" \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             -Plinkpoint.benchmarkAbis=x86_64 \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
@@ -1937,6 +1943,7 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :core:benchmarkTest \
             :world:benchmarkTest \
             :viewer-data:benchmarkTest \
@@ -2090,6 +2097,7 @@ jobs:
           fi
 
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             "${GRADLE_ARGS[@]}" \
             --rerun-tasks \
             --continue \
