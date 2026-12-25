@@ -500,7 +500,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         stripped = line.strip()
                         if not stripped or stripped.startswith("#"):
                             continue
-                        if "./gradlew" in stripped:
+                        if "./gradlew" in stripped and "./gradlew --stop" not in stripped:
                             gradle_invocations.append(stripped)
                 self.assertTrue(
                     gradle_invocations,
