@@ -6326,6 +6326,12 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             ("Fix HUD layout - Replaces #410", 410, "fix hud layout"),
             ("[WIP] Fix HUD layout (replaces #3908)", 3908, "fix hud layout"),
             ("Draft: Fix HUD layout [Replaces #3845]", 3845, "fix hud layout"),
+            ("Fix HUD layout (Supersedes #3908)", 3908, "fix hud layout"),
+            ("Fix HUD layout [Supersedes #3845]", 3845, "fix hud layout"),
+            ("Fix HUD layout Supersedes #3936", 3936, "fix hud layout"),
+            ("Fix HUD layout - Supersedes #410", 410, "fix hud layout"),
+            ("[WIP] Fix HUD layout (supersedes #3908)", 3908, "fix hud layout"),
+            ("Draft: Fix HUD layout [Supersedes #3845]", 3845, "fix hud layout"),
         )
         for title, expected_num, expected_norm in cases:
             with self.subTest(title=title):
@@ -6335,16 +6341,26 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         # Non-trailing or non-PR phrases are not parsed or stripped.
         self.assertIsNone(audit.extract_replaces_pr_number("Replaces old renderer with Filament"))
         self.assertIsNone(audit.extract_replaces_pr_number("Replaces #123 in docs"))
+        self.assertIsNone(audit.extract_replaces_pr_number("Supersedes old renderer with Filament"))
+        self.assertIsNone(audit.extract_replaces_pr_number("Supersedes #123 in docs"))
         self.assertEqual(
             audit.normalize_pr_title("Replaces old renderer with Filament"),
             "replaces old renderer with filament",
+        )
+        self.assertEqual(
+            audit.normalize_pr_title("Supersedes old renderer with Filament"),
+            "supersedes old renderer with filament",
         )
 
         # Snapshots and candidates auto-populate replaces_pr_number and ignore self-references.
         snap = make_pr(number=3970, title="Fix HUD layout (Replaces #3936)")
         self.assertEqual(snap.replaces_pr_number, 3936)
+        snap_sup = make_pr(number=3971, title="Fix HUD layout (Supersedes #3936)")
+        self.assertEqual(snap_sup.replaces_pr_number, 3936)
         self_ref = make_pr(number=3970, title="Fix HUD layout (Replaces #3970)")
         self.assertIsNone(self_ref.replaces_pr_number)
+        self_ref_sup = make_pr(number=3971, title="Fix HUD layout (Supersedes #3971)")
+        self.assertIsNone(self_ref_sup.replaces_pr_number)
 
         cand = audit.DuplicatePrCandidate(
             number=3908,
@@ -6357,8 +6373,20 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         )
         self.assertEqual(cand.replaces_pr_number, 3845)
 
+        cand_sup = audit.DuplicatePrCandidate(
+            number=3909,
+            title="Improve chat scroll [Supersedes #3845]",
+            base_ref_name="main",
+            is_draft=False,
+            in_merge_queue=False,
+            changed_files=("app/Chat.kt",),
+            files_complete=True,
+        )
+        self.assertEqual(cand_sup.replaces_pr_number, 3845)
+
     def test_detect_duplicate_prs_unions_replaces_target_and_shared_targets(self) -> None:
-        # Replacement #3908 references open target #3845 even with different title & disjoint files.
+        # Viable replacement #3908 becomes canonical over open non-queued target #3845
+        # even with different title & disjoint files.
         pr_3845 = make_pr(
             number=3845,
             title="Original chat scrolling fix",
@@ -6370,14 +6398,16 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             changed_files=("app/ChatB.kt",),
         )
         dup_map = audit.detect_duplicate_prs([pr_3845, pr_3908])
-        self.assertNotIn(3845, dup_map)
-        self.assertIn(3908, dup_map)
-        self.assertEqual(dup_map[3908].canonical_pr_number, 3845)
-        self.assertTrue(dup_map[3908].matched_by_replaces)
-        self.assertEqual(dup_map[3908].replaces_target_number, 3845)
-        self.assertIn("Replaces #3845", audit.format_duplicate_match_reason(dup_map[3908]))
+        self.assertNotIn(3908, dup_map)
+        self.assertIn(3845, dup_map)
+        self.assertEqual(dup_map[3845].canonical_pr_number, 3908)
+        self.assertTrue(dup_map[3845].matched_by_replaces)
+        self.assertEqual(dup_map[3845].replaces_target_number, 3845)
+        self.assertTrue(dup_map[3845].explicitly_superseded)
+        self.assertIn("Replaces #3845", audit.format_duplicate_match_reason(dup_map[3845]))
 
-        # Two PRs sharing the same Replaces #N target on the same base branch are unioned.
+        # Two PRs sharing the same Replaces #N target on the same base branch are unioned
+        # and tie-break by PR number without marking either as explicitly superseded.
         pr_a = make_pr(number=4001, title="Attempt A (Replaces #3936)", changed_files=("app/A.kt",))
         pr_b = make_pr(number=4002, title="Attempt B [Replaces #3936]", changed_files=("app/B.kt",))
         shared_map = audit.detect_duplicate_prs([pr_a, pr_b])
@@ -6386,6 +6416,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertEqual(shared_map[4002].canonical_pr_number, 4001)
         self.assertTrue(shared_map[4002].matched_by_replaces)
         self.assertEqual(shared_map[4002].replaces_target_number, 3936)
+        self.assertFalse(shared_map[4002].explicitly_superseded)
 
         # Different base branches are NOT unioned even with the same Replaces #N target.
         pr_other_base = make_pr(
@@ -6395,6 +6426,81 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             changed_files=("app/C.kt",),
         )
         self.assertEqual(audit.detect_duplicate_prs([pr_a, pr_other_base]), {})
+
+    def test_detect_duplicate_prs_honors_supersedes_merge_queue_health_chains_and_cycles(self) -> None:
+        # 1. Viable Supersedes #N PR becomes canonical over non-queued target.
+        pr_3621 = make_pr(number=3621, title="Refresh material caches", changed_files=("app/Mat.kt",))
+        pr_3918 = make_pr(
+            number=3918,
+            title="Refresh material caches (Supersedes #3621)",
+            changed_files=("app/Mat.kt",),
+        )
+        sup_map = audit.detect_duplicate_prs([pr_3621, pr_3918])
+        self.assertNotIn(3918, sup_map)
+        self.assertEqual(sup_map[3621].canonical_pr_number, 3918)
+        self.assertTrue(sup_map[3621].explicitly_superseded)
+
+        # 2. Merge-queue protection: an older target already in the merge queue stays canonical.
+        queued_target = make_pr(
+            number=3621,
+            title="Refresh material caches",
+            in_merge_queue=True,
+            changed_files=("app/Mat.kt",),
+        )
+        queued_map = audit.detect_duplicate_prs([queued_target, pr_3918])
+        self.assertNotIn(3621, queued_map)
+        self.assertEqual(queued_map[3918].canonical_pr_number, 3621)
+        self.assertFalse(queued_map[3918].explicitly_superseded)
+
+        # 3. Empty or conflicting replacement must not dethrone a healthy older target.
+        empty_replacement = make_pr(
+            number=3918,
+            title="Refresh material caches (Replaces #3621)",
+            changed_files=(),
+        )
+        empty_map = audit.detect_duplicate_prs([pr_3621, empty_replacement])
+        self.assertNotIn(3621, empty_map)
+        self.assertEqual(empty_map[3918].canonical_pr_number, 3621)
+        self.assertFalse(empty_map[3918].explicitly_superseded)
+
+        conflicting_replacement = make_pr(
+            number=3918,
+            title="Refresh material caches (Supersedes #3621)",
+            changed_files=("app/Mat.kt",),
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+        )
+        conflict_map = audit.detect_duplicate_prs([pr_3621, conflicting_replacement])
+        self.assertNotIn(3621, conflict_map)
+        self.assertEqual(conflict_map[3918].canonical_pr_number, 3621)
+        self.assertFalse(conflict_map[3918].explicitly_superseded)
+
+        # 4. Replacement chain: #100 <- #200 (Replaces #100) <- #300 (Supersedes #200).
+        chain_100 = make_pr(number=100, title="Old fix", changed_files=("app/A.kt",))
+        chain_200 = make_pr(number=200, title="Mid fix (Replaces #100)", changed_files=("app/B.kt",))
+        chain_300 = make_pr(number=300, title="Latest fix (Supersedes #200)", changed_files=("app/C.kt",))
+        chain_map = audit.detect_duplicate_prs([chain_100, chain_200, chain_300])
+        self.assertNotIn(300, chain_map)
+        self.assertEqual(chain_map[200].canonical_pr_number, 300)
+        self.assertTrue(chain_map[200].explicitly_superseded)
+        self.assertEqual(chain_map[100].canonical_pr_number, 300)
+        self.assertTrue(chain_map[100].explicitly_superseded)
+
+        # 5. Contradictory replacement cycle tie-breaks by PR number without marking explicitly_superseded.
+        cycle_a = make_pr(number=100, title="Cycle A (Replaces #200)", changed_files=("app/A.kt",))
+        cycle_b = make_pr(number=200, title="Cycle B (Supersedes #100)", changed_files=("app/B.kt",))
+        cycle_map = audit.detect_duplicate_prs([cycle_a, cycle_b])
+        self.assertNotIn(100, cycle_map)
+        self.assertEqual(cycle_map[200].canonical_pr_number, 100)
+        self.assertFalse(cycle_map[200].explicitly_superseded)
+
+        # 6. Heuristic title-only duplicate stays lowest-number canonical and is not explicitly superseded.
+        heur_a = make_pr(number=500, title="Fix voice gain", changed_files=("app/V1.kt",))
+        heur_b = make_pr(number=501, title="Fix voice gain", changed_files=("app/V2.kt",))
+        heur_map = audit.detect_duplicate_prs([heur_a, heur_b])
+        self.assertNotIn(500, heur_map)
+        self.assertEqual(heur_map[501].canonical_pr_number, 500)
+        self.assertFalse(heur_map[501].explicitly_superseded)
 
     def test_auto_close_when_replaces_target_merged_into_same_base_branch(self) -> None:
         existing_comment = audit.ExistingComment(
@@ -6640,10 +6746,12 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                 self.assertEqual([call for call in c.calls if call[0] == "close_pull_request"], [])
 
     def test_run_cancellation_on_duplicate_label_and_github_client_filtering(self) -> None:
-        # An unverified duplicate candidate with changed files must retain CI.
+        # Explicitly superseded non-queued PR #3845 cancels active CI even with non-empty diff,
+        # while viable replacement #3908 stays canonical and retains CI. Non-empty #3845 does not
+        # receive duplicate-pr label or auto-close.
         pr_1 = make_pr(number=3845, node_id="PR_3845", title="Fix chat layout", changed_files=("app/A.kt", "app/B.kt"))
         pr_2 = make_pr(number=3908, node_id="PR_3908", title="Fix chat layout (Replaces #3845)", changed_files=("app/A.kt", "app/B.kt"))
-        rec = RecordingClient(active_run_ids_by_pr={3908: [7001, 7002]})
+        rec = RecordingClient(active_run_ids_by_pr={3845: [7001, 7002], 3908: [7003]})
         results = audit.audit_pull_requests(
             client=rec,
             pull_requests=[pr_1, pr_2],
@@ -6652,11 +6760,74 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             sensitive_policy={},
         )
         by_num = {r["number"]: r for r in results}
-        self.assertTrue(by_num[3908]["is_duplicate"])
+        self.assertTrue(by_num[3845]["is_duplicate"])
+        self.assertEqual(by_num[3845]["duplicate_of"], 3908)
+        self.assertFalse(by_num[3908]["is_duplicate"])
+        self.assertIn(("cancel_active_pr_workflow_runs", 3845, pr_1.head_ref_oid), rec.calls)
         self.assertNotIn(("cancel_active_pr_workflow_runs", 3908, pr_2.head_ref_oid), rec.calls)
-        self.assertNotIn(audit.LABEL_DUPLICATE_PR, by_num[3908]["desired_labels"])
-        self.assertNotIn(("cancel_active_pr_workflow_runs", 3845, pr_1.head_ref_oid), rec.calls)
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, by_num[3845]["desired_labels"])
+        self.assertFalse(by_num[3845]["should_close"])
+        self.assertTrue(any("cancel workflow runs [7001, 7002]" in a for a in by_num[3845]["actions"]))
         self.assertFalse(any("cancel workflow runs" in a for a in by_num[3908]["actions"]))
+
+        # Heuristic title-only / file-overlap duplicates with non-empty diffs must still retain CI.
+        heur_1 = make_pr(number=3850, node_id="PR_3850", title="Fix chat layout", changed_files=("app/A.kt", "app/B.kt"))
+        heur_2 = make_pr(number=3910, node_id="PR_3910", title="Fix chat layout", changed_files=("app/A.kt", "app/B.kt"))
+        rec_heur = RecordingClient(active_run_ids_by_pr={3850: [8001], 3910: [8002]})
+        heur_results = audit.audit_pull_requests(
+            client=rec_heur,
+            pull_requests=[heur_1, heur_2],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        heur_by_num = {r["number"]: r for r in heur_results}
+        self.assertTrue(heur_by_num[3910]["is_duplicate"])
+        self.assertEqual(heur_by_num[3910]["duplicate_of"], 3850)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3910, heur_2.head_ref_oid), rec_heur.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3850, heur_1.head_ref_oid), rec_heur.calls)
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, heur_by_num[3910]["desired_labels"])
+        self.assertFalse(any("cancel workflow runs" in a for a in heur_by_num[3910]["actions"]))
+
+        # Supersedes #N cancels active CI on the superseded non-queued target, while a merge-queue
+        # target stays canonical and retains CI.
+        sup_old = make_pr(number=3621, node_id="PR_3621", title="Refresh materials", changed_files=("app/M.kt",))
+        sup_new = make_pr(number=3918, node_id="PR_3918", title="Refresh materials (Supersedes #3621)", changed_files=("app/M.kt",))
+        rec_sup = RecordingClient(active_run_ids_by_pr={3621: [9001, 9002], 3918: [9003]})
+        sup_results = audit.audit_pull_requests(
+            client=rec_sup,
+            pull_requests=[sup_old, sup_new],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        sup_by_num = {r["number"]: r for r in sup_results}
+        self.assertTrue(sup_by_num[3621]["is_duplicate"])
+        self.assertEqual(sup_by_num[3621]["duplicate_of"], 3918)
+        self.assertIn(("cancel_active_pr_workflow_runs", 3621, sup_old.head_ref_oid), rec_sup.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3918, sup_new.head_ref_oid), rec_sup.calls)
+
+        queued_old = make_pr(
+            number=3621,
+            node_id="PR_3621",
+            title="Refresh materials",
+            in_merge_queue=True,
+            changed_files=("app/M.kt",),
+        )
+        rec_queued = RecordingClient(active_run_ids_by_pr={3621: [9101], 3918: [9102]})
+        queued_results = audit.audit_pull_requests(
+            client=rec_queued,
+            pull_requests=[queued_old, sup_new],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        queued_by_num = {r["number"]: r for r in queued_results}
+        self.assertFalse(queued_by_num[3621]["is_duplicate"])
+        self.assertTrue(queued_by_num[3918]["is_duplicate"])
+        self.assertEqual(queued_by_num[3918]["duplicate_of"], 3621)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3621, queued_old.head_ref_oid), rec_queued.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3918, sup_new.head_ref_oid), rec_queued.calls)
 
         # GitHubClient.cancel_active_pr_workflow_runs filters only active pull_request runs and ignores 409.
         requests_made: list[tuple[str, str]] = []
@@ -6712,9 +6883,12 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             dry_run=True,
         )
         by_num = {r["number"]: r for r in results}
-        # #3908 is detected as duplicate of #3845; #3970 is flagged for closure because #3936 merged.
-        self.assertTrue(by_num[3908]["is_duplicate"])
-        self.assertEqual(by_num[3908]["duplicate_of"], 3845)
+        # #3845 is detected as explicitly superseded by canonical #3908; #3970 is flagged for closure because #3936 merged.
+        self.assertTrue(by_num[3845]["is_duplicate"])
+        self.assertEqual(by_num[3845]["duplicate_of"], 3908)
+        self.assertFalse(by_num[3908]["is_duplicate"])
+        self.assertTrue(any("[dry-run] cancel active pull_request workflow runs" in a for a in by_num[3845]["actions"]))
+        self.assertFalse(any("cancel active pull_request workflow runs" in a for a in by_num[3908]["actions"]))
         self.assertTrue(by_num[3970]["should_close"])
         self.assertTrue(by_num[3970]["closed"])
         self.assertTrue(any("[dry-run] close superseded PR" in a for a in by_num[3970]["actions"]))

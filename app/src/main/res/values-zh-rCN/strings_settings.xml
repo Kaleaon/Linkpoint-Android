@@ -1635,6 +1635,17 @@
     <string name="settings_lovense_enable_title">启用 Lovense 标准 API</string>
     <string name="settings_lovense_endpoint_host_invalid">主机必须是 127.0.0.1、localhost 或私有 LAN IP / .lovense.club 主机。</string>
     <string name="settings_lovense_endpoint_saved">已保存端点：%1$s</string>
+    <string name="settings_lovense_error_api_code">Lovense API 错误（%1$d）。</string>
+    <string name="settings_lovense_error_api_code_detail">Lovense API 错误（%1$d）：%2$s</string>
+    <string name="settings_lovense_error_command_failed">Lovense 命令执行失败。</string>
+    <string name="settings_lovense_error_command_failed_detail">Lovense 命令执行失败：%1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">无法连接到 Lovense 配套应用。</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">无法连接到 Lovense 配套应用：%1$s</string>
+    <string name="settings_lovense_error_disabled">Lovense 集成已禁用。</string>
+    <string name="settings_lovense_error_http_status">Lovense 配套应用返回了 HTTP %1$d。</string>
+    <string name="settings_lovense_error_status">错误：%1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">测试脉冲发送失败。</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">测试脉冲发送失败：%1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="other">找到 %1$d 个玩具：%2$s</item>
     </plurals>
@@ -1704,6 +1715,13 @@
     <string name="settings_maturity_desc_adult">普通、适度和成人分级的区域及搜索结果。</string>
     <string name="settings_maturity_desc_general">仅限普通分级的区域、地块和搜索结果。</string>
     <string name="settings_maturity_desc_moderate">普通和适度分级的区域、活动和搜索结果。</string>
+    <string name="settings_maturity_error_disconnected">更改账号分级前请先连接到网格。</string>
+    <string name="settings_maturity_error_exceeds_eligibility">请求的分级（%1$s）超出了账号允许范围（%2$s）。</string>
+    <string name="settings_maturity_error_http_rejected">分级更新被拒绝（HTTP %1$d）。</string>
+    <string name="settings_maturity_error_missing_grid_limit">此网格未报告账号分级上限。</string>
+    <string name="settings_maturity_error_unsupported_capabilities">此网格未提供分级偏好更新功能。</string>
+    <string name="settings_maturity_error_update_failed">更新账号分级失败。</string>
+    <string name="settings_maturity_error_update_failed_detail">更新账号分级失败：%1$s</string>
     <string name="settings_maturity_ineligible">此账号不可用（最高可用 %1$s）。</string>
     <string name="settings_maturity_notice_disconnected">连接到网格以查看或更改与服务器同步的账号分级。</string>
     <string name="settings_maturity_notice_unsupported">此网格未提供分级偏好设置接口，无法在此更改分级。</string>
@@ -2760,4 +2778,8 @@
     <string name="theme_studio_unsaved_message">关闭前请保存自定义主题更改，或放弃更改以恢复上次保存的主题。</string>
     <string name="theme_studio_unsaved_save">保存</string>
     <string name="theme_studio_unsaved_title">未保存的主题更改</string>
+    <string name="theme_studio_void_override_badge">覆盖：%1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s应用了 OLED Void 表面。您保存的表面颜色会保留供其他布局使用。</string>
+    <string name="theme_studio_void_override_banner_light">%1$s应用了 OLED Void 表面和浅色调色板文本覆盖。您保存的颜色会保留供其他布局使用。</string>
+    <string name="theme_studio_void_override_layout_fallback">当前布局</string>
 </resources>
