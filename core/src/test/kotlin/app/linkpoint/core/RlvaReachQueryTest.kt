@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -320,7 +321,7 @@ class RlvaReachQueryTest {
 
     @Test
     fun `sit reach query safely handles disconnected session with null agentIdBacking`() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = TestScope()
         val session = createTestViewerSession(
             http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
             scope = scope,
