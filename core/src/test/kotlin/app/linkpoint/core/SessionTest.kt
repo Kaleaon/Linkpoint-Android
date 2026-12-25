@@ -37,6 +37,10 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
     val received = java.util.concurrent.CopyOnWriteArrayList<Int>()
 
+    // Count logical balance requests rather than reliable UDP retransmissions.
+    private val balanceRequestSequences = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<java.net.SocketAddress, Int>>()
+    val distinctBalanceRequestCount: Int get() = balanceRequestSequences.size
+
     /** Raw `(messageId, body)` pairs received from the viewer for payload inspection in tests. */
     val packets = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, ByteArray>>()
     val receivedPackets get() = packets
@@ -210,6 +214,9 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
             client = from
             val p = PacketCodec.decode(buf, dp.length)
             received += p.messageId
+            if (p.messageId == Msg.MoneyBalanceRequest) {
+                val _ = balanceRequestSequences.add(from to p.sequence)
+            }
             val packetPair = p.messageId to p.body
             packets += packetPair
             for (a in p.acks) unackedReliable.remove(a)
