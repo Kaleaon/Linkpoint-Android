@@ -1,29 +1,42 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
 import android.view.View
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -34,8 +47,10 @@ import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
@@ -62,6 +77,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 
@@ -111,10 +127,26 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             ViewportSpec(800f, 1280f, isTablet = true),
             ViewportSpec(1280f, 800f, isTablet = true),
         )
+        val densityPacks = listOf(
+            DensityProfile.COMPACT to LayoutPacks.DEFAULT.copy(
+                key = "hud_test_compact",
+                densityProfile = DensityProfile.COMPACT,
+            ),
+            DensityProfile.STANDARD to LayoutPacks.DEFAULT.copy(
+                key = "hud_test_standard",
+                densityProfile = DensityProfile.STANDARD,
+            ),
+            DensityProfile.COMFORTABLE to LayoutPacks.M3_EXPRESSIVE,
+        )
         var currentViewport by mutableStateOf(viewports.first())
+        var currentDensityPack by mutableStateOf(densityPacks.first())
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
+            val (densityProfile, layoutPack) = currentDensityPack
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = layoutPack,
+            ) {
                 val worldState = rememberTestWorldScreenState(
                     app = app,
                     host = host,
@@ -124,10 +156,12 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                 val topSlots = WorldHudSlotLayout.solveTopSlots(
                     viewportWidthDp = vp.widthDp,
                     viewportHeightDp = vp.heightDp,
+                    densityProfile = densityProfile,
                 )
                 val topStartBounds = requireNotNull(topSlots.topStartBounds)
                 val availableWidth = topStartBounds.width.dp
-                val metrics = remember(vp) {
+                val insets = resolveTopEssentialsContainerInsets(densityTokens = LocalLinkpointDensity.current)
+                val metrics = remember(vp, densityProfile) {
                     createTestMetrics(
                         widthDp = vp.widthDp.dp,
                         heightDp = vp.heightDp.dp,
@@ -135,7 +169,11 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                         topStartAvailableWidth = availableWidth,
                     )
                 }
-                Box(modifier = Modifier.width(availableWidth)) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = insets.startPadding, top = insets.topPadding)
+                        .width(availableWidth),
+                ) {
                     with(worldState) {
                         WorldHudTopEssentialsChips(metrics = metrics)
                     }
@@ -150,47 +188,170 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             "world_live_face_chip",
         )
 
+        for (densityEntry in densityPacks) {
+            val densityProfile = densityEntry.first
+            composeRule.runOnIdle { currentDensityPack = densityEntry }
+            composeRule.waitForIdle()
+
+            for (vp in viewports) {
+                composeRule.runOnIdle { currentViewport = vp }
+                composeRule.waitForIdle()
+                val label = "${vp.widthDp.toInt()}x${vp.heightDp.toInt()}dp (tablet=${vp.isTablet}, density=$densityProfile)"
+
+                assertEquals(
+                    "isTabletHudViewport mismatch for $label",
+                    vp.isTablet,
+                    isTabletHudViewport(vp.widthDp.dp, vp.heightDp.dp),
+                )
+
+                val expectedChips = defaultTopEssentialsChips(isTabletViewport = vp.isTablet)
+                val expectedCount = if (vp.isTablet) 4 else 3
+                assertEquals("Expected $expectedCount default chips on $label", expectedCount, expectedChips.size)
+
+                if (!vp.isTablet) {
+                    composeRule.onNodeWithTag("world_audio_mute_chip").assertDoesNotExist()
+                }
+                for (hiddenTag in activeOnlyTags) {
+                    composeRule.onNodeWithTag(hiddenTag).assertDoesNotExist()
+                }
+
+                val barBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertEquals(
+                    "Rendered top essentials bar must be exactly one 48dp row on $label (measured=${barBounds.height})",
+                    48f,
+                    barBounds.height.value,
+                    1.0f,
+                )
+
+                val chipBounds = expectedChips.map { chip ->
+                    val node = composeRule.onNodeWithTag(chip.testTag)
+                        .assertIsDisplayed()
+                        .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                        .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                    chip.testTag to node.getUnclippedBoundsInRoot()
+                }
+
+                val rowTops = chipBounds.map { it.second.top.value }
+                val distinctRows = rowTops.fold(mutableListOf<Float>()) { acc, y ->
+                    if (acc.none { existing -> abs(existing - y) < 2f }) {
+                        acc.add(y)
+                    }
+                    acc
+                }
+                assertEquals(
+                    "All ${expectedChips.size} idle chips must sit on a single row on $label (tops=$rowTops)",
+                    1,
+                    distinctRows.size,
+                )
+
+                val topSlots = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = vp.widthDp,
+                    viewportHeightDp = vp.heightDp,
+                    densityProfile = densityProfile,
+                )
+                val availableWidthDp = requireNotNull(topSlots.topStartBounds).width
+                val measuredContentWidthDp = chipBounds.maxOf { it.second.right.value } -
+                    chipBounds.minOf { it.second.left.value }
+                assertTrue(
+                    "Rendered top essentials bar width (${measuredContentWidthDp}dp) must fit within available width (${availableWidthDp}dp) on $label",
+                    measuredContentWidthDp <= availableWidthDp + 1f,
+                )
+                val widthDriftDp = abs(measuredContentWidthDp - topSlots.topStartContentWidthDp)
+                assertTrue(
+                    "Measured top essentials width (${measuredContentWidthDp}dp) drifted too far from slot solver " +
+                        "(${topSlots.topStartContentWidthDp}dp, drift=${widthDriftDp}dp) on $label",
+                    widthDriftDp <= 18f,
+                )
+
+                if ((vp.widthDp == 390f && vp.heightDp == 844f) || (vp.widthDp == 844f && vp.heightDp == 390f)) {
+                    val measuredCoverage = computeMeasuredPhoneChromeCoverage(
+                        viewportWidthDp = vp.widthDp,
+                        viewportHeightDp = vp.heightDp,
+                        measuredTopStartWidthDp = measuredContentWidthDp,
+                        measuredTopStartHeightDp = barBounds.height.value,
+                        densityProfile = densityProfile,
+                    )
+                    assertTrue(
+                        "Phone HUD chrome using measured bar width & height on $label must stay <= 15.0%, got ${measuredCoverage * 100f}% " +
+                            "(bar=${measuredContentWidthDp}dp x ${barBounds.height.value}dp)",
+                        measuredCoverage <= 0.15f,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun compactPhoneComfortableDensityAt130FontScaleStaysSingleRow48dp() {
+        val viewports = listOf(
+            ViewportSpec(360f, 800f, isTablet = false),
+            ViewportSpec(800f, 360f, isTablet = false),
+        )
+        var currentViewport by mutableStateOf(viewports.first())
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    val worldState = rememberTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                    )
+                    val vp = currentViewport
+                    val topSlots = WorldHudSlotLayout.solveTopSlots(
+                        viewportWidthDp = vp.widthDp,
+                        viewportHeightDp = vp.heightDp,
+                        densityProfile = DensityProfile.COMFORTABLE,
+                        fontScale = 1.3f,
+                    )
+                    val availableWidth = requireNotNull(topSlots.topStartBounds).width.dp
+                    val metrics = remember(vp) {
+                        createTestMetrics(
+                            widthDp = vp.widthDp.dp,
+                            heightDp = vp.heightDp.dp,
+                            isTablet = false,
+                            topStartAvailableWidth = availableWidth,
+                        )
+                    }
+                    Box(modifier = Modifier.width(availableWidth)) {
+                        with(worldState) {
+                            WorldHudTopEssentialsChips(metrics = metrics)
+                        }
+                    }
+                }
+            }
+        }
+
+        val expectedChips = defaultTopEssentialsChips(isTabletViewport = false)
         for (vp in viewports) {
             composeRule.runOnIdle { currentViewport = vp }
             composeRule.waitForIdle()
-            val label = "${vp.widthDp.toInt()}x${vp.heightDp.toInt()}dp (tablet=${vp.isTablet})"
-
-            assertEquals(
-                "isTabletHudViewport mismatch for $label",
-                vp.isTablet,
-                isTabletHudViewport(vp.widthDp.dp, vp.heightDp.dp),
-            )
-
-            val expectedChips = defaultTopEssentialsChips(isTabletViewport = vp.isTablet)
-            val expectedCount = if (vp.isTablet) 4 else 3
-            assertEquals("Expected $expectedCount default chips on $label", expectedCount, expectedChips.size)
-
-            if (!vp.isTablet) {
-                composeRule.onNodeWithTag("world_audio_mute_chip").assertDoesNotExist()
-            }
-            for (hiddenTag in activeOnlyTags) {
-                composeRule.onNodeWithTag(hiddenTag).assertDoesNotExist()
-            }
+            val label = "${vp.widthDp.toInt()}x${vp.heightDp.toInt()}dp (COMFORTABLE, 1.3x fontScale)"
 
             val barBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
             assertEquals(
-                "Rendered top essentials bar must be exactly one 48dp row on $label (measured=${barBounds.height})",
+                "Rendered top essentials bar must remain one 48dp row on $label (measured=${barBounds.height})",
                 48f,
                 barBounds.height.value,
                 1.0f,
             )
 
-            val chipBounds = expectedChips.map { chip ->
-                val node = composeRule.onNodeWithTag(chip.testTag)
-                    .assertIsDisplayed()
+            val rowTops = expectedChips.map { chip ->
+                composeRule.onNodeWithTag(chip.testTag)
                     .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
                     .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
-                chip.testTag to node.getUnclippedBoundsInRoot()
+                    .getUnclippedBoundsInRoot()
+                    .top
+                    .value
             }
-
-            val rowTops = chipBounds.map { it.second.top.value }
             val distinctRows = rowTops.fold(mutableListOf<Float>()) { acc, y ->
                 if (acc.none { existing -> abs(existing - y) < 2f }) {
                     acc.add(y)
@@ -198,36 +359,201 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                 acc
             }
             assertEquals(
-                "All ${expectedChips.size} idle chips must sit on a single row on $label (tops=$rowTops)",
+                "All idle chips must stay on a single row on $label (tops=$rowTops)",
                 1,
                 distinctRows.size,
             )
+        }
+    }
 
-            val availableWidthDp = requireNotNull(
-                WorldHudSlotLayout.solveTopSlots(
-                    viewportWidthDp = vp.widthDp,
-                    viewportHeightDp = vp.heightDp,
-                ).topStartBounds,
-            ).width
-            val measuredContentWidthDp = chipBounds.maxOf { it.second.right.value } -
-                chipBounds.minOf { it.second.left.value }
-            assertTrue(
-                "Rendered top essentials bar width (${measuredContentWidthDp}dp) must fit within available width (${availableWidthDp}dp) on $label",
-                measuredContentWidthDp <= availableWidthDp + 1f,
+    @Test
+    fun compact360dpPhoneWithGermanAndSpanishLabelsStaysSingleRow48dpUnderComfortableDensity() {
+        val localeCases = listOf(
+            Locale.GERMAN to "Werkzeuge",
+            Locale.forLanguageTag("es") to "Herramientas",
+        )
+        var currentLocale by mutableStateOf(localeCases.first().first)
+
+        composeRule.setContent {
+            val baseContext = LocalContext.current
+            val activityResultRegistryOwner = LocalActivityResultRegistryOwner.current
+            val localizedContext = remember(baseContext, currentLocale) {
+                val config = Configuration(baseContext.resources.configuration).apply {
+                    setLocale(currentLocale)
+                }
+                baseContext.createConfigurationContext(config)
+            }
+            val providedLocals = buildList {
+                add(LocalContext provides localizedContext)
+                if (activityResultRegistryOwner != null) {
+                    add(LocalActivityResultRegistryOwner provides activityResultRegistryOwner)
+                }
+            }.toTypedArray()
+            CompositionLocalProvider(*providedLocals) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    val worldState = rememberTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                    )
+                    val topSlots = WorldHudSlotLayout.solveTopSlots(
+                        viewportWidthDp = 360f,
+                        viewportHeightDp = 800f,
+                        densityProfile = DensityProfile.COMFORTABLE,
+                    )
+                    val availableWidth = requireNotNull(topSlots.topStartBounds).width.dp
+                    val metrics = remember {
+                        createTestMetrics(
+                            widthDp = 360.dp,
+                            heightDp = 800.dp,
+                            isTablet = false,
+                            topStartAvailableWidth = availableWidth,
+                        )
+                    }
+                    Box(modifier = Modifier.width(availableWidth)) {
+                        with(worldState) {
+                            WorldHudTopEssentialsChips(metrics = metrics)
+                        }
+                    }
+                }
+            }
+        }
+
+        val expectedChips = defaultTopEssentialsChips(isTabletViewport = false)
+        for ((locale, expectedToolsLabel) in localeCases) {
+            composeRule.runOnIdle { currentLocale = locale }
+            composeRule.waitForIdle()
+            val label = "360x800dp (COMFORTABLE, locale=${locale.language}, tools=$expectedToolsLabel)"
+
+            composeRule.onNodeWithText(expectedToolsLabel).assertExists()
+
+            val barBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(
+                "Rendered top essentials bar must remain one 48dp row on $label (measured=${barBounds.height})",
+                48f,
+                barBounds.height.value,
+                1.0f,
             )
 
-            if ((vp.widthDp == 390f && vp.heightDp == 844f) || (vp.widthDp == 844f && vp.heightDp == 390f)) {
-                val measuredCoverage = computeMeasuredPhoneChromeCoverage(
-                    viewportWidthDp = vp.widthDp,
-                    viewportHeightDp = vp.heightDp,
-                    measuredTopStartHeightDp = barBounds.height.value,
-                )
-                assertTrue(
-                    "Phone HUD chrome using rendered bar height on $label must stay <= 15.0%, got ${measuredCoverage * 100f}% " +
-                        "(bar=${measuredContentWidthDp}dp x ${barBounds.height.value}dp)",
-                    measuredCoverage <= 0.15f,
-                )
+            val rowTops = expectedChips.map { chip ->
+                composeRule.onNodeWithTag(chip.testTag)
+                    .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                    .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                    .getUnclippedBoundsInRoot()
+                    .top
+                    .value
             }
+            val distinctRows = rowTops.fold(mutableListOf<Float>()) { acc, y ->
+                if (acc.none { existing -> abs(existing - y) < 2f }) {
+                    acc.add(y)
+                }
+                acc
+            }
+            assertEquals(
+                "All idle chips must stay on a single row on $label (tops=$rowTops)",
+                1,
+                distinctRows.size,
+            )
+        }
+    }
+
+    @Test
+    fun topOverlayContainerInsetsMatchSlotSolverAndClearanceAcrossDensityProfiles() {
+        val densityPacks = listOf(
+            DensityProfile.COMPACT to LayoutPacks.DEFAULT.copy(
+                key = "hud_inset_compact",
+                densityProfile = DensityProfile.COMPACT,
+            ),
+            DensityProfile.STANDARD to LayoutPacks.DEFAULT.copy(
+                key = "hud_inset_standard",
+                densityProfile = DensityProfile.STANDARD,
+            ),
+            DensityProfile.COMFORTABLE to LayoutPacks.M3_EXPRESSIVE,
+        )
+        var currentDensityPack by mutableStateOf(densityPacks.first())
+        lateinit var worldState: WorldScreenState
+
+        composeRule.setContent {
+            val (densityProfile, layoutPack) = currentDensityPack
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = layoutPack,
+            ) {
+                worldState = rememberTestWorldScreenState(
+                    app = app,
+                    host = host,
+                    renderer = renderer,
+                )
+                val topSlots = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = 390f,
+                    viewportHeightDp = 844f,
+                    densityProfile = densityProfile,
+                )
+                val availableWidth = requireNotNull(topSlots.topStartBounds).width.dp
+                val metrics = remember(densityProfile) {
+                    createTestMetrics(
+                        widthDp = 390.dp,
+                        heightDp = 844.dp,
+                        isTablet = false,
+                        topStartAvailableWidth = availableWidth,
+                    )
+                }
+                Box(modifier = Modifier.size(390.dp, 844.dp)) {
+                    with(worldState) {
+                        WorldHudTopOverlay(
+                            boxScope = this@Box,
+                            metrics = metrics,
+                            effectiveCanShowHuds = false,
+                            activeTopBanner = null,
+                            activeQuotaAlert = null,
+                        )
+                    }
+                }
+            }
+        }
+
+        for (densityEntry in densityPacks) {
+            val densityProfile = densityEntry.first
+            composeRule.runOnIdle { currentDensityPack = densityEntry }
+            composeRule.waitForIdle()
+
+            val topSlots = WorldHudSlotLayout.solveTopSlots(
+                viewportWidthDp = 390f,
+                viewportHeightDp = 844f,
+                densityProfile = densityProfile,
+            )
+            val expectedBounds = requireNotNull(topSlots.topStartBounds)
+            val barBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertEquals(
+                "Overlay top-start left inset must match solveTopSlots edge margin under $densityProfile",
+                expectedBounds.left,
+                barBounds.left.value,
+                1.0f,
+            )
+            assertEquals(
+                "Overlay top-start top inset must match solveTopSlots top margin under $densityProfile",
+                expectedBounds.top,
+                barBounds.top.value,
+                1.0f,
+            )
+
+            val reportedTopEssentialsHeightDp = with(worldState.density) {
+                worldState.topEssentialsHeightPx.toDp().value
+            }
+            assertEquals(
+                "Reported topEssentialsHeightPx must include the same top inset as rendered bounds under $densityProfile",
+                barBounds.bottom.value,
+                reportedTopEssentialsHeightDp,
+                1.0f,
+            )
         }
     }
 
@@ -339,18 +665,21 @@ class WorldHudTopEssentialsComposeRobolectricTest {
     private fun computeMeasuredPhoneChromeCoverage(
         viewportWidthDp: Float,
         viewportHeightDp: Float,
+        measuredTopStartWidthDp: Float,
         measuredTopStartHeightDp: Float,
+        densityProfile: DensityProfile = DensityProfile.STANDARD,
     ): Float {
         val top = WorldHudSlotLayout.solveTopSlots(
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
             topStartContentHeightDp = measuredTopStartHeightDp,
+            densityProfile = densityProfile,
         )
         val bottom = WorldHudSlotLayout.solveBottomSlots(
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
         )
-        val topStartArea = top.topStartContentWidthDp * measuredTopStartHeightDp
+        val topStartArea = measuredTopStartWidthDp * measuredTopStartHeightDp
         val topEndArea = top.topEndBounds.width * top.topEndBounds.height
         val joystickRadius = bottom.joystickDiameterDp * 0.5f
         val joystickArea = (PI * joystickRadius * joystickRadius).toFloat()
@@ -488,4 +817,84 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         ),
         resolved2dClusterPlacements = emptyMap(),
     )
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun compact320dpEssentialsBarScrollsFocusedTrailingChipIntoView() {
+        lateinit var worldState: WorldScreenState
+        val keyboardInputModeManager = object : InputModeManager {
+            override var inputMode: InputMode = InputMode.Keyboard
+                private set
+
+            override fun requestInputMode(inputMode: InputMode): Boolean {
+                this.inputMode = inputMode
+                return true
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides keyboardInputModeManager) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    worldState = rememberTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                    )
+                    val metrics = remember {
+                        createTestMetrics(
+                            widthDp = 320.dp,
+                            heightDp = 533.dp,
+                            isTablet = false,
+                            topStartAvailableWidth = 320.dp,
+                        )
+                    }
+                    Box(modifier = Modifier.width(320.dp)) {
+                        with(worldState) {
+                            WorldHudTopEssentialsChips(metrics = metrics)
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            worldState.activeTool = ActiveWorldTool.COMMAND_PALETTE
+            host.setComplexityXRayEnabled(true)
+            worldState.complexityXRayEnabled = true
+            worldState.liveFaceState = LiveFacePuppeteerState(
+                userRequested = true,
+                cameraActive = true,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("world_top_essentials_bar").assertIsDisplayed()
+        val trailingChip = composeRule.onNodeWithTag("world_live_face_chip")
+            .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+
+        val boundsBeforeFocus = trailingChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected trailing chip to start past the 320dp viewport before focus scroll (right=${boundsBeforeFocus.right})",
+            boundsBeforeFocus.right > 320.dp,
+        )
+
+        val _ = trailingChip.requestFocus()
+        composeRule.waitForIdle()
+        val _ = trailingChip.assertIsFocused()
+
+        val boundsAfterFocus = trailingChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected focused trailing chip to scroll left into the 320dp viewport " +
+                "(before=${boundsBeforeFocus.right}, after=${boundsAfterFocus.right})",
+            boundsAfterFocus.right < boundsBeforeFocus.right && boundsAfterFocus.right <= 321.dp,
+        )
+        assertTrue(
+            "Expected focused trailing chip left edge to remain on-screen (left=${boundsAfterFocus.left})",
+            boundsAfterFocus.left >= (-1).dp,
+        )
+    }
 }

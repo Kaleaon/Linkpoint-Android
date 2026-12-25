@@ -94,6 +94,7 @@ import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapObjectDot
 import app.linkpoint.core.scene.MiniMapRelationshipKind
+import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
@@ -154,12 +155,13 @@ internal object MinimapAccessibility {
         rlvaCanShowNames: Boolean,
         context: android.content.Context? = null,
         maskedName: String = MASKED_RESIDENT_NAME,
+        residentFallback: String = "Resident",
     ): String = if (!rlvaCanShowNames) {
         context?.getString(R.string.world_minimap_masked_resident_name) ?: maskedName
     } else {
         pip.name.takeIf { it.isNotBlank() }
             ?: context?.getString(app.linkpoint.viewer.R.string.world_minimap_resident_fallback)
-            ?: "Resident"
+            ?: residentFallback
     }
 
     fun relationshipLabel(
@@ -665,6 +667,8 @@ fun WorldMinimapOverlay(
     onStopTracking: () -> Unit = {},
     onOpenAboutLand: () -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
+    onSelectPin: ((MiniMapSpatialPin) -> Unit)? = null,
+    onLongPressDropPin: ((x: Float, y: Float) -> Unit)? = null,
 ) {
     val selfPosState = rememberUpdatedState(selfPos)
     val cameraYawRadState = rememberUpdatedState(cameraYawRad)
@@ -723,6 +727,8 @@ fun WorldMinimapOverlay(
         onStopTracking = onStopTracking,
         onOpenAboutLand = onOpenAboutLand,
         onOpenWorldMap = onOpenWorldMap,
+        onSelectPin = onSelectPin,
+        onLongPressDropPin = onLongPressDropPin,
     )
 }
 
@@ -787,6 +793,8 @@ fun WorldMinimapOverlay(
     onStopTracking: () -> Unit = {},
     onOpenAboutLand: () -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
+    onSelectPin: ((MiniMapSpatialPin) -> Unit)? = null,
+    onLongPressDropPin: ((x: Float, y: Float) -> Unit)? = null,
 ) {
     if (!state.visible || !rlvaCanShowMinimap) return
     val perfProbe = LocalMinimapPerfProbe.current
@@ -809,6 +817,9 @@ fun WorldMinimapOverlay(
     val currentRotateWithCamera by rememberUpdatedState(state.rotateWithCamera)
     val currentOnTapWalk by rememberUpdatedState(onTapWalk)
     val currentOnLongPressTeleport by rememberUpdatedState(onLongPressTeleport)
+    val currentOnSelectPin by rememberUpdatedState(onSelectPin)
+    val currentOnLongPressDropPin by rememberUpdatedState(onLongPressDropPin)
+    val currentRegionPins by rememberUpdatedState(state.regionPins)
     val currentOnPan by rememberUpdatedState(onPan)
     val parcelGeometry = remember(parcelOverlay.revision) {
         MiniMapNavigation.buildParcelGeometry(parcelOverlay)
@@ -851,6 +862,7 @@ fun WorldMinimapOverlay(
     val hitRadiusPx = with(LocalDensity.current) { 24.dp.toPx() }
     val currentHitRadiusPx by rememberUpdatedState(hitRadiusPx)
     var selectedPipId by remember { mutableStateOf<UUID?>(null) }
+    var longPressCoords by remember { mutableStateOf<Pair<Float, Float>?>(null) }
 
     val backdropUrl = remember(region?.handle, region?.gridX, region?.gridY, mapServerUrl) {
         if (region != null && region.handle != 0L) {
@@ -1195,6 +1207,30 @@ fun WorldMinimapOverlay(
                                         panOffsetX = currentPanOffsetX,
                                         panOffsetY = currentPanOffsetY,
                                     )
+                                    longPressCoords = null
+                                    val pinHandler = currentOnSelectPin
+                                    val hitPin = if (pinHandler != null && currentRegionPins.isNotEmpty()) {
+                                        MiniMapNavigation.hitTestPin(
+                                            pins = currentRegionPins,
+                                            tapX = offset.x,
+                                            tapY = offset.y,
+                                            canvasWidth = size.width.toFloat(),
+                                            canvasHeight = size.height.toFloat(),
+                                            centerX = cx,
+                                            centerY = cy,
+                                            zoom = currentZoom,
+                                            rotateWithCamera = currentRotateWithCamera,
+                                            cameraYawRad = liveCameraYawRad,
+                                            hitRadiusPx = currentHitRadiusPx,
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                    if (hitPin != null && pinHandler != null) {
+                                        selectedPipId = null
+                                        pinHandler(hitPin)
+                                        return@detectTapGestures
+                                    }
                                     val hit = MiniMapNavigation.hitTestPip(
                                         pips = currentPipsState.value,
                                         tapX = offset.x,
@@ -1246,7 +1282,11 @@ fun WorldMinimapOverlay(
                                         rotateWithCamera = currentRotateWithCamera,
                                         cameraYawRad = liveCameraYawRad,
                                     )
-                                    currentOnLongPressTeleport(rx, ry)
+                                    if (currentOnLongPressDropPin != null) {
+                                        longPressCoords = rx to ry
+                                    } else {
+                                        currentOnLongPressTeleport(rx, ry)
+                                    }
                                 },
                             )
                         }
@@ -1579,6 +1619,27 @@ fun WorldMinimapOverlay(
                             drawCircle(cs.tertiary, radius = 5f, center = wpPt)
                         }
 
+                        // Persistent 3D Spatial Pin markers
+                        if (state.regionPins.isNotEmpty()) {
+                            for (pin in state.regionPins) {
+                                val (pu, pv) = MiniMapNavigation.projectToNormalized(
+                                    worldX = pin.x,
+                                    worldY = pin.y,
+                                    centerX = viewCenterX,
+                                    centerY = viewCenterY,
+                                    zoom = state.zoom,
+                                    rotateWithCamera = state.rotateWithCamera,
+                                    cameraYawRad = liveCameraYawRad,
+                                )
+                                if (pu !in 0.02f..0.98f || pv !in 0.02f..0.98f) continue
+                                val pinPt = Offset(pu * w, pv * h)
+                                val pinColor = Color(pin.colorArgb)
+                                drawCircle(color = haloColor, radius = 6.2f, center = pinPt)
+                                drawCircle(color = pinColor, radius = 4.6f, center = pinPt)
+                                drawCircle(color = Color.White.copy(alpha = 0.85f), radius = 1.6f, center = pinPt)
+                            }
+                        }
+
                         // Live tracked resident indicator line & reticle
                         val trackedPip = state.trackedAvatarId?.let { id -> pips.firstOrNull { it.id == id } }
                         if (trackedPip != null) {
@@ -1628,6 +1689,42 @@ fun WorldMinimapOverlay(
                             drawCircle(haloColor, radius = 6.5f, center = selfPt)
                             drawCircle(cs.primary, radius = 5f, center = selfPt)
                             drawCircle(cs.onPrimary, radius = 2f, center = selfPt)
+                        }
+                    }
+                }
+
+                longPressCoords?.let { (lpx, lpy) ->
+                    val dropHandler = onLongPressDropPin
+                    if (dropHandler != null) {
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("minimap_long_press_callout"),
+                        ) {
+                            ThemedHudChip(
+                                label = stringResource(R.string.spatial_pin_minimap_drop_here),
+                                icon = LinkpointIcons.World.LandmarkPin,
+                                accent = cs.primary,
+                                onClick = {
+                                    longPressCoords = null
+                                    dropHandler(lpx, lpy)
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("minimap_drop_pin_action"),
+                            )
+                            ThemedHudChip(
+                                label = stringResource(R.string.spatial_pin_minimap_teleport_here),
+                                icon = LinkpointIcons.World.Navigation,
+                                accent = cs.secondary,
+                                onClick = {
+                                    longPressCoords = null
+                                    onLongPressTeleport(lpx, lpy)
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("minimap_teleport_here_action"),
+                            )
                         }
                     }
                 }
@@ -2444,6 +2541,7 @@ internal fun MinimapResidentCalloutPill(
         pip,
         rlvaCanShowNames,
         maskedName = stringResource(R.string.world_minimap_masked_resident_name),
+        residentFallback = stringResource(R.string.world_minimap_resident_fallback),
     )
     val badgeLabel = MinimapAccessibility.relationshipLabel(
         pip.relationship,
@@ -2681,6 +2779,7 @@ fun WaypointAutopilotStrip(
         else -> stringResource(R.string.world_minimap_autopilot_active)
     }
 
+    val autopilotBorderColor = resolveAutopilotStripBorderColor(cs)
     ThemedHudSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -2688,7 +2787,7 @@ fun WaypointAutopilotStrip(
         accentColor = cs.tertiary,
         containerColorOverride = cs.tertiaryContainer,
         contentColorOverride = cs.onTertiaryContainer,
-        borderOverride = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
+        borderOverride = LocalLinkpointLook.current.borderStroke(color = autopilotBorderColor),
     ) {
         Row(
             modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -2715,3 +2814,9 @@ fun WaypointAutopilotStrip(
         }
     }
 }
+
+internal fun resolveAutopilotStripBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
+    fg = colorScheme.tertiary,
+    bg = colorScheme.tertiaryContainer.copy(alpha = 1f),
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)

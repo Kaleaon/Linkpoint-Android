@@ -2,8 +2,13 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -11,14 +16,19 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.viewer.PendingObjectImInfo
+import app.linkpoint.viewer.PendingRoutineTrigger
 import app.linkpoint.viewer.PendingUriAgentAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.TriggerSource
 import app.linkpoint.viewer.UriClassifiedInspectorState
 import app.linkpoint.viewer.UriEventInspectorState
 import app.linkpoint.viewer.UriExperienceInspectorState
@@ -506,5 +516,129 @@ class UriInspectorsRecoveryComposeRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertTrue(retried)
+    }
+
+    @Test
+    fun extractedUriDialogsContainNoUngroupedSelectableControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val groupId = UUID.fromString("32345678-1234-1234-1234-1234567890ab")
+        val parcelId = UUID.fromString("42345678-1234-1234-1234-1234567890ab")
+        val trigger = PendingRoutineTrigger(
+            routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+            triggerSource = TriggerSource.Uri,
+            routineName = BuiltInRoutines.PHOTO_STUDIO.name,
+            routineSummary = BuiltInRoutines.PHOTO_STUDIO.summary,
+            stepSummaries = BuiltInRoutines.PHOTO_STUDIO.steps.map { it.label },
+            isBuiltIn = true,
+        )
+
+        host.pendingTeleportPrompt.value = SlurlDestination(
+            region = "Ahern",
+            x = 128,
+            y = 128,
+            z = 25,
+        )
+        host.groupInspectorState.value = UriGroupInspectorState.Error(
+            groupId = groupId,
+            message = "Could not load group.",
+        )
+        host.parcelInspectorState.value = UriParcelInspectorState.Error(
+            parcelId = parcelId,
+            message = "Could not load parcel.",
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ExternalTeleportConfirmDialog(host)
+                    UriRoutineTriggerConfirmDialogContent(
+                        trigger = trigger,
+                        onDismiss = {},
+                        onConfirm = {},
+                    )
+                    UriGroupInspectorDialog(host)
+                    UriParcelInspectorDialog(host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            fun hasSelectableGroupAncestor(node: SemanticsNode): Boolean {
+                var current = node.parent
+                while (current != null) {
+                    if (SemanticsProperties.SelectableGroup in current.config) return true
+                    current = current.parent
+                }
+                return false
+            }
+
+            fun collectUngroupedSelectableNodes(
+                node: SemanticsNode,
+                violations: MutableList<String>,
+            ) {
+                val role = node.config.getOrNull(SemanticsProperties.Role)
+                val isSelectable = SemanticsProperties.Selected in node.config ||
+                    role == Role.Tab ||
+                    role == Role.RadioButton
+                if (isSelectable && !hasSelectableGroupAncestor(node)) {
+                    val tag = node.config.getOrNull(SemanticsProperties.TestTag) ?: "id=${node.id}"
+                    violations += "$tag (role=$role)"
+                }
+                node.children.forEach { child -> collectUngroupedSelectableNodes(child, violations) }
+            }
+
+            fun assertGroupedRoots() {
+                val roots = composeRule.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
+                assertTrue("Expected all four extracted URI dialogs to be mounted in their dialog roots", roots.size >= 4)
+                val violations = mutableListOf<String>()
+                roots.forEach { root -> collectUngroupedSelectableNodes(root, violations) }
+                assertTrue(
+                    "Extracted URI dialogs must wrap any tab/radio/selectable controls in selectableGroup(), found ungrouped: $violations",
+                    violations.isEmpty(),
+                )
+            }
+            assertGroupedRoots()
+            composeRule.runOnIdle {
+                host.groupInspectorState.value = UriGroupInspectorState.Loaded(
+                    GroupProfile(
+                        groupId = groupId,
+                        name = "Builders Guild",
+                        charter = "Community building group",
+                        memberTitle = "Member",
+                        founderId = Messages.NULL_UUID,
+                        insigniaId = Messages.NULL_UUID,
+                        openEnrollment = true,
+                        membershipFee = 250,
+                        memberCount = 42,
+                        roleCount = 3,
+                    ),
+                )
+                host.parcelInspectorState.value = UriParcelInspectorState.Loaded(
+                    ParcelDirectoryInfo(
+                        parcelId = parcelId,
+                        ownerId = Messages.NULL_UUID,
+                        name = "Test Plaza",
+                        description = "Community sandbox parcel",
+                        actualArea = 4096,
+                        billableArea = 4096,
+                        flags = 0,
+                        globalX = 256_040f,
+                        globalY = 256_050f,
+                        globalZ = 25f,
+                        simName = "Sandbox",
+                        snapshotId = Messages.NULL_UUID,
+                        dwell = 12f,
+                        salePrice = 0,
+                        auctionId = 0,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertGroupedRoots()
+        } finally {
+            host.pendingTeleportPrompt.value = null
+            host.dismissGroupInspector()
+            host.dismissParcelInspector()
+        }
     }
 }

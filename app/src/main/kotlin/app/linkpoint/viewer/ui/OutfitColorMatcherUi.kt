@@ -1,11 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,11 +43,13 @@ import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.PresetColorSwatch
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 
@@ -97,13 +96,12 @@ internal fun OutfitColorSwatchFilterBar(
     val isPresetSelected = normalizedSelected != null &&
         PresetColorSwatch.entries.any { OutfitColorPalette.toOpaqueArgb(it.argb) == normalizedSelected }
 
-    Row(
+    LinkpointHorizontalScrollStrip(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .selectableGroup()
             .testTag("${testTagPrefix}_color_filter_bar"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onMatchColorClick != null) {
@@ -120,7 +118,7 @@ internal fun OutfitColorSwatchFilterBar(
         }
 
         if (normalizedSelected != null && !isPresetSelected) {
-            val hex = String.format(Locale.ROOT, "#%06X", normalizedSelected and 0x00FFFFFF)
+            val hex = "#${(normalizedSelected and 0x00FFFFFF).toString(16).uppercase(Locale.getDefault()).padStart(6, '0')}"
             ThemedHudChip(
                 label = stringResource(R.string.outfits_color_swatch_sampled, hex),
                 icon = LinkpointIcons.Action.Close,
@@ -144,6 +142,7 @@ internal fun OutfitColorSwatchFilterBar(
                         contentDescription = label
                         selected = isSelected
                     }
+                    .linkpointBringIntoViewOnFocus()
                     .audioClickable(
                         role = Role.RadioButton,
                         onClickLabel = label,
@@ -161,7 +160,7 @@ internal fun OutfitColorSwatchFilterBar(
                             if (isSelected) {
                                 Modifier
                                     .themedBorder(
-                                        width = 2.dp,
+                                        width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
                                         color = cs.secondary,
                                         shape = swatchShape,
                                     )
@@ -174,7 +173,7 @@ internal fun OutfitColorSwatchFilterBar(
                         .background(Color(presetOpaque))
                         .themedBorder(
                             width = 1.dp,
-                            color = cs.outlineVariant.copy(alpha = 0.5f),
+                            color = cs.outlineVariant,
                             shape = swatchShape,
                         ),
                 )
@@ -212,7 +211,7 @@ internal fun OutfitDominantPaletteRow(
     ) {
         Row(
             modifier = Modifier.semantics { contentDescription = dotsDescription },
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (argb in dominantColors.take(maxDots)) {
@@ -223,7 +222,7 @@ internal fun OutfitDominantPaletteRow(
                         .background(Color(OutfitColorPalette.toOpaqueArgb(argb)))
                         .themedBorder(
                             width = 0.5.dp,
-                            color = cs.outlineVariant.copy(alpha = 0.6f),
+                            color = cs.outlineVariant,
                             shape = swatchShape,
                         ),
                 )
@@ -244,7 +243,6 @@ internal fun OutfitDominantPaletteRow(
  * Fallback manual color swatch picker dialog shown when camera hardware is unavailable or camera
  * permission is denied.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ManualColorSwatchPickerDialog(
     selectedColorArgb: Int?,
@@ -287,13 +285,13 @@ internal fun ManualColorSwatchPickerDialog(
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 for ((key, argb) in EXTENDED_MANUAL_SWATCHES) {
                     val opaque = OutfitColorPalette.toOpaqueArgb(argb)
                     val isSelected = normalizedSelected == opaque
-                    val hex = String.format(Locale.ROOT, "#%06X", opaque and 0x00FFFFFF)
+                    val hex = "#${(opaque and 0x00FFFFFF).toString(16).uppercase(Locale.getDefault()).padStart(6, '0')}"
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -318,7 +316,7 @@ internal fun ManualColorSwatchPickerDialog(
                                     if (isSelected) {
                                         Modifier
                                             .themedBorder(
-                                                width = 2.dp,
+                                                width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
                                                 color = cs.primary,
                                                 shape = swatchShape,
                                             )
@@ -331,7 +329,7 @@ internal fun ManualColorSwatchPickerDialog(
                                 .background(Color(opaque))
                                 .themedBorder(
                                     width = 1.dp,
-                                    color = cs.outlineVariant.copy(alpha = 0.6f),
+                                    color = cs.outlineVariant,
                                     shape = swatchShape,
                                 ),
                         )

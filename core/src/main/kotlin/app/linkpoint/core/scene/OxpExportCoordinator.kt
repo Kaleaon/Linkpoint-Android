@@ -155,23 +155,22 @@ sealed interface OxpExportOutcome {
 
 /**
  * True when [id] can never name a material asset: the null UUID and the
- * blank/invisible/Bakes on Mesh texture sentinels. A prim carrying one in a
+ * blank/invisible/default-avatar/Bakes on Mesh texture sentinels. A prim carrying one in a
  * PBR or legacy material slot has no material there, so export must not
  * audit, resolve, or fetch it (matching the raw-export fetch refusal).
  */
-private fun isSentinelMaterialId(id: UUID): Boolean =
-    id == FaceAppearance.NULL_ID ||
-        id == FaceAppearance.BLANK_ID ||
-        AvatarTextureSlots.isInvisibleTexture(id) ||
-        AvatarTextureSlots.isBomSentinel(id)
+private fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+    id == FaceAppearance.BLANK_ID ||
+    AvatarTextureSlots.isInvisibleTexture(id) ||
+    id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+    AvatarTextureSlots.isBomSentinel(id)
 
 /**
  * True when [id] can never name a texture asset: the null UUID and Bakes on
  * Mesh sentinels. The blank and built-in invisible textures stay fetchable --
  * they are real texture assets a face can legitimately carry.
  */
-private fun isUnfetchableTextureId(id: UUID): Boolean =
-    id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
+private fun isUnfetchableTextureId(id: UUID): Boolean = id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
 
 /**
  * Minimal session contract required by [OxpExportCoordinator], backed by [ViewerSession] via
@@ -975,6 +974,11 @@ class OxpExportCoordinator(
 
             // Build sanitized OxpPrim list containing ONLY permitted prims, permitted texture/material UUIDs, and permitted contents.
             val permittedAssetIds = audit.permittedAssets.map { it.assetId }.toHashSet()
+            val permittedPbrMaterialIds = audit.permittedAssets
+                .asSequence()
+                .filter { it.assetType == OxpArchiveCodec.ASSET_TYPE_MATERIAL && !isSentinelMaterialId(it.assetId) }
+                .map { it.assetId }
+                .toHashSet()
             val permittedLegacyMaterialIds = audit.legacyMaterials.keys
             val primsByLocalId = audit.primEntries.associate { it.prim.localId to it.prim }
             val auditedRootPrim = audit.primEntries.firstOrNull { it.isRoot }?.prim
@@ -996,7 +1000,7 @@ class OxpExportCoordinator(
                     sanitizeTextureEntryForExport(te, permittedAssetIds, permittedLegacyMaterialIds)
                 }
                 val sanitizedMaterials = prim.materialIds.map { matId ->
-                    if (matId in permittedAssetIds) matId else Llsd.NIL_UUID
+                    if (matId in permittedPbrMaterialIds) matId else Llsd.NIL_UUID
                 }
                 val sanitizedLightImage = prim.lightImage?.let { li ->
                     if (li.texture in permittedAssetIds) li else li.copy(texture = Llsd.NIL_UUID)

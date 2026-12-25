@@ -35,6 +35,40 @@ data class TryOnSessionState(
     val lastNoticeIsError: Boolean = false,
 )
 
+/**
+ * Post-session filing or cleanup handoff emitted after [TryOnSandboxController.keepAndFile] or
+ * a full [TryOnSandboxController.revert] so residents can organize kept folders or trash rejected
+ * demo folders with one-tap undo.
+ */
+sealed class TryOnPostSessionHandoff {
+    abstract val demoName: String
+    abstract val folderIds: List<UUID>
+    abstract val errorMessage: UiText?
+
+    /** Prompts the resident to choose a wardrobe destination folder for kept [folderIds]. */
+    data class KeepAndFile(
+        override val demoName: String,
+        override val folderIds: List<UUID>,
+        override val errorMessage: UiText? = null,
+    ) : TryOnPostSessionHandoff()
+
+    /** Non-blocking prompt after a full revert offering to move rejected [folderIds] to Trash. */
+    data class RevertTrashPrompt(
+        override val demoName: String,
+        override val folderIds: List<UUID>,
+        override val errorMessage: UiText? = null,
+    ) : TryOnPostSessionHandoff()
+
+    /** Brief reversible confirmation after filing or trashing try-on folders with one-tap undo. */
+    data class ActionCompleted(
+        override val demoName: String,
+        override val folderIds: List<UUID>,
+        val summary: UiText,
+        val canUndo: Boolean = true,
+        override val errorMessage: UiText? = null,
+    ) : TryOnPostSessionHandoff()
+}
+
 /** Narrow session boundary used by [TryOnSandboxController] for JVM unit testing. */
 internal interface TryOnSandboxGateway {
     fun captureSnapshot(): TryOnOutfitSnapshot
@@ -61,6 +95,8 @@ internal class TryOnSandboxController(
     private val mutex = Mutex()
     private val _session = MutableStateFlow<TryOnSessionState?>(null)
     val session: StateFlow<TryOnSessionState?> = _session.asStateFlow()
+    private val _handoff = MutableStateFlow<TryOnPostSessionHandoff?>(null)
+    val handoff: StateFlow<TryOnPostSessionHandoff?> = _handoff.asStateFlow()
 
     /**
      * Start a new try-on session (capturing the pre-mutation baseline) or chain onto an existing
@@ -72,6 +108,7 @@ internal class TryOnSandboxController(
         wearAction: suspend () -> OutfitActionResult,
     ): OutfitActionResult = mutex.withLock {
         val cleanName = demoName.ifBlank { "Demo" }
+        _handoff.value = null
         val existing = _session.value
         val baseline = existing?.baseline ?: gateway.captureSnapshot()
         val updatedFolderIds = if (existing != null) {
@@ -151,11 +188,62 @@ internal class TryOnSandboxController(
     /** Dismiss the Try-On Bar and clear the in-memory snapshot without altering worn items. */
     fun keep() {
         _session.value = null
+        _handoff.value = null
+    }
+
+    /**
+     * Keep the currently worn demo items, clear the active try-on snapshot, and expose a
+     * [TryOnPostSessionHandoff.KeepAndFile] handoff for the tracked [TryOnSessionState.triedFolderIds].
+     */
+    fun keepAndFile() {
+        val current = _session.value ?: return
+        _session.value = null
+        _handoff.value = if (current.triedFolderIds.isNotEmpty()) {
+            TryOnPostSessionHandoff.KeepAndFile(
+                demoName = current.activeDemoName,
+                folderIds = current.triedFolderIds,
+            )
+        } else {
+            null
+        }
+    }
+
+    /** Surface a reversible completion notice (e.g. after filing or trashing try-on folders). */
+    fun showHandoffResult(
+        demoName: String,
+        folderIds: List<UUID>,
+        summary: UiText,
+        canUndo: Boolean = true,
+        errorMessage: UiText? = null,
+    ) {
+        _handoff.value = TryOnPostSessionHandoff.ActionCompleted(
+            demoName = demoName,
+            folderIds = folderIds,
+            summary = summary,
+            canUndo = canUndo,
+            errorMessage = errorMessage,
+        )
+    }
+
+    /** Keep the active handoff open and surface an error notice without dismissing it. */
+    fun showHandoffError(errorMessage: UiText) {
+        val current = _handoff.value ?: return
+        _handoff.value = when (current) {
+            is TryOnPostSessionHandoff.KeepAndFile -> current.copy(errorMessage = errorMessage)
+            is TryOnPostSessionHandoff.RevertTrashPrompt -> current.copy(errorMessage = errorMessage)
+            is TryOnPostSessionHandoff.ActionCompleted -> current.copy(errorMessage = errorMessage)
+        }
+    }
+
+    /** Dismiss any post-session filing or trash-demo handoff prompt. */
+    fun dismissHandoff() {
+        _handoff.value = null
     }
 
     /** Clear in-memory try-on state on disconnect/logout. */
     fun clear() {
         _session.value = null
+        _handoff.value = null
     }
 
     /** Dismiss any transient RLVa or action notice on the active try-on session. */
@@ -201,6 +289,14 @@ internal class TryOnSandboxController(
 
                 else -> {
                     _session.value = null
+                    _handoff.value = if (current.triedFolderIds.isNotEmpty()) {
+                        TryOnPostSessionHandoff.RevertTrashPrompt(
+                            demoName = current.activeDemoName,
+                            folderIds = current.triedFolderIds,
+                        )
+                    } else {
+                        null
+                    }
                 }
             }
             result

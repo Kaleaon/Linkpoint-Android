@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCrawlProgress
@@ -75,6 +74,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
@@ -113,6 +113,7 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -131,8 +132,15 @@ internal data class PipBoyCompactInspectorBudget(
     val maxFieldsHeight: Dp,
 )
 
-internal fun computePipBoyCompactInspectorBudget(availableHeight: Dp): PipBoyCompactInspectorBudget {
-    val maxDockHeight = (availableHeight - DEFAULT_MIN_PANE_SIZE_DP.dp).coerceAtLeast(0.dp)
+internal fun computePipBoyCompactInspectorBudget(
+    availableHeight: Dp,
+    reservedSiblingHeight: Dp = 0.dp,
+): PipBoyCompactInspectorBudget {
+    val maxDockHeight = (
+        availableHeight -
+            DEFAULT_MIN_PANE_SIZE_DP.dp -
+            reservedSiblingHeight.coerceAtLeast(0.dp)
+        ).coerceAtLeast(0.dp)
     val remainingForFields = maxDockHeight - PIPBOY_COMPACT_INSPECTOR_CHROME_ESTIMATE_DP.dp
     val canExpand = remainingForFields >= PIPBOY_COMPACT_INSPECTOR_MIN_FIELDS_DP.dp
     val maxFieldsHeight = remainingForFields
@@ -144,7 +152,7 @@ internal fun computePipBoyCompactInspectorBudget(availableHeight: Dp): PipBoyCom
         maxFieldsHeight = maxFieldsHeight,
     )
 }
-internal val PIPBOY_COMMAND_BAR_WIDE_MIN_WIDTH = 480.dp
+internal val PIPBOY_COMMAND_BAR_WIDE_MIN_WIDTH = 680.dp
 internal const val PIPBOY_COMMAND_BAR_LARGE_FONT_SCALE = 1.35f
 
 internal fun shouldUseTwoRowPipBoyCommandBar(
@@ -1009,7 +1017,7 @@ private fun PipBoyCommandButton(
             .padding(vertical = 4.dp)
             .background(bg)
             .themedBorder(border = border, shape = RectangleShape)
-            .alpha(if (enabled) 1f else 0.45f)
+            .themedEnabledState(enabled)
             .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1629,7 +1637,7 @@ private fun PipBoyInspectorActionButton(
                 onClick = onClick,
             )
             .padding(vertical = 4.dp)
-            .alpha(if (enabled) 1f else 0.45f),
+            .themedEnabledState(enabled),
     ) {
         Box(
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
@@ -1891,6 +1899,7 @@ internal class InventoryUiState(
     var editingScript by mutableStateOf<InventoryItem?>(null)
     val editingScriptIsNewState = mutableStateOf(false)
     var editingGestureItem by mutableStateOf<InventoryItem?>(null)
+    var creatingGestureFolderId by mutableStateOf<UUID?>(null)
     var notecardEditorMode: NotecardEditMode?
         get() = getNotecardEditorMode()
         set(value) = setNotecardEditorMode(value)
@@ -2004,8 +2013,28 @@ internal fun PipBoyInventoryTerminalBody(
     showOutfitError: (String) -> Unit,
 ) {
     with(uiState) {
-        val pipBoySubEntries = remember(host) {
+        val gridProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+        val hideMarketplaceTab = gridProfile.platform == GridPlatform.LOCAL ||
+            gridProfile.platform == GridPlatform.OPENSIM
+        val allPipBoySubEntries = remember(host) {
             host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_INVENTORY)
+        }
+        val pipBoySubEntries = remember(allPipBoySubEntries, hideMarketplaceTab) {
+            if (hideMarketplaceTab) {
+                allPipBoySubEntries.filterNot { it.id == "marketplace" }
+            } else {
+                allPipBoySubEntries
+            }
+        }
+        LaunchedEffect(hideMarketplaceTab, activeSubView) {
+            if (hideMarketplaceTab && activeSubView == "marketplace") {
+                host.inventoryNavigation.selectTab("all", recordHistory = false)
+            }
+        }
+        val effectiveActiveSubId = if (hideMarketplaceTab && activeSubView == "marketplace") {
+            pipBoySubEntries.firstOrNull()?.id ?: "all"
+        } else {
+            activeSubView
         }
         val pipBoyInboxCount = remember(inv) {
             inv.receivedItemsFolderId()?.let { inv.items[it]?.size ?: 0 } ?: 0
@@ -2129,14 +2158,19 @@ internal fun PipBoyInventoryTerminalBody(
                     pipBoyInspectorExpanded = false
                 }
             }
+            LaunchedEffect(selectionState.isMultiSelectMode, isWidePipBoy) {
+                if (selectionState.isMultiSelectMode && !isWidePipBoy) {
+                    pipBoyInspectorExpanded = false
+                }
+            }
             Column(Modifier.fillMaxSize()) {
                 if (!dockInventoryThumbTabsAtBottom) {
                     PipBoyInventoryThumbTabs(
                         entries = pipBoySubEntries,
-                        activeSubId = activeSubView,
+                        activeSubId = effectiveActiveSubId,
                         inboxCount = pipBoyInboxCount,
                         onSelect = { selectedSubId ->
-                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, selectedSubId)
+                            host.inventoryNavigation.selectTab(selectedSubId)
                         },
                         dockedAtTop = true,
                     )
@@ -2430,7 +2464,11 @@ internal fun PipBoyInventoryTerminalBody(
                                 .weight(1f)
                                 .fillMaxWidth(),
                         ) {
-                            val inspectorBudget = computePipBoyCompactInspectorBudget(maxHeight)
+                            var bulkBarHeight by remember { mutableStateOf(0.dp) }
+                            val inspectorBudget = computePipBoyCompactInspectorBudget(
+                                availableHeight = maxHeight,
+                                reservedSiblingHeight = bulkBarHeight,
+                            )
                             val effectiveInspectorExpanded =
                                 pipBoyInspectorExpanded && !imeOpen && inspectorBudget.canExpand
                             Column(Modifier.fillMaxSize()) {
@@ -2465,6 +2503,7 @@ internal fun PipBoyInventoryTerminalBody(
                                     items = items,
                                     handlePrimaryItemTap = onPipBoyItemFocus,
                                     focusedEntryId = focusedEntryId,
+                                    onBulkActionBarHeightChanged = { bulkBarHeight = it },
                                 )
                                 if (!isSplitHostActive) {
                                     PipBoyInventoryInspectorPane(
@@ -2505,7 +2544,7 @@ internal fun PipBoyInventoryTerminalBody(
                 if (dockInventoryThumbTabsAtBottom && !imeOpen) {
                     PipBoyInventoryThumbTabs(
                         entries = pipBoySubEntries,
-                        activeSubId = activeSubView,
+                        activeSubId = effectiveActiveSubId,
                         inboxCount = pipBoyInboxCount,
                         onSelect = { selectedSubId ->
                             host.inventoryNavigation.selectTab(selectedSubId)
@@ -2517,7 +2556,7 @@ internal fun PipBoyInventoryTerminalBody(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventorySearchInputAndUtilityRow(
     host: ViewerHost,
@@ -2589,7 +2628,7 @@ internal fun InventorySearchInputAndUtilityRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryUtilityChipRow(
     uiState: InventoryUiState,

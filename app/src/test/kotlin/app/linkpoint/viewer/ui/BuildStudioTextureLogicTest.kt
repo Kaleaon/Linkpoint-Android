@@ -5,6 +5,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -263,6 +264,15 @@ class BuildStudioTextureLogicTest {
             description = "",
             assetId = Llsd.NIL_UUID,
         )
+        val bomTexItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000006"),
+            parentId = texturesFolderId,
+            name = "BoM Sentinel Texture",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = AvatarTextureSlots.BOM_HEAD,
+        )
         val matItem = InventoryItem(
             id = UUID.fromString("10000000-0000-4000-8000-000000000003"),
             parentId = materialsFolderId,
@@ -300,7 +310,7 @@ class BuildStudioTextureLogicTest {
                 subFolderId to InventoryFolder(subFolderId, materialsFolderId, "Favorites", -1, 1),
             ),
             items = mapOf(
-                texturesFolderId to listOf(texItem, nilTexItem, notecardItem),
+                texturesFolderId to listOf(texItem, nilTexItem, bomTexItem, notecardItem),
                 materialsFolderId to listOf(matItem),
                 subFolderId to listOf(linkedMatItem),
             ),
@@ -351,6 +361,10 @@ class BuildStudioTextureLogicTest {
         assertEquals("Brushed Copper PBR", BuildStudioTextureLogic.resolveAssetDisplayName(state, materialId))
         assertEquals("Blank Texture", BuildStudioTextureLogic.resolveAssetDisplayName(state, FaceAppearance.BLANK_ID))
         assertNull(BuildStudioTextureLogic.resolveAssetDisplayName(state, Llsd.NIL_UUID))
+        assertNull(BuildStudioTextureLogic.resolvePickerAssetId(state, bomTexItem))
+        assertNull(BuildStudioTextureLogic.resolveAssetDisplayName(state, AvatarTextureSlots.BOM_HEAD))
+        assertNull(BuildStudioTextureLogic.resolveAssetDisplayName(mapOf(AvatarTextureSlots.BOM_HEAD to "BoM"), AvatarTextureSlots.BOM_HEAD))
+        assertFalse(BuildStudioTextureLogic.buildAssetDisplayNameMap(state).containsKey(AvatarTextureSlots.BOM_HEAD))
 
         val crumbs = BuildStudioTextureLogic.breadcrumbPath(state, subFolderId)
         assertEquals(listOf("My Inventory", "Materials", "Favorites"), crumbs.map { it.name })

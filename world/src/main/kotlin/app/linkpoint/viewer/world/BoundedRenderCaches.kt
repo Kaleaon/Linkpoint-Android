@@ -250,6 +250,21 @@ class RenderThreadTrimDispatcher(
 }
 
 /**
+ * Opt-in GPU cache invalidation contract for Second Life renderers registered with
+ * [ActiveRenderEngineRegistry] so [app.linkpoint.viewer.ViewerHost] cache clears and grid
+ * switches flush uploaded textures and geometry across primary and secondary renderers
+ * without coupling non-SL [RenderMemoryTrimmable] surfaces (such as Linkpoint Worlds
+ * `PlanetRenderSurface`) to SL asset caches.
+ */
+interface GpuCacheInvalidatable {
+    fun invalidateGpuCaches(
+        flushTextures: Boolean = true,
+        flushGeometry: Boolean = true,
+        flushMedia: Boolean = false,
+    )
+}
+
+/**
  * Lightweight memory-trim contract implemented by both Second Life [WorldRenderEngine]
  * backends and Linkpoint Worlds [PlanetRenderSurface] renderers so [app.linkpoint.viewer.ViewerHost]
  * can forward Android `onTrimMemory` / `onLowMemory` signals without coupling Worlds to SL.
@@ -275,6 +290,9 @@ class PendingDeviceTierSignal {
     fun request(tier: DeviceTier) {
         pending.set(tier)
     }
+
+    /** Requeue a deferred transition only when a newer request has not already arrived. */
+    fun requestIfAbsent(tier: DeviceTier): Boolean = pending.compareAndSet(null, tier)
 
     /** Atomically consumes and clears the pending tier update, or returns `null` if none is pending. */
     fun consume(): DeviceTier? = pending.getAndSet(null)
@@ -366,39 +384,71 @@ internal class PendingGpuCacheFlushSignal {
 }
 
 /**
- * Weak, thread-safe holder for the currently active [RenderMemoryTrimmable] renderer so
- * [app.linkpoint.viewer.ViewerHost] can forward `trimMemory` (and `invalidateGpuCaches` for
- * [WorldRenderEngine] instances) without retaining destroyed engines or clobbering a newly
- * swapped backend during in-place engine transitions.
+ * Weak, thread-safe, insertion-ordered registry for all live [RenderMemoryTrimmable] renderers so
+ * [app.linkpoint.viewer.ViewerHost] can broadcast `trimMemory`, live [DeviceTier] updates, GPU
+ * cache invalidations, and GPU texture evictions across overlapping world and overlay renderers
+ * without retaining destroyed engines or detaching the mounted [WorldRenderEngine] when overlays
+ * open and close.
  */
 class ActiveRenderEngineRegistry {
-    private val ref = AtomicReference<WeakReference<RenderMemoryTrimmable>?>(null)
+    private val lock = Any()
+    private val entries = ArrayList<WeakReference<RenderMemoryTrimmable>>()
 
     fun register(engine: RenderMemoryTrimmable) {
-        ref.set(WeakReference(engine))
+        synchronized(lock) {
+            val _ = entries.removeAll { ref ->
+                val held = ref.get()
+                held == null || held === engine
+            }
+            val _ = entries.add(WeakReference(engine))
+        }
     }
 
     fun unregister(engine: RenderMemoryTrimmable) {
-        ref.updateAndGet { current ->
-            val held = current?.get()
-            if (held == null || held === engine) null else current
+        synchronized(lock) {
+            val _ = entries.removeAll { ref ->
+                val held = ref.get()
+                held == null || held === engine
+            }
         }
     }
 
-    fun current(): RenderMemoryTrimmable? {
-        val currentRef = ref.get() ?: return null
-        val held = currentRef.get()
-        if (held == null) {
-            ref.compareAndSet(currentRef, null)
+    fun current(): RenderMemoryTrimmable? = synchronized(lock) {
+        var result: RenderMemoryTrimmable? = null
+        val iterator = entries.iterator()
+        while (iterator.hasNext()) {
+            val held = iterator.next().get()
+            if (held == null) {
+                iterator.remove()
+            } else {
+                result = held
+            }
         }
-        return held
+        result
+    }
+
+    fun currentWorldRenderEngine(): WorldRenderEngine? = synchronized(lock) {
+        var result: WorldRenderEngine? = null
+        val iterator = entries.iterator()
+        while (iterator.hasNext()) {
+            val held = iterator.next().get()
+            if (held == null) {
+                iterator.remove()
+            } else if (held is WorldRenderEngine) {
+                result = held
+            }
+        }
+        result
     }
 
     fun dispatchTrimMemory(aggressive: Boolean): Boolean = dispatchTrimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
 
     fun dispatchTrimMemory(tier: MemoryTrimTier): Boolean {
-        val engine = current() ?: return false
-        engine.trimMemory(tier)
+        val engines = liveEnginesSnapshot()
+        if (engines.isEmpty()) return false
+        for (engine in engines) {
+            engine.trimMemory(tier)
+        }
         return true
     }
 
@@ -408,41 +458,72 @@ class ActiveRenderEngineRegistry {
         flushMedia: Boolean = false,
     ): Boolean {
         if (!flushTextures && !flushGeometry && !flushMedia) return false
-        val engine = current() as? WorldRenderEngine ?: return false
-        engine.invalidateGpuCaches(
-            flushTextures = flushTextures,
-            flushGeometry = flushGeometry,
-            flushMedia = flushMedia,
-        )
+        val engines = liveEnginesSnapshot().filterIsInstance<GpuCacheInvalidatable>()
+        if (engines.isEmpty()) return false
+        for (engine in engines) {
+            engine.invalidateGpuCaches(
+                flushTextures = flushTextures,
+                flushGeometry = flushGeometry,
+                flushMedia = flushMedia,
+            )
+        }
         return true
     }
 
     fun dispatchDeviceTier(tier: DeviceTier): Boolean {
-        val engine = current() ?: return false
-        engine.applyDeviceTier(tier)
+        val engines = liveEnginesSnapshot()
+        if (engines.isEmpty()) return false
+        for (engine in engines) {
+            engine.applyDeviceTier(tier)
+        }
         return true
     }
 
     fun dispatchUpdateDeviceTier(tier: DeviceTier): Boolean {
-        val engine = current() as? WorldRenderEngine ?: return false
-        engine.updateDeviceTier(tier)
+        val engines = liveWorldEnginesSnapshot()
+        if (engines.isEmpty()) return false
+        for (engine in engines) {
+            engine.updateDeviceTier(tier)
+        }
         return true
     }
 
     fun dispatchEvictTextures(ids: Collection<java.util.UUID>): Boolean {
         if (ids.isEmpty()) return false
-        val engine = current() as? WorldRenderEngine ?: return false
-        engine.evictTextures(ids)
+        val engines = liveWorldEnginesSnapshot()
+        if (engines.isEmpty()) return false
+        for (engine in engines) {
+            engine.evictTextures(ids)
+        }
         return true
     }
 
     fun dispatchEvictLocalTextures(): Boolean {
-        val engine = current() as? WorldRenderEngine ?: return false
-        engine.evictLocalTextures()
+        val engines = liveWorldEnginesSnapshot()
+        if (engines.isEmpty()) return false
+        for (engine in engines) {
+            engine.evictLocalTextures()
+        }
         return true
     }
 
-    fun currentCameraEyePosition(): app.linkpoint.core.scene.Vec3? = (current() as? WorldRenderEngine)?.currentEyePosition()
+    fun currentCameraEyePosition(): app.linkpoint.core.scene.Vec3? = currentWorldRenderEngine()?.currentEyePosition()
+
+    private fun liveEnginesSnapshot(): List<RenderMemoryTrimmable> = synchronized(lock) {
+        val snapshot = ArrayList<RenderMemoryTrimmable>(entries.size)
+        val iterator = entries.iterator()
+        while (iterator.hasNext()) {
+            val held = iterator.next().get()
+            if (held == null) {
+                iterator.remove()
+            } else {
+                val _ = snapshot.add(held)
+            }
+        }
+        snapshot
+    }
+
+    private fun liveWorldEnginesSnapshot(): List<WorldRenderEngine> = liveEnginesSnapshot().filterIsInstance<WorldRenderEngine>()
 }
 
 /**

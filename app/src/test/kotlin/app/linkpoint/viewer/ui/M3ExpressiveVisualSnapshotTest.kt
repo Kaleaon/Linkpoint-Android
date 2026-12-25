@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
@@ -50,8 +49,6 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -73,7 +70,9 @@ import java.util.UUID
  * Shared specification for dedicated Material 3 Expressive Roborazzi visual snapshots enforced by
  * [CatalogVisualSnapshotCompletenessTest].
  */
-object M3ExpressiveVisualSnapshotSpec {
+object M3ExpressiveVisualSnapshotSpec : VisualSnapshotSuiteSpec {
+    override val suiteClassName: String = "M3ExpressiveVisualSnapshotTest"
+
     const val SNAPSHOT_PHONE_MATERIAL_DARK_SHELL = "m3_expressive_phone_360dp_material_dark_shell.png"
     const val SNAPSHOT_PHONE_MATERIAL_LIGHT_SHELL = "m3_expressive_phone_360dp_material_light_shell.png"
     const val SNAPSHOT_PHONE_MATERIAL_YOU_DARK_SHELL = "m3_expressive_phone_360dp_material_you_dark_shell.png"
@@ -106,6 +105,11 @@ object M3ExpressiveVisualSnapshotSpec {
         SNAPSHOT_PHONE_MATERIAL_DARK_SCROLLED_TOPBAR,
         SNAPSHOT_LANDSCAPE_MATERIAL_DARK_COMPRESSED_RAIL,
     )
+
+    override val expectedSnapshotFileNames: List<String>
+        get() = REQUIRED_SNAPSHOTS
+
+    override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("m3_expressive_")
 }
 
 /**
@@ -182,9 +186,12 @@ class M3ExpressiveVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(
+        val configName = VisualSnapshotTestSupport.invariantConfigNameForSnapshot(fileName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
             filePath = snapshotOutputPath(fileName),
-            roborazziOptions = SNAPSHOT_OPTIONS,
         )
     }
 
@@ -640,11 +647,5 @@ class M3ExpressiveVisualSnapshotTest {
         val AVATAR_SELF_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000001")
         val AVATAR_RESIDENT_A_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000002")
         val AVATAR_RESIDENT_B_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000003")
-
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }

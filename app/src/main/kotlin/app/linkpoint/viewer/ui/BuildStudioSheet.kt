@@ -725,7 +725,7 @@ fun BuildStudioSheet(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            notecardError = e.message?.takeIf { it.isNotBlank() } ?: notecardLoadFailedMsg
+            notecardError = e.toUserFacingError(errorContext, fallbackMessage = notecardLoadFailedMsg)
         } finally {
             notecardLoading = false
         }
@@ -779,6 +779,7 @@ fun BuildStudioSheet(
         baselineRotation?.toEulerDegrees() ?: Vec3.ZERO
     }
     val gridSettings by host.buildGridSettings.collectAsStateWithLifecycle()
+    val defaultCreationPermissions by host.defaultCreationPermissions.collectAsStateWithLifecycle()
     val posSizeDecimals = gridSettings.decimalPrecision
     val rotDecimals = if (gridSettings.decimalPrecision == BuildGridSettings.DEFAULT_DECIMAL_PRECISION) {
         1
@@ -1370,6 +1371,8 @@ fun BuildStudioSheet(
                         onOpenImportOxp = { showOxpImportWizard = true },
                         gridSettings = gridSettings,
                         onUpdateGridSettings = host::updateBuildGridSettings,
+                        defaultCreationPermissions = defaultCreationPermissions,
+                        onUpdateDefaultCreationPermissions = host::updateDefaultCreationPermissions,
                         onStatus = ::setStatus,
                     )
                 }
@@ -1779,6 +1782,7 @@ fun BuildStudioSheet(
             host = host,
             backend = backend,
             selectedObject = selectedObject,
+            inspectInfo = inspectInfo,
             inventoryState = inventoryState,
             isCrawling = crawlProgress.isCrawling,
             canMutateContents = canMutateContents,

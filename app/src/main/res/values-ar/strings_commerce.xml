@@ -77,6 +77,11 @@
     <string name="commerce_grid_search_creator_profile">موجز للمبتكرين</string>
     <string name="commerce_grid_search_destination_coords_unavailable">إحداثيات الوجهة غير متوفرة لـ %1$s</string>
     <string name="commerce_grid_search_duration_minutes">%1$s دقيقة</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">حسب التاريخ</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">القادمة</string>
+    <string name="commerce_grid_search_event_day_next">اليوم التالي</string>
+    <string name="commerce_grid_search_event_day_previous">اليوم السابق</string>
+    <string name="commerce_grid_search_event_day_today">اليوم</string>
     <string name="commerce_grid_search_event_details_unavailable">تفاصيل الفعالية غير متوفرة لـ %1$s</string>
     <string name="commerce_grid_search_fallback_classified">إعلان مبوّب</string>
     <string name="commerce_grid_search_fallback_event">الفعالية #%1$s</string>
@@ -257,9 +262,9 @@
     <string name="commerce_linden_payment_error_self_transfer">لا يمكنك إرسال &#x2066;L$&#x2069; إلى نفسك.</string>
     <string name="commerce_linden_payment_keypad_balance_subtitle">الرصيد المتاح: %1$s</string>
     <string name="commerce_linden_payment_keypad_subtitle">أدخل مبلغاً بدولارات ليندن</string>
-    <string name="commerce_linden_payment_keypad_tap_hint">اضغط لفتح لوحة مفاتيح L$</string>
-    <string name="commerce_linden_payment_keypad_title">مبلغ L$ مخصص</string>
-    <string name="commerce_linden_payment_keypad_trigger_cd">فتح لوحة مفاتيح مبلغ L$</string>
+    <string name="commerce_linden_payment_keypad_tap_hint">اضغط لفتح لوحة مفاتيح &#x2066;L$&#x2069;</string>
+    <string name="commerce_linden_payment_keypad_title">مبلغ &#x2066;L$&#x2069; مخصص</string>
+    <string name="commerce_linden_payment_keypad_trigger_cd">فتح لوحة مفاتيح مبلغ &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_asset">الأصول</string>
     <string name="commerce_linden_payment_modal_asset_type">نوع الأصول</string>
     <string name="commerce_linden_payment_modal_asset_types">أنواع الأصول</string>
@@ -276,7 +281,6 @@
     <string name="commerce_linden_payment_modal_confirm_upload_l">حمولة مؤكدة (&#x2066;L$ %1$s&#x2069;)</string>
     <string name="commerce_linden_payment_modal_current_balance">الرصيد الحالي</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">المبلغ &#x2066;L$&#x2069;</string>
-    <string name="commerce_linden_payment_modal_enter_positive_l_integer">أدخل عدداً صحيحاً موجباً من &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_exact_amount">المبلغ الدقيق</string>
     <string name="commerce_linden_payment_modal_note">ملاحظة</string>
     <string name="commerce_linden_payment_modal_object">اعتراض</string>
@@ -503,7 +507,6 @@
     <string name="commerce_upload_mesh_tab_lod">مستوى التفاصيل</string>
     <string name="commerce_upload_mesh_tab_options">الخيارات</string>
     <string name="commerce_upload_mesh_tab_physics">الفيزياء</string>
-    <string name="commerce_upload_multi_lod_physics_hull">متعدد مستويات التفاصيل وهيكل الفيزياء</string>
     <string name="commerce_upload_notecard_preflight_title">فحص أولي لبطاقة الملاحظة</string>
     <string name="commerce_upload_notice_cancelled">تم إلغاء الرفع — لم يتم خصم أي &#x2066;L$&#x2069;.</string>
     <string name="commerce_upload_notice_collada_converted">تم تحويل Collada (.dae) %1$s glTF 2.0 + LLMesh متعدد LOD (%2$s) في %3$d مللي ثانية.</string>
@@ -554,15 +557,10 @@
     <string name="commerce_upload_stat_geometry">الهندسة</string>
     <string name="commerce_upload_stat_gltf_binary">ثنائي glTF 2.0 (.glb)</string>
     <string name="commerce_upload_stat_grid_llmesh_payload">حمولة LLMesh للشبكة</string>
-    <string name="commerce_upload_stat_high_lod">مستوى تفاصيل عالٍ (LOD)</string>
     <string name="commerce_upload_stat_lines_characters">الأسطر / الأحرف</string>
-    <string name="commerce_upload_stat_low_lod">مستوى تفاصيل منخفض (LOD)</string>
-    <string name="commerce_upload_stat_lowest_lod">أدنى مستوى تفاصيل (LOD)</string>
-    <string name="commerce_upload_stat_medium_lod">مستوى تفاصيل متوسط (LOD)</string>
     <string name="commerce_upload_stat_metallic_roughness">المعدنية / الخشونة</string>
     <string name="commerce_upload_stat_ogg_vorbis_output">مخرجات Ogg Vorbis</string>
     <string name="commerce_upload_stat_payload_size">حجم الحمولة</string>
-    <string name="commerce_upload_stat_physics_hull">غلاف الفيزياء</string>
     <string name="commerce_upload_stat_priority">الأولوية</string>
     <string name="commerce_upload_stat_skeleton_joints">مفاصل الهيكل العظمي</string>
     <string name="commerce_upload_stat_source_axis_unit">محور / وحدة المصدر</string>
@@ -641,13 +639,13 @@
     <string name="transactions_all_outflow">إجمالي المصروفات</string>
     <string name="transactions_approx_usd_format">≈ %1$s دولار أمريكي (تقديريًا)</string>
     <string name="transactions_budget_over_pill">تجاوز الحد &#x2066;+%1$s&#x2069;</string>
-    <string name="transactions_buy_linden_custom_caption">افتح لوحة المفاتيح لإدخال أي مبلغ L$</string>
-    <string name="transactions_buy_linden_custom_option">مبلغ L$ مخصص</string>
+    <string name="transactions_buy_linden_custom_caption">افتح لوحة المفاتيح لإدخال أي مبلغ &#x2066;L$&#x2069;</string>
+    <string name="transactions_buy_linden_custom_option">مبلغ &#x2066;L$&#x2069; مخصص</string>
     <string name="transactions_buy_linden_handoff_note">يُفتح الدفع في متصفحك على صفحة LindeX الرسمية لـ Second Life.</string>
-    <string name="transactions_buy_linden_keypad_subtitle">أدخل مبلغ L$ مخصص للدفع عبر LindeX</string>
+    <string name="transactions_buy_linden_keypad_subtitle">أدخل مبلغ &#x2066;L$&#x2069; مخصص للدفع عبر LindeX</string>
     <string name="transactions_buy_linden_open_lindex">فتح LindeX</string>
     <string name="transactions_buy_linden_package_caption">حزمة LindeX سريعة</string>
-    <string name="transactions_buy_linden_subtitle">اختر حزمة LindeX أو أدخل مبلغ L$ مخصص قبل فتح الدفع عبر الويب.</string>
+    <string name="transactions_buy_linden_subtitle">اختر حزمة LindeX أو أدخل مبلغ &#x2066;L$&#x2069; مخصص قبل فتح الدفع عبر الويب.</string>
     <string name="transactions_buy_linden_title">شراء دولارات ليندن</string>
     <string name="transactions_buy_lindex_launched">جارٍ فتح الدفع عبر LindeX لمبلغ %1$s</string>
     <string name="transactions_clear_history">مسح السجل</string>
@@ -826,12 +824,12 @@
         <item quantity="other">تم رفع \"%1$s\" وتحديث %2$d بريم بمعرّف UUID لملمس الخادم.</item>
     </plurals>
     <plurals name="upload_local_texture_promotion_shortfall_status">
-        <item quantity="zero">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من %3$d بريم مرتبط — لم يُحدَّث الباقي على الشبكة.</item>
-        <item quantity="one">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من %3$d بريم مرتبط — لم يُحدَّث الباقي على الشبكة.</item>
-        <item quantity="two">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من %3$d بريم مرتبط — لم يُحدَّث الباقي على الشبكة.</item>
-        <item quantity="few">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من %3$d بريم مرتبط — لم يُحدَّث الباقي على الشبكة.</item>
-        <item quantity="many">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من %3$d بريم مرتبط — لم يُحدَّث الباقي على الشبكة.</item>
-        <item quantity="other">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من %3$d بريم مرتبط — لم يُحدَّث الباقي على الشبكة.</item>
+        <item quantity="zero">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من إجمالي %3$d بريمات مرتبطة — لم يُحدَّث الباقي على الشبكة.</item>
+        <item quantity="one">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من أصل بريم مرتبط واحد (%3$d) — لم يُحدَّث الباقي على الشبكة.</item>
+        <item quantity="two">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من أصل بريمين مرتبطين (%3$d) — لم يُحدَّث الباقي على الشبكة.</item>
+        <item quantity="few">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من أصل %3$d بريمات مرتبطة — لم يُحدَّث الباقي على الشبكة.</item>
+        <item quantity="many">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من أصل %3$d بريمًا مرتبطًا — لم يُحدَّث الباقي على الشبكة.</item>
+        <item quantity="other">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من إجمالي البريمات المرتبطة (%3$d) — لم يُحدَّث الباقي على الشبكة.</item>
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">تسجيل مقطع صوتي</string>

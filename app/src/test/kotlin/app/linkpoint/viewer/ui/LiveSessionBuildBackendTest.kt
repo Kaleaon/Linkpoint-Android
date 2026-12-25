@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
@@ -161,6 +162,7 @@ class LiveSessionBuildBackendTest {
                 ),
             )
             assertFalse(backend.updateObjectClickAction(101L, clickAction = 0, onError = recordError))
+            assertFalse(backend.updateObjectMaterial(101L, material = PhysicalMaterial.STONE, onError = recordError))
             assertFalse(backend.updateObjectSale(101L, saleType = 1, salePrice = 10, onError = recordError))
             assertFalse(backend.renameObject(101L, "Test", "Desc", recordError))
             assertFalse(
@@ -196,7 +198,7 @@ class LiveSessionBuildBackendTest {
                 ),
             )
 
-            assertEquals(36, errors.size)
+            assertEquals(37, errors.size)
             assertTrue(
                 "Expected every error to match disconnectedMessage, got: $errors",
                 errors.all { it == disconnectedMsg },

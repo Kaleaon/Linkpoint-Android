@@ -87,6 +87,20 @@ class FilamentSharedCoreTest {
                 File(file.parentFile, "GlesSpotProjector.kt"),
             )
 
+            "WorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldRendererPolicies.kt"),
+                File(file.parentFile, "WorldRendererHelpers.kt"),
+                File(file.parentFile, "WorldRendererHudDelegate.kt"),
+                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
             else -> listOf(file)
         }
         return files.joinToString("\n") { it.readText() }
@@ -827,7 +841,7 @@ class FilamentSharedCoreTest {
         assertFalse("AvatarRenderer must remove duplicate reskinAttachmentIfNeeded", avatarRenderer.contains("fun reskinAttachmentIfNeeded("))
         assertFalse("AvatarRenderer must remove duplicate reskinAnimeshIfNeeded", avatarRenderer.contains("fun reskinAnimeshIfNeeded("))
 
-        assertTrue("WorldRenderer must use unified rigged setup helper", worldRenderer.contains("private fun buildRiggedOrStaticMeshDrawn("))
+        assertTrue("WorldRenderer must use unified rigged setup helper", worldRenderer.contains("fun buildRiggedOrStaticMeshDrawn("))
         assertTrue("WorldRenderer must use unified per-frame rigged reskin helper", worldRenderer.contains("private fun reskinRiggedIfWithinDistance("))
 
         assertTrue(
@@ -1202,7 +1216,7 @@ class FilamentSharedCoreTest {
         val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         assertTrue(
             "WorldRenderer must track lastMaterialCompletionVersion in doFrame and reset it in destroy",
-            worldRenderer.contains("private var lastMaterialCompletionVersion = -1L") &&
+            worldRenderer.contains("internal var lastMaterialCompletionVersion = -1L") &&
                 worldRenderer.contains("materialVer != lastMaterialCompletionVersion") &&
                 worldRenderer.contains("lastMaterialCompletionVersion = materialVer"),
         )
@@ -1213,7 +1227,7 @@ class FilamentSharedCoreTest {
         )
         assertTrue(
             "WorldRenderer flexible prim buildDrawn must forward ownerAvatarLocalId",
-            worldRenderer.contains("baseFlexMesh = baseFaces,\n                        ownerAvatarLocalId = c.ownerAvatar?.localId"),
+            Regex("""baseFlexMesh = baseFaces,\s+ownerAvatarLocalId = c\.ownerAvatar\?\.localId""").containsMatchIn(worldRenderer),
         )
     }
 
@@ -1681,6 +1695,9 @@ class FilamentSharedCoreTest {
         )
 
         val coordinator = SharedAvatarPoseCoordinator()
+        // All-128 visual params decode an active avatar-physics profile; disable physics
+        // detail so this test isolates shape-morph / idle-cadence behaviour.
+        coordinator.avatarPhysicsDetail = 0f
         coordinator.updatePoses(
             scene = scene,
             dt = 0.016f,

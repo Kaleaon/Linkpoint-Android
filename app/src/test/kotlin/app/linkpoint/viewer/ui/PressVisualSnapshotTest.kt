@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -30,13 +29,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -44,6 +42,18 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
 import java.util.UUID
+
+object PressVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "PressVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactPhone360dpPressEditorialShell",
+        "standardPhone412dpPressChatScreen",
+        "standardPhone412dpPressProfileScreen",
+        "tablet1024dpPressChatScreen",
+        "tablet1024dpPressEditorialShell",
+        "tablet1024dpPressNotecardReader",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for the Press editorial layout's core reading and
@@ -68,6 +78,9 @@ class PressVisualSnapshotTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val testName = TestName()
 
     private val pressPack by lazy { LayoutPacks.byKey("press") }
     private lateinit var previousTimeZone: TimeZone
@@ -102,7 +115,13 @@ class PressVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = PressVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+            useDialogRootIfPresent = true,
+        )
     }
 
     @Composable
@@ -404,12 +423,6 @@ class PressVisualSnapshotTest {
             AvatarPickSummary(
                 pickId = SAMPLE_PICK_ID,
                 name = "Cordova Reading Pavilion",
-            ),
-        )
-
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
             ),
         )
     }

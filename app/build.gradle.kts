@@ -21,10 +21,16 @@ import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
 import app.linkpoint.buildlogic.VerifyDesignTokensParityTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.configureRoborazziOnlyFiltering
+import app.linkpoint.buildlogic.configureTestSharding
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
+import app.linkpoint.buildlogic.isImportBuild
+import app.linkpoint.buildlogic.resolveConfiguredExcludeRoborazzi
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredRoborazziOnly
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
+import app.linkpoint.buildlogic.resolveConfiguredTestShard
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
@@ -47,17 +53,7 @@ plugins {
 
 apply(from = rootProject.file("gradle/signing.gradle.kts"))
 
-val hasLocalTestSuites =
-    rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-contracts/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
-val isImportBuild =
-    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
-        !hasLocalTestSuites
+val isImportBuild = isImportBuild(project)
 
 if (!isImportBuild) {
     apply(plugin = libs.plugins.roborazzi.get().pluginId)
@@ -223,10 +219,37 @@ val benchmarkAbis =
             emptyList()
         }
 
+val skipNativeBuild =
+    providers
+        .gradleProperty("linkpoint.skipNativeBuild")
+        .map { it.equals("true", ignoreCase = true) }
+        .orElse(false)
+        .get()
+
+if (skipNativeBuild) {
+    val blockedSkipNativeTaskPattern =
+        Regex(
+            """^(?:assemble|bundle|package|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
+        )
+    val blockedTasks =
+        gradle.startParameter.taskNames.filter { rawTask ->
+            val simpleTaskName = rawTask.substringAfterLast(':')
+            blockedSkipNativeTaskPattern.containsMatchIn(simpleTaskName)
+        }
+    if (blockedTasks.isNotEmpty()) {
+        throw org.gradle.api.GradleException(
+            "linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): " +
+                "${blockedTasks.joinToString(", ")}. Omit -Plinkpoint.skipNativeBuild=true so native .so libraries are compiled and packaged.",
+        )
+    }
+}
+
 android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
-    ndkVersion = "28.2.13676358"
+    if (!skipNativeBuild) {
+        ndkVersion = "28.2.13676358"
+    }
 
     fun readDotEnvValue(
         dotEnvText: String?,
@@ -282,19 +305,21 @@ android {
                 ).trim()
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
 
-        val ccachePath =
-            (
-                providers.gradleProperty("linkpoint.ccachePath").orNull?.takeIf { it.isNotBlank() }
-                    ?: providers.environmentVariable("CCACHE_PATH").orNull?.takeIf { it.isNotBlank() }
-                )?.trim()
-        if (!ccachePath.isNullOrEmpty()) {
-            externalNativeBuild {
-                cmake {
-                    arguments +=
-                        listOf(
-                            "-DCMAKE_C_COMPILER_LAUNCHER=$ccachePath",
-                            "-DCMAKE_CXX_COMPILER_LAUNCHER=$ccachePath",
-                        )
+        if (!skipNativeBuild) {
+            val ccachePath =
+                (
+                    providers.gradleProperty("linkpoint.ccachePath").orNull?.takeIf { it.isNotBlank() }
+                        ?: providers.environmentVariable("CCACHE_PATH").orNull?.takeIf { it.isNotBlank() }
+                    )?.trim()
+            if (!ccachePath.isNullOrEmpty()) {
+                externalNativeBuild {
+                    cmake {
+                        arguments +=
+                            listOf(
+                                "-DCMAKE_C_COMPILER_LAUNCHER=$ccachePath",
+                                "-DCMAKE_CXX_COMPILER_LAUNCHER=$ccachePath",
+                            )
+                    }
                 }
             }
         }
@@ -409,9 +434,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
+    if (!skipNativeBuild) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+            }
         }
     }
 
@@ -499,6 +526,9 @@ android {
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: "1536m"
+    val configuredAppTestShard = resolveConfiguredTestShard(providers)
+    val appRoborazziOnly = resolveConfiguredRoborazziOnly(providers)
+    val appExcludeRoborazzi = resolveConfiguredExcludeRoborazzi(providers)
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -506,6 +536,12 @@ android {
         unitTests.all { test ->
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
+            configureRoborazziOnlyFiltering(
+                test = test,
+                roborazziOnly = appRoborazziOnly,
+                excludeRoborazzi = appExcludeRoborazzi,
+            )
+            configureTestSharding(test, configuredAppTestShard)
             test.maxHeapSize = appTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
             configureAdaptiveMaxParallelForks(test, configuredAppTestMaxParallelForks, appTestDefaultMaxForksCap)
@@ -747,7 +783,6 @@ dependencies {
     implementation(libs.androidx.appsearch.platform.storage)
     implementation(libs.androidx.appsearch.local.storage)
     annotationProcessor(libs.androidx.appsearch.compiler)
-    implementation(libs.androidx.core.telecom)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
@@ -757,19 +792,12 @@ dependencies {
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.window)
-    implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.filament.android)
-    implementation(libs.filamat.android)
-    implementation(libs.stream.webrtc.android)
     implementation(libs.media3.exoplayer)
-    implementation(libs.media3.exoplayer.hls)
-    implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
     implementation(libs.coil.compose)
-    implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.translate)
@@ -802,6 +830,7 @@ dependencies {
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
+        testImplementation(libs.filament.android)
     }
     if (hasAnyUnitTestSources || hasAndroidTestSources) {
         debugImplementation(platform(libs.compose.bom))
@@ -819,6 +848,7 @@ dependencies {
         androidTestImplementation(libs.androidx.test.runner)
         androidTestImplementation(libs.androidx.test.rules)
         androidTestImplementation(libs.compose.ui.test.junit4)
+        androidTestImplementation(libs.filament.android)
         // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
         // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
         androidTestImplementation(libs.androidx.work.runtime) {

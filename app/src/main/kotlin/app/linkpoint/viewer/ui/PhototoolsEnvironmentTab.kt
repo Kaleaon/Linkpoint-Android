@@ -31,6 +31,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -197,7 +198,7 @@ internal fun PhototoolsEnvironmentTabContent(
     controlCap.phototoolsPostFxNoticeKey?.let { noticeKey ->
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
-            containerColor = cs.surfaceContainerLow.copy(alpha = 0.85f),
+            containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
             contentColor = cs.onSurfaceVariant,
             modifier =
             Modifier
@@ -358,7 +359,7 @@ internal fun PhototoolsEnvironmentTabContent(
     if (backendCap.phototoolsGlesNotice != null) {
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
-            containerColor = cs.surfaceContainerLow.copy(alpha = 0.85f),
+            containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
             contentColor = cs.onSurfaceVariant,
             modifier =
             Modifier

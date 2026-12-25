@@ -213,6 +213,32 @@
     <string name="event_planner_reminder_meta">%1$s · 提前 %2$d 分钟提醒</string>
     <string name="event_planner_upcoming_empty">暂无已安排的活动提醒。可从网格搜索或群组公告中保存提醒。</string>
     <string name="event_planner_upcoming_title">即将举行的活动</string>
+    <string name="event_ready_kit_accordion_title">就绪套件（可选）</string>
+    <string name="event_ready_kit_clear_none">无</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="other">%1$s 位好友</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">没有可邀请的好友</string>
+    <string name="event_ready_kit_friends_label">邀请好友</string>
+    <string name="event_ready_kit_friends_picker_subtitle">已选择 %1$s / %2$s</string>
+    <string name="event_ready_kit_friends_picker_title">选择要邀请的好友</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="other">已选择 %1$s 位好友</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">来参加这个活动吧</string>
+    <string name="event_ready_kit_invite_message_with_title">来和我一起参加 %1$s</string>
+    <string name="event_ready_kit_look_empty">没有已保存的画面预设</string>
+    <string name="event_ready_kit_look_label">画面预设</string>
+    <string name="event_ready_kit_look_picker_title">选择画面预设</string>
+    <string name="event_ready_kit_missing_look_notice">画面预设“%1$s”已不存在，正在继续执行就绪套件。</string>
+    <string name="event_ready_kit_missing_outfit_notice">装扮“%1$s”不可用，正在继续执行就绪套件。</string>
+    <string name="event_ready_kit_offline_slurl_toggle">向离线好友发送 SLURL 私信</string>
+    <string name="event_ready_kit_outfit_empty">没有已保存的装扮</string>
+    <string name="event_ready_kit_outfit_label">装扮</string>
+    <string name="event_ready_kit_outfit_picker_title">选择装扮</string>
+    <string name="event_ready_kit_picker_done">完成</string>
+    <string name="event_reminder_action_edit_kit">编辑套件</string>
+    <string name="event_reminder_action_launch_ready_kit">启动就绪套件</string>
     <string name="event_reminder_action_snooze_10_min">推迟 10 分钟</string>
     <string name="event_reminder_action_teleport_now">立即传送</string>
     <string name="event_reminder_cancel_action">取消提醒</string>
@@ -237,6 +263,7 @@
     <string name="event_reminder_notification_body">%1$s 开始 · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Android 设置中已禁用通知。提醒已保存，但在允许通知前不会弹出提示。</string>
     <string name="event_reminder_picker_title">安排传送提醒</string>
+    <string name="event_reminder_save_action">保存提醒</string>
     <string name="event_reminder_scheduled_approximate_feedback">传送提醒已按大致时间保存。请在 Android 设置中允许闹钟和提醒以接收准时通知。</string>
     <string name="event_reminder_scheduled_feedback">已安排传送提醒。</string>
     <string name="event_reminder_starts_at">开始时间：%1$s</string>
@@ -402,6 +429,8 @@
     <string name="more_outfits_subtitle">外观、附件形状( F)</string>
     <string name="more_parcel_label">地块管理员( P)</string>
     <string name="more_parcel_subtitle">Parcel 信息、媒体和访问工具</string>
+    <string name="more_performance_deck_label">演出控制台</string>
+    <string name="more_performance_deck_subtitle">DJ 播报、打赏罐、主持快捷语与场地音频流</string>
     <string name="more_report_abuse_label">举报虐待</string>
     <string name="more_report_abuse_subtitle">举报骚扰、悲伤和TOS违规事件</string>
     <string name="more_section_social_and_grid">社交与网格</string>
@@ -451,6 +480,7 @@
     <string name="offline_build_collada_format_single_dae">单个 .dae</string>
     <string name="offline_build_collada_format_title">格式</string>
     <string name="offline_build_collada_inspecting_faces">正在检查图元面数限制…</string>
+    <string name="offline_build_collada_insufficient_storage_error">可用存储空间不足，无法导出 COLLADA（至少需要 %1$s，当前可用 %2$s）。请释放设备空间或清理应用缓存后重试。</string>
     <string name="offline_build_collada_policy_fail">失败（&gt;8 面）</string>
     <string name="offline_build_collada_policy_remap">重映射多余面</string>
     <string name="offline_build_collada_policy_split">拆分网格</string>
@@ -498,19 +528,14 @@
     <string name="offline_build_shape_prism">棱柱</string>
     <string name="offline_build_shape_sphere">球体</string>
     <string name="offline_build_shape_torus">圆环</string>
-    <string name="offline_build_studio_alpha">透明度</string>
-    <string name="offline_build_studio_blank_texture">空白</string>
-    <string name="offline_build_studio_clear_texture">清除</string>
     <string name="offline_build_studio_create_prim">创建图元</string>
     <string name="offline_build_studio_delete">删除</string>
     <string name="offline_build_studio_empty_scene">本地场景中还没有图元。点击“创建图元”开始原型设计。</string>
-    <string name="offline_build_studio_position_section">位置 (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="other">%1$d 个图元 · 已选 %2$d 个</item>
     </plurals>
     <string name="offline_build_studio_select_all">全选</string>
     <string name="offline_build_studio_subtitle">本地图元工作区 · 无需账号或网络</string>
-    <string name="offline_build_studio_texture_label">贴图：%1$s</string>
     <string name="offline_build_studio_title">离线建造工作室</string>
     <string name="offline_build_studio_viewport_cd">离线建造工作室 3D 视口</string>
     <string name="offline_build_studio_viewport_fallback_body">此设备上的 3D 预览已暂停或不可用。对象、纹理和对齐数值控件仍完全可用。</string>
@@ -560,6 +585,8 @@
     <string name="offline_grid_iar_limit_entries">归档超出条目数量上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">归档条目超出大小上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">归档超出文件夹数量上限 (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">本地资产存储已达到容量上限（%1$s），现有资产已保留</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">本地资产数量已达到上限（%1$s），现有资产已保留</string>
     <string name="offline_grid_iar_limit_items">归档超出物品数量上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">归档超出解压后总大小上限 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">归档包含不安全或格式错误的路径。</string>
@@ -947,6 +974,9 @@
     <string name="service_live_update_rally_content_short">集结 · 已到达 %1$d/%2$d</string>
     <string name="service_region_restart_content">区域即将重启</string>
     <string name="service_status_audio_muted">世界音频已静音</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="other">%1$d 个小号在线</item>
+    </plurals>
     <string name="service_status_connected">已连接</string>
     <string name="service_status_connecting_grid">正在连接到网格…</string>
     <string name="service_status_connecting_region">正在连接到 %1$s…</string>
@@ -1246,6 +1276,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · 在线</string>
     <string name="shell_crystal_loader_content_description">正在加载</string>
     <string name="shell_crystal_logo_content_description">Linkpoint 水晶标志</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d 帧/秒</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">离线</string>
+    <string name="shell_cyberpunk_telemetry_status_online">在线</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">正在重新连接</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">模拟器延迟</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">模拟器正常</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">模拟器警告</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">正在连接</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">帧率：%1$s，状态：%2$s，区域：%3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">不可用</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // 锁起</string>
     <string name="shell_design_pack_link">链接</string>
@@ -1531,6 +1571,11 @@
     <string name="shell_login_biometric_failed_lockout">尝试次数过多。请稍等片刻，或手动输入密码。</string>
     <string name="shell_login_biometric_failed_timeout">提示已超时。请重试，或手动输入密码。</string>
     <string name="shell_login_biometric_not_found">未找到此账号的已保存密码。请手动输入密码。</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">未注册生物识别解锁</string>
+    <string name="shell_login_biometric_readiness_off">生物识别解锁已关闭</string>
+    <string name="shell_login_biometric_readiness_ready">生物识别解锁就绪</string>
+    <string name="shell_login_biometric_readiness_security_update">需要生物识别安全更新</string>
+    <string name="shell_login_biometric_readiness_unavailable">生物识别解锁不可用</string>
     <string name="shell_login_biometric_subtitle">验证您的身份以填充 %1$s 的已保存密码</string>
     <string name="shell_login_biometric_title">解锁已保存的账号</string>
     <string name="shell_login_biometric_unavailable">生物识别解锁不可用。请手动输入密码。</string>
@@ -1574,6 +1619,7 @@
     <string name="shell_login_handoff_banner_tab">正在继续接力（%1$s 标签页）。</string>
     <string name="shell_login_hide_password_cd">隐藏密码</string>
     <string name="shell_login_home">内容</string>
+    <string name="shell_login_idle_status_last_session">上次：%1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">请输入有效的 http:// 或 https:// 登录 URI</string>
     <string name="shell_login_language_cd">语言：%1$s</string>
     <string name="shell_login_last_location">最后一个位置</string>
@@ -1622,6 +1668,9 @@
     <string name="shell_login_remove_profile">移除</string>
     <string name="shell_login_reset_password">重置密码</string>
     <string name="shell_login_save_password_encrypted">保存密码（加密）</string>
+    <string name="shell_login_save_profile">保存配置文件</string>
+    <string name="shell_login_save_profile_name_required">保存配置文件前请输入居民名称。</string>
+    <string name="shell_login_save_profile_saved">已保存 %2$s 上的 %1$s 配置文件。</string>
     <string name="shell_login_saved_accounts">已保存的账户</string>
     <string name="shell_login_send_bug_report_cd">向 GitHub 发送错误报告或查看已保存的崩溃报告</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1729,6 +1778,9 @@
     <string name="shell_more_username_id_or_address">用户名、 代号或地址</string>
     <string name="shell_more_visual_game_controller_key_mapping">视觉游戏控制器和密钥映射( SL 默认)</string>
     <string name="shell_more_where_region_slurl">地点(区域/SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="other">附近 %1$s 人</item>
+    </plurals>
     <string name="shell_notification_badge_new">新消息</string>
     <string name="shell_notification_bell_do_not_disturb_cd">勿扰模式已开启</string>
     <string name="shell_notification_bell_security_warning_cd">安全警告待处理</string>
@@ -1916,6 +1968,7 @@
     <string name="shell_subview_people_offline_short">离线</string>
     <string name="shell_subview_people_online_short">在线</string>
     <string name="shell_subview_search_classifieds_short">广告</string>
+    <string name="shell_subview_search_destinations_short">推荐</string>
     <string name="shell_subview_search_events_short">活动</string>
     <string name="shell_subview_search_people_short">人物</string>
     <string name="shell_subview_search_places_short">地点</string>

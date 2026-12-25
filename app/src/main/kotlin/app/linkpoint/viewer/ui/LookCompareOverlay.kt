@@ -86,6 +86,7 @@ import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -516,14 +517,14 @@ private fun SplitWipeDividerChrome(
                 text = beforeLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopLeft)
-                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
+                    .padding(8.dp)
                     .testTag(beforeBadgeTestTag),
             )
             SplitBadgePill(
                 text = afterLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopRight)
-                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
+                    .padding(8.dp)
                     .testTag(afterBadgeTestTag),
             )
         }
@@ -627,6 +628,7 @@ private fun SplitBadgePill(
     val look = LocalLinkpointLook.current
     ThemedSurface(
         modifier = modifier,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.badgeShape,
         containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
