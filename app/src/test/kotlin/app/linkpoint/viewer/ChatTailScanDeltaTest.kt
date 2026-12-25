@@ -495,7 +495,7 @@ class ChatTailScanDeltaTest {
             historical.drop(1) + listOf(
                 chatEntry(1L, kind = ChatKind.LOCAL),
                 liveIm,
-                chatEntry(3L, kind = ChatKind.LOCAL),
+                chatEntry(6L, kind = ChatKind.LOCAL),
             ),
         )
         emitChat(afterEviction)
@@ -506,11 +506,19 @@ class ChatTailScanDeltaTest {
 
         // 5. Re-hydration adding a new historical IM at index 0 is detected and recorded without duplicating old IMs.
         val extraHistoricalIm = chatEntry(-101L, kind = ChatKind.IM, fromId = peerId, text = "older historical im")
-        emitChat(listOf(extraHistoricalIm) + historical + listOf(chatEntry(1L, kind = ChatKind.LOCAL), liveIm, chatEntry(3L, kind = ChatKind.LOCAL)))
+        emitChat(listOf(extraHistoricalIm) + historical + listOf(chatEntry(1L, kind = ChatKind.LOCAL), liveIm, chatEntry(6L, kind = ChatKind.LOCAL)))
         val afterRehydration = manager.companionAlts.value.single { it.accountScope == scope }
         assertEquals(3, afterRehydration.items.size)
         assertEquals(1, afterRehydration.unreadCount)
         assertEquals(listOf(liveIm), incomingIms)
+
+        // 6. IDs are allocated before append: a coalesced flow update may arrive out of order.
+        // Exact ID dedup (rather than a numeric watermark) must still deliver all new IMs.
+        val early = chatEntry(7L, kind = ChatKind.IM, fromId = peerId, text = "first appended")
+        val late = chatEntry(2_000L, kind = ChatKind.IM, fromId = peerId, text = "last appended")
+        val delayed = chatEntry(4L, kind = ChatKind.IM, fromId = peerId, text = "delayed smaller ID")
+        emitChat(listOf(extraHistoricalIm) + historical + listOf(chatEntry(1L), liveIm, chatEntry(6L), early, delayed, late))
+        assertEquals(listOf(liveIm, early, delayed, late), incomingIms)
 
         manager.disconnectAll()
     }
