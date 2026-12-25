@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import android.annotation.SuppressLint
-import android.app.UiModeManager
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -83,9 +81,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -122,6 +118,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -5001,24 +4998,13 @@ fun resolveArtDecoMetallicStyle(
 }
 
 /**
- * Returns `true` when Android's system high-contrast mode (API 34+ `UiModeManager.contrast`)
- * is active (`>= 0.5f`). Falls back safely to `false` on older APIs or preview/test hosts.
+ * Returns `true` when high-contrast mode is active for the current composition by reading
+ * [LocalHighContrastEnabled.current] provided by [app.linkpoint.viewer.theme.LinkpointTheme]
+ * (covering both in-app overrides and live API 34+ `UiModeManager` contrast updates).
+ * Falls back safely to `false` outside `LinkpointTheme` or in previews.
  */
 @Composable
-fun rememberHighContrastEnabled(): Boolean {
-    if (LocalInspectionMode.current) return false
-    val context = LocalContext.current
-    return remember(context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            runCatching {
-                val uiModeManager = context.getSystemService(UiModeManager::class.java)
-                (uiModeManager?.contrast ?: 0f) >= 0.5f
-            }.getOrDefault(false)
-        } else {
-            false
-        }
-    }
-}
+fun rememberHighContrastEnabled(): Boolean = LocalHighContrastEnabled.current
 
 /**
  * Draws a thin (1-2 dp) Art Deco geometric stepped corner frame with metallic gold hairline

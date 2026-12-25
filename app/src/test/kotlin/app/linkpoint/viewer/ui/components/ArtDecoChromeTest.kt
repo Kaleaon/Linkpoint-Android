@@ -844,4 +844,64 @@ class ArtDecoChromeTest {
 
         val _ = composeRule.onNodeWithTag("world_touch_cockpit").assertIsDisplayed()
     }
+
+    @Test
+    fun rememberHighContrastEnabledAndChromeArtDecoMetallicStyleRecomposeOnHighContrastOverrideToggle() {
+        var highContrastOverride by mutableStateOf<Boolean?>(false)
+        var observedHighContrast = true
+        var observedStyle: ArtDecoMetallicStyle? = null
+        val fallbackAccent = Color(0xFFE8BD38)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = LayoutPacks.RULE_RAIL,
+                highContrastOverride = highContrastOverride,
+            ) {
+                observedHighContrast = rememberHighContrastEnabled()
+                observedStyle = rememberChromeArtDecoMetallicStyle(
+                    pack = LayoutPacks.RULE_RAIL,
+                    accentColor = fallbackAccent,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("rememberHighContrastEnabled must be false when highContrastOverride=false", observedHighContrast)
+        val initialStyle = requireNotNull(observedStyle)
+        assertTrue("Art Deco metallic style must use gradient when high contrast is off", initialStyle.useGradient)
+        assertEquals(Color(0xFFD4AF37), initialStyle.solidColor)
+        assertTrue("Expected translucent subtleColor when high contrast is off", initialStyle.subtleColor.alpha < 1f)
+        assertTrue("Expected multi-stop metallic gradient when high contrast is off", initialStyle.gradientStops.size >= 4)
+
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        assertTrue("rememberHighContrastEnabled must recompose to true on highContrastOverride=true", observedHighContrast)
+        val highContrastStyle = requireNotNull(observedStyle)
+        assertFalse("Art Deco metallic style must disable gradient when high contrast is active", highContrastStyle.useGradient)
+        assertEquals(Color(0xFFD4AF37), highContrastStyle.solidColor)
+        assertEquals("Subtle stroke must upgrade to full solid stroke color in high contrast", highContrastStyle.solidColor, highContrastStyle.subtleColor)
+        assertEquals(listOf(Color(0xFFD4AF37)), highContrastStyle.gradientStops)
+
+        highContrastOverride = false
+        composeRule.waitForIdle()
+        assertFalse("rememberHighContrastEnabled must recompose back to false on highContrastOverride=false", observedHighContrast)
+        val restoredStyle = requireNotNull(observedStyle)
+        assertTrue("Art Deco metallic style must restore gradient when high contrast turns off", restoredStyle.useGradient)
+        assertEquals(Color(0xFFD4AF37), restoredStyle.solidColor)
+        assertTrue("Expected translucent subtleColor when high contrast turns off", restoredStyle.subtleColor.alpha < 1f)
+        assertTrue("Expected multi-stop metallic gradient when high contrast turns off", restoredStyle.gradientStops.size >= 4)
+    }
+
+    @Test
+    fun rememberHighContrastEnabledDefaultsToFalseOutsideLinkpointTheme() {
+        var observedHighContrast = true
+
+        composeRule.setContent {
+            observedHighContrast = rememberHighContrastEnabled()
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("rememberHighContrastEnabled must default to false outside LinkpointTheme", observedHighContrast)
+    }
 }
