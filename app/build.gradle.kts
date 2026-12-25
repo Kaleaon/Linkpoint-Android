@@ -825,7 +825,6 @@ dependencies {
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
         testImplementation(libs.filament.android)
-        testImplementation(libs.filamat.android)
     }
     if (hasAnyUnitTestSources || hasAndroidTestSources) {
         debugImplementation(platform(libs.compose.bom))
