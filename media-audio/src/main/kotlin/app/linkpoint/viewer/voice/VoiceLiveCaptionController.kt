@@ -744,6 +744,7 @@ class VoiceLiveCaptionController(
     private var voiceSessionState: VoiceSessionState = VoiceSessionState.IDLE
     private var pipelineActive: Boolean = false
     private var nextSegmentId: Long = 1L
+
     // Identity is unique to this clear on this controller; never retain cleared transcript text here.
     private var pendingTranscriptUndoToken: Any? = null
     private var lastActiveSpeakerId: UUID? = null
