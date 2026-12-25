@@ -1634,6 +1634,7 @@ internal fun Main(
                         isCompactHeight = isCompactHeight,
                         windowWidthDp = maxWidth,
                         keypadActive = keypadActive,
+                        posture = shellWindowClass.posture,
                     )
                     val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     val shellTelemetry =
@@ -2206,6 +2207,8 @@ internal fun RootSplitCockpitContent(
             bottom = overlayBottom,
         )
     }
+    val leadingPaneOnlyBottomDock =
+        LocalShellLeadingPaneBottomDock.current && splitMode == SplitCockpitMode.BOOK
     val secondaryOverlayPadding = if (isVerticalSplit) {
         PaddingValues(
             start = overlayStart,
@@ -2218,7 +2221,7 @@ internal fun RootSplitCockpitContent(
             start = 0.dp,
             top = 0.dp,
             end = overlayEnd,
-            bottom = overlayBottom,
+            bottom = if (leadingPaneOnlyBottomDock) 0.dp else overlayBottom,
         )
     }
     val expandFullScreen: (() -> Unit)? =
@@ -4193,6 +4196,12 @@ private fun PolishedGlassShell(
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val showSoftKeyBar = keypadActive && !imeVisible
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
+    val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
+        windowWidthDp = bookDockWidthDp,
+        fontScale = currentEffectiveFontScale(),
+    )
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
     val overlayInsets = remember(bottomOverlayInsetDp) {
@@ -4385,7 +4394,10 @@ private fun PolishedGlassShell(
                 }
                 val consumeBottomSafeArea = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp
                 Box(Modifier.keyboardSafeScaffoldBody(bodyPadding)) {
-                    CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+                    CompositionLocalProvider(
+                        LocalShellOverlayInsets provides overlayInsets,
+                        LocalShellLeadingPaneBottomDock provides (showBottomDock && bookDockWidthDp != null),
+                    ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -4415,10 +4427,23 @@ private fun PolishedGlassShell(
                         Box(
                             modifier =
                             Modifier
-                                .align(Alignment.BottomCenter)
+                                .align(if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter)
+                                .then(
+                                    if (bookDockWidthDp != null) {
+                                        Modifier.widthIn(max = bookDockWidthDp)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .fillMaxWidth()
                                 .onSizeChanged { bottomDockHeightPx = it.height }
-                                .safeBottomBarPadding()
+                                .then(
+                                    if (bookDockWidthDp != null) {
+                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+                                    } else {
+                                        Modifier.safeBottomBarPadding()
+                                    },
+                                )
                                 .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.cardPadding),
                         ) {
                             ShellBottomBarContainer(
@@ -4444,6 +4469,7 @@ private fun PolishedGlassShell(
                                     horizontalArrangement = Arrangement.SpaceEvenly,
                                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                                     verticalAlignment = Alignment.CenterVertically,
+                                    forceScroll = forceScrollBookDock,
                                     overflowFadeColor = cs.surfaceContainerHigh,
                                     overflowChevronInset = 8.dp,
                                 ) { dest, itemModifier, isScrollable ->
@@ -4837,25 +4863,6 @@ internal fun shouldUseCompactSingleRowLcarsRailItem(
 }
 
 /**
- * Adjusts [ShellCompactHeightPolicy] for [LcarsSplitFrameShell] when the device is in a
- * separating tabletop posture so the full-height LCARS start rail does not cross the horizontal
- * hinge and navigation switches to the compact bottom bar (`shell_lcars_bar`).
- */
-internal fun resolveLcarsCompactHeightPolicy(
-    basePolicy: ShellCompactHeightPolicy,
-    posture: WindowPostureState,
-): ShellCompactHeightPolicy = if (posture.isTabletop) {
-    basePolicy.copy(
-        useStartRail = false,
-        hideBottomBar = false,
-        collapseHeaderToSingleLine = basePolicy.isCompactHeight,
-        mergeHeaderIntoRail = false,
-    )
-} else {
-    basePolicy
-}
-
-/**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
  * (docs/NEW-VERSION-DESIGN.md §7 — never recoloured cards).
  */
@@ -4876,8 +4883,6 @@ private fun LcarsSplitFrameShell(
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth, fallback = 0.dp)
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val imeVisible = rememberImeVisible()
-    val posture = LocalWindowPosture.current
-    val isTabletop = posture.isTabletop
     val isWorldMode = state.selectedDestination == NavDestination.WORLD
     val fallbackWindowWidth = rememberWindowWidthDp()
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -4910,11 +4915,8 @@ private fun LcarsSplitFrameShell(
                 "12-SYS",
             )
 
-        val compactPolicy = resolveLcarsCompactHeightPolicy(
-            basePolicy = rememberShellCompactHeightPolicy(state),
-            posture = posture,
-        )
-        val useWideLcarsFrame = state.isWide && !isTabletop
+        val compactPolicy = rememberShellCompactHeightPolicy(state)
+        val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
@@ -6015,6 +6017,26 @@ internal fun resolveRuleAndRailMinHeaderHeight(
     }
 }
 
+/**
+ * Resolves a WCAG 2.1 AA non-text contrast (>= 3.0:1) active tab indicator color for
+ * [RuleAndRailShell]'s wide left rail bar and compact bottom bar stripe against
+ * [primaryContainer].
+ *
+ * Keeps raw [primary] when it already meets [ColorContrast.WCAG_AA_CHROME] against
+ * [primaryContainer], falls back to [onPrimaryContainer] when [primary] fails, and adjusts
+ * lightness via [ColorContrast.ensureMinContrast] if neither token passes on a custom theme.
+ */
+internal fun resolveRuleAndRailActiveTabIndicatorColor(
+    primary: Color,
+    primaryContainer: Color,
+    onPrimaryContainer: Color,
+): Color = ColorContrast.bestOnColor(
+    container = primaryContainer,
+    preferred = primary,
+    alternate = onPrimaryContainer,
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
+
 /** 5. Art Deco: architectural left rail on wide screens and double-ruled bottom bar on phones. */
 @Composable
 private fun RuleAndRailShell(
@@ -6032,6 +6054,11 @@ private fun RuleAndRailShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val activeTabIndicatorColor = resolveRuleAndRailActiveTabIndicatorColor(
+        primary = cs.primary,
+        primaryContainer = cs.primaryContainer,
+        onPrimaryContainer = cs.onPrimaryContainer,
+    )
 
     Row(
         modifier =
@@ -6147,7 +6174,7 @@ private fun RuleAndRailShell(
                             Modifier
                                 .width(3.dp)
                                 .height(32.dp)
-                                .background(if (active) cs.primary else Color.Transparent),
+                                .background(if (active) activeTabIndicatorColor else Color.Transparent),
                         )
                         Column(
                             modifier =
@@ -6350,7 +6377,7 @@ private fun RuleAndRailShell(
                                 modifier =
                                 (if (isScrollable) Modifier.width(32.dp) else Modifier.fillMaxWidth(0.7f))
                                     .height(3.dp)
-                                    .background(if (active) cs.primary else Color.Transparent),
+                                    .background(if (active) activeTabIndicatorColor else Color.Transparent),
                             )
                             Column(
                                 modifier = Modifier.padding(
@@ -6912,6 +6939,12 @@ private fun OrbitalHudShell(
     val floatOverWorld = state.selectedDestination == NavDestination.WORLD
     val imeVisible = rememberImeVisible()
     val density = LocalDensity.current
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
+    val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
+        windowWidthDp = bookDockWidthDp,
+        fontScale = currentEffectiveFontScale(),
+    )
     val adaptiveRailWidth = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
     val canopyVerticalMargin = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (panelGap * 0.6f).coerceAtLeast(4.dp)
     var canopyHeightPx by remember { mutableIntStateOf(0) }
@@ -7122,9 +7155,22 @@ private fun OrbitalHudShell(
         Box(
             modifier =
             dockWrapperModifier
+                .then(
+                    if (bookDockWidthDp != null) {
+                        Modifier.widthIn(max = bookDockWidthDp)
+                    } else {
+                        Modifier
+                    },
+                )
                 .fillMaxWidth()
                 .onSizeChanged { dockHeightPx = it.height }
-                .safeBottomBarPadding()
+                .then(
+                    if (bookDockWidthDp != null) {
+                        Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+                    } else {
+                        Modifier.safeBottomBarPadding()
+                    },
+                )
                 .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
         ) {
             ShellBottomBarContainer(
@@ -7151,6 +7197,7 @@ private fun OrbitalHudShell(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                     verticalAlignment = Alignment.CenterVertically,
+                    forceScroll = forceScrollBookDock,
                     overflowFadeColor = cs.surfaceContainerHigh,
                     overflowChevronInset = 8.dp,
                 ) { dest, itemModifier, isScrollable ->
@@ -7231,7 +7278,10 @@ private fun OrbitalHudShell(
                         },
                     ),
             ) {
-                CompositionLocalProvider(LocalShellOverlayInsets provides floatingInsets) {
+                CompositionLocalProvider(
+                    LocalShellOverlayInsets provides floatingInsets,
+                    LocalShellLeadingPaneBottomDock provides (!imeVisible && bookDockWidthDp != null),
+                ) {
                     content()
                 }
             }
@@ -7256,40 +7306,17 @@ private fun OrbitalHudShell(
                         ) {}
                     }
                 } else {
-                    val posture = LocalWindowPosture.current
-                    val layoutDirection = LocalLayoutDirection.current
-                    val bookLeadingPaneWidthDp = remember(
-                        state.splitMode,
-                        state.viewportWidthDp,
-                        posture,
-                        density,
-                        layoutDirection,
-                    ) {
-                        if (state.splitMode == SplitCockpitMode.BOOK && state.viewportWidthDp != null) {
-                            posture.hingeBoundsPx?.let { bounds ->
-                                with(density) {
-                                    val minGapDp = resolveMinHingeGapDp(posture)
-                                    computeHingeSplitGeometry(
-                                        containerOriginPx = 0f,
-                                        containerSizePx = state.viewportWidthDp.toPx(),
-                                        hingeStartPx = bounds.left.toFloat(),
-                                        hingeEndPx = bounds.right.toFloat(),
-                                        minHingeGapPx = minGapDp.dp.toPx(),
-                                        minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
-                                    )?.resolveForLayoutDirection(layoutDirection)?.startSizePx?.toDp()
-                                }
-                            }
-                        } else {
-                            null
-                        }
-                    }
                     val wideCanopyMaxWidth = resolveOrbitalWideCanopyMaxWidth(
                         splitMode = state.splitMode,
                         viewportWidthDp = state.viewportWidthDp,
                         startInset = startInset,
                         horizontalPadding = panelGap * 2,
                         isSplitCockpitOpen = state.isSplitCockpitOpen,
-                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        bookLeadingPaneWidthDp = if (state.splitMode == SplitCockpitMode.BOOK) {
+                            bookLeadingPaneWidthDp
+                        } else {
+                            null
+                        },
                     )
                     Box(
                         modifier = Modifier
@@ -7306,16 +7333,33 @@ private fun OrbitalHudShell(
             } else {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
+                        .align(if (bookLeadingPaneWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
+                        .then(
+                            if (bookLeadingPaneWidthDp != null) {
+                                Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .fillMaxWidth()
                         .onSizeChanged { canopyHeightPx = it.height }
-                        .safeTopBarPadding()
+                        .then(
+                            if (bookLeadingPaneWidthDp != null) {
+                                Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Start)
+                            } else {
+                                Modifier.safeTopBarPadding()
+                            },
+                        )
                         .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                 ) {
                     orbitalCanopy(Modifier)
                 }
                 if (!imeVisible) {
-                    orbitalDock(Modifier.align(Alignment.BottomCenter))
+                    orbitalDock(
+                        Modifier.align(
+                            if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter,
+                        ),
+                    )
                 }
             }
             val snackbarWindowInsets = when {
