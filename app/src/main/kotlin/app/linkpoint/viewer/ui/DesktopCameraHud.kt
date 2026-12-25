@@ -294,7 +294,7 @@ internal fun DesktopCameraHud(
     ThemedHudSurface(
         modifier = panelModifier,
         shapeOverride = hudChrome.panelShape,
-        shadowElevationOverride = if (isSharpBevel) null else hudChrome.shadowElevation,
+        shadowElevationOverride = if (isSharpBevel) null else 0.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -328,8 +328,8 @@ internal fun DesktopCameraHud(
                             onClose()
                         },
                         modifier = Modifier.testTag("desktop_camera_hud_close"),
-                        minWidth = HUD_MIN_TOUCH_TARGET,
-                        minHeight = HUD_MIN_TOUCH_TARGET,
+                        minWidth = buttonMinSize,
+                        minHeight = buttonMinSize,
                         chromeTestTag = "desktop_camera_hud_close_orb",
                         sound = UiInteractionSound.DRAWER_CLOSE,
                     )
@@ -354,13 +354,13 @@ internal fun DesktopCameraHud(
                         },
                         sound = UiInteractionSound.DRAWER_CLOSE,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_close"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(16.dp * clampedHudScale),
                         )
                     }
                 }

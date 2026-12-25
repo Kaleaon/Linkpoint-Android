@@ -174,6 +174,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.EVENT_ICS_GROUP_HEADER -> R.string.event_ics_group_header
         ViewerHostStringKey.EVENT_ICS_GROUP_NOTICE_DEFAULT_SUMMARY -> R.string.event_ics_group_notice_default_summary
         ViewerHostStringKey.EVENT_ICS_VALARM_DESCRIPTION -> R.string.event_ics_valarm_description
+        ViewerHostStringKey.EVENT_READY_KIT_INVITE_MESSAGE_DEFAULT -> R.string.event_ready_kit_invite_message_default
+        ViewerHostStringKey.EVENT_READY_KIT_INVITE_MESSAGE_WITH_TITLE -> R.string.event_ready_kit_invite_message_with_title
+        ViewerHostStringKey.EVENT_READY_KIT_MISSING_LOOK_NOTICE -> R.string.event_ready_kit_missing_look_notice
+        ViewerHostStringKey.EVENT_READY_KIT_MISSING_OUTFIT_NOTICE -> R.string.event_ready_kit_missing_outfit_notice
+        ViewerHostStringKey.EVENT_REMINDER_ACTION_LAUNCH_READY_KIT -> R.string.event_reminder_action_launch_ready_kit
         ViewerHostStringKey.EVENT_REMINDER_ACTION_SNOOZE_10_MIN -> R.string.event_reminder_action_snooze_10_min
         ViewerHostStringKey.EVENT_REMINDER_ACTION_TELEPORT_NOW -> R.string.event_reminder_action_teleport_now
         ViewerHostStringKey.EVENT_REMINDER_NOTIFICATION_BODY -> R.string.event_reminder_notification_body

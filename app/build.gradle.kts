@@ -26,6 +26,7 @@ import app.linkpoint.buildlogic.configureTestSharding
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import app.linkpoint.buildlogic.isImportBuild
+import app.linkpoint.buildlogic.resolveConfiguredExcludeRoborazzi
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredRoborazziOnly
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
@@ -527,6 +528,7 @@ android {
             ?: "1536m"
     val configuredAppTestShard = resolveConfiguredTestShard(providers)
     val appRoborazziOnly = resolveConfiguredRoborazziOnly(providers)
+    val appExcludeRoborazzi = resolveConfiguredExcludeRoborazzi(providers)
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -534,7 +536,11 @@ android {
         unitTests.all { test ->
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
-            configureRoborazziOnlyFiltering(test, appRoborazziOnly)
+            configureRoborazziOnlyFiltering(
+                test = test,
+                roborazziOnly = appRoborazziOnly,
+                excludeRoborazzi = appExcludeRoborazzi,
+            )
             configureTestSharding(test, configuredAppTestShard)
             test.maxHeapSize = appTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
@@ -792,7 +798,6 @@ dependencies {
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.filament.android)
-    implementation(libs.filamat.android)
     implementation(libs.stream.webrtc.android)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)

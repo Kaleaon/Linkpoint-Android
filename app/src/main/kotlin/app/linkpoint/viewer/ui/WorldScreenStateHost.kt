@@ -252,6 +252,8 @@ internal class WorldScreenState(
     var onOpenWorldMap: () -> Unit = {}
     var isSplitCockpitDocked by mutableStateOf(false)
     var isDesktopFloatersActive by mutableStateOf(false)
+    var desktopFloaterFocused by mutableStateOf(false)
+    var desktopModalOverlayOpen by mutableStateOf(false)
     var onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null
     var viewportFocusReturnNonce by mutableIntStateOf(0)
     var onFirstViewportFrameReady: () -> Unit = {}
@@ -715,7 +717,8 @@ internal class WorldScreenState(
         classifiedInspectorState != null ||
         eventInspectorState != null ||
         activeTeleport != null ||
-        activeError != null
+        activeError != null ||
+        desktopModalOverlayOpen
     val worldInputOverlaySuppressed: Boolean get() = resolveWorldInputOverlaySuppressed(
         anyOverlayOpen = anyOverlayOpen,
         theaterCockpitActive = theaterCockpitActive,
@@ -729,6 +732,7 @@ internal class WorldScreenState(
         anyOverlayOpen = anyOverlayOpen,
         textInputFocused = textInputFocused,
         imeVisible = imeVisible,
+        desktopFloaterFocused = desktopFloaterFocused,
         windowHasFocus = windowHasFocus && windowInfo.isWindowFocused,
     )
     val dockedPanelOpen: Boolean get() = isDockedViewportPanelOpen(activeTool, camControlsExpanded)
@@ -979,7 +983,7 @@ internal class WorldScreenState(
 
     fun requestViewportFocus(clearComposeFocus: Boolean = false) {
         if (clearComposeFocus) {
-            focusManager.clearFocus()
+            focusManager.clearFocus(force = true)
         }
         composeHudFocused = false
         surfaceHasViewFocus = true
@@ -988,7 +992,7 @@ internal class WorldScreenState(
             sv.requestFocus()
         }
         sv.post {
-            if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+            if (sv.isAttachedToWindow && sv.isVisible && !anyOverlayOpen && !composeHudFocused && !desktopFloaterFocused && !host.worldInput.textInputFocused) {
                 sv.requestFocus()
             }
         }
@@ -2554,6 +2558,10 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     macroStripObstacleBounds: HudRect? = null,
     extraFixedObstacles: List<HudRect> = emptyList(),
     keypadActive: Boolean = false,
+    desktopCameraHudActive: Boolean = false,
+    macroStripActive: Boolean = false,
+    voiceCaptionsActive: Boolean = liveCaptionHeightPx > 0,
+    hopItineraryActive: Boolean = false,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
     val activeOrientation = Hud2dLayoutOrientation.fromViewport(
         viewportWidthDp = viewportWidthDp.value,
@@ -2568,7 +2576,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     val activeSpecs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(Hud2dClusterId.entries.size)
     val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + extraFixedObstacles.size + 2)
     fixedObstacles.addAll(extraFixedObstacles)
-    if (!hud2dEditLayoutMode && macroStripObstacleBounds != null && macroStripObstacleBounds.width > 0f && macroStripObstacleBounds.height > 0f) {
+    if (!macroStripActive && macroStripObstacleBounds != null && macroStripObstacleBounds.width > 0f && macroStripObstacleBounds.height > 0f) {
         fixedObstacles.add(macroStripObstacleBounds)
     }
     if (activeTopBanner != null && !effectiveOneHandedMode.isActive && topBannerLayout != null) {
@@ -2598,7 +2606,15 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
 
             Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
 
-            Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || liveCaptionHeightPx > 0 || hud2dEditLayoutMode
+            Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || hud2dEditLayoutMode
+
+            Hud2dClusterId.DESKTOP_CAMERA_HUD -> desktopCameraHudActive
+
+            Hud2dClusterId.MACRO_STRIP -> macroStripActive
+
+            Hud2dClusterId.VOICE_CAPTIONS -> voiceCaptionsActive
+
+            Hud2dClusterId.HOP_ITINERARY -> hopItineraryActive
         }
         if (!isClusterActive) continue
         val measured = hud2dClusterSizesDp[clusterId]

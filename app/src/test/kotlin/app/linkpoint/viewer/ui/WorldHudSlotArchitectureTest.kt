@@ -896,7 +896,7 @@ class WorldHudSlotArchitectureTest {
             phoneChips,
         )
         assertEquals(
-            phoneChips.map { it.estimatedWidthDp },
+            phoneChips.map { it.estimatedWidthDp() },
             DEFAULT_TOP_START_CHIP_WIDTHS_DP,
         )
 
@@ -911,9 +911,53 @@ class WorldHudSlotArchitectureTest {
             tabletChips,
         )
         assertEquals(
-            tabletChips.map { it.estimatedWidthDp },
+            tabletChips.map { it.estimatedWidthDp() },
             DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP,
         )
+
+        val compactWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.COMPACT,
+        )
+        val standardWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.STANDARD,
+        )
+        val comfortableWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.COMFORTABLE,
+        )
+        val scaledWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.COMFORTABLE,
+            fontScale = 1.3f,
+        )
+        for (i in compactWidths.indices) {
+            assertTrue(compactWidths[i] < standardWidths[i])
+            assertTrue(standardWidths[i] < comfortableWidths[i])
+            assertTrue(comfortableWidths[i] < scaledWidths[i])
+        }
+
+        for (profile in app.linkpoint.viewer.theme.DensityProfile.entries) {
+            val portrait = WorldHudSlotLayout.defaultChromeCoverageFraction(
+                viewportWidthDp = 390f,
+                viewportHeightDp = 844f,
+                densityProfile = profile,
+            )
+            assertTrue(
+                "Expected default HUD chrome coverage <= 15% on 390x844dp under $profile, got ${portrait * 100f}%",
+                portrait <= 0.15f,
+            )
+            val landscape = WorldHudSlotLayout.defaultChromeCoverageFraction(
+                viewportWidthDp = 844f,
+                viewportHeightDp = 390f,
+                densityProfile = profile,
+            )
+            assertTrue(
+                "Expected default HUD chrome coverage <= 15% on 844x390dp under $profile, got ${landscape * 100f}%",
+                landscape <= 0.15f,
+            )
+        }
 
         val viewports = listOf(
             360f to 800f,

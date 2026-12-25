@@ -49,6 +49,7 @@ fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionController = 
 fun ViewerHost.setVoiceLiveCaptionsEnabled(enabled: Boolean) {
     prefs.voiceLiveCaptionsEnabled = enabled
     voiceLiveCaptions.setEnabled(enabled)
+    syncVoiceLiveCaptionsVisibility(enabled)
 }
 
 fun ViewerHost.setVoiceLiveCaptionsTranslationEnabled(enabled: Boolean) {

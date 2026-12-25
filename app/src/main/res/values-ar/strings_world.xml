@@ -3268,19 +3268,29 @@
     <string name="world_inline_cam_orbit_cd">تبديل الكاميرا إلى الوضع المداري</string>
     <string name="world_inline_gfx_battery_cd">وضع البطارية: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_battery_full">كامل</string>
+    <string name="world_inline_gfx_battery_full_simple">طاقة كاملة</string>
     <string name="world_inline_gfx_battery_label">البطارية</string>
     <string name="world_inline_gfx_battery_saver">توفير</string>
+    <string name="world_inline_gfx_battery_saver_simple">وضع التوفير</string>
     <string name="world_inline_gfx_draw_cd">مسافة العرض: %1$s. انقر للتبديل.</string>
+    <string name="world_inline_gfx_draw_cd_simple">مسافة الرؤية: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_draw_label">المدى</string>
+    <string name="world_inline_gfx_draw_label_simple">مسافة الرؤية</string>
     <string name="world_inline_gfx_fps_cd">حد معدل الإطارات: %1$s. انقر للتبديل.</string>
+    <string name="world_inline_gfx_fps_cd_simple">معدل الإطارات: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
+    <string name="world_inline_gfx_fps_label_simple">معدل الإطارات</string>
     <string name="world_inline_gfx_quality_cd">جودة الرسوميات: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_quality_label">الجودة</string>
+    <string name="world_inline_gfx_quality_label_simple">الرسوميات</string>
     <string name="world_inline_gfx_shadows_all">الكل</string>
+    <string name="world_inline_gfx_shadows_all_simple">الكل</string>
     <string name="world_inline_gfx_shadows_cd">الظلال: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_shadows_label">الظلال</string>
     <string name="world_inline_gfx_shadows_off">إيقاف</string>
+    <string name="world_inline_gfx_shadows_off_simple">معطّل</string>
     <string name="world_inline_gfx_shadows_sun">الشمس</string>
+    <string name="world_inline_gfx_shadows_sun_simple">الشمس</string>
     <string name="world_inline_subview_cam_cd">إعدادات الكاميرا المسبقة</string>
     <string name="world_inline_subview_gfx_cd">عناصر التحكم السريع بالرسوميات</string>
     <string name="world_inspect_attachments_blacklist">القائمة السوداء</string>
@@ -3389,6 +3399,7 @@
     <string name="world_lag_meter_cause_telemetry_no_sample">في انتظار بيانات قياس المحاكي.</string>
     <string name="world_lag_meter_cause_telemetry_stale">بيانات القياس قديمة (%1$s)؛ قد تتأخر تحديثات المحاكي.</string>
     <string name="world_lag_meter_client_chip">العميل %1$s</string>
+    <string name="world_lag_meter_client_chip_simple">معدل الإطارات %1$s</string>
     <string name="world_lag_meter_client_details">نداءات الرسم %1$s · %2$s ألف مثلث · مرسوم %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">توقيت p50 %1$s · p95 %2$s · أفاتار %3$d</string>
     <plurals name="world_lag_meter_client_pending">
@@ -3406,6 +3417,7 @@
     <string name="world_lag_meter_fps_value">%1$s إ/ث</string>
     <string name="world_lag_meter_hidden_state">مقياس التأخير مخفي</string>
     <string name="world_lag_meter_network_chip">الشبكة %1$s</string>
+    <string name="world_lag_meter_network_chip_simple">الاتصال %1$s</string>
     <string name="world_lag_meter_network_summary">الاستجابة %1$s · فقدان الحزم %2$s</string>
     <string name="world_lag_meter_region_fallback">هذه المنطقة</string>
     <string name="world_lag_meter_section_causes">سبب التأخير</string>
@@ -3413,6 +3425,7 @@
     <string name="world_lag_meter_section_network">الشبكة</string>
     <string name="world_lag_meter_section_simulator">المحاكي</string>
     <string name="world_lag_meter_server_chip">الخادم %1$s</string>
+    <string name="world_lag_meter_server_chip_simple">المنطقة %1$s</string>
     <string name="world_lag_meter_severity_critical">حرج</string>
     <string name="world_lag_meter_severity_normal">طبيعي</string>
     <string name="world_lag_meter_severity_unknown">غير معروف</string>
@@ -3748,6 +3761,7 @@
         <item quantity="many">الخريطة المصغرة · الشمال للأعلى · %1$d مقيمًا بالجوار</item>
         <item quantity="other">الخريطة المصغرة · الشمال للأعلى · %1$d مقيم بالجوار</item>
     </plurals>
+    <string name="world_map_mini_status_north_up">الخريطة المصغرة · الشمال للأعلى</string>
     <string name="world_map_mini_title">الخريطة المصغرة · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · التنقل نشط</string>
     <string name="world_map_no_regions_found">لا توجد مناطق على الانترنت وجدت مطابقة \"%1$s\".</string>
@@ -3847,6 +3861,8 @@
     <string name="world_map_tile_current_region">%1$s، المنطقة الحالية</string>
     <string name="world_map_tile_named">%1$s، الشبكة %2$d، %3$d</string>
     <string name="world_map_tile_offline_water">مربع ماء غير متصل عند %1$d، %2$d</string>
+    <string name="world_map_tile_status_cdn_unreachable">تعذر الوصول إلى خادم مربعات الخريطة · وضع الشبكة الاحتياطي</string>
+    <string name="world_map_tile_status_live">مربع خريطة SL مباشر · z%1$d</string>
     <string name="world_map_tile_unnamed">منطقة عند الشبكة %1$d، %2$d</string>
     <string name="world_map_waiting_region_data">بانتظار بيانات المنطقة.</string>
     <string name="world_media_filter_action_add">إضافة</string>
@@ -5044,6 +5060,19 @@
     <string name="world_sound_world_master_note">يكتم الصوت ثلاثي الأبعاد وموسيقى ووسائط القطعة. تبقى نغمات الواجهة مستقلة.</string>
     <string name="world_sound_world_master_percent">رئيسي العالم %1$d%%</string>
     <string name="world_sound_world_master_volume">مستوى الصوت الرئيسي للعالم</string>
+    <plurals name="world_stats_simple_avatars">
+        <item quantity="zero">لا يوجد أشخاص بالجوار (%1$d)%2$s</item>
+        <item quantity="one">شخص واحد بالجوار (%1$d)%2$s</item>
+        <item quantity="two">شخصان بالجوار (%1$d)%2$s</item>
+        <item quantity="few">%1$d أشخاص بالجوار%2$s</item>
+        <item quantity="many">%1$d شخصًا بالجوار%2$s</item>
+        <item quantity="other">%1$d شخص بالجوار%2$s</item>
+    </plurals>
+    <string name="world_stats_simple_battery_saver_suffix">" · وضع التوفير"</string>
+    <string name="world_stats_simple_fps_measuring">جارٍ قياس معدل الإطارات…</string>
+    <string name="world_stats_simple_fps_summary">%1$s (%2$d إطار/ث)%3$s</string>
+    <string name="world_stats_simple_loading">جارٍ تحميل تفاصيل المشهد…</string>
+    <string name="world_stats_simple_shadows_suffix">" · الظلال مفعّلة"</string>
     <string name="world_target_picker_close_cd">إغلاق منتقي الأهداف</string>
     <string name="world_target_picker_empty_all">لا توجد أفاتارات أو كائنات قريبة ضمن %1$s.</string>
     <string name="world_target_picker_empty_avatars">لا توجد أفاتارات قريبة ضمن %1$s.</string>
@@ -5055,6 +5084,9 @@
     <string name="world_target_picker_title">اختر هدفاً</string>
     <string name="world_target_picker_type_avatar">أفاتار</string>
     <string name="world_target_picker_type_object">كائن</string>
+    <string name="world_telemetry_health_heavy">ثقيل</string>
+    <string name="world_telemetry_health_moderate">متوسط</string>
+    <string name="world_telemetry_health_smooth">سلس</string>
     <string name="world_teleport_destination_fallback">الوجهة</string>
     <string name="world_teleport_failed_destination">فشل الانتقال الفوري · %1$s</string>
     <string name="world_teleport_history_collapse_cd">طي قائمة مواقع الانتقال الفوري الأخيرة</string>

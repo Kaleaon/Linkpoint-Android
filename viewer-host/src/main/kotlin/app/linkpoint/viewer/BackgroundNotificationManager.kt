@@ -144,6 +144,19 @@ class NotificationIdAllocator {
         addAll(dynamicIds.values)
     }
 
+    @Synchronized
+    fun allAssignedIdsExcludingPrefix(excludedPrefix: String): Set<Int> = buildSet {
+        add(LOCAL_CHAT_NOTIFICATION_ID)
+        add(WORLD_ALERTS_NOTIFICATION_ID)
+        add(INVENTORY_OFFERS_NOTIFICATION_ID)
+        add(RADAR_ALERTS_NOTIFICATION_ID)
+        for ((key, id) in dynamicIds) {
+            if (!key.startsWith(excludedPrefix)) {
+                add(id)
+            }
+        }
+    }
+
     companion object {
         /** Ongoing [ViewerService] notification ID; never allocated or cancelled here. */
         const val FOREGROUND_SERVICE_NOTIFICATION_ID = 1
@@ -1772,6 +1785,34 @@ class BackgroundNotificationManager constructor(
         }
     }
 
+    /**
+     * Clears primary-session background notifications while preserving companion alt unread
+     * conversations, deduplication keys, alert cooldowns, and [ViewerService] ID `1`.
+     */
+    fun cancelPrimaryBackgroundNotifications(clearPendingReplies: Boolean = true) {
+        foregroundCleanup.cancel()
+        val idsToCancel = store.clearConversationsExcludingPrefix(COMPANION_KEY_PREFIX)
+            .filter {
+                it != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID &&
+                    it != NotificationIdAllocator.SUMMARY_NOTIFICATION_ID
+            }
+        synchronized(seenWorldAlertKeys) {
+            val _ = seenWorldAlertKeys.removeAll { !it.startsWith(COMPANION_KEY_PREFIX) }
+        }
+        synchronized(lastAlertTimeByConversation) {
+            val _ = lastAlertTimeByConversation.keys.removeAll { !it.startsWith(COMPANION_KEY_PREFIX) }
+        }
+        if (clearPendingReplies) {
+            clearTrackedDirectReplies()
+        }
+        notificationIpcQueue.enqueue {
+            for (id in idsToCancel) {
+                poster.cancel(id)
+            }
+            syncSummaryNow()
+        }
+    }
+
     /** Called on logout, disconnect, or account switch. Never cancels [ViewerService] ID `1`. */
     fun cancelAllBackgroundNotifications(clearPendingReplies: Boolean = true) {
         foregroundCleanup.cancel()
@@ -2665,6 +2706,9 @@ class BackgroundNotificationManager constructor(
         synchronized(seenWorldAlertKeys) {
             val _ = seenWorldAlertKeys.removeAll { it.startsWith(prefix) }
         }
+        synchronized(lastAlertTimeByConversation) {
+            val _ = lastAlertTimeByConversation.keys.removeAll { it.startsWith(prefix) }
+        }
         notificationIpcQueue.enqueue {
             for (id in idsToCancel) {
                 if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
@@ -3117,10 +3161,12 @@ class BackgroundNotificationManager constructor(
         /** All retired legacy channel IDs deleted once on startup so Android Settings shows only 5 channels. */
         val LEGACY_CHANNEL_IDS: List<String> = RETIRED_LEGACY_CHANNEL_IDS + LEGACY_UNVERSIONED_CHANNEL_IDS
 
+        const val COMPANION_KEY_PREFIX = "companion:"
+
         fun privateImKey(targetId: UUID): String = "im:$targetId"
         fun conferenceChatKey(sessionId: UUID): String = "conference:$sessionId"
         fun groupChatKey(groupId: UUID): String = "group:$groupId"
-        fun companionPrefix(accountScope: String): String = "companion:$accountScope:"
+        fun companionPrefix(accountScope: String): String = "$COMPANION_KEY_PREFIX$accountScope:"
         fun companionImKey(accountScope: String, targetId: UUID): String = "companion:$accountScope:im:$targetId"
         fun companionImNameKey(accountScope: String, senderName: String): String = "companion:$accountScope:im:name:${senderName.lowercase(Locale.ROOT)}"
         fun companionGroupNoticeKey(accountScope: String, groupId: UUID): String = "companion:$accountScope:group:$groupId"

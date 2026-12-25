@@ -38,7 +38,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -972,7 +971,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .alpha(if (replacementDisabled) 0.42f else 1f),
+                    .themedEnabledState(!replacementDisabled),
             ) {
                 LinkManagerItemCard(
                     label = stringResource(R.string.link_manager_replacement_item),

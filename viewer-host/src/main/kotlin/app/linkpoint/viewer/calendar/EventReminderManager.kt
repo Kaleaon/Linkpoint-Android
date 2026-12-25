@@ -56,6 +56,67 @@ enum class ReminderLeadTime(val minutes: Int) {
     }
 }
 
+/**
+ * Optional inline preparation kit attached to a [ScheduledEventReminder]:
+ * an outfit folder to equip, a saved Phototools look preset to apply, up to
+ * [MAX_INVITE_FRIENDS] friend UUIDs to invite after arrival, and an opt-in
+ * offline SLURL IM toggle.
+ */
+@Serializable
+data class EventReadyKit(
+    val outfitFolderId: String? = null,
+    val outfitLabel: String? = null,
+    val lookPresetId: String? = null,
+    val lookPresetName: String? = null,
+    val inviteFriendIds: List<String> = emptyList(),
+    val sendOfflineSlurl: Boolean = false,
+) {
+    val isEmpty: Boolean
+        get() = outfitFolderId.isNullOrBlank() &&
+            lookPresetId.isNullOrBlank() &&
+            inviteFriendIds.isEmpty()
+
+    /**
+     * Returns a normalized copy enforcing trimmed fields, deduplicated friend UUIDs capped at
+     * [MAX_INVITE_FRIENDS], and `null` when no kit actions are configured.
+     */
+    fun sanitized(): EventReadyKit? {
+        val cleanOutfitId = outfitFolderId?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanOutfitLabel = if (cleanOutfitId != null) {
+            outfitLabel?.trim()?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        val cleanPresetId = lookPresetId?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanPresetName = if (cleanPresetId != null) {
+            lookPresetName?.trim()?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        val cleanFriends = inviteFriendIds
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_INVITE_FRIENDS)
+            .toList()
+        val cleanSendOffline = sendOfflineSlurl && cleanFriends.isNotEmpty()
+        val normalized = EventReadyKit(
+            outfitFolderId = cleanOutfitId,
+            outfitLabel = cleanOutfitLabel,
+            lookPresetId = cleanPresetId,
+            lookPresetName = cleanPresetName,
+            inviteFriendIds = cleanFriends,
+            sendOfflineSlurl = cleanSendOffline,
+        )
+        return normalized.takeUnless { it.isEmpty }
+    }
+
+    companion object {
+        const val MAX_INVITE_FRIENDS: Int = 20
+    }
+}
+
 /** Persisted local teleport reminder for a Second Life event or tracked rent lease. */
 data class ScheduledEventReminder(
     val id: String,
@@ -77,7 +138,12 @@ data class ScheduledEventReminder(
     val seriesId: String = "",
     val stageIndex: Int = 0,
     val recurrenceIntervalMs: Long = 0L,
+    val readyKit: EventReadyKit? = null,
 ) {
+    /** True when this reminder carries at least one configured [EventReadyKit] action. */
+    val hasReadyKit: Boolean
+        get() = readyKit != null && !readyKit.isEmpty
+
     /** Rolls a recurring reminder forward by whole multiples of [recurrenceIntervalMs] past [nowMs]. */
     fun rolledOverPast(nowMs: Long): ScheduledEventReminder {
         if (recurrenceIntervalMs <= 0L || endTimeUtcMs > nowMs) return this
@@ -118,6 +184,7 @@ data class ScheduledEventReminder(
             seriesId = seriesId.takeIf { it.isNotBlank() },
             stageIndex = stageIndex,
             recurrenceIntervalMs = recurrenceIntervalMs,
+            readyKit = readyKit?.sanitized(),
         ),
     ).jsonObject
 
@@ -151,6 +218,7 @@ data class ScheduledEventReminder(
             val seriesId: String? = null,
             val stageIndex: Int = 0,
             val recurrenceIntervalMs: Long = 0L,
+            val readyKit: EventReadyKit? = null,
         )
 
         fun fromJson(obj: JsonObject): ScheduledEventReminder? {
@@ -185,6 +253,7 @@ data class ScheduledEventReminder(
                 seriesId = dto.seriesId.orEmpty().trim(),
                 stageIndex = dto.stageIndex.coerceAtLeast(0),
                 recurrenceIntervalMs = dto.recurrenceIntervalMs.coerceAtLeast(0L),
+                readyKit = dto.readyKit?.sanitized(),
             )
         }
 
@@ -192,10 +261,12 @@ data class ScheduledEventReminder(
             draft: CalendarEventDraft,
             leadTime: ReminderLeadTime,
             nowMs: Long = System.currentTimeMillis(),
+            readyKit: EventReadyKit? = null,
         ): ScheduledEventReminder = fromDraftMinutes(
             draft = draft,
             leadTimeMinutes = leadTime.minutes,
             nowMs = nowMs,
+            readyKit = readyKit,
         )
 
         fun fromDraftMinutes(
@@ -206,6 +277,7 @@ data class ScheduledEventReminder(
             seriesId: String = "",
             stageIndex: Int = 0,
             recurrenceIntervalMs: Long = 0L,
+            readyKit: EventReadyKit? = null,
         ): ScheduledEventReminder {
             val safeLead = leadTimeMinutes.coerceAtLeast(1)
             val desiredTrigger = draft.startTimeUtcMs - safeLead * 60_000L
@@ -228,6 +300,7 @@ data class ScheduledEventReminder(
                 seriesId = seriesId.trim(),
                 stageIndex = stageIndex.coerceAtLeast(0),
                 recurrenceIntervalMs = recurrenceIntervalMs.coerceAtLeast(0L),
+                readyKit = readyKit?.sanitized(),
             )
         }
     }

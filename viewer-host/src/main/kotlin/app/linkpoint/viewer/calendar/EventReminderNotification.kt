@@ -47,6 +47,9 @@ object EventReminderNotification {
     /** Intent extra carrying the reminder's canonical grid scope so cross-grid teleports require confirmation. */
     const val EXTRA_REMINDER_GRID_SCOPE = "event_reminder_grid_scope"
 
+    /** Intent extra carrying the persisted reminder ID so taps can launch an attached [EventReadyKit]. */
+    const val EXTRA_REMINDER_ID = "event_reminder_id"
+
     fun notificationIdFor(reminder: ScheduledEventReminder): Int = notificationIdFor(reminder.id, reminder.numericId)
 
     fun notificationIdFor(reminderId: String, numericId: Int = 0): Int = if (numericId > 0) {
@@ -270,6 +273,9 @@ object EventReminderNotification {
             if (reminder.gridScope.isNotBlank()) {
                 putExtra(EXTRA_REMINDER_GRID_SCOPE, reminder.gridScope)
             }
+            if (reminder.id.isNotBlank()) {
+                putExtra(EXTRA_REMINDER_ID, reminder.id)
+            }
         }
         return PendingIntent.getActivity(
             context,
@@ -342,6 +348,13 @@ object EventReminderNotification {
             canPostPromoted &&
             remainingMs > 0L
 
+        val primaryActionLabel = localized.getString(
+            if (reminder.hasReadyKit) {
+                ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_LAUNCH_READY_KIT)
+            } else {
+                ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_TELEPORT_NOW)
+            },
+        )
         val builder = NotificationCompat.Builder(localized, channelId)
             .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
             .setContentTitle(reminder.title)
@@ -352,7 +365,7 @@ object EventReminderNotification {
             .setContentIntent(teleportPi)
             .addAction(
                 android.R.drawable.ic_menu_directions,
-                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_REMINDER_ACTION_TELEPORT_NOW)),
+                primaryActionLabel,
                 teleportPi,
             )
             .addAction(

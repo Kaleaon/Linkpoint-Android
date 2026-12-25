@@ -223,6 +223,26 @@ class UnreadNotificationStore(
     }
 
     @Synchronized
+    fun clearConversationsExcludingPrefix(excludedPrefix: String): Set<Int> {
+        val ids = LinkedHashSet<Int>()
+        val _ = ids.addAll(allocator.allAssignedIdsExcludingPrefix(excludedPrefix))
+        val iter = conversations.entries.iterator()
+        while (iter.hasNext()) {
+            val (key, convo) = iter.next()
+            if (!key.startsWith(excludedPrefix)) {
+                val _ = ids.add(convo.notificationId)
+                iter.remove()
+            }
+        }
+        conversations.values.forEach {
+            val _ = ids.remove(it.notificationId)
+        }
+        val _ = ids.remove(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID)
+        val _ = ids.remove(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID)
+        return ids
+    }
+
+    @Synchronized
     fun clearAll(): Set<Int> {
         val ids = LinkedHashSet<Int>()
         val _ = ids.addAll(allocator.allAssignedIds())

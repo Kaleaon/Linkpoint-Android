@@ -426,6 +426,72 @@ class BoundedRenderCachesTest {
     }
 
     @Test
+    fun `activeRenderEngineRegistry dispatches invalidateGpuCaches to GpuCacheInvalidatable secondary renderers while skipping plain RenderMemoryTrimmable`() {
+        val registry = ActiveRenderEngineRegistry()
+        val worldEngine = RecordingRenderEngine(RenderEngineBackend.FILAMENT)
+        val plainTrimmableTrims = CopyOnWriteArrayList<app.linkpoint.core.MemoryTrimTier>()
+        val plainTrimmable = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: app.linkpoint.core.MemoryTrimTier) {
+                val _ = plainTrimmableTrims.add(tier)
+            }
+        }
+        val secondaryInvalidations = CopyOnWriteArrayList<Triple<Boolean, Boolean, Boolean>>()
+        val secondaryRenderer = object : RenderMemoryTrimmable, GpuCacheInvalidatable {
+            override fun trimMemory(tier: app.linkpoint.core.MemoryTrimTier) = Unit
+
+            override fun invalidateGpuCaches(
+                flushTextures: Boolean,
+                flushGeometry: Boolean,
+                flushMedia: Boolean,
+            ) {
+                val _ = secondaryInvalidations.add(Triple(flushTextures, flushGeometry, flushMedia))
+            }
+        }
+
+        registry.register(worldEngine)
+        registry.register(plainTrimmable)
+        registry.register(secondaryRenderer)
+
+        assertTrue(
+            registry.dispatchInvalidateGpuCaches(
+                flushTextures = true,
+                flushGeometry = false,
+                flushMedia = true,
+            ),
+        )
+        assertEquals(
+            listOf(
+                PendingGpuCacheFlushSignal.Request(
+                    flushTextures = true,
+                    flushGeometry = false,
+                    flushMedia = true,
+                ),
+            ),
+            worldEngine.flushCalls,
+        )
+        assertEquals(listOf(Triple(true, false, true)), secondaryInvalidations)
+        assertTrue(plainTrimmableTrims.isEmpty())
+
+        // Unregistering world engine leaves only secondary + plain trimmable: secondary still receives invalidations.
+        registry.unregister(worldEngine)
+        assertTrue(
+            registry.dispatchInvalidateGpuCaches(
+                flushTextures = false,
+                flushGeometry = true,
+                flushMedia = false,
+            ),
+        )
+        assertEquals(
+            listOf(Triple(true, false, true), Triple(false, true, false)),
+            secondaryInvalidations,
+        )
+
+        // Once only plain RenderMemoryTrimmable remains, dispatchInvalidateGpuCaches returns false.
+        registry.unregister(secondaryRenderer)
+        assertFalse(registry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true))
+    }
+
+    @Test
     fun `activeRenderEngineRegistry broadcasts to world and overlay renderers and preserves world engine after overlay disposal`() {
         val registry = ActiveRenderEngineRegistry()
         val expectedEye = app.linkpoint.core.scene.Vec3(128f, 64f, 32f)

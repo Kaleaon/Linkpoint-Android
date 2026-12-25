@@ -739,8 +739,10 @@ object InventoryActionLogic {
         isMandatory = isMandatory,
     )
 
-    /** Standard alpha for enabled (`1f`) vs. disabled (`0.5f`) outfit action rows. */
-    fun outfitActionAlpha(enabled: Boolean): Float = if (enabled) 1f else 0.5f
+    /** Standard alpha for enabled (`1f`) vs. disabled (`0.45f`, matching `ThemedControlStateTokens.DISABLED_ALPHA`) outfit action rows. */
+    fun outfitActionAlpha(enabled: Boolean): Float = if (enabled) 1f else DISABLED_ACTION_ALPHA
+
+    private const val DISABLED_ACTION_ALPHA: Float = 0.45f
 
     /** Encodes an SL attachment point ID with the `0x80` Add flag when [add] is true. */
     fun encodeAttachmentPoint(attachmentPt: Int, add: Boolean): Int {

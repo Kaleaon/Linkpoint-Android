@@ -106,6 +106,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -666,6 +667,8 @@ fun PlacesDrawer(
                 )
             },
             scrollableBody = false,
+            compactHeightScrollAdaptive = effectiveTab == PlacesTab.DESTINATIONS,
+            compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 160.dp,
             embeddedInSheet = true,
             fillHeight = panelFillHeight,
             applyReadingMeasure = !isFullWidth,
@@ -879,7 +882,7 @@ fun PlacesDrawer(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(
                                         text = goLabel,
                                         maxLines = 1,
@@ -1451,7 +1454,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             text = stringResource(
                                 if (favoritesReorderMode) {
@@ -1695,7 +1698,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         text = stringResource(R.string.world_places_create_folder_button),
                         maxLines = 1,
@@ -1891,12 +1894,12 @@ private fun ColumnScope.PlacesLandmarksTabContent(
     }
     val favoritesOrderStrip: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp)
+                    .padding(top = LocalLinkpointDensity.current.compactSpacing)
                     .testTag("places_landmarks_favorites_order_strip"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1926,7 +1929,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                                     color = cs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                                 )
                             }
                         }
@@ -2173,7 +2176,7 @@ private fun ColumnScope.PlacesHistoryTabContent(
                         title = headerLabel,
                         fillMaxWidth = true,
                         modifier = Modifier
-                            .padding(top = 4.dp, bottom = 2.dp, start = 4.dp)
+                            .padding(top = LocalLinkpointDensity.current.microSpacing, bottom = 2.dp, start = LocalLinkpointDensity.current.microSpacing)
                             .testTag("places_history_section_${section.bucket.name.lowercase()}"),
                     )
                 }
@@ -2298,7 +2301,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(
                         text = stringResource(R.string.dest_guide_open_grid_search),
                         maxLines = 1,
@@ -2320,7 +2323,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(
                         text = stringResource(R.string.dest_guide_open_teleport),
                         maxLines = 1,
@@ -2330,6 +2333,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             }
         }
     } else {
+        val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
         DestinationsGuidePane(
             host = host,
             activeGrid = activeGrid,
@@ -2344,7 +2348,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             backButtonTestTag = "places_destinations_back_icon",
             reloadButtonTestTag = "places_destinations_reload_icon",
             webViewTestTag = "places_destinations_webview",
-            headerContent = if (!isCompactHeight) {
+            headerContent = if (!isCompactHeight || unifiedScroll) {
                 { headerContent() }
             } else {
                 null
@@ -2352,16 +2356,15 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             footerContent = {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = onToggleDestinationsExpanded,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("places_destinations_open_fullscreen"),
                     ) {
@@ -2374,7 +2377,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             text = stringResource(
                                 if (destinationsExpanded) {
@@ -2399,7 +2402,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             text = stringResource(R.string.world_places_destinations_reload),
                             maxLines = 1,
@@ -2931,7 +2934,7 @@ internal fun PlacesLandmarkRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             PlacesLandmarkCardHeader(
@@ -2998,7 +3001,7 @@ private fun PlacesLandmarkActionFooter(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
             Text(
                 text = stringResource(R.string.world_map_landmarks_teleport),
                 maxLines = 1,
@@ -3018,7 +3021,7 @@ private fun PlacesLandmarkActionFooter(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
             Text(
                 text = stringResource(R.string.world_places_action_show_on_map),
                 maxLines = 1,
@@ -3038,7 +3041,7 @@ private fun PlacesLandmarkActionFooter(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
             Text(
                 text = stringResource(R.string.world_places_action_copy_slurl),
                 maxLines = 1,
