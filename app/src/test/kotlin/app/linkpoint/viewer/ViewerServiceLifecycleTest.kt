@@ -59,6 +59,7 @@ class ViewerServiceLifecycleTest {
         var fakeHasLiveHost: Boolean = false,
         var fakeHostEffectiveState: ConnectionState? = null,
         var fakeHostSessionActiveOrReconnecting: Boolean = false,
+        var fakeHasActiveCompanionSessions: Boolean? = null,
     ) : ViewerService() {
         val events = mutableListOf<String>()
         val startedForegroundTypes = mutableListOf<Int>()
@@ -126,6 +127,8 @@ class ViewerServiceLifecycleTest {
         }
 
         override fun hasLiveHost(): Boolean = fakeHasLiveHost
+
+        override fun hasActiveCompanionSessions(): Boolean = fakeHasActiveCompanionSessions ?: super.hasActiveCompanionSessions()
 
         override fun invokeHostLogout() {
             hostLogoutCount++
@@ -816,6 +819,187 @@ class ViewerServiceLifecycleTest {
         assertEquals(1, service.releaseLocksCount)
         assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), service.stopForegroundFlags)
         assertEquals(listOf(61), service.stopSelfStartIds)
+        assertFalse(ViewerService.isRunning)
+    }
+
+    @Test
+    fun `ACTION_DISCONNECT fallback timer is cancelled when in-place updateNotification reports active companions`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasLiveHost = true)
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            62,
+        )
+        assertTrue(ViewerService.isRunning)
+
+        service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+            0,
+            63,
+        )
+        assertTrue("Bounded disconnect fallback timer must be scheduled", service.scheduledFallbackAction != null)
+        val cancelCountBeforeUpdate = service.cancelFallbackCount
+
+        // Primary logout finishes while one companion alt stays connected -> ViewerHost updates notification in place.
+        val updated = ViewerService.updateNotification(
+            context = service,
+            connectionState = ConnectionState.DISCONNECTED,
+            companionCount = 1,
+        )
+
+        assertTrue(updated)
+        assertEquals(1, service.lastCompanionCount)
+        assertEquals(cancelCountBeforeUpdate + 1, service.cancelFallbackCount)
+        assertNull("Fallback timer must be cancelled when companion sessions remain active", service.scheduledFallbackAction)
+        assertTrue("Service must remain running for active companion alts", ViewerService.isRunning)
+        assertEquals(0, service.offlinePresenceCount)
+        assertEquals(0, service.releaseLocksCount)
+        assertTrue(service.stopSelfStartIds.isEmpty())
+    }
+
+    @Test
+    fun `ACTION_DISCONNECT fallback timer is cancelled when in-place updateNotification reports active primary state`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasLiveHost = true)
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            64,
+        )
+
+        service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+            0,
+            65,
+        )
+        assertTrue(service.scheduledFallbackAction != null)
+        val cancelCountBeforeUpdate = service.cancelFallbackCount
+
+        val updated = ViewerService.updateNotification(
+            context = service,
+            connectionState = ConnectionState.CONNECTED,
+            companionCount = 0,
+        )
+
+        assertTrue(updated)
+        assertEquals(cancelCountBeforeUpdate + 1, service.cancelFallbackCount)
+        assertNull("Fallback timer must be cancelled when primary state becomes active", service.scheduledFallbackAction)
+        assertTrue(ViewerService.isRunning)
+    }
+
+    @Test
+    fun `ACTION_DISCONNECT fallback runnable keeps service and locks alive while companion sessions remain active`() {
+        val service = FakeViewerService(
+            fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            fakeHasLiveHost = true,
+            fakeHasActiveCompanionSessions = true,
+        )
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            66,
+        )
+
+        service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+            0,
+            67,
+        )
+        val fallback = service.scheduledFallbackAction
+        assertTrue("Bounded disconnect fallback timer must be scheduled", fallback != null)
+
+        // Hung primary logout or Main-dispatcher race: timer fires while companion alts are still active.
+        fallback!!.run()
+        assertTrue("Service must stay running while companion sessions are active", ViewerService.isRunning)
+        assertEquals(0, service.offlinePresenceCount)
+        assertEquals(0, service.releaseLocksCount)
+        assertTrue(service.stopForegroundFlags.isEmpty())
+        assertTrue(service.stopSelfStartIds.isEmpty())
+        assertEquals(
+            "Fallback guard should log a warning when retaining service for companions",
+            listOf(
+                "Disconnect fallback timer fired after ${ViewerService.DISCONNECT_FALLBACK_TIMEOUT_MS}ms while companion sessions remain active; keeping service running",
+            ),
+            service.loggedWarnings,
+        )
+
+        // Once the last companion disconnects, the fallback stops the service cleanly.
+        service.fakeHasActiveCompanionSessions = false
+        service.lastCompanionCount = 0
+        fallback.run()
+        assertEquals(1, service.offlinePresenceCount)
+        assertEquals(1, service.releaseLocksCount)
+        assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), service.stopForegroundFlags)
+        assertEquals(listOf(67), service.stopSelfStartIds)
+        assertFalse(ViewerService.isRunning)
+    }
+
+    @Test
+    fun `ACTION_DISCONNECT fallback timer stays armed when updateNotification reports zero companions during LOGGING_OUT`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasLiveHost = true)
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            68,
+        )
+
+        service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+            0,
+            69,
+        )
+        val fallback = service.scheduledFallbackAction
+        assertTrue(fallback != null)
+        val cancelCountBeforeUpdate = service.cancelFallbackCount
+
+        val loggingOutUpdated = ViewerService.updateNotification(
+            context = service,
+            connectionState = ConnectionState.LOGGING_OUT,
+            companionCount = 0,
+        )
+        val disconnectedUpdated = ViewerService.updateNotification(
+            context = service,
+            connectionState = ConnectionState.DISCONNECTED,
+            companionCount = 0,
+        )
+
+        assertTrue(loggingOutUpdated)
+        assertTrue(disconnectedUpdated)
+        assertEquals(
+            "Fallback timer must stay armed when companionCount == 0 during LOGGING_OUT/DISCONNECTED",
+            cancelCountBeforeUpdate,
+            service.cancelFallbackCount,
+        )
+        assertSame(fallback, service.scheduledFallbackAction)
+
+        fallback!!.run()
+        assertEquals(1, service.offlinePresenceCount)
+        assertEquals(1, service.releaseLocksCount)
+        assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), service.stopForegroundFlags)
+        assertEquals(listOf(69), service.stopSelfStartIds)
         assertFalse(ViewerService.isRunning)
     }
 
