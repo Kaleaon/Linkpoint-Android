@@ -338,13 +338,14 @@ internal fun OutfitsStartersSubView(
         }
     }
 
+    val isUltraCompact = rememberIsUltraCompactWidth()
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(minSize = 156.dp),
+            columns = if (isUltraCompact) GridCells.Fixed(1) else GridCells.Adaptive(minSize = 180.dp),
             modifier = Modifier
                 .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
                 .fillMaxWidth()
@@ -724,49 +725,51 @@ private fun StarterAvatarCard(
                 }
             }
         } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(densityTokens.cardPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
-                StarterAvatarThumbnailBox(
-                    folder = folder,
-                    categoryDisplay = categoryDisplay,
-                    imageBitmap = imageBitmap,
-                    modifier = Modifier.size(64.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("starter_name_${folder.id}"),
+            AdaptiveCompactEntityHeader(
+                modifier = Modifier.padding(densityTokens.cardPadding),
+                horizontalSpacing = densityTokens.listSpacing,
+                verticalSpacing = densityTokens.listSpacing,
+                leading = {
+                    StarterAvatarThumbnailBox(
+                        folder = folder,
+                        categoryDisplay = categoryDisplay,
+                        imageBitmap = imageBitmap,
+                        modifier = Modifier.size(64.dp),
                     )
-                    Text(
-                        text = metadataText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("starter_meta_${folder.id}"),
+                },
+                title = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("starter_name_${folder.id}"),
+                        )
+                        Text(
+                            text = metadataText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("starter_meta_${folder.id}"),
+                        )
+                    }
+                },
+                trailing = {
+                    StarterAvatarWearButton(
+                        folderId = folder.id,
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        isThisStarterBusy = isThisStarterBusy,
+                        onWear = onWear,
                     )
-                }
-                StarterAvatarWearButton(
-                    folderId = folder.id,
-                    isConnected = isConnected,
-                    isOutfitMutationBusy = isOutfitMutationBusy,
-                    isThisStarterBusy = isThisStarterBusy,
-                    onWear = onWear,
-                )
-            }
+                },
+            )
         }
     }
 }
