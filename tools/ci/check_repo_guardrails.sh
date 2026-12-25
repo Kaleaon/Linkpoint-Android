@@ -3336,9 +3336,8 @@ config_cache_saves_by_key.each do |cache_key, entries|
 end
 
 # 8c. Enforce persist-credentials: false on every actions/checkout step across workflows and composite actions,
-#     except the strict 4-entry allowlist of git-pushing checkout steps.
+#     except the strict 3-entry allowlist of git-pushing checkout steps.
 allowed_persisted_checkout_steps = [
-  [".github/workflows/branch-hygiene.yml", "prune-branches", "Check out repository"],
   [".github/workflows/promote-device-baselines.yml", "open-promotion-pr", "Check out main"],
   [".github/workflows/refresh-verification-metadata.yml", "commit-and-comment", "Check out PR commit"],
   [".github/workflows/sync-branches.yml", "sync-branches", "Check out repository"],
