@@ -2791,4 +2791,8 @@
     <string name="theme_studio_unsaved_message">Save your custom theme changes before closing, or discard them to restore the last saved theme.</string>
     <string name="theme_studio_unsaved_save">Save</string>
     <string name="theme_studio_unsaved_title">Unsaved theme changes</string>
+    <string name="theme_studio_void_override_badge">Void: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s applies OLED Void surfaces. Your saved surface colors stay intact for other layouts.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s applies OLED Void surfaces and light-palette text overrides. Your saved colors stay intact for other layouts.</string>
+    <string name="theme_studio_void_override_layout_fallback">This layout</string>
 </resources>

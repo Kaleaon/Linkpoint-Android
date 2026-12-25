@@ -2729,4 +2729,8 @@
     <string name="theme_studio_unsaved_message">閉じる前にカスタムテーマの変更を保存するか、破棄して最後に保存したテーマを復元します。</string>
     <string name="theme_studio_unsaved_save">保存</string>
     <string name="theme_studio_unsaved_title">未保存のテーマ変更</string>
+    <string name="theme_studio_void_override_badge">上書き: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$sはOLED Voidサーフェスを適用します。保存されたサーフェス色は他のレイアウト用に保持されます。</string>
+    <string name="theme_studio_void_override_banner_light">%1$sはOLED Voidサーフェスとライトパレット用のテキスト上書きを適用します。保存された色は他のレイアウト用に保持されます。</string>
+    <string name="theme_studio_void_override_layout_fallback">このレイアウト</string>
 </resources>

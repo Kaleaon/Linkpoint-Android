@@ -2843,4 +2843,8 @@
     <string name="theme_studio_unsaved_message">Enregistrez les modifications de votre thème personnalisé avant de fermer, ou ignorez-les pour restaurer le dernier thème enregistré.</string>
     <string name="theme_studio_unsaved_save">Enregistrer</string>
     <string name="theme_studio_unsaved_title">Modifications du thème non enregistrées</string>
+    <string name="theme_studio_void_override_badge">Remplacé : %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s applique des surfaces OLED Void. Vos couleurs de surface enregistrées restent intactes pour les autres mises en page.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s applique des surfaces OLED Void et des remplacements de texte pour palette claire. Vos couleurs enregistrées restent intactes pour les autres mises en page.</string>
+    <string name="theme_studio_void_override_layout_fallback">Cette mise en page</string>
 </resources>
