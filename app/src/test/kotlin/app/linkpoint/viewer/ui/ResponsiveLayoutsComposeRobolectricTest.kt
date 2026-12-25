@@ -571,7 +571,21 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w720dp-h900dp-port")
-    fun appearancePickerRendersAs720dpTrailingSheetAt720dp() {
+    fun appearancePickerRendersAsCenteredModalAt720dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
+        assertNodeWidthAtMost("adaptive_centered_modal", 612f)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun appearancePickerRendersAsTrailingSheetWithClearanceAt840dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -580,7 +594,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
-        assertNodeWidthAtMost("adaptive_trailing_side_sheet", 720f)
+        assertNodeWidthAtMost("adaptive_trailing_side_sheet", 630f)
     }
 
     @Test
@@ -633,7 +647,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun worldMapLegendRendersAs360dpCenteredModalAt1024dp() {
+    fun worldMapLegendRendersAs360dpTrailingSideSheetAt1024dp() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldMapLegendSheet(
@@ -645,8 +659,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
-        assertNodeWidthAtMost("adaptive_centered_modal", 360f)
+        // WORLD_HUD_DRAWER archetype: trailing side sheet (max 360dp) at >=1024dp.
+        val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
+        assertNodeWidthAtMost("adaptive_trailing_side_sheet", 360f)
     }
 
     @Test
@@ -2786,17 +2801,17 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w720dp-h900dp-port")
-    fun loginScreenTransitionsLiveAcrossFlatBookTabletopAndBackToFlatAt720dp() {
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun loginScreenTransitionsLiveAcrossFlatBookTabletopAndBackToFlatAt840dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
-            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            hingeBoundsPx = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 900),
             isSeparating = true,
         )
         val tabletopPosture = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
-            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 840, bottom = 460),
             isSeparating = true,
         )
         var activePosture by mutableStateOf(WindowPostureState.FLAT)
@@ -2810,16 +2825,17 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // 1. 720dp FLAT: wide horizontal split with readable side-by-side panes
+        // 1. 840dp FLAT: wide horizontal split with readable side-by-side panes
+        // (720dp is below the 840dp wide-split threshold; see WindowPostureTest).
         val _ = composeRule.onNodeWithTag("login_wide_content").assertExists()
         assertTrue(
-            "Expected compact sign-in tab to be absent at 720dp flat wide split",
+            "Expected compact sign-in tab to be absent at 840dp flat wide split",
             composeRule.onAllNodesWithTag("login_pane_signin").fetchSemanticsNodes().isEmpty(),
         )
         val flatForm = composeRule.onNodeWithTag("login_form_card").getBoundsInRoot()
         val flatSplash = composeRule.onNodeWithTag("grid_splash_panel").getBoundsInRoot()
         assertTrue(
-            "Expected readable 720dp FLAT panes (form=${flatForm.width}, splash=${flatSplash.width})",
+            "Expected readable 840dp FLAT panes (form=${flatForm.width}, splash=${flatSplash.width})",
             flatForm.width.value >= 240f &&
                 flatSplash.width.value >= 240f &&
                 flatForm.right.value <= flatSplash.left.value + 1f,
@@ -2843,7 +2859,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(tabletopSplash.bottom.value <= tabletopHinge.top.value + 1f)
         assertTrue(tabletopForm.top.value >= tabletopHinge.bottom.value - 1f)
 
-        // 4. Unfold back to 720dp FLAT
+        // 4. Unfold back to 840dp FLAT
         composeRule.runOnUiThread { activePosture = WindowPostureState.FLAT }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("login_wide_content").assertExists()
@@ -3500,7 +3516,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     fun bookPosture840dpRendersWideNavRailSubtractsContainerOriginAndHonorsMinPaneWidth() {
-        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
+        RuntimeEnvironment.setQualifiers("w840dp-h1200dp-port")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var observedIsWide = false
         var observedOriginX = -1f
