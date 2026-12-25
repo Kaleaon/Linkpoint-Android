@@ -223,7 +223,7 @@ internal fun TryOnSandboxBannerHost(
                                         result.movedFolderCount,
                                         dest.name,
                                     ),
-                                    canUndo = result.recordedUndoCommand != null,
+                                    undoCommand = result.recordedUndoCommand,
                                     errorMessage = failureUiText,
                                 )
                             } else {
@@ -279,7 +279,7 @@ internal fun TryOnSandboxBannerHost(
                                         result.trashedCount,
                                         result.trashedCount,
                                     ),
-                                    canUndo = result.recordedUndoCommand != null,
+                                    undoCommand = result.recordedUndoCommand,
                                     errorMessage = failureUiText,
                                 )
                             } else {
@@ -307,7 +307,7 @@ internal fun TryOnSandboxBannerHost(
                 title = handoff.demoName,
                 subtitle = handoff.summary.asString(),
                 errorMessage = handoff.errorMessage?.asString(),
-                primaryLabel = if (handoff.canUndo && undoState.canUndo) {
+                primaryLabel = if (handoff.undoCommand != null && undoState.peekUndo === handoff.undoCommand) {
                     stringResource(R.string.action_undo)
                 } else {
                     null
@@ -321,7 +321,8 @@ internal fun TryOnSandboxBannerHost(
                     scope.launch {
                         handoffBusy = true
                         try {
-                            val _ = host.inventoryUndoCoordinator.undo(activeUndoExecutor)
+                            val expected = handoff.undoCommand ?: return@launch
+                            val _ = host.inventoryUndoCoordinator.undo(activeUndoExecutor, expected)
                         } finally {
                             handoffBusy = false
                             host.dismissTryOnHandoff()
@@ -384,7 +385,10 @@ internal fun TryOnFloatingBar(
                     .defaultMinSize(minHeight = 56.dp)
                     .audioClickable(role = Role.Button, onClick = onExpandDiff)
                     .semantics { contentDescription = expandCd }
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    .padding(
+                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                        vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
@@ -498,7 +502,10 @@ internal fun TryOnFloatingBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(errorNoticeColors?.container ?: cs.surfaceContainerHigh)
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        )
                         .linkpointAssertiveAlert()
                         .testTag("try_on_bar_notice"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -595,7 +602,10 @@ internal fun TryOnDiffBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
+                    .padding(
+                        horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                        vertical = LocalLinkpointDensity.current.cardPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             ) {
                 if (!noticeText.isNullOrBlank()) {
@@ -609,7 +619,10 @@ internal fun TryOnDiffBottomSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                                .padding(
+                                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                                    vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
@@ -802,7 +815,9 @@ private fun TryOnAttachmentDiffRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
+            .padding(
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+            )
             .testTag("try_on_diff_attachment_row_${entry.pointId}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -892,7 +907,9 @@ private fun TryOnWearableDiffRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
+            .padding(
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+            )
             .testTag("try_on_diff_wearable_row_${entry.slot.code}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -976,7 +993,10 @@ private fun TryOnComplexityImpactSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
+                    .padding(
+                        horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                        vertical = LocalLinkpointDensity.current.cardPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Row(

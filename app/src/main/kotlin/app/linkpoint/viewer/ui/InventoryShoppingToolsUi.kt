@@ -1823,8 +1823,8 @@ fun InventoryUnpackStatusBanner(
                     )
                 }
                 if (doneState != null && doneState.destFolderId != null) {
-                    val canUndoTriage = lastTriageResult?.recordedUndoCommand != null &&
-                        undoState.peekUndo == lastTriageResult?.recordedUndoCommand
+                    val triageCommand = lastTriageResult?.recordedUndoCommand
+                    val canUndoTriage = triageCommand != null && undoState.peekUndo === triageCommand
                     val canOpenTriage = lastTriageResult == null ||
                         (lastTriageResult?.failedCount ?: 0) > 0 ||
                         lastTriageResult?.failureDetails?.isNotEmpty() == true
@@ -1851,7 +1851,8 @@ fun InventoryUnpackStatusBanner(
                                     bannerScope.launch {
                                         undoBusy = true
                                         try {
-                                            val outcome = host.inventoryUndoCoordinator.undo(undoExecutor)
+                                            val expected = triageCommand
+                                            val outcome = host.inventoryUndoCoordinator.undo(undoExecutor, expected)
                                             if (outcome is InventoryUndoOutcome.Applied) {
                                                 lastTriageResult = null
                                                 undoFeedback = host.app.getString(R.string.unpack_triage_undone)
@@ -1875,7 +1876,7 @@ fun InventoryUnpackStatusBanner(
                 val unconfirmed = state as? UnpackProgressState.Unconfirmed
                 if (unconfirmed != null) {
                     FlowRow(
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = LocalLinkpointDensity.current.compactSpacing),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +56,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -339,13 +338,14 @@ internal fun OutfitsStartersSubView(
         }
     }
 
+    val isUltraCompact = rememberIsUltraCompactWidth()
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(minSize = 156.dp),
+            columns = if (isUltraCompact) GridCells.Fixed(1) else GridCells.Adaptive(minSize = 180.dp),
             modifier = Modifier
                 .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
                 .fillMaxWidth()
@@ -420,10 +420,9 @@ internal fun OutfitsStartersSubView(
             }
 
             item(key = "starters_category_chips", span = { GridItemSpan(maxLineSpan) }) {
-                Row(
+                LinkpointHorizontalScrollStrip(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .testTag("starters_category_chips_row"),
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -443,6 +442,7 @@ internal fun OutfitsStartersSubView(
                         ThemedHudChip(
                             label = stringResource(labelRes),
                             active = isSelected,
+                            selected = isSelected,
                             onClick = { selectedCategoryName = cat?.name },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -726,49 +726,51 @@ private fun StarterAvatarCard(
                 }
             }
         } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(densityTokens.cardPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
-                StarterAvatarThumbnailBox(
-                    folder = folder,
-                    categoryDisplay = categoryDisplay,
-                    imageBitmap = imageBitmap,
-                    modifier = Modifier.size(64.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("starter_name_${folder.id}"),
+            AdaptiveCompactEntityHeader(
+                modifier = Modifier.padding(densityTokens.cardPadding),
+                horizontalSpacing = densityTokens.listSpacing,
+                verticalSpacing = densityTokens.listSpacing,
+                leading = {
+                    StarterAvatarThumbnailBox(
+                        folder = folder,
+                        categoryDisplay = categoryDisplay,
+                        imageBitmap = imageBitmap,
+                        modifier = Modifier.size(64.dp),
                     )
-                    Text(
-                        text = metadataText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("starter_meta_${folder.id}"),
+                },
+                title = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("starter_name_${folder.id}"),
+                        )
+                        Text(
+                            text = metadataText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("starter_meta_${folder.id}"),
+                        )
+                    }
+                },
+                trailing = {
+                    StarterAvatarWearButton(
+                        folderId = folder.id,
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        isThisStarterBusy = isThisStarterBusy,
+                        onWear = onWear,
                     )
-                }
-                StarterAvatarWearButton(
-                    folderId = folder.id,
-                    isConnected = isConnected,
-                    isOutfitMutationBusy = isOutfitMutationBusy,
-                    isThisStarterBusy = isThisStarterBusy,
-                    onWear = onWear,
-                )
-            }
+                },
+            )
         }
     }
 }

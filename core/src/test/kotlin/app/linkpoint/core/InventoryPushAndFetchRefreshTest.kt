@@ -1201,7 +1201,7 @@ class InventoryPushAndFetchRefreshTest {
             objectId = objectId,
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
 
         assertEquals(
@@ -1264,6 +1264,16 @@ class InventoryPushAndFetchRefreshTest {
                 objectProperties = groupOwnedModProps,
                 objectOwnerId = null,
                 item = copyableItem.copy(ownerId = null),
+                agentId = agentId,
+                activeGroupId = groupId,
+            ),
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = groupOwnedModProps,
+                objectOwnerId = null,
+                item = copyableItem.copy(ownerId = groupId, groupId = groupId),
                 agentId = agentId,
                 activeGroupId = groupId,
             ),
@@ -1370,13 +1380,14 @@ class InventoryPushAndFetchRefreshTest {
             objectId = objectId,
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
         val groupOwnedNoModProps = ObjectInspectInfo(
             objectId = objectId,
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_COPY,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
 
         // Object-level ownership helper checks

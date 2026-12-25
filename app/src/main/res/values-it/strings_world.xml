@@ -739,7 +739,7 @@
     <string name="roleplay_dice_roll_action">Lancia</string>
     <string name="roleplay_dice_tray_toggle_cd">Mostra o nascondi pannello dadi personalizzati</string>
     <string name="roleplay_export_ic_log_cd">Esporta registro chat IC</string>
-    <string name="roleplay_ooc_placeholder">Messaggio OOC...</string>
+    <string name="roleplay_ooc_placeholder">Messaggio OOC…</string>
     <string name="roleplay_persona_active_badge">Attiva</string>
     <string name="roleplay_persona_ao_section">Set AO</string>
     <string name="roleplay_persona_cancel_action">Annulla</string>
@@ -1593,6 +1593,24 @@
     <string name="world_build_axis_increase_cd">Aumenta %1$s di %2$s</string>
     <string name="world_build_axis_step_group_cd">Ampiezza passo</string>
     <string name="world_build_copy_to_inventory_cd">Copia elemento nell\'inventario</string>
+    <string name="world_build_default_perms_category_gestures">Gesti</string>
+    <string name="world_build_default_perms_category_notecards">Schede nota</string>
+    <string name="world_build_default_perms_category_objects">Oggetti</string>
+    <string name="world_build_default_perms_category_scripts">Script</string>
+    <string name="world_build_default_perms_category_uploads">Caricamenti</string>
+    <string name="world_build_default_perms_category_wearables">Indumenti</string>
+    <string name="world_build_default_perms_chip">Permessi predefiniti</string>
+    <string name="world_build_default_perms_copy">Copia</string>
+    <string name="world_build_default_perms_everyone_copy">Consenti a tutti di copiare</string>
+    <string name="world_build_default_perms_modify">Modifica</string>
+    <string name="world_build_default_perms_next_owner_rule">Il prossimo proprietario deve mantenere almeno Copia o Trasferisci.</string>
+    <string name="world_build_default_perms_reset">Reimposta</string>
+    <string name="world_build_default_perms_saved_status">Permessi di creazione predefiniti salvati</string>
+    <string name="world_build_default_perms_section_next_owner">Prossimo proprietario</string>
+    <string name="world_build_default_perms_section_sharing">Condivisione</string>
+    <string name="world_build_default_perms_share_group">Condividi con il gruppo</string>
+    <string name="world_build_default_perms_title">Permessi di creazione predefiniti</string>
+    <string name="world_build_default_perms_transfer">Trasferisci</string>
     <string name="world_build_edit_kind_features">Funzioni</string>
     <string name="world_build_edit_kind_legacy_material">Materiale</string>
     <string name="world_build_edit_kind_object_flags">Flag oggetto</string>
@@ -3061,7 +3079,11 @@
     <string name="world_inspector_linkset_owner_value">Proprietario: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Radice</string>
-    <string name="world_inspector_linkset_show_more">Mostra altro (%1$d rimanenti)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mostra altro (%1$d rimanente)</item>
+        <item quantity="many">Mostra altro (%1$d rimanenti)</item>
+        <item quantity="other">Mostra altro (%1$d rimanenti)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Comprimi parti del linkset</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Espandi parti del linkset</string>
     <string name="world_inspector_perm_copy_short">COPIA</string>
@@ -3451,7 +3473,6 @@
     <string name="world_map_legend_reset">Ripristina</string>
     <string name="world_map_legend_title">Legenda e livelli mappa</string>
     <string name="world_map_mini_bookmark">Segnalibro</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teletrasporta a casa</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Ricentra</string>

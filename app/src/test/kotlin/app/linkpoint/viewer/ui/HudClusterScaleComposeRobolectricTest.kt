@@ -1256,4 +1256,131 @@ class HudClusterScaleComposeRobolectricTest {
             RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
         }
     }
+
+    @Test
+    fun shouldUseTwoRowCompactChatBarLayoutBudgetsExtraInputChromeWidth() {
+        // Without extra chrome, 330dp leaves 176dp >= 160dp -> single row
+        assertFalse(
+            shouldUseTwoRowCompactChatBarLayout(
+                availableWidth = 330.dp,
+                targetSize = 48.dp,
+                stackedChipWidth = 48.dp,
+                extraInputChromeWidth = 0.dp,
+            ),
+        )
+        // Adding 16dp Pip-Boy prompt + compactSpacing on 330dp leaves exactly 160dp -> single row
+        assertFalse(
+            shouldUseTwoRowCompactChatBarLayout(
+                availableWidth = 330.dp,
+                targetSize = 48.dp,
+                stackedChipWidth = 48.dp,
+                extraInputChromeWidth = 16.dp,
+            ),
+        )
+        // 1dp narrower (329dp) with 16dp prompt chrome leaves 159dp < 160dp -> two rows
+        assertTrue(
+            shouldUseTwoRowCompactChatBarLayout(
+                availableWidth = 329.dp,
+                targetSize = 48.dp,
+                stackedChipWidth = 48.dp,
+                extraInputChromeWidth = 16.dp,
+            ),
+        )
+        // Combined Pip-Boy prompt (16dp) + retro input well (12dp) = 28dp on 336dp leaves 154dp < 160dp -> two rows
+        assertTrue(
+            shouldUseTwoRowCompactChatBarLayout(
+                availableWidth = 336.dp,
+                targetSize = 48.dp,
+                stackedChipWidth = 48.dp,
+                extraInputChromeWidth = 28.dp,
+            ),
+        )
+        // Negative extra chrome width is clamped to 0dp and never inflates remaining input budget
+        assertTrue(
+            shouldUseTwoRowCompactChatBarLayout(
+                availableWidth = 313.dp,
+                targetSize = 48.dp,
+                stackedChipWidth = 48.dp,
+                extraInputChromeWidth = (-20).dp,
+            ),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun worldChatBarSelfMeasuresNarrowWidthAndPreservesInputOn360dpAcrossThemesAndFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val focusRequester = FocusRequester()
+        var layoutPack by mutableStateOf(LayoutPacks.DEFAULT)
+        var fontScale by mutableFloatStateOf(1.0f)
+
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp")
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = layoutPack) {
+                        Box(
+                            modifier = Modifier
+                                .width(360.dp)
+                                .padding(horizontal = 12.dp),
+                        ) {
+                            // Deliberately omit compactLayout (defaults to false) to verify self-measurement.
+                            WorldChatBar(
+                                host = app.host,
+                                focusRequester = focusRequester,
+                                onOpenFullChat = {},
+                            )
+                        }
+                    }
+                }
+            }
+
+            fun assertCompactInputHealthy(label: String) {
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("world_chat_overflow_toggle").assertIsDisplayed()
+                val inputBounds = composeRule.onNodeWithTag("world_chat_input")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$label: world_chat_input width (${inputBounds.width}) must stay >= 48.dp",
+                    inputBounds.width >= 48.dp,
+                )
+            }
+
+            assertCompactInputHealthy("MaterialDark/360dp/1.0x")
+
+            composeRule.runOnUiThread {
+                layoutPack = LayoutPacks.PIP_BOY
+                fontScale = 1.0f
+            }
+            assertCompactInputHealthy("PipBoy/360dp/1.0x")
+
+            composeRule.runOnUiThread {
+                layoutPack = LayoutPacks.PIP_BOY
+                fontScale = 1.5f
+            }
+            assertCompactInputHealthy("PipBoy/360dp/1.5x")
+            val placeholderBounds = composeRule.onNodeWithText(
+                app.getString(LocalChatRange.SAY.placeholderRes),
+                useUnmergedTree = true,
+            ).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(
+                "PipBoy/360dp/1.5x: placeholder width (${placeholderBounds.width}) must be > 0.dp",
+                placeholderBounds.width > 0.dp,
+            )
+
+            composeRule.runOnUiThread {
+                layoutPack = LayoutPacks.WIN95
+                fontScale = 1.5f
+            }
+            assertCompactInputHealthy("Win95/360dp/1.5x")
+        } finally {
+            RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
+        }
+    }
 }
