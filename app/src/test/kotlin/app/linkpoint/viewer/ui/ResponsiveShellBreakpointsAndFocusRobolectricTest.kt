@@ -3220,7 +3220,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val secondTileTag = "more_item_${worldTiles[1].name.lowercase()}"
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+            // COMPACT density: COMFORTABLE packs intentionally step down to a
+            // single column at 360dp (min tile text width), so pin the
+            // two-column breakpoint with a pack that keeps two columns there.
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.COMPACT) {
                 Box(Modifier.size(width = viewportWidth, height = 533.dp)) {
                     MoreScreen(host = testHost())
                 }
