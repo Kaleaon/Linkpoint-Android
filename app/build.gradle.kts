@@ -840,6 +840,9 @@ dependencies {
         androidTestImplementation(platform(libs.compose.bom))
         androidTestImplementation(libs.junit)
         androidTestImplementation(libs.kotlinx.coroutines.test)
+        if (hasCoreTestFixtures) {
+            androidTestImplementation(testFixtures(project(":core")))
+        }
         if (hasWorldTestFixtures) {
             androidTestImplementation(testFixtures(project(":world")))
         }

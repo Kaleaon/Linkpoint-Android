@@ -2869,6 +2869,12 @@ class AccessibleControlsTest {
                 for (match in pointerMatches) {
                     val window = src.substring(match.range.first, (match.range.first + 280).coerceAtMost(src.length))
                     if (window.contains("PointerEventPass.Final")) continue
+                    // Passive non-consuming observers (e.g. tap-to-unfocus) are not controls.
+                    if ("PointerEventPass.Initial" in window &&
+                        "requireUnconsumed = false" in window
+                    ) {
+                        continue
+                    }
                     if (!hasFocusable || !hasOnKeyEvent) {
                         val line = src.substring(0, match.range.first).count { it == '\n' } + 1
                         violations += "${file.name}:$line uses raw pointerInput without focusable() and onKeyEvent"

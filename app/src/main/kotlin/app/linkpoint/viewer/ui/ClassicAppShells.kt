@@ -402,7 +402,7 @@ internal fun WinampClassicShell(
                             selectedItem = state.selectedDestination.compactSelection(),
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
-                                vertical = 2.dp,
+                                vertical = 1.dp,
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
@@ -595,6 +595,13 @@ internal fun Win95ClassicShell(
             .testTag("shell_win95_root"),
     ) {
         if (showCompactRail) {
+            val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+            val railDividerThickness = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.dp)
+            val railBudget = resolveShellRailChromeBudget(
+                baseGap = railBaseGap,
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                dividerThickness = railDividerThickness,
+            )
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -605,15 +612,16 @@ internal fun Win95ClassicShell(
                     .testTag("shell_win95_compact_rail"),
                 // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(4.dp, 8.dp)),
-                baseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 48.dp,
-                baseHeaderHeight = if (compactPolicy.mergeHeaderIntoRail) 48.dp else 0.dp,
-                extraFixedHeight = if (compactPolicy.mergeHeaderIntoRail) 4.dp else 0.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.surface,
             ) {
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
-                    ThemedHorizontalDivider(thickness = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.dp))
+                    ThemedHorizontalDivider(thickness = railDividerThickness)
                 }
                 val isCompressed = fitMetrics.compressionPass > 0
                 NavDestination.ALL_ITEMS.forEach { dest ->
@@ -2194,6 +2202,12 @@ internal fun MacAquaShell(
                     .padding(start = panelGap, top = panelGap, bottom = panelGap)
                     .fillMaxHeight(),
             ) {
+                val railBaseGap = (panelGap * 0.8f).coerceIn(6.dp, 10.dp)
+                val railBudget = resolveShellRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                    dividerThickness = chromeRuleWidth,
+                )
                 DecoratedScrollableShellRail(
                     color = cs.surfaceContainerHigh,
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -2210,8 +2224,11 @@ internal fun MacAquaShell(
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    baseGap = (panelGap * 0.8f).coerceIn(6.dp, 10.dp),
+                    baseGap = railBaseGap,
                     baseItemHeight = 70.dp,
+                    baseHeaderHeight = railBudget.baseHeaderHeight,
+                    minHeaderHeight = railBudget.minHeaderHeight,
+                    extraFixedHeight = railBudget.extraFixedHeight,
                 ) {
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {

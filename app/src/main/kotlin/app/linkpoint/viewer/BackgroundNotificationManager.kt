@@ -1528,6 +1528,7 @@ class BackgroundNotificationManager internal constructor(
         session.experiencePermissions,
     private val isGroupMuted: (UUID) -> Boolean = { false },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val ioDispatcherProvider: (() -> CoroutineDispatcher)? = null,
     private val isPrivacyShieldActive: () -> Boolean = { false },
     private val canShowNames: () -> Boolean = { true },
     private val canSendIm: (UUID?) -> Boolean = { true },
@@ -1580,6 +1581,7 @@ class BackgroundNotificationManager internal constructor(
         },
         isGroupMuted: (UUID) -> Boolean = { false },
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        ioDispatcherProvider: (() -> CoroutineDispatcher)? = null,
         isPrivacyShieldActive: () -> Boolean = { false },
         canShowNames: () -> Boolean = { true },
         canSendIm: (UUID?) -> Boolean = { true },
@@ -1623,6 +1625,7 @@ class BackgroundNotificationManager internal constructor(
         keywordMatcherProvider = keywordMatcherProvider,
         isGroupMuted = isGroupMuted,
         ioDispatcher = ioDispatcher,
+        ioDispatcherProvider = ioDispatcherProvider,
         isPrivacyShieldActive = isPrivacyShieldActive,
         canShowNames = canShowNames,
         canSendIm = canSendIm,
@@ -1653,6 +1656,7 @@ class BackgroundNotificationManager internal constructor(
     private val notificationIpcQueue = SerializedNotificationIpcQueue(
         scope = scope,
         ioDispatcher = ioDispatcher,
+        ioDispatcherProvider = ioDispatcherProvider,
     )
     private val foregroundCleanup = ForegroundNotificationCleanupCoordinator(
         ipcQueue = notificationIpcQueue,
