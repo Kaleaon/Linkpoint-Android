@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,9 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -102,6 +99,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -109,7 +108,6 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -1647,86 +1645,46 @@ internal fun PhototoolsDofControls(
                 .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS)
     }
 
+    val dofModeOptions = DofFocusMode.entries.map { mode ->
+        ThemedSegmentedOption(
+            value = mode,
+            label = stringResource(dofFocusModeLabelRes(mode)),
+            enabled = enabled,
+            testTag = "phototools_dof_mode_${mode.name.lowercase()}",
+        )
+    }
+    ThemedSegmentedSelector(
+        options = dofModeOptions,
+        selectedValue = cinematicLook.dofFocusMode,
+        onSelect = { mode ->
+            val next = when (mode) {
+                DofFocusMode.AUTO -> cinematicLook.copy(dofFocusMode = DofFocusMode.AUTO)
+
+                DofFocusMode.LOCKED -> cinematicLook.copy(
+                    dofFocusMode = DofFocusMode.LOCKED,
+                    dofFocusDistanceMeters = resolvedDisplayDistance,
+                )
+
+                DofFocusMode.MANUAL -> cinematicLook.copy(
+                    dofFocusMode = DofFocusMode.MANUAL,
+                    dofFocusDistanceMeters = resolvedDisplayDistance,
+                )
+            }
+            onUpdateLook(next)
+        },
+        role = Role.RadioButton,
+        fillMaxWidth = true,
+        scrollable = false,
+        compact = true,
+        minTouchTargetHeight = 48.dp,
+        containerTestTag = "phototools_dof_mode_selector",
+    )
+
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
     val isFrostedDofSurface = (inFrostedHost || look.surfaceTreatment == SurfaceTreatment.FROSTED) &&
         glassEnabled &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.segShape,
-        containerColor = look.segInactiveContainer,
-        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("phototools_dof_mode_selector"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (mode in DofFocusMode.entries) {
-                val selected = cinematicLook.dofFocusMode == mode
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    shape = look.segShape,
-                    containerColor = when {
-                        selected -> look.segActiveContainer
-                        isFrostedDofSurface -> Color.Transparent
-                        else -> look.segInactiveContainer
-                    },
-                    useDefaultBorder = false,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(look.segShape)
-                        .audioSelectable(
-                            selected = selected,
-                            enabled = enabled,
-                            role = Role.RadioButton,
-                            onClick = {
-                                val next = when (mode) {
-                                    DofFocusMode.AUTO -> cinematicLook.copy(dofFocusMode = DofFocusMode.AUTO)
-
-                                    DofFocusMode.LOCKED -> cinematicLook.copy(
-                                        dofFocusMode = DofFocusMode.LOCKED,
-                                        dofFocusDistanceMeters = resolvedDisplayDistance,
-                                    )
-
-                                    DofFocusMode.MANUAL -> cinematicLook.copy(
-                                        dofFocusMode = DofFocusMode.MANUAL,
-                                        dofFocusDistanceMeters = resolvedDisplayDistance,
-                                    )
-                                }
-                                onUpdateLook(next)
-                            },
-                        )
-                        .testTag("phototools_dof_mode_${mode.name.lowercase()}"),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
-                    ) {
-                        Text(
-                            text = stringResource(dofFocusModeLabelRes(mode)),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) look.segActiveContent else look.segInactiveContent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
 
     val isLocked = cinematicLook.dofFocusMode == DofFocusMode.LOCKED
     val statusLabelRes = when (cinematicLook.dofFocusMode) {
