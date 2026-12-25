@@ -1404,13 +1404,21 @@ class InventoryBulkOperationsTest {
             UUID.fromString("32000000-0000-4000-8000-%012x".format(idx + 1))
         }
         val aisAttempts = AtomicInteger(0)
+        val initialWaveStarted = CompletableDeferred<Unit>()
+        val releaseSuccessfulResponses = CompletableDeferred<Unit>()
         val http = buildBulkItemsHttp(
             folderItems = mapOf(parentFolderId to itemIds),
             includeAisCap = true,
             onAisRequest = { _, _ ->
                 val attempt = aisAttempts.incrementAndGet()
-                delay(15)
+                if (attempt == ViewerSession.AIS_BULK_CONCURRENCY) {
+                    val _ = initialWaveStarted.complete(Unit)
+                }
+                // Keep the initial wave in flight until all permits are occupied.
+                // Successful responses must arrive only after a 410 has opened the breaker.
+                initialWaveStarted.await()
                 if (attempt <= 2) {
+                    releaseSuccessfulResponses.await()
                     HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                 } else {
                     // HTTP 410 Gone classifies as CAPABILITY_GONE and immediately opens the AIS breaker.
@@ -1437,17 +1445,25 @@ class InventoryBulkOperationsTest {
                     folderIds = emptyList(),
                     itemIds = itemIds,
                     destinationFolderId = destFolderId,
-                    onProgress = { done, total -> progress += done to total },
+                    onProgress = { done, total ->
+                        progress += done to total
+                        if (done == 1) {
+                            // First completion must be a 410 fallback: the two successes
+                            // are still blocked. Verify the real breaker before releasing them.
+                            assertTrue(session.inventoryRepository().isAisDisabled)
+                            val _ = releaseSuccessfulResponses.complete(Unit)
+                        }
+                    },
                 )
                 val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
 
                 assertTrue("mid-batch fallback failed: ${result.errors}", result.allSucceeded)
                 assertEquals(itemCount, result.succeeded)
                 assertEquals((1..itemCount).map { it to itemCount }, progress)
-                // Only the initial wave of <= AIS_BULK_CONCURRENCY requests should hit AIS before breaker opens.
+                // All initial permits were occupied before the first 410. No further AIS requests may start.
                 assertTrue(
                     "Expected AIS attempts to stop after breaker opened, got ${aisAttempts.get()}",
-                    aisAttempts.get() <= ViewerSession.AIS_BULK_CONCURRENCY,
+                    aisAttempts.get() == ViewerSession.AIS_BULK_CONCURRENCY,
                 )
                 // Remaining items (>= 6) must be serialized with UDP_BULK_THROTTLE_MS pacing.
                 val remainingPacedCount = itemCount - ViewerSession.AIS_BULK_CONCURRENCY
