@@ -29,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -1072,7 +1071,6 @@ internal fun SoundRadarOverlayContent(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
-            .then(if (editPreviewMode) Modifier.alpha(0.55f) else Modifier)
             .padding(
                 start = startPad,
                 end = endPad,

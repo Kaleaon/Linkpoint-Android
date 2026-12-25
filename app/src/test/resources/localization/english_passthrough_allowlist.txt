@@ -88,6 +88,8 @@ string:offline_hub_journal_slurl_label
 string:offline_outbox_sync_notice_partial
 string:outfits_arc_item_badge
 string:outfits_arc_score
+string:performance_deck_linden_amount
+string:performance_deck_supporter_meta
 string:planet_readout_position
 string:presence_widget_quick_link_cd
 string:presence_widget_quick_link_with_badge
@@ -248,6 +250,8 @@ string:pocket_mode_zero_mb_badge
 string:ar_inspector_dimensions_format
 string:ar_inspector_lod_label
 string:ar_inspector_metric_callout_format
+string:performance_deck_linden_amount
+string:performance_deck_supporter_meta
 [values-es]
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
@@ -394,6 +398,7 @@ string:alt_monitor_topbar_badge
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:world_build_edit_kind_legacy_material
 plurals:social_chat_landmark_avatars[one]
+string:world_build_studio_features_physics_material_metal
 [values-pt-rBR]
 string:bom_wardrobe_type_item
 string:enum_bom_channel_short_aux1
@@ -581,6 +586,7 @@ string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:cmd_palette_slot_wear_or_detach_inventory_query_label
 string:world_build_edit_kind_legacy_material
 plurals:social_chat_landmark_avatars[one]
+string:world_build_studio_features_physics_material_metal
 [values-fr]
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
@@ -671,6 +677,7 @@ string:group_post_notice_body
 string:group_post_notice_body
 string:group_role_description_label
 string:group_role_description_label
+string:hud_layout_orientation_portrait
 string:hud_layout_padding_preset_compact
 string:hud_layout_padding_preset_compact
 string:inventory_filter_animations
@@ -884,6 +891,7 @@ string:cmd_palette_slot_voice_media_control_action_label
 string:cmd_palette_slot_wear_or_detach_inventory_action_label
 plurals:social_chat_landmark_avatars
 string:world_build_studio_hollow_shape_triangle
+string:hud_layout_orientation_portrait
 [values-de]
 string:bom_wardrobe_type_mesh
 string:enum_bom_channel_short_left_arm
@@ -1022,6 +1030,7 @@ string:parcel_audio_bar_badge_live
 string:parcel_prim_usage_label
 string:parcel_prim_usage_label
 string:parcel_prim_usage_label
+string:performance_deck_status_live
 string:planet_status_subtitle
 string:planet_status_subtitle
 string:planet_status_subtitle
@@ -1307,6 +1316,7 @@ string:world_build_studio_filter_limit_distance_on_chip
 string:world_build_edit_kind_legacy_material
 string:outfits_color_swatch_gold
 string:world_build_studio_sculpt_stitching_torus
+string:performance_deck_status_live
 [values-it]
 string:bom_wardrobe_type_mesh
 plurals:social_chat_landmark_avatars
