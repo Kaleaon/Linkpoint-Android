@@ -334,11 +334,21 @@
     <string name="group_notice_no_subject">(Без темы)</string>
     <string name="group_notices_digest_banner_action">Открыть объявления</string>
     <string name="group_notices_digest_banner_empty">Просматривайте архивные объявления и групповые подарки из всех групп, в которых вы состоите.</string>
-    <string name="group_notices_digest_banner_summary">%1$d объявл. · %2$d непрочит. · %3$d с вложениями</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d объявление · %2$d непрочит. · %3$d с вложениями</item>
+        <item quantity="few">%1$d объявления · %2$d непрочит. · %3$d с вложениями</item>
+        <item quantity="many">%1$d объявлений · %2$d непрочит. · %3$d с вложениями</item>
+        <item quantity="other">%1$d объявлений · %2$d непрочит. · %3$d с вложениями</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">Сводка объявлений групп</string>
     <string name="group_notices_digest_cached_status">Показаны кешированные объявления</string>
     <string name="group_notices_digest_empty">Объявлений групп пока нет. Нажмите «Обновить», чтобы загрузить недавние объявления из ваших групп.</string>
-    <string name="group_notices_digest_refresh_progress">Обновление %1$d из %2$d групп…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Обновление %1$d из %2$d группы…</item>
+        <item quantity="few">Обновление %1$d из %2$d групп…</item>
+        <item quantity="many">Обновление %1$d из %2$d групп…</item>
+        <item quantity="other">Обновление %1$d из %2$d групп…</item>
+    </plurals>
     <string name="group_notices_digest_title">Все объявления групп (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Непрочитано</string>
     <string name="group_notices_digest_updated_at">Обновлено %1$s</string>
