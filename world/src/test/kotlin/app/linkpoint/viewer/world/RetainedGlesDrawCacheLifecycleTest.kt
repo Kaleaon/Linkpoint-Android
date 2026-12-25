@@ -1135,6 +1135,11 @@ class RetainedGlesDrawCacheLifecycleTest {
                 "Cache must remain dirty when observed version ($lastObservedVersion) lags published ($totalUpdates)",
                 cache.isDirty,
             )
+        }
+        // The producer publishes its version before invalidating. A concurrent build can
+        // therefore observe the latest version but still precede its invalidation epoch.
+        // Drain the epoch after the producer has stopped, even if its data is already visible.
+        if (cache.isDirty) {
             val _ =
                 cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
                     lastObservedVersion = publishedVersion.get()
@@ -1142,6 +1147,50 @@ class RetainedGlesDrawCacheLifecycleTest {
                 }
         }
         assertEquals(totalUpdates, lastObservedVersion)
+        assertFalse(cache.isDirty)
+    }
+
+    @Test
+    fun publishedLatestVersionCanPrecedeItsFinalInvalidationEpoch() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val publishedVersion = AtomicInteger(0)
+        val published = CountDownLatch(1)
+        val allowInvalidate = CountDownLatch(1)
+        var lastObservedVersion = 0
+
+        val worker =
+            Thread {
+                publishedVersion.set(1)
+                published.countDown()
+                if (allowInvalidate.await(5, TimeUnit.SECONDS)) {
+                    cache.invalidate()
+                }
+            }
+        worker.start()
+        try {
+            assertTrue("Worker did not publish", published.await(5, TimeUnit.SECONDS))
+            val _ =
+                cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                    lastObservedVersion = publishedVersion.get()
+                    listOf(drawItem(localId = 1L, mesh = "dynamic_spec", textureGlId = 20))
+                }
+            assertEquals(1, lastObservedVersion)
+            assertFalse(cache.isDirty)
+        } finally {
+            allowInvalidate.countDown()
+            worker.join(5_000L)
+        }
+        assertFalse("Background invalidation thread did not exit", worker.isAlive)
+        assertEquals(1, lastObservedVersion)
+        assertTrue("A visible latest version must not swallow its later invalidation", cache.isDirty)
+
+        val _ =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                lastObservedVersion = publishedVersion.get()
+                listOf(drawItem(localId = 1L, mesh = "dynamic_spec", textureGlId = 21))
+            }
+        assertEquals(1, lastObservedVersion)
+        assertEquals(2L, cache.rebuildCount)
         assertFalse(cache.isDirty)
     }
 
