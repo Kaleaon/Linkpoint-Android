@@ -7477,6 +7477,41 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
 
 
 class RefreshCredentialVerificationTest(unittest.TestCase):
+    def test_configured_app_cannot_silently_fallback_in_either_workflow(self) -> None:
+        for workflow, begin, finish, selected, app_var in (
+            ("branch-hygiene.yml", 'PR_CREATE_TOKEN=""', "unset APP_PR_CREATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "PR_CREATE_TOKEN", "APP_PR_CREATE_TOKEN"),
+            ("pr-audit.yml", 'BRANCH_UPDATE_TOKEN=""', "unset APP_BRANCH_UPDATE_TOKEN SECRET_BRANCH_UPDATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "BRANCH_UPDATE_TOKEN", "APP_BRANCH_UPDATE_TOKEN"),
+        ):
+            source = (REPO_ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+            self.assertNotIn("continue-on-error: true", source)
+            self.assertIn("Incomplete GitHub App configuration", source)
+            start = source.index("          " + begin)
+            end = source.index("          " + finish, start) + len("          " + finish)
+            selection = "\n".join(line[10:] for line in source[start:end].splitlines())
+            script = "set -euo pipefail\n" + selection + f'\nprintf "%s" "${{{selected}}}"\n'
+            for configured, app_token, expected, status in (
+                ("true", "", "", 1),
+                ("true", "dummy-app", "dummy-app", 0),
+                ("false", "", "dummy-pat", 0),
+            ):
+                with self.subTest(workflow=workflow, configured=configured, status=status):
+                    proc = subprocess.run(
+                        ["bash", "-c", script],
+                        env={
+                            "PATH": audit.os.environ.get("PATH", "/usr/bin:/bin"),
+                            "APP_CONFIGURED": configured,
+                            app_var: app_token,
+                            "SECRET_PR_AUTOMATION_TOKEN": "dummy-pat",
+                            "SECRET_BRANCH_UPDATE_TOKEN": "",
+                        },
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(proc.returncode, status, proc.stderr)
+                    if status == 0:
+                        self.assertEqual(proc.stdout, expected)
+                    else:
+                        self.assertNotIn("dummy-pat", proc.stdout + proc.stderr)
+
     def test_exact_repository_positive_write_permission_is_required(self) -> None:
         client = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="dummy-token")
         valid = {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": True}}
