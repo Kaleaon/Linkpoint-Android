@@ -3367,6 +3367,7 @@ internal fun HeaderActionIcons(
             onDismissRequest = { showAccountHub = false },
             sheetState = sheetState,
             paneTitleText = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident),
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("account_hub_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
@@ -3762,6 +3763,7 @@ internal fun HeaderActionIcons(
             paneTitleText = stringResource(R.string.social_voice_title),
             sheetState = voiceSheetState,
             delegateHeaderFocus = true,
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("topbar_voice_controls_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {

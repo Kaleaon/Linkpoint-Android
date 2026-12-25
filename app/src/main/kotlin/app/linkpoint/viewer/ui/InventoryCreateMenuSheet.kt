@@ -75,6 +75,7 @@ internal fun InventoryCreateMenuBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = sheetTitle,
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_create_menu_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
