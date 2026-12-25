@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -70,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 /** Target avatar opened in [InspectAvatarAttachmentsSheet]. */
@@ -110,22 +113,28 @@ internal const val INSPECT_ATTACHMENTS_PROPS_BATCH_DELAY_MS = 120L
 
 private fun UUID?.takeNonZero(): UUID? = this?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
 
+private fun <V> scopeMapToKeys(source: Map<UUID, V>, keys: Set<UUID>): Map<UUID, V> {
+    if (keys.isEmpty() || source.isEmpty()) return emptyMap()
+    val result = LinkedHashMap<UUID, V>(keys.size.coerceAtMost(source.size))
+    for (key in keys) {
+        val value = source[key]
+        if (value != null) {
+            result[key] = value
+        }
+    }
+    return result
+}
+
 /**
- * Builds the deduplicated list of non-HUD worn attachments for [avatarLocalId] from
- * [AvatarComplexityReport.attachments] and supplements/falls back via [SceneStore.attachmentRoot].
+ * Discovers the deduplicated list of non-HUD worn attachment roots for [avatarLocalId] by
+ * merging [AvatarComplexityReport.attachments] with [SceneStore.bodyAttachmentsOf] and grouping
+ * nested linkset child prims by [SceneStore.attachmentRoot].
  */
-internal fun resolveInspectedAttachments(
+internal fun resolveInspectedAttachmentRoots(
     avatarLocalId: Long,
     report: AvatarComplexityReport?,
     scene: SceneStore,
-    propsMap: Map<UUID, ObjectInspectInfo>,
-    propsLookup: (Long, UUID?) -> ObjectInspectInfo?,
-    knownNames: Map<UUID, String>,
-    blacklistedIds: Set<UUID>,
-    hideNames: Boolean,
-    fallbackUnnamedLabel: String,
-    hiddenResidentLabel: String,
-): List<InspectedAttachmentItem> {
+): List<AttachmentComplexity> {
     val byRootLocalId = LinkedHashMap<Long, AttachmentComplexity>()
 
     if (report != null) {
@@ -145,14 +154,13 @@ internal fun resolveInspectedAttachments(
     }
 
     if (avatarLocalId > 0L) {
-        val sceneSnapshot = scene.snapshot()
         val sceneChildrenByRoot = LinkedHashMap<Long, MutableList<SimObject>>()
-        for (obj in sceneSnapshot) {
+        for (obj in scene.bodyAttachmentsOf(avatarLocalId)) {
             if (obj.isAvatar) continue
             val root = scene.attachmentRoot(obj) ?: continue
             if (root.parentId != avatarLocalId) continue
             if (AttachmentPoints.isHud(root.attachmentPoint)) continue
-            sceneChildrenByRoot.getOrPut(root.localId) { ArrayList() }.add(obj)
+            val _ = sceneChildrenByRoot.getOrPut(root.localId) { ArrayList() }.add(obj)
         }
         for ((rootLocalId, parts) in sceneChildrenByRoot) {
             if (rootLocalId in byRootLocalId) continue
@@ -180,50 +188,103 @@ internal fun resolveInspectedAttachments(
         }
     }
 
-    return byRootLocalId.values.map { entry ->
-        val sceneObj = scene.get(entry.localId)
-        val fullId = (entry.fullId ?: sceneObj?.fullId).takeNonZero()
-        val props = fullId?.let { propsMap[it] } ?: propsLookup(entry.localId, fullId)
-        val creatorId = props?.creatorId.takeNonZero()
-        val ownerId = (props?.ownerId ?: sceneObj?.ownerId).takeNonZero()
-        val creatorName = when {
-            creatorId == null -> null
-            hideNames -> hiddenResidentLabel
-            else -> knownNames[creatorId]?.takeIf { it.isNotBlank() }
-        }
-        val ownerName = when {
-            ownerId == null -> null
-            hideNames -> hiddenResidentLabel
-            else -> knownNames[ownerId]?.takeIf { it.isNotBlank() }
-        }
-        val pointLabel = if (entry.attachmentPoint > 0) {
-            AttachmentPoints.nameOf(entry.attachmentPoint)
-        } else {
-            "—"
-        }
-        val displayName = props?.name?.takeIf { it.isNotBlank() }
-            ?: entry.displayName?.takeIf { it.isNotBlank() }
-            ?: fullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-            ?: fallbackUnnamedLabel
+    return byRootLocalId.values.toList()
+}
 
-        InspectedAttachmentItem(
-            localId = entry.localId,
-            fullId = fullId,
-            attachmentPoint = entry.attachmentPoint,
-            attachmentPointLabel = pointLabel,
-            score = entry.score,
-            triangleEstimate = entry.triangleEstimate,
-            isMesh = entry.isMesh,
-            displayName = displayName,
-            description = props?.description?.trim().orEmpty(),
-            creatorId = creatorId,
-            ownerId = ownerId,
-            creatorName = creatorName,
-            ownerName = ownerName,
-            propertiesLoaded = props != null,
-            isDerendered = fullId != null && fullId in blacklistedIds,
-        )
+/**
+ * Hydrates structurally resolved attachment [roots] with object properties, resident/object
+ * display names, RLVa masking, and blacklist status.
+ */
+internal fun hydrateInspectedAttachments(
+    roots: List<AttachmentComplexity>,
+    scene: SceneStore,
+    propsMap: Map<UUID, ObjectInspectInfo>,
+    propsLookup: (Long, UUID?) -> ObjectInspectInfo?,
+    knownNames: Map<UUID, String>,
+    blacklistedIds: Set<UUID>,
+    hideNames: Boolean,
+    fallbackUnnamedLabel: String,
+    hiddenResidentLabel: String,
+    pointLabelResolver: (Int) -> String = { pt -> attachmentPointLabel(context = null, pointId = pt) },
+): List<InspectedAttachmentItem> = roots.map { entry ->
+    val sceneObj = scene.get(entry.localId)
+    val fullId = (entry.fullId ?: sceneObj?.fullId).takeNonZero()
+    val props = fullId?.let { propsMap[it] } ?: propsLookup(entry.localId, fullId)
+    val creatorId = props?.creatorId.takeNonZero()
+    val ownerId = (props?.ownerId ?: sceneObj?.ownerId).takeNonZero()
+    val creatorName = when {
+        creatorId == null -> null
+        hideNames -> hiddenResidentLabel
+        else -> knownNames[creatorId]?.takeIf { it.isNotBlank() }
     }
+    val ownerName = when {
+        ownerId == null -> null
+        hideNames -> hiddenResidentLabel
+        else -> knownNames[ownerId]?.takeIf { it.isNotBlank() }
+    }
+    val pointLabel = if (entry.attachmentPoint > 0) {
+        pointLabelResolver(entry.attachmentPoint)
+    } else {
+        "—"
+    }
+    val displayName = props?.name?.takeIf { it.isNotBlank() }
+        ?: entry.displayName?.takeIf { it.isNotBlank() }
+        ?: fullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+        ?: fallbackUnnamedLabel
+
+    InspectedAttachmentItem(
+        localId = entry.localId,
+        fullId = fullId,
+        attachmentPoint = entry.attachmentPoint,
+        attachmentPointLabel = pointLabel,
+        score = entry.score,
+        triangleEstimate = entry.triangleEstimate,
+        isMesh = entry.isMesh,
+        displayName = displayName,
+        description = props?.description?.trim().orEmpty(),
+        creatorId = creatorId,
+        ownerId = ownerId,
+        creatorName = creatorName,
+        ownerName = ownerName,
+        propertiesLoaded = props != null,
+        isDerendered = fullId != null && fullId in blacklistedIds,
+    )
+}
+
+/**
+ * Builds the deduplicated list of non-HUD worn attachments for [avatarLocalId] from
+ * [AvatarComplexityReport.attachments] and supplements/falls back via [SceneStore.bodyAttachmentsOf].
+ */
+internal fun resolveInspectedAttachments(
+    avatarLocalId: Long,
+    report: AvatarComplexityReport?,
+    scene: SceneStore,
+    propsMap: Map<UUID, ObjectInspectInfo>,
+    propsLookup: (Long, UUID?) -> ObjectInspectInfo?,
+    knownNames: Map<UUID, String>,
+    blacklistedIds: Set<UUID>,
+    hideNames: Boolean,
+    fallbackUnnamedLabel: String,
+    hiddenResidentLabel: String,
+    pointLabelResolver: (Int) -> String = { pt -> attachmentPointLabel(context = null, pointId = pt) },
+): List<InspectedAttachmentItem> {
+    val roots = resolveInspectedAttachmentRoots(
+        avatarLocalId = avatarLocalId,
+        report = report,
+        scene = scene,
+    )
+    return hydrateInspectedAttachments(
+        roots = roots,
+        scene = scene,
+        propsMap = propsMap,
+        propsLookup = propsLookup,
+        knownNames = knownNames,
+        blacklistedIds = blacklistedIds,
+        hideNames = hideNames,
+        fallbackUnnamedLabel = fallbackUnnamedLabel,
+        hiddenResidentLabel = hiddenResidentLabel,
+        pointLabelResolver = pointLabelResolver,
+    )
 }
 
 /** Filters and sorts [items] according to [query] and [sortMode]. */
@@ -300,12 +361,12 @@ internal fun InspectAvatarAttachmentsSheet(
     avatarComplexity: AvatarComplexityReport?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onResolveAttachmentRoots: (() -> Unit)? = null,
+    onMetadataFetchEffectStart: (() -> Unit)? = null,
 ) {
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
-    val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val assetBlacklist by host.assetBlacklist.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -314,8 +375,60 @@ internal fun InspectAvatarAttachmentsSheet(
         rlvaEnabled && !session.rlva.canShowNames()
     }
 
+    val context = LocalContext.current
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val unnamedLabel = stringResource(R.string.world_unnamed_object)
     val hiddenResidentLabel = stringResource(R.string.world_nearby_resident)
+
+    val baseAttachments = remember(target.avatarLocalId, avatarComplexity, session.scene) {
+        onResolveAttachmentRoots?.invoke()
+        resolveInspectedAttachmentRoots(
+            avatarLocalId = target.avatarLocalId,
+            report = avatarComplexity,
+            scene = session.scene,
+        )
+    }
+
+    val relevantObjectIds = remember(baseAttachments, session.scene) {
+        buildSet {
+            for (entry in baseAttachments) {
+                val fullId = (entry.fullId ?: session.scene.get(entry.localId)?.fullId).takeNonZero()
+                if (fullId != null) this += fullId
+            }
+        }
+    }
+    val scopedPropsFlow = remember(session, relevantObjectIds) {
+        session.objectProperties
+            .map { allProps -> scopeMapToKeys(allProps, relevantObjectIds) }
+            .distinctUntilChanged()
+    }
+    val initialScopedProps = remember(session, relevantObjectIds) {
+        scopeMapToKeys(session.objectProperties.value, relevantObjectIds)
+    }
+    val propsMap by scopedPropsFlow.collectAsStateWithLifecycle(initialValue = initialScopedProps)
+
+    val relevantNameIds = remember(target.avatarId, baseAttachments, propsMap, session.scene) {
+        buildSet {
+            target.avatarId.takeNonZero()?.let { this += it }
+            for (entry in baseAttachments) {
+                val sceneObj = session.scene.get(entry.localId)
+                val fullId = (entry.fullId ?: sceneObj?.fullId).takeNonZero()
+                if (fullId != null) this += fullId
+                val props = fullId?.let { propsMap[it] } ?: session.objectPropertiesFor(entry.localId, fullId)
+                props?.creatorId.takeNonZero()?.let { this += it }
+                (props?.ownerId ?: sceneObj?.ownerId).takeNonZero()?.let { this += it }
+            }
+        }
+    }
+    val scopedNamesFlow = remember(session, relevantNameIds) {
+        session.knownNames
+            .map { allNames -> scopeMapToKeys(allNames, relevantNameIds) }
+            .distinctUntilChanged()
+    }
+    val initialScopedNames = remember(session, relevantNameIds) {
+        scopeMapToKeys(session.knownNames.value, relevantNameIds)
+    }
+    val knownNames by scopedNamesFlow.collectAsStateWithLifecycle(initialValue = initialScopedNames)
 
     val avatarDisplayName = remember(hideNames, target.avatarId, target.fallbackDisplayName, knownNames, hiddenResidentLabel) {
         if (hideNames) {
@@ -328,18 +441,18 @@ internal fun InspectAvatarAttachmentsSheet(
     }
 
     val allItems = remember(
-        target.avatarLocalId,
-        avatarComplexity,
+        baseAttachments,
+        session.scene,
         propsMap,
         knownNames,
         assetBlacklist.objectAndAvatarIds,
         hideNames,
         unnamedLabel,
         hiddenResidentLabel,
+        activeLocaleTags,
     ) {
-        resolveInspectedAttachments(
-            avatarLocalId = target.avatarLocalId,
-            report = avatarComplexity,
+        hydrateInspectedAttachments(
+            roots = baseAttachments,
             scene = session.scene,
             propsMap = propsMap,
             propsLookup = { localId, fullId -> session.objectPropertiesFor(localId, fullId) },
@@ -348,6 +461,7 @@ internal fun InspectAvatarAttachmentsSheet(
             hideNames = hideNames,
             fallbackUnnamedLabel = unnamedLabel,
             hiddenResidentLabel = hiddenResidentLabel,
+            pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(context) },
         )
     }
 
@@ -384,6 +498,7 @@ internal fun InspectAvatarAttachmentsSheet(
     // Lazily request ObjectProperties in throttled batches for visible rows only.
     LaunchedEffect(target.avatarId, isConnected, itemsByLocalId) {
         if (!isConnected) return@LaunchedEffect
+        onMetadataFetchEffectStart?.invoke()
         snapshotFlow {
             lazyListState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long }
         }
@@ -413,6 +528,7 @@ internal fun InspectAvatarAttachmentsSheet(
     // Lazily resolve creator and owner names for visible rows as properties arrive.
     LaunchedEffect(target.avatarId, isConnected, hideNames, itemsByLocalId, knownNames) {
         if (!isConnected || hideNames) return@LaunchedEffect
+        onMetadataFetchEffectStart?.invoke()
         snapshotFlow {
             lazyListState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long }
         }
@@ -459,6 +575,7 @@ internal fun InspectAvatarAttachmentsSheet(
         sheetState = sheetState,
         accentColor = MaterialTheme.colorScheme.primary,
         scrollableBody = false,
+        compactHeightScrollAdaptive = false,
         playTransitionSound = false,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("inspect_avatar_attachments_sheet"),
@@ -562,7 +679,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
         LazyColumn(
             state = lazyListState,
             contentPadding = PaddingValues(bottom = density.sectionSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
@@ -577,11 +694,11 @@ internal fun InspectAvatarAttachmentsSheetContent(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.world_inspect_attachments_title),
@@ -606,7 +723,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                                             vertical = 2.dp,
                                         ),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     ) {
                                         Icon(
                                             imageVector = LinkpointIcons.Status.Warning,
@@ -710,7 +827,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     for ((mode, labelRes, tag) in listOf(
                         Triple(
@@ -837,7 +954,7 @@ private fun InspectedAttachmentCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Column(
                     modifier = Modifier
@@ -846,11 +963,11 @@ private fun InspectedAttachmentCard(
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = item.displayName,
@@ -882,7 +999,7 @@ private fun InspectedAttachmentCard(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
                                 containerColor = cs.errorContainer,
-                                borderColor = cs.error.copy(alpha = 0.4f),
+                                borderColor = cs.error,
                                 modifier = Modifier.testTag("inspect_attachment_hidden_badge_${item.localId}"),
                             ) {
                                 Text(
@@ -902,7 +1019,7 @@ private fun InspectedAttachmentCard(
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = stringResource(R.string.world_inspect_attachments_creator_label, creatorDisplay),
                         style = MaterialTheme.typography.bodySmall,
@@ -1011,7 +1128,7 @@ private fun InspectedAttachmentCard(
                     .fillMaxWidth()
                     .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Column(
                     modifier = Modifier
@@ -1020,11 +1137,11 @@ private fun InspectedAttachmentCard(
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = item.displayName,
@@ -1040,7 +1157,7 @@ private fun InspectedAttachmentCard(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
                                 containerColor = cs.errorContainer,
-                                borderColor = cs.error.copy(alpha = 0.4f),
+                                borderColor = cs.error,
                             ) {
                                 Text(
                                     text = stringResource(R.string.world_inspect_attachments_hidden_badge),

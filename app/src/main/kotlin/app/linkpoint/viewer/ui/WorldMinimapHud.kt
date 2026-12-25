@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.MiniMapNavigation
+import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
@@ -40,6 +41,8 @@ internal fun BoxScope.WorldMinimapHud(
     minimapRestoreFocusRequester: FocusRequester? = null,
     onOpenAboutLand: () -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
+    onSelectPin: ((MiniMapSpatialPin) -> Unit)? = null,
+    onLongPressDropPin: ((x: Float, y: Float) -> Unit)? = null,
 ) {
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
@@ -63,6 +66,8 @@ internal fun BoxScope.WorldMinimapHud(
     val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val minimapMaskedResidentName = stringResource(R.string.world_minimap_masked_resident_name)
+    val minimapResidentFallback = stringResource(R.string.world_minimap_resident_fallback)
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val avatarMarkColors by host.avatarMarkColors.collectAsStateWithLifecycle()
     val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsStateWithLifecycle()
@@ -174,7 +179,12 @@ internal fun BoxScope.WorldMinimapHud(
         onToggleShowPropertyLines = host::setMiniMapShowPropertyLines,
         onToggleShowParcelsForSale = host::setMiniMapShowParcelsForSale,
         onStartTracking = { pip ->
-            val label = MinimapAccessibility.displayNameForPip(pip, rlvaCanShowNames)
+            val label = MinimapAccessibility.displayNameForPip(
+                pip = pip,
+                rlvaCanShowNames = rlvaCanShowNames,
+                maskedName = minimapMaskedResidentName,
+                residentFallback = minimapResidentFallback,
+            )
             host.startTrackingMiniMapAvatar(
                 avatarId = pip.id,
                 displayLabel = label,
@@ -194,6 +204,8 @@ internal fun BoxScope.WorldMinimapHud(
         onCycleZoom = host::cycleMiniMapZoom,
         onToggleRotate = host::toggleMiniMapRotation,
         onClose = { host.setMiniMapVisible(false) },
+        onSelectPin = onSelectPin,
+        onLongPressDropPin = onLongPressDropPin,
         compact = compact,
         widthOverride = widthOverride,
         canvasSizeOverride = canvasSizeOverride,

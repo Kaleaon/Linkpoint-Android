@@ -12,12 +12,14 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.DeferredTextureDestroyQueue
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -43,6 +45,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -58,6 +62,8 @@ import org.robolectric.Shadows
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -766,6 +772,80 @@ class MemoryTrimPipelineTest {
         assertEquals(2, stoppedReasons.size)
         assertEquals(1, disarmedReasons.size)
         assertEquals(1, faultCleanups)
+    }
+
+    @Test
+    fun viewerHostTrimMemoryDelegatesToCompanionSessionManagerAndEnforcesConstrainedCap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousTier = host._deviceTier.value
+        val altOne = SavedAccountProfile(
+            gridKey = Grid.LOCAL.key,
+            gridLabel = Grid.LOCAL.label,
+            residentName = "TrimAlt.One",
+            startLocation = "last",
+        )
+        val altTwo = SavedAccountProfile(
+            gridKey = Grid.LOCAL.key,
+            gridLabel = Grid.LOCAL.label,
+            residentName = "TrimAlt.Two",
+            startLocation = "last",
+        )
+        try {
+            host._deviceTier.value = DeviceTier.CONSTRAINED
+            assertEquals(1, host.companionSessionManager.maxCompanionSessions())
+
+            val started = host.companionSessionManager.startCompanion(
+                profile = altOne,
+                grid = Grid.LOCAL,
+                password = "",
+                mfaHash = "",
+                tosAccepted = true,
+            )
+            assertTrue(started is CompanionStartResult.Started)
+            assertEquals(
+                CompanionStartResult.LimitReached,
+                host.companionSessionManager.startCompanion(
+                    profile = altTwo,
+                    grid = Grid.LOCAL,
+                    password = "",
+                    mfaHash = "",
+                    tosAccepted = true,
+                ),
+            )
+            assertEquals(1, host.companionAlts.value.size)
+
+            host.trimMemory(MemoryTrimTier.MODERATE)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, host.companionAlts.value.size)
+
+            host.trimMemory(MemoryTrimTier.NORMAL)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, host.companionAlts.value.size)
+
+            host.altMonitorSheetOpen.value = false
+            val altsCleared = CountDownLatch(1)
+            val altsWatcher = Thread {
+                runBlocking { host.companionAlts.first { it.isEmpty() } }
+                altsCleared.countDown()
+            }.apply {
+                isDaemon = true
+                start()
+            }
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (altsCleared.count > 0L && System.nanoTime() < deadlineNanos) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                val _ = altsCleared.await(25L, TimeUnit.MILLISECONDS)
+            }
+            altsWatcher.interrupt()
+            assertTrue(
+                "ViewerHost.trimMemory(AGGRESSIVE) must disconnect non-viewed companion on CONSTRAINED",
+                host.companionAlts.value.isEmpty(),
+            )
+        } finally {
+            host._deviceTier.value = previousTier
+        }
     }
 
     private fun readAppSource(relPath: String): String {

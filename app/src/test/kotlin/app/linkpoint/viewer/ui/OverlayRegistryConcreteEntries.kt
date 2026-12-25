@@ -1,22 +1,40 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TryOnComplexitySummary
+import app.linkpoint.core.TryOnOutfitDiff
+import app.linkpoint.core.TryOnOutfitSnapshot
 import app.linkpoint.core.audio.MediaFilterPromptRequest
 import app.linkpoint.core.audio.MediaFilterSource
+import app.linkpoint.core.diagnostics.BugReport
+import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.model.AccountMaturityState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.LandStatReportState
 import app.linkpoint.core.model.LandStatReportType
 import app.linkpoint.core.model.LandmarkFolderTree
+import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.model.UploadedAssetResult
@@ -24,21 +42,32 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.PoseAnimExportOptions
+import app.linkpoint.core.scene.SpatialPin
+import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.core.tools.TeleportRallyMember
+import app.linkpoint.core.tools.TeleportRallyMemberStatus
+import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.viewer.CrowdReadinessLevel
 import app.linkpoint.viewer.CrowdReadinessThresholds
 import app.linkpoint.viewer.DisconnectNotice
-import app.linkpoint.viewer.PendingInboundTextShare
 import app.linkpoint.viewer.PendingUriAgentAction
 import app.linkpoint.viewer.PreTeleportOrigin
 import app.linkpoint.viewer.PreTeleportReadinessPrompt
 import app.linkpoint.viewer.PreTeleportRequest
+import app.linkpoint.viewer.TryOnSessionState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
+import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
+import app.linkpoint.viewer.data.OfflineOutboxItem
+import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutfitEntry
+import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.data.OutfitTagFacet
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.input.WorldInputController
@@ -46,7 +75,12 @@ import app.linkpoint.viewer.lens.VisualLensScanResult
 import app.linkpoint.viewer.lens.VisualLensScanState
 import app.linkpoint.viewer.lens.VisualLensSourceKind
 import app.linkpoint.viewer.lens.VisualLensTranslationState
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheetContent
 import app.linkpoint.viewer.ui.lens.VisualLensSheet
 import app.linkpoint.viewer.ui.poser.PoseCaptureDialog
@@ -76,10 +110,12 @@ private fun CatalogOverlayEntry.toConcreteEntry(relativeFilePath: String): Concr
 )
 
 /**
- * Registers all concrete `*Dialog(s).kt`, `*Sheet(s).kt`, `*Modal(s).kt`, and `*Drawer(s).kt`
- * files under `app/src/main/kotlin/app/linkpoint/viewer/ui/` (excluding the 3 shared overlay shell
- * primitives under `components/`).
+ * Registers all concrete `*Dialog(s).kt`, `*Sheet(s).kt`, `*Modal(s).kt`, `*Drawer(s).kt`,
+ * standalone `*Host.kt`, and `*Deck.kt` files under `app/src/main/kotlin/app/linkpoint/viewer/ui/`
+ * (excluding the 3 shared overlay shell primitives under `components/` and multi-overlay
+ * coordinator hosts).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
     val byFile = OverlayRegistry.CATALOG_ENTRIES.associateBy { entry ->
         entry.sourceFile.removePrefix("app/src/main/kotlin/app/linkpoint/viewer/ui/")
@@ -255,22 +291,33 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "Estate Top Objects Sheet",
             relativeFilePath = "EstateTopObjectsSheet.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            rendersAsDialog = false,
+            rendersAsDialog = true,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
             content = { _ ->
-                EstateTopObjectsContent(
-                    reportType = LandStatReportType.TOP_SCRIPTS,
-                    reportState = LandStatReportState(),
-                    isConnected = true,
-                    filterText = "",
-                    sortOrder = LandStatSortOrder.SCORE_DESC,
-                    activeBeacon = null,
-                    onSelectReportType = {},
-                    onFilterChange = {},
-                    onToggleSortOrder = {},
-                    onToggleBeacon = {},
-                    onTeleport = {},
-                    onRequestReturn = {},
-                )
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    title = "Top Objects",
+                    closeTestTag = "estate_top_objects_close_btn",
+                    modifier = Modifier.testTag("estate_top_objects_sheet"),
+                    scrollableBody = false,
+                    compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 260.dp,
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                ) {
+                    EstateTopObjectsContent(
+                        reportType = LandStatReportType.TOP_SCRIPTS,
+                        reportState = LandStatReportState(),
+                        isConnected = true,
+                        filterText = "",
+                        sortOrder = LandStatSortOrder.SCORE_DESC,
+                        activeBeacon = null,
+                        onSelectReportType = {},
+                        onFilterChange = {},
+                        onToggleSortOrder = {},
+                        onToggleBeacon = {},
+                        onTeleport = {},
+                        onRequestReturn = {},
+                    )
+                }
             },
         ),
         // 14. EventReminderDialog.kt
@@ -330,25 +377,37 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "Friend Detail Sheet",
             relativeFilePath = "FriendDetailSheet.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
             content = { host ->
-                FriendDetailSheetContent(
-                    host = host,
-                    friend = Friend(
-                        id = OverlayFixtureFactory.PARTNER_ID,
-                        name = "Maya Linden",
-                        rightsGiven = 0,
-                        rightsHas = 0,
-                        online = true,
-                    ),
-                    isConnected = true,
-                    contacts = emptyList(),
-                    contactSetState = ContactSetState(),
-                    mutedIds = emptySet(),
-                    onClose = {},
-                    onOpenProfile = { _, _ -> },
-                    onRequestRemoveFriend = {},
-                    onOpenSetsManager = {},
-                )
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    paneTitleText = "Maya Linden",
+                    sheetState = sheetState,
+                    delegateHeaderFocus = true,
+                    compactHeightScrollAdaptive = false,
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                ) {
+                    FriendDetailSheetContent(
+                        host = host,
+                        friend = Friend(
+                            id = OverlayFixtureFactory.PARTNER_ID,
+                            name = "Maya Linden",
+                            rightsGiven = 0,
+                            rightsHas = 0,
+                            online = true,
+                        ),
+                        isConnected = true,
+                        contacts = emptyList(),
+                        contactSetState = ContactSetState(),
+                        mutedIds = emptySet(),
+                        onClose = {},
+                        onOpenProfile = { _, _ -> },
+                        onRequestRemoveFriend = {},
+                        onOpenSetsManager = {},
+                    )
+                }
             },
         ),
         // 17. GestureEditorDialog.kt
@@ -376,31 +435,10 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "Inbound Share Destination Sheet",
             relativeFilePath = "InboundShareDestinationSheet.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            content = { _ ->
-                InboundShareDestinationSheetContent(
-                    share = PendingInboundTextShare(
-                        text = "secondlife://Ahern/128/128/24",
-                        subject = "Ahern Showcase",
-                        sourceAppLabel = "Browser",
-                    ),
-                    conversations = listOf(
-                        ShareConversationDestination.PrivateIm(
-                            id = OverlayFixtureFactory.PARTNER_ID,
-                            displayName = "Maya Linden",
-                            sortTimestampMs = OverlayFixtureFactory.BASE_EPOCH_MS,
-                        ),
-                        ShareConversationDestination.GroupChat(
-                            id = OverlayFixtureFactory.GROUP_ID,
-                            displayName = "Ahern Builders Guild",
-                            sortTimestampMs = OverlayFixtureFactory.BASE_EPOCH_MS - 1_000L,
-                        ),
-                    ),
-                    onSelectLocalChat = {},
-                    onSelectIm = { _, _ -> },
-                    onSelectGroup = { _, _ -> },
-                    onSaveAsNotecard = {},
-                    onDismiss = {},
-                )
+            rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedInboundShareFixture(it) },
+            content = { host ->
+                InboundShareDestinationSheet(host = host)
             },
         ),
         // 19. InventoryActionBottomSheet.kt
@@ -633,6 +671,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "LocalTexturePickerSheet.kt",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedLocalTexturePickerFixture(it) },
             content = { host ->
                 LocalTexturePickerSheet(
                     host = host,
@@ -914,6 +953,8 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "Outfit Lookbook Sheet",
             relativeFilePath = "OutfitLookbookSheet.kt",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            shellPolicy = OverlayShellPolicy.EXPLICIT_UNWRAPPED_OPT_OUT,
+            shellOptOutReason = "Production OutfitLookbookSheet renders an inline ThemedToolPanel whose LazyVerticalGrid only mounts when outfits are non-empty; empty-state card is intentionally non-scrollable.",
             content = { host ->
                 OutfitLookbookSheet(
                     host = host,
@@ -1058,34 +1099,45 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "Pre-Teleport Readiness Sheet",
             relativeFilePath = "PreTeleportReadinessSheet.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
             content = { _ ->
-                PreTeleportReadinessSheetContent(
-                    prompt = PreTeleportReadinessPrompt(
-                        request = PreTeleportRequest(
-                            displayTitle = "Ahern Commons",
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    paneTitleText = "Crowded Region",
+                    compactHeightScrollAdaptive = false,
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                    modifier = Modifier.testTag("pre_teleport_readiness_sheet"),
+                ) {
+                    PreTeleportReadinessSheetContent(
+                        prompt = PreTeleportReadinessPrompt(
+                            request = PreTeleportRequest(
+                                displayTitle = "Ahern Commons",
+                                regionName = "Ahern",
+                                x = 128,
+                                y = 128,
+                                z = 24,
+                                origin = PreTeleportOrigin.TELEPORT_SCREEN,
+                                executeTeleport = {},
+                            ),
                             regionName = "Ahern",
+                            displayTitle = "Ahern Commons",
                             x = 128,
                             y = 128,
                             z = 24,
-                            origin = PreTeleportOrigin.TELEPORT_SCREEN,
-                            executeTeleport = {},
+                            agentCount = 46,
+                            rating = null,
+                            crowdLevel = CrowdReadinessLevel.CROWDED,
+                            deviceTier = DeviceTier.STANDARD,
+                            thresholds = CrowdReadinessThresholds(busyAtAgents = 20, crowdedAtAgents = 40),
                         ),
-                        regionName = "Ahern",
-                        displayTitle = "Ahern Commons",
-                        x = 128,
-                        y = 128,
-                        z = 24,
-                        agentCount = 46,
-                        rating = null,
-                        crowdLevel = CrowdReadinessLevel.CROWDED,
-                        deviceTier = DeviceTier.STANDARD,
-                        thresholds = CrowdReadinessThresholds(busyAtAgents = 20, crowdedAtAgents = 40),
-                    ),
-                    onSafeArrival = {},
-                    onTeleportNormally = {},
-                    onSkipAndRetryLater = {},
-                    onCancel = {},
-                )
+                        onSafeArrival = {},
+                        onTeleportNormally = {},
+                        onSkipAndRetryLater = {},
+                        onCancel = {},
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    )
+                }
             },
         ),
         // 59. ProfileExtrasDialog.kt
@@ -1127,6 +1179,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "ProtectedFoldersSheet.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedProtectedFoldersFixture(it) },
             content = { host ->
                 ProtectedFoldersSheet(
                     inv = host.session.inventory.value,
@@ -1250,6 +1303,8 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "Teleport Recovery Sheet",
             relativeFilePath = "TeleportRecoverySheet.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            shellPolicy = OverlayShellPolicy.EXPLICIT_UNWRAPPED_OPT_OUT,
+            shellOptOutReason = "Production TeleportRecoverySheet renders an inline recovery card inside TeleportScreen's scrollable column rather than a modal bottom sheet.",
             content = { _ ->
                 TeleportRecoverySheet(
                     teleport = TeleportSessionState(
@@ -1317,6 +1372,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "WardrobeLayerPickerSheet.kt",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedWardrobeLayerPickerFixture(it) },
             content = { host ->
                 WardrobeLayerPickerSheet(
                     host = host,
@@ -1326,6 +1382,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     attachedIds = emptySet(),
                     onWearItem = { _, _ -> },
                     onDismiss = {},
+                    filterDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 )
             },
         ),
@@ -1354,25 +1411,46 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "World Camera Controls Sheet",
             relativeFilePath = "WorldCameraControlsSheet.kt",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
             content = { host ->
                 val renderer = remember { FakeWorldRenderEngine() }
                 val pitchUp = remember { MutableInteractionSource() }
                 val pitchDown = remember { MutableInteractionSource() }
                 val zoomOut = remember { MutableInteractionSource() }
                 val zoomIn = remember { MutableInteractionSource() }
-                WorldCameraControlsSheetContent(
-                    host = host,
-                    renderer = renderer,
-                    camMode = CameraMode.ORBIT,
-                    savedCameraBookmarks = emptyList(),
-                    savedCustomSnap = null,
-                    onSavedCustomSnapChange = {},
-                    pitchUpInteraction = pitchUp,
-                    pitchDownInteraction = pitchDown,
-                    zoomOutInteraction = zoomOut,
-                    zoomInInteraction = zoomIn,
-                    localHoverHeight = 0f,
-                )
+                ThemedToolPanel(
+                    title = "Camera Controls",
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    onClose = {},
+                    playCloseSound = false,
+                    closeTestTag = "world_cam_sheet_close",
+                    scrollableBody = true,
+                    embeddedInSheet = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("world_cam_bottom_sheet"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("world_camera_controls_panel"),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        WorldCameraControlsSheetContent(
+                            host = host,
+                            renderer = renderer,
+                            camMode = CameraMode.ORBIT,
+                            savedCameraBookmarks = emptyList(),
+                            savedCustomSnap = null,
+                            onSavedCustomSnapChange = {},
+                            pitchUpInteraction = pitchUp,
+                            pitchDownInteraction = pitchDown,
+                            zoomOutInteraction = zoomOut,
+                            zoomInInteraction = zoomIn,
+                            localHoverHeight = 0f,
+                        )
+                    }
+                }
             },
         ),
         // 78. WorldGesturesSheet.kt
@@ -1455,26 +1533,48 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "World Target Picker Sheet",
             relativeFilePath = "WorldTargetPickerSheet.kt",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rendersAsDialog = true,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
             content = { _ ->
-                WorldTargetPickerSheetContent(
-                    entries = listOf(
-                        TargetPickerEntry(
-                            localId = 1042L,
-                            fullId = OverlayFixtureFactory.OBJECT_ID,
-                            displayName = "Ahern Plaza Kiosk",
-                            isAvatar = false,
-                            distanceMeters = 4.2f,
-                            worldPos = Vec3(128f, 128f, 24f),
-                            primCount = 4,
-                            isScripted = true,
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    paneTitleText = "Nearby Targets",
+                    sheetState = sheetState,
+                    delegateHeaderFocus = true,
+                    compactHeightScrollAdaptive = false,
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                    modifier = Modifier.testTag("world_active_tool_sheet"),
+                ) {
+                    WorldTargetPickerSheetContent(
+                        entries = listOf(
+                            TargetPickerEntry(
+                                localId = 1042L,
+                                fullId = OverlayFixtureFactory.OBJECT_ID,
+                                displayName = "Ahern Plaza Kiosk",
+                                isAvatar = false,
+                                distanceMeters = 4.2f,
+                                worldPos = Vec3(128f, 128f, 24f),
+                                primCount = 4,
+                                isScripted = true,
+                            ),
+                            TargetPickerEntry(
+                                localId = 1043L,
+                                fullId = OverlayFixtureFactory.PARTNER_ID,
+                                displayName = "Mira Solis",
+                                isAvatar = true,
+                                distanceMeters = 6.8f,
+                                worldPos = Vec3(132f, 126f, 24f),
+                            ),
                         ),
-                    ),
-                    selectedFilter = TargetPickerFilter.ALL,
-                    onSelectFilter = {},
-                    onSelectEntry = {},
-                    onOpenAreaSearch = {},
-                    onClose = {},
-                )
+                        selectedFilter = TargetPickerFilter.ALL,
+                        onSelectFilter = {},
+                        onSelectEntry = {},
+                        onOpenAreaSearch = {},
+                        onClose = {},
+                        embeddedInSheet = true,
+                    )
+                }
             },
         ),
         // 82. WorldToolsMenuSheet.kt
@@ -1483,43 +1583,57 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "World Tools Menu Sheet",
             relativeFilePath = "WorldToolsMenuSheet.kt",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rendersAsDialog = true,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
             content = { _ ->
-                WorldToolsMenuSheetContent(
-                    avatarPoseEnabled = false,
-                    aoEnabled = true,
-                    aoSlotShortLabel = "Walk",
-                    activeTool = ActiveWorldTool.NONE,
-                    miniMapVisible = true,
-                    quickTouch = false,
-                    statsVisible = false,
-                    pictureInPictureEnabled = false,
-                    developerMode = false,
-                    diagnosticPickMode = false,
-                    rlvaEnabled = false,
-                    rlvaRestrictionsCount = 0,
-                    lovenseEnabled = false,
-                    lovensePanicStopped = false,
-                    mcpActiveOrKilled = false,
-                    recentTeleports = emptyList(),
-                    canTeleportNow = true,
-                    rlvaTeleportBlocked = false,
-                    isOffline = false,
-                    onSelectTool = {},
-                    onToggleMiniMap = {},
-                    onToggleQuickTouch = {},
-                    onTogglePictureInPicture = {},
-                    onToggleStats = {},
-                    onToggleDiagnosticPick = {},
-                    onPanicStopLovense = {},
-                    onTriggerMcpKillSwitch = {},
-                    onOpenMoreDestination = {},
-                    onOpenAreaSearch = {},
-                    onOpenDiagnosticsMore = {},
-                    onTeleportHistoryEntry = {},
-                    onOpenFullTeleportHistory = {},
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    title = "World Tools",
+                    sheetState = sheetState,
                     onClose = {},
-                    onHapticChipTap = {},
-                )
+                    closeTestTag = "world_tools_close_button",
+                    scrollableBody = true,
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                    modifier = Modifier.testTag("world_tools_drawer"),
+                ) {
+                    WorldToolsMenuSheetContent(
+                        avatarPoseEnabled = false,
+                        aoEnabled = true,
+                        aoSlotShortLabel = "Walk",
+                        activeTool = ActiveWorldTool.NONE,
+                        miniMapVisible = true,
+                        quickTouch = false,
+                        statsVisible = false,
+                        pictureInPictureEnabled = false,
+                        developerMode = false,
+                        diagnosticPickMode = false,
+                        rlvaEnabled = false,
+                        rlvaRestrictionsCount = 0,
+                        lovenseEnabled = false,
+                        lovensePanicStopped = false,
+                        mcpActiveOrKilled = false,
+                        recentTeleports = emptyList(),
+                        canTeleportNow = true,
+                        rlvaTeleportBlocked = false,
+                        isOffline = false,
+                        onSelectTool = {},
+                        onToggleMiniMap = {},
+                        onToggleQuickTouch = {},
+                        onTogglePictureInPicture = {},
+                        onToggleStats = {},
+                        onToggleDiagnosticPick = {},
+                        onPanicStopLovense = {},
+                        onTriggerMcpKillSwitch = {},
+                        onOpenMoreDestination = {},
+                        onOpenAreaSearch = {},
+                        onOpenDiagnosticsMore = {},
+                        onTeleportHistoryEntry = {},
+                        onOpenFullTeleportHistory = {},
+                        onClose = {},
+                        onHapticChipTap = {},
+                    )
+                }
             },
         ),
         // 83. WorldWornHudSheets.kt
@@ -1614,6 +1728,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "Teleport Modal Sheet",
             relativeFilePath = "crystal/TeleportModalSheet.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
             content = { _ ->
                 TeleportModalSheetContent(
                     teleport = TeleportSessionState(
@@ -1629,6 +1744,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onRetryHome = {},
                     onCancel = {},
                     reducedMotion = true,
+                    maxHeightDp = 320.dp,
                 )
             },
         ),
@@ -1876,6 +1992,664 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onConfirmCleanBrokenLinks = {},
                     onConfirmDeleteEmptyFolders = {},
                     onConfirmCleanAll = { _, _ -> },
+                )
+            },
+        ),
+        // 96. AltMonitorSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "alt_monitor_sheet",
+            displayName = "Alt Monitor Sheet",
+            relativeFilePath = "AltMonitorSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "alt_monitor_bottom_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                AltMonitorBottomSheet(
+                    host = host,
+                    onManageAlts = {},
+                    onPromoteAlt = {},
+                    onReconnectAlt = { _, _ -> },
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 97. PostUnpackTriageSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "post_unpack_triage_sheet",
+            displayName = "Post-Unpack Triage Sheet",
+            relativeFilePath = "PostUnpackTriageSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "post_unpack_triage_sheet",
+            rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedPostUnpackTriageFixture(it) },
+            content = { host ->
+                PostUnpackTriageSheet(
+                    host = host,
+                    folderId = OverlayFixtureFactory.UNPACK_TRIAGE_FOLDER_ID,
+                    sourceBoxItemId = OverlayFixtureFactory.UNPACK_SOURCE_BOX_ITEM_ID,
+                    onDismiss = {},
+                    onCompleted = {},
+                )
+            },
+        ),
+        // 98. AutoReplaceSettingsDialogHost.kt
+        ConcreteOverlayEntry(
+            surfaceId = "auto_replace_settings_dialog_host",
+            displayName = "Auto-Replace Settings Dialog Host",
+            relativeFilePath = "AutoReplaceSettingsDialogHost.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "auto_replace_settings_modal_frame",
+            rendersAsDialog = true,
+            content = { host ->
+                AutoReplaceSettingsDialogHost(
+                    host = host,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 99. PocketModeCommuterDeck.kt
+        ConcreteOverlayEntry(
+            surfaceId = "pocket_mode_commuter_deck",
+            displayName = "Pocket Mode Commuter Deck",
+            relativeFilePath = "PocketModeCommuterDeck.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "pocket_mode_commuter_deck",
+            content = { host ->
+                PocketModeCommuterDeck(
+                    host = host,
+                    onOpenRadar = {},
+                )
+            },
+        ),
+        // 100. DefaultCreationPermissionsDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "default_creation_permissions_dialog",
+            displayName = "Default Creation Permissions Dialog",
+            relativeFilePath = "DefaultCreationPermissionsDialog.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "default_creation_permissions_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                DefaultCreationPermissionsDialog(
+                    permissions = DefaultCreationPermissions.DEFAULT,
+                    onDismiss = {},
+                    onSave = {},
+                )
+            },
+        ),
+        // 100b. SpatialPinSheets.kt
+        ConcreteOverlayEntry(
+            surfaceId = "spatial_pin_detail_sheet",
+            displayName = "Spatial Pin Detail Sheet",
+            relativeFilePath = "SpatialPinSheets.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "spatial_pin_detail_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                SpatialPinDetailSheet(
+                    pin = SpatialPin(
+                        id = OverlayFixtureFactory.OBJECT_ID,
+                        gridScope = "secondlife",
+                        regionName = "Ahern",
+                        x = 128f,
+                        y = 128f,
+                        z = 24f,
+                        title = "Ahern Fountain Overlook",
+                        note = "Great golden-hour lighting for portraits.",
+                        category = SpatialPinCategory.PHOTO_SPOT,
+                    ),
+                    regionPinCount = 3,
+                    onSetWaypoint = {},
+                    onSharePin = {},
+                    onExportRegionPack = {},
+                    onEdit = {},
+                    onDelete = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // --- Embedded *Ui.kt modal overlays ---
+        // 101. BugReportUi.kt#CrashDetectedDialog
+        ConcreteOverlayEntry(
+            surfaceId = "crash_detected_dialog",
+            displayName = "Crash Detected Dialog",
+            relativeFilePath = "BugReportUi.kt",
+            composableSymbol = "CrashDetectedDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                CrashDetectedDialog(
+                    host = host,
+                    reportOverride = BugReport(
+                        id = "fixture-crash-001",
+                        timestampMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                        fingerprint = "fixture-crash-fp",
+                        severity = BugReportSeverity.FATAL_CRASH,
+                        title = "Unexpected Renderer Shutdown",
+                        message = "Filament swapchain lost while switching regions.",
+                    ),
+                )
+            },
+        ),
+        // 102. ContactSetsUi.kt#BatchTeleportConfirmDialog
+        ConcreteOverlayEntry(
+            surfaceId = "batch_teleport_confirm_dialog",
+            displayName = "Batch Teleport Confirm Dialog",
+            relativeFilePath = "ContactSetsUi.kt",
+            composableSymbol = "BatchTeleportConfirmDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                BatchTeleportConfirmDialog(
+                    setName = "Build Team",
+                    recipients = listOf(
+                        Friend(
+                            id = OverlayFixtureFactory.PARTNER_ID,
+                            name = "Ariane Resident",
+                            online = true,
+                            rightsGiven = 0,
+                            rightsHas = 0,
+                        ),
+                    ),
+                    resolveDisplayName = { it.name.orEmpty() },
+                    onConfirm = { _, _ -> },
+                    onDismiss = {},
+                    hostSlurl = "https://maps.secondlife.com/secondlife/Ahern/128/128/24",
+                )
+            },
+        ),
+        // 103. ContactSetsUi.kt#TeleportMessageDialog
+        ConcreteOverlayEntry(
+            surfaceId = "teleport_message_dialog",
+            displayName = "Teleport Message Dialog",
+            relativeFilePath = "ContactSetsUi.kt",
+            composableSymbol = "TeleportMessageDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                TeleportMessageDialog(
+                    recipientName = "Ariane Resident",
+                    mode = TeleportMessageMode.OFFER,
+                    onConfirm = {},
+                    onDismiss = {},
+                    isFriend = true,
+                )
+            },
+        ),
+        // 104. ContactSetsUi.kt#ContactSetsManagerSheet
+        ConcreteOverlayEntry(
+            surfaceId = "contact_sets_manager_sheet",
+            displayName = "Contact Sets Manager Sheet",
+            relativeFilePath = "ContactSetsUi.kt",
+            composableSymbol = "ContactSetsManagerSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                ContactSetsManagerSheet(
+                    sets = listOf(
+                        ContactSet(
+                            id = "set-builders",
+                            name = "Build Team",
+                            memberIds = listOf(OverlayFixtureFactory.PARTNER_ID.toString()),
+                        ),
+                    ),
+                    friends = listOf(
+                        Friend(
+                            id = OverlayFixtureFactory.PARTNER_ID,
+                            name = "Ariane Resident",
+                            online = true,
+                            rightsGiven = 0,
+                            rightsHas = 0,
+                        ),
+                    ),
+                    onCreateSet = { _, _, _, _ -> },
+                    onUpdateSet = { _, _, _, _, _ -> },
+                    onDeleteSet = {},
+                    onSetMembers = { _, _ -> },
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 105. ContactSetsUi.kt#TeleportRallyDetailSheet
+        ConcreteOverlayEntry(
+            surfaceId = "teleport_rally_detail_sheet",
+            displayName = "Teleport Rally Detail Sheet",
+            relativeFilePath = "ContactSetsUi.kt",
+            composableSymbol = "TeleportRallyDetailSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                TeleportRallyDetailSheet(
+                    rally = TeleportRallyState(
+                        id = OverlayFixtureFactory.OBJECT_ID,
+                        title = "Ahern Build Rally",
+                        hostRegionName = "Ahern",
+                        hostSlurl = "https://maps.secondlife.com/secondlife/Ahern/128/128/24",
+                        inviteMessage = "Join us at Ahern Plaza.",
+                        startedAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                        lastActivityMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                        members = listOf(
+                            TeleportRallyMember(
+                                agentId = OverlayFixtureFactory.PARTNER_ID,
+                                displayName = "Ariane Resident",
+                                isOnlineTarget = true,
+                                status = TeleportRallyMemberStatus.INVITED,
+                                updatedAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                            ),
+                        ),
+                    ),
+                    isConnected = true,
+                    onResendPending = {},
+                    onStartConference = {},
+                    onDismissRally = {},
+                    onCloseSheet = {},
+                )
+            },
+        ),
+        // 106. InventoryShoppingToolsUi.kt#InventoryTexturePreviewDialog
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_texture_preview_dialog",
+            displayName = "Inventory Texture Preview Dialog",
+            relativeFilePath = "InventoryShoppingToolsUi.kt",
+            composableSymbol = "InventoryTexturePreviewDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                InventoryTexturePreviewDialog(
+                    host = host,
+                    item = OverlayFixtureFactory.sampleTextureItem(),
+                    onDismiss = {},
+                    loadTexture = { null },
+                )
+            },
+        ),
+        // 107. InventoryShoppingToolsUi.kt#NotecardEditorDialog
+        ConcreteOverlayEntry(
+            surfaceId = "notecard_editor_dialog",
+            displayName = "Notecard Editor Dialog",
+            relativeFilePath = "InventoryShoppingToolsUi.kt",
+            composableSymbol = "NotecardEditorDialog",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                NotecardEditorDialog(
+                    host = host,
+                    mode = NotecardEditMode.Create(folderId = OverlayFixtureFactory.ROOT_FOLDER_ID),
+                    onSaved = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 108. LindenSpendGuardrailUi.kt#SpendGuardrailsConfigDialog
+        ConcreteOverlayEntry(
+            surfaceId = "spend_guardrails_config_dialog",
+            displayName = "Spend Guardrails Config Dialog",
+            relativeFilePath = "LindenSpendGuardrailUi.kt",
+            composableSymbol = "SpendGuardrailsConfigDialog",
+            archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
+            rendersAsDialog = true,
+            content = { host ->
+                SpendGuardrailsConfigDialog(
+                    host = host,
+                    initialConfig = LindenSpendGuardrailConfig(
+                        dailyCapLinden = 2500,
+                        singlePaymentThresholdLinden = 500,
+                    ),
+                    onDismiss = {},
+                    onSave = {},
+                )
+            },
+        ),
+        // 109. NotificationCenterUi.kt#ScriptCautionModal
+        ConcreteOverlayEntry(
+            surfaceId = "script_caution_modal",
+            displayName = "Script Caution Modal",
+            relativeFilePath = "NotificationCenterUi.kt",
+            composableSymbol = "ScriptCautionModal",
+            archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
+            rendersAsDialog = true,
+            content = { _ ->
+                ScriptCautionModal(
+                    prompt = ScriptPermissionPrompt(
+                        taskId = OverlayFixtureFactory.OBJECT_ID,
+                        itemId = OverlayFixtureFactory.SCRIPT_ITEM_ID,
+                        objectName = "Ahern Vendor Terminal",
+                        objectOwner = "Ariane Resident",
+                        questions = 0x02,
+                        receivedAt = OverlayFixtureFactory.BASE_EPOCH_MS,
+                    ),
+                    onDeny = {},
+                    onGrant = {},
+                )
+            },
+        ),
+        // 110. NotificationCenterUi.kt#SimulatorAlertModalDialog
+        ConcreteOverlayEntry(
+            surfaceId = "simulator_alert_modal_dialog",
+            displayName = "Simulator Alert Modal Dialog",
+            relativeFilePath = "NotificationCenterUi.kt",
+            composableSymbol = "SimulatorAlertModalDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedSimulatorModalAlert(it) },
+            content = { host ->
+                SimulatorAlertModalDialog(host = host)
+            },
+        ),
+        // 111. NotificationCenterUi.kt#LoadUrlCautionModal
+        ConcreteOverlayEntry(
+            surfaceId = "load_url_caution_modal",
+            displayName = "Load URL Caution Modal",
+            relativeFilePath = "NotificationCenterUi.kt",
+            composableSymbol = "LoadUrlCautionModal",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedPendingWebLinkModal(it) },
+            content = { host ->
+                LoadUrlCautionModal(host = host)
+            },
+        ),
+        // 112. NotificationCenterUi.kt#NotificationCenterDrawer
+        ConcreteOverlayEntry(
+            surfaceId = "notification_center_drawer",
+            displayName = "Notification Center Drawer",
+            relativeFilePath = "NotificationCenterUi.kt",
+            composableSymbol = "NotificationCenterDrawer",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "notification_center_drawer",
+            content = { host ->
+                NotificationCenterDrawer(
+                    host = host,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 113. OfflineOutboxUi.kt#OfflineOutboxImReplyDialog
+        ConcreteOverlayEntry(
+            surfaceId = "offline_outbox_im_reply_dialog",
+            displayName = "Offline Outbox IM Reply Dialog",
+            relativeFilePath = "OfflineOutboxUi.kt",
+            composableSymbol = "OfflineOutboxImReplyDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                OfflineOutboxImReplyDialog(
+                    recipientName = "Ariane Resident",
+                    initialBody = "Will meet at Ahern Plaza shortly.",
+                    isEditing = true,
+                    onDismiss = {},
+                    onSave = { _, _ -> },
+                )
+            },
+        ),
+        // 114. OfflineOutboxUi.kt#OfflineOutboxNotecardDialog
+        ConcreteOverlayEntry(
+            surfaceId = "offline_outbox_notecard_dialog",
+            displayName = "Offline Outbox Notecard Dialog",
+            relativeFilePath = "OfflineOutboxUi.kt",
+            composableSymbol = "OfflineOutboxNotecardDialog",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                OfflineOutboxNotecardDialog(
+                    initialTitle = "Ahern Notes",
+                    initialDescription = "Scene notes",
+                    initialBody = "Meet by the fountain.",
+                    isEditing = true,
+                    onDismiss = {},
+                    onSave = { _, _, _, _ -> },
+                )
+            },
+        ),
+        // 115. OfflineOutboxUi.kt#OfflineOutboxOutfitEditDialog
+        ConcreteOverlayEntry(
+            surfaceId = "offline_outbox_outfit_edit_dialog",
+            displayName = "Offline Outbox Outfit Edit Dialog",
+            relativeFilePath = "OfflineOutboxUi.kt",
+            composableSymbol = "OfflineOutboxOutfitEditDialog",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                OfflineOutboxOutfitEditDialog(
+                    outfitTitle = "Evening Jacket",
+                    initialReplace = true,
+                    onDismiss = {},
+                    onSave = { _, _ -> },
+                )
+            },
+        ),
+        // 116. OfflineOutboxUi.kt#OfflineOutboxStudioBuildEditDialog
+        ConcreteOverlayEntry(
+            surfaceId = "offline_outbox_studio_build_edit_dialog",
+            displayName = "Offline Outbox Studio Build Edit Dialog",
+            relativeFilePath = "OfflineOutboxUi.kt",
+            composableSymbol = "OfflineOutboxStudioBuildEditDialog",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                OfflineOutboxStudioBuildEditDialog(
+                    payload = OfflineOutboxPayload.DeferredStudioBuildSync(
+                        projectId = "studio-proj-1",
+                        projectName = "Ahern Kiosk",
+                        pfsFilePath = "/tmp/ahern_kiosk.pfs",
+                        targetRegionName = "Ahern",
+                    ),
+                    onDismiss = {},
+                    onSave = { _, _, _, _ -> },
+                )
+            },
+        ),
+        // 117. OfflineOutboxUi.kt#OfflineOutboxReviewSheet
+        ConcreteOverlayEntry(
+            surfaceId = "offline_outbox_review_sheet",
+            displayName = "Offline Outbox Review Sheet",
+            relativeFilePath = "OfflineOutboxUi.kt",
+            composableSymbol = "OfflineOutboxReviewSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                OfflineOutboxReviewSheet(
+                    host = host,
+                    items = listOf(
+                        OfflineOutboxItem(
+                            id = "outbox-1",
+                            accountScope = "default",
+                            createdAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                            updatedAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                            payload = OfflineOutboxPayload.QueuedImReply(
+                                peerId = OverlayFixtureFactory.PARTNER_ID.toString(),
+                                peerDisplayName = "Ariane Resident",
+                                messageBody = "See you soon.",
+                            ),
+                        ),
+                    ),
+                    syncing = false,
+                    syncNotice = null,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 118. OutfitColorMatcherUi.kt#ManualColorSwatchPickerDialog
+        ConcreteOverlayEntry(
+            surfaceId = "manual_color_swatch_picker_dialog",
+            displayName = "Manual Color Swatch Picker Dialog",
+            relativeFilePath = "OutfitColorMatcherUi.kt",
+            composableSymbol = "ManualColorSwatchPickerDialog",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                ManualColorSwatchPickerDialog(
+                    selectedColorArgb = 0xFF3366CC.toInt(),
+                    onColorSelected = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 119. OutfitTagsUi.kt#OutfitTagEditorDialog
+        ConcreteOverlayEntry(
+            surfaceId = "outfit_tag_editor_dialog",
+            displayName = "Outfit Tag Editor Dialog",
+            relativeFilePath = "OutfitTagsUi.kt",
+            composableSymbol = "OutfitTagEditorDialog",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                OutfitTagEditorDialog(
+                    outfitName = "Evening Jacket",
+                    initialTags = listOf(OutfitTag(facet = OutfitTagFacet.STYLE, value = "formal")),
+                    onSave = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 120. PresenceAndLogsUi.kt#PresenceSettingsDialog
+        ConcreteOverlayEntry(
+            surfaceId = "presence_settings_dialog",
+            displayName = "Presence Settings Dialog",
+            relativeFilePath = "PresenceAndLogsUi.kt",
+            composableSymbol = "PresenceSettingsDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                PresenceSettingsDialog(
+                    host = host,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 121. PresenceAndLogsUi.kt#ChatLogHistorySheet
+        ConcreteOverlayEntry(
+            surfaceId = "chat_log_history_sheet",
+            displayName = "Chat Log History Sheet",
+            relativeFilePath = "PresenceAndLogsUi.kt",
+            composableSymbol = "ChatLogHistorySheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "chat_log_history_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                ChatLogHistorySheet(
+                    host = host,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 122. PresenceAndLogsUi.kt#AltAccountSwitcherDialog
+        ConcreteOverlayEntry(
+            surfaceId = "alt_account_switcher_dialog",
+            displayName = "Alt Account Switcher Dialog",
+            relativeFilePath = "PresenceAndLogsUi.kt",
+            composableSymbol = "AltAccountSwitcherDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                AltAccountSwitcherDialog(
+                    host = host,
+                    onOpenPresenceSettings = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 123. RoleplayStudioUi.kt#PersonaStudioSheet
+        ConcreteOverlayEntry(
+            surfaceId = "persona_studio_sheet",
+            displayName = "Persona Studio Sheet",
+            relativeFilePath = "RoleplayStudioUi.kt",
+            composableSymbol = "PersonaStudioSheet",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "persona_studio_sheet",
+            rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedPersonaStudioFixture(it) },
+            content = { host ->
+                PersonaStudioSheet(
+                    host = host,
+                    onDismiss = {},
+                    onOpenIcLogExport = {},
+                )
+            },
+        ),
+        // 124. SocialAndRlvaUi.kt#RlvaAuditSheet
+        ConcreteOverlayEntry(
+            surfaceId = "rlva_audit_sheet",
+            displayName = "RLVa Audit Sheet",
+            relativeFilePath = "SocialAndRlvaUi.kt",
+            composableSymbol = "RlvaAuditSheet",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "rlva_audit_sheet",
+            content = { host ->
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                )
+            },
+        ),
+        // 125. SocialAndRlvaUi.kt#LovenseControlSheet
+        ConcreteOverlayEntry(
+            surfaceId = "lovense_control_sheet",
+            displayName = "Lovense Control Sheet",
+            relativeFilePath = "SocialAndRlvaUi.kt",
+            composableSymbol = "LovenseControlSheet",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "lovense_control_sheet",
+            content = { host ->
+                LovenseControlSheet(
+                    host = host,
+                    onClose = {},
+                )
+            },
+        ),
+        // 126. TryOnSandboxUi.kt#TryOnDiffBottomSheet
+        ConcreteOverlayEntry(
+            surfaceId = "try_on_diff_bottom_sheet",
+            displayName = "Try-On Diff Bottom Sheet",
+            relativeFilePath = "TryOnSandboxUi.kt",
+            composableSymbol = "TryOnDiffBottomSheet",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                TryOnDiffBottomSheet(
+                    state = TryOnSessionState(
+                        activeDemoName = "Evening Jacket Demo",
+                        triedFolderIds = listOf(OverlayFixtureFactory.OUTFIT_FOLDER_ID),
+                        baseline = TryOnOutfitSnapshot(
+                            capturedAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                            baseOutfitFolderId = OverlayFixtureFactory.OUTFIT_FOLDER_ID,
+                            cofTargetIds = emptySet(),
+                            wearableOrderDescriptions = emptyMap(),
+                            wearablesBySlot = emptyMap(),
+                            attachmentsByItemId = emptyMap(),
+                            totalArcScore = 18_500,
+                        ),
+                        diff = TryOnOutfitDiff(
+                            attachmentDiffs = emptyList(),
+                            wearableDiffs = emptyList(),
+                            complexity = TryOnComplexitySummary(
+                                baselineArc = 18_500,
+                                currentArc = 21_200,
+                                deltaArc = 2_700,
+                                percentDelta = 15,
+                            ),
+                        ),
+                    ),
+                    onDismiss = {},
+                    onRevert = {},
+                    onKeep = {},
+                    onToggleAttachment = {},
+                    onToggleWearable = {},
+                )
+            },
+        ),
+        // 127. VoiceUi.kt#VoiceControlsSheet
+        ConcreteOverlayEntry(
+            surfaceId = "voice_controls_sheet",
+            displayName = "Voice Controls Sheet",
+            relativeFilePath = "VoiceUi.kt",
+            composableSymbol = "VoiceControlsSheet",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "voice_controls_sheet",
+            content = { host ->
+                VoiceControlsSheet(
+                    host = host,
+                    onClose = {},
                 )
             },
         ),

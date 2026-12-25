@@ -524,6 +524,18 @@ class LiveSessionBuildBackend(
         session.updateObjectClickAction(localId, clickAction)
     }
 
+    override fun updateObjectMaterial(
+        localId: Long,
+        material: Int,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectMaterial(localId, material)
+    }
+
     override fun updateObjectSale(
         localId: Long,
         saleType: Int,
@@ -618,7 +630,7 @@ class LiveSessionBuildBackend(
                 action()
                 succeeded = true
             } catch (e: IllegalArgumentException) {
-                onError(e.message?.takeIf { it.isNotBlank() } ?: DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
+                onError(DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
             }
         }
         return executed && succeeded

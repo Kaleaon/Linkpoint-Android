@@ -13,6 +13,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.R
@@ -948,5 +949,158 @@ class BomLayerManagerLogicTest {
         assertEquals(listOf(liveShirtId), candidates.map { it.targetItemId })
         assertTrue(candidates.none { it.targetItemId == trashedTatId })
         assertTrue(candidates.none { it.targetItemId == trashedBagId })
+    }
+
+    @Test
+    fun localizedResolversDriveAttachmentSummariesSlotStacksWardrobeSearchAndInspectSort() {
+        val rootId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val tattooId = UUID.randomUUID()
+        val blankShirtId = UUID.randomUUID()
+        val meshAttachId = UUID.randomUUID()
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+            ),
+            items = mapOf(
+                clothingId to listOf(
+                    InventoryItem(tattooId, clothingId, "Floral Ink", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code),
+                    InventoryItem(blankShirtId, clothingId, "", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code),
+                    InventoryItem(meshAttachId, clothingId, "Armor", 49, 6, "", UUID.randomUUID()),
+                ),
+            ),
+            loaded = setOf(rootId, clothingId),
+        )
+
+        // 1. Wardrobe search matches localized wearable slot labels and uses localized unnamed fallback.
+        val localizedSlotNames = mapOf(
+            WearableType.TATTOO to "タトゥー",
+            WearableType.SHIRT to "シャツ",
+        )
+        val byLocalizedSlot = BomLayerManagerLogic.collectWardrobeCandidates(
+            inv = inv,
+            wornWearableIds = emptySet(),
+            attachedIds = emptySet(),
+            query = "タトゥー",
+            slotLabelResolver = { slot -> localizedSlotNames[slot] ?: slot.label },
+            unnamedItemLabel = "名称未設定アイテム",
+        )
+        assertEquals(listOf(tattooId), byLocalizedSlot.map { it.targetItemId })
+        assertEquals(app.linkpoint.viewer.R.string.enum_wearable_type_tattoo, byLocalizedSlot.first().typeBadgeLabelRes)
+
+        val allCandidates = BomLayerManagerLogic.collectWardrobeCandidates(
+            inv = inv,
+            wornWearableIds = emptySet(),
+            attachedIds = emptySet(),
+            slotLabelResolver = { slot -> localizedSlotNames[slot] ?: slot.label },
+            unnamedItemLabel = "名称未設定アイテム",
+        )
+        val blankShirt = allCandidates.first { it.targetItemId == blankShirtId }
+        assertEquals("名称未設定アイテム", blankShirt.resolvedName)
+        val meshCandidate = allCandidates.first { it.targetItemId == meshAttachId }
+        assertEquals(app.linkpoint.viewer.R.string.bom_wardrobe_type_mesh, meshCandidate.typeBadgeLabelRes)
+
+        // 2. Slot stacks and attachment summaries accept localized BoM channel short labels and attachment points.
+        val localizedChannels = mapOf(
+            AvatarTextureSlots.HEAD_BAKED to "頭",
+            AvatarTextureSlots.UPPER_BAKED to "上半身",
+            AvatarTextureSlots.LOWER_BAKED to "下半身",
+        )
+        val localizedPoints = mapOf(
+            1 to "胸",
+            2 to "頭",
+            32 to "HUD右上",
+        )
+        val stacks = BomLayerManagerLogic.buildSlotStacks(
+            wornLayers = listOf(WornWearable(WearableType.SHIRT, blankShirtId, name = "Top")),
+            category = LayerManagerCategory.CLOTHING,
+            channelShortLabelResolver = { slot -> localizedChannels[slot] },
+        )
+        assertEquals(listOf("上半身"), stacks.single().targetBakeLabels)
+
+        val chestObj = SimObject(
+            localId = 1501L,
+            fullId = UUID.randomUUID(),
+            parentId = 10L,
+            attachmentPoint = 1,
+            textures = TextureEntry(solidFace(AvatarTextureSlots.BOM_UPPER), emptyMap()),
+        )
+        val summaries = BomLayerManagerLogic.buildAttachmentSummaries(
+            cofItems = emptyList(),
+            inv = inv,
+            sceneObjects = listOf(chestObj),
+            objectProperties = emptyMap(),
+            selfLocalId = 10L,
+            wornWearableItemIds = emptySet(),
+            pointLabelResolver = { pt -> localizedPoints[pt] ?: "Point $pt" },
+            channelShortLabelResolver = { slot -> localizedChannels[slot] },
+        )
+        assertEquals("胸", summaries.single().attachmentPointLabel)
+        assertEquals(listOf("上半身"), summaries.single().bomChannelsBound)
+
+        // 3. OutfitsAppearanceActions search and fallback naming use localized attachment point labels.
+        val mergedOutfits = mergeWornAttachments(
+            cofItems = emptyList(),
+            inv = InventoryState(),
+            wornWearableItemIds = emptySet(),
+            wornAttachmentIds = emptySet(),
+            sceneObjects = listOf(chestObj),
+            objectProperties = emptyMap(),
+            selfLocalId = 10L,
+            attachmentFallbackLabel = "装着物",
+            pointLabelResolver = { pt -> localizedPoints[pt] ?: "Point $pt" },
+            pointFallbackNameFormatter = { ptLabel -> "$ptLabel 装着物" },
+        )
+        assertEquals("胸 装着物", mergedOutfits.single().name)
+        val outfitSearchHits = filterMergedWornAttachments(mergedOutfits, "胸") { entry ->
+            resolveMergedWornAttachmentLabel(
+                entry = entry,
+                scene = app.linkpoint.core.scene.SceneStore(),
+                fallback = "装着物",
+                pointLabelResolver = { pt -> localizedPoints[pt] ?: "Point $pt" },
+            )
+        }
+        assertEquals(1, outfitSearchHits.size)
+
+        // 4. InspectAvatarAttachmentsSheet search & LocaleCollation sort use localized attachment labels.
+        val scene = app.linkpoint.core.scene.SceneStore()
+        val headObj = SimObject(localId = 1502L, fullId = UUID.randomUUID(), parentId = 10L, attachmentPoint = 2)
+        scene.putForTest(SimObject(localId = 10L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR))
+        scene.putForTest(chestObj)
+        scene.putForTest(headObj)
+        val inspected = resolveInspectedAttachments(
+            avatarLocalId = 10L,
+            report = null,
+            scene = scene,
+            propsMap = emptyMap(),
+            propsLookup = { _, _ -> null },
+            knownNames = emptyMap(),
+            blacklistedIds = emptySet(),
+            hideNames = false,
+            fallbackUnnamedLabel = "名称未設定",
+            hiddenResidentLabel = "住民",
+            pointLabelResolver = { pt ->
+                when (pt) {
+                    1 -> "Brust"
+                    2 -> "Kopf"
+                    else -> "Anhang"
+                }
+            },
+        )
+        val filteredGerman = filterAndSortInspectedAttachments(
+            items = inspected,
+            query = "kopf",
+            sortMode = InspectAttachmentSortMode.ATTACH_POINT,
+        )
+        assertEquals(listOf("Kopf"), filteredGerman.map { it.attachmentPointLabel })
+        val sortedGerman = filterAndSortInspectedAttachments(
+            items = inspected,
+            query = "",
+            sortMode = InspectAttachmentSortMode.ATTACH_POINT,
+        )
+        assertEquals(listOf("Brust", "Kopf"), sortedGerman.map { it.attachmentPointLabel })
     }
 }

@@ -138,6 +138,7 @@ class MeshFetcherTest {
                 FaceAppearance.BLANK_ID,
                 AvatarTextureSlots.IMG_INVISIBLE,
                 AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
                 AvatarTextureSlots.BOM_HEAD,
                 AvatarTextureSlots.BOM_AUX3,
             )
@@ -153,6 +154,7 @@ class MeshFetcherTest {
                 assertNull(f.failure(sentinel))
             }
             assertEquals("no HTTP fetch for a sentinel texture id", 0, gets[0])
+            assertTrue("snapshot must not serve a sentinel mesh", f.loadedMeshes().isEmpty())
         } finally {
             scope.cancel()
         }

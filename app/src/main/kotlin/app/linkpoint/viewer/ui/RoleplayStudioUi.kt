@@ -1,0 +1,1028 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.chat.DiceRollSpec
+import app.linkpoint.core.chat.DiceRoller
+import app.linkpoint.core.chat.OocBracketStyle
+import app.linkpoint.core.util.LocaleCollation
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.PersonaChatRange
+import app.linkpoint.viewer.data.RoleplayPersona
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.toLocalChatRange
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.util.UUID
+
+private val QUICK_DICE_PRESETS = listOf(
+    "d20" to DiceRollSpec(count = 1, sides = 20),
+    "2d6" to DiceRollSpec(count = 2, sides = 6),
+    "d100" to DiceRollSpec(count = 1, sides = 100),
+)
+
+/**
+ * Collapsible inline roleplay action strip pinned above [WorldChatBar] and local [Composer].
+ *
+ * Provides one-handed access to the segmented `IC | OOC` mode toggle, the active persona pill
+ * (opening [PersonaStudioSheet]), quick dice presets (`d20`, `2d6`, `d100`), and an expandable
+ * custom dice tray with private whisper mode.
+ */
+@Composable
+internal fun RoleplayChatStrip(
+    host: ViewerHost,
+    onOpenPersonaStudio: () -> Unit,
+    onRollDice: (spec: DiceRollSpec, isPrivate: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val layout = LocalLinkpointLayout.current
+    val performHaptic = rememberHapticPerformer()
+
+    val oocMode by host.roleplayOocMode.collectAsStateWithLifecycle()
+    val personas by host.roleplayPersonas.collectAsStateWithLifecycle()
+    val activePersonaId by host.activeRoleplayPersonaId.collectAsStateWithLifecycle()
+    val activePersona = remember(personas, activePersonaId) {
+        personas.firstOrNull { it.id == activePersonaId }
+    }
+
+    var diceTrayExpanded by rememberSaveable { mutableStateOf(false) }
+    var customDiceInput by rememberSaveable { mutableStateOf("1d20+4") }
+    var privateRoll by rememberSaveable { mutableStateOf(false) }
+    var diceError by remember { mutableStateOf<String?>(null) }
+
+    val icLabel = stringResource(R.string.roleplay_mode_ic)
+    val oocLabel = stringResource(R.string.roleplay_mode_ooc)
+    val personaPillLabel = activePersona?.displayName ?: stringResource(R.string.roleplay_persona_studio_title)
+    val personaPillCd = stringResource(R.string.roleplay_persona_pill_cd, personaPillLabel)
+    val diceTrayCd = stringResource(R.string.roleplay_dice_tray_toggle_cd)
+    val invalidDiceMsg = stringResource(R.string.world_chat_error_usage_roll)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("roleplay_chat_strip"),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
+            shape = MaterialTheme.shapes.medium,
+            containerColor = cs.surfaceContainer,
+            border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            LinkpointHorizontalScrollStrip(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.listSpacing, vertical = look.densityTokens.microSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+            ) {
+                // Segmented IC | OOC pill toggle
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.chipShape,
+                    containerColor = cs.surfaceContainerLowest,
+                    border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
+                    modifier = Modifier.testTag("roleplay_ic_ooc_toggle"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(2.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(look.chipShape)
+                                .background(if (!oocMode) cs.primaryContainer else cs.surfaceContainerLowest)
+                                .linkpointBringIntoViewOnFocus()
+                                .audioClickable(role = Role.RadioButton) {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.setRoleplayOocMode(false)
+                                }
+                                .semantics { selected = !oocMode }
+                                .padding(horizontal = 12.dp)
+                                .testTag("roleplay_mode_ic"),
+                        ) {
+                            Text(
+                                text = icLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (!oocMode) FontWeight.Bold else FontWeight.Medium,
+                                color = if (!oocMode) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(look.chipShape)
+                                .background(if (oocMode) cs.secondaryContainer else cs.surfaceContainerLowest)
+                                .linkpointBringIntoViewOnFocus()
+                                .audioClickable(role = Role.RadioButton) {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.setRoleplayOocMode(true)
+                                }
+                                .semantics { selected = oocMode }
+                                .padding(horizontal = 12.dp)
+                                .testTag("roleplay_mode_ooc"),
+                        ) {
+                            Text(
+                                text = oocLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (oocMode) FontWeight.Bold else FontWeight.Medium,
+                                color = if (oocMode) cs.onSecondaryContainer else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                // Active Persona Pill (opens Persona Studio bottom sheet)
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.chipShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    border = look.borderStroke(
+                        if (activePersona != null) cs.primary else cs.outlineVariant,
+                        width = layout.borderWidth,
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(look.chipShape)
+                        .linkpointBringIntoViewOnFocus()
+                        .audioClickable(role = Role.Button) {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onOpenPersonaStudio()
+                        }
+                        .semantics { contentDescription = personaPillCd }
+                        .testTag("roleplay_persona_pill"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(look.statusDotShape)
+                                .background(if (activePersona != null) cs.primary else cs.onSurfaceVariant),
+                        )
+                        Text(
+                            text = personaPillLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                // Quick Dice preset chips (d20, 2d6, d100)
+                val diceColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+                for ((label, spec) in QUICK_DICE_PRESETS) {
+                    val rollCd = stringResource(R.string.roleplay_dice_quick_cd, label)
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.chipShape,
+                        containerColor = diceColors.container,
+                        contentColor = diceColors.content,
+                        border = look.borderStroke(cs.secondary, width = layout.borderWidth),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(look.chipShape)
+                            .linkpointBringIntoViewOnFocus()
+                            .audioClickable(role = Role.Button) {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onRollDice(spec, privateRoll)
+                            }
+                            .semantics { contentDescription = rollCd }
+                            .testTag("roleplay_dice_$label"),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = diceColors.content,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                // Custom Dice Tray toggle
+                ThemedIconButton(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        diceTrayExpanded = !diceTrayExpanded
+                    },
+                    checked = diceTrayExpanded,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("roleplay_dice_tray_toggle"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Sliders,
+                        contentDescription = diceTrayCd,
+                        tint = if (diceTrayExpanded) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = diceTrayExpanded) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                shape = MaterialTheme.shapes.medium,
+                containerColor = cs.surfaceContainerHigh,
+                border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("roleplay_dice_tray"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                    ) {
+                        ThemedTextField(
+                            value = customDiceInput,
+                            onValueChange = {
+                                customDiceInput = it
+                                diceError = null
+                            },
+                            label = { Text(stringResource(R.string.roleplay_dice_expression_label)) },
+                            placeholder = { Text(stringResource(R.string.roleplay_dice_expression_hint)) },
+                            singleLine = true,
+                            isError = diceError != null,
+                            errorMessage = diceError,
+                            modifier = Modifier
+                                .weight(1f)
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("roleplay_dice_custom_input"),
+                        )
+                        ThemedButton(
+                            onClick = {
+                                val parsed = DiceRoller.parse(customDiceInput)
+                                if (parsed == null) {
+                                    diceError = invalidDiceMsg
+                                    performHaptic(HapticEffect.REJECT)
+                                } else {
+                                    diceError = null
+                                    performHaptic(HapticEffect.CONFIRM)
+                                    onRollDice(parsed, privateRoll)
+                                }
+                            },
+                            modifier = Modifier.testTag("roleplay_dice_custom_roll"),
+                        ) {
+                            Text(stringResource(R.string.roleplay_dice_roll_action))
+                        }
+                    }
+                    diceError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.error,
+                        )
+                    }
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.roleplay_dice_private_title),
+                        summary = stringResource(R.string.roleplay_dice_private_summary),
+                        checked = privateRoll,
+                        onCheckedChange = { privateRoll = it },
+                        modifier = Modifier.testTag("roleplay_dice_private_switch"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Persona card columns for the resolved sheet spec: two at studio widths, else one. */
+internal fun personaStudioColumnCount(twoColumn: Boolean): Int = if (twoColumn) 2 else 1
+
+@Composable
+private fun PersonaStudioCard(
+    persona: RoleplayPersona,
+    isActive: Boolean,
+    borderWidth: androidx.compose.ui.unit.Dp,
+    onActivate: (RoleplayPersona) -> Unit,
+    onEdit: (RoleplayPersona) -> Unit,
+    onDelete: (RoleplayPersona) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PersonaCard(
+        persona = persona,
+        isActive = isActive,
+        onActivate = { onActivate(persona) },
+        onEdit = { onEdit(persona) },
+        onDelete = { onDelete(persona) },
+        borderWidth = borderWidth,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Bottom sheet for browsing, activating, creating, editing, and deleting saved [RoleplayPersona]
+ * character bundles, plus one-tap access to IC-only scene transcript export.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PersonaStudioSheet(
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+    onOpenIcLogExport: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val layout = LocalLinkpointLayout.current
+    val performHaptic = rememberHapticPerformer()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val personas by host.roleplayPersonas.collectAsStateWithLifecycle()
+    val activePersonaId by host.activeRoleplayPersonaId.collectAsStateWithLifecycle()
+    val switchStatus by host.roleplaySwitchStatus.collectAsStateWithLifecycle()
+    val aoProfile by host.aoProfile.collectAsStateWithLifecycle()
+    val inventory by host.session.inventory.collectAsStateWithLifecycle()
+
+    val outfitFolders = remember(inventory) {
+        val myOutfitsId = host.session.myOutfitsFolderId()
+        if (myOutfitsId == null) {
+            emptyList()
+        } else {
+            inventory.folders.values
+                .filter { it.parentId == myOutfitsId }
+                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
+        }
+    }
+
+    var editingPersona by remember { mutableStateOf<RoleplayPersona?>(null) }
+    var isCreatingNew by remember { mutableStateOf(false) }
+
+    val activatePersona: (RoleplayPersona) -> Unit = { persona ->
+        performHaptic(HapticEffect.CONFIRM)
+        host.activateRoleplayPersona(persona)
+    }
+    val editPersona: (RoleplayPersona) -> Unit = { persona ->
+        performHaptic(HapticEffect.CHIP_TAP)
+        editingPersona = persona
+    }
+    val deletePersona: (RoleplayPersona) -> Unit = { persona ->
+        performHaptic(HapticEffect.TOGGLE_OFF)
+        host.deleteRoleplayPersona(persona.id)
+    }
+
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        paneTitleText = stringResource(R.string.roleplay_persona_studio_title),
+        compactHeightScrollAdaptive = false,
+        modifier = Modifier.testTag("persona_studio_sheet"),
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+    ) {
+        val adaptiveSpec = LocalAdaptiveSheetSpec.current
+        ViewportBoundedSheetBody(
+            modifier = Modifier.padding(bottom = density.sectionSpacing),
+            maxHeight = 600.dp,
+            horizontalPadding = density.sectionSpacing,
+            verticalSpacing = look.densityTokens.listSpacing,
+            header = {
+                // Sheet Header matching approved mockup: icon + Persona Studio, Export IC Log, + New
+                AdaptiveCompactEntityHeader(
+                    horizontalSpacing = look.densityTokens.compactSpacing,
+                    verticalSpacing = look.densityTokens.compactSpacing,
+                    trailingSpacing = look.densityTokens.compactSpacing,
+                    leading = {
+                        Icon(
+                            imageVector = LinkpointIcons.System.EffectsSparkle,
+                            contentDescription = null,
+                            tint = cs.primary,
+                        )
+                    },
+                    title = {
+                        Text(
+                            text = stringResource(R.string.roleplay_persona_studio_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    trailing = {
+                        ThemedIconButton(
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onOpenIcLogExport()
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("persona_studio_export_ic_log"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Download,
+                                contentDescription = stringResource(R.string.roleplay_export_ic_log_cd),
+                            )
+                        }
+                        if (!isCreatingNew && editingPersona == null) {
+                            ThemedButton(
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    isCreatingNew = true
+                                },
+                                modifier = Modifier.testTag("persona_studio_new_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(stringResource(R.string.roleplay_persona_new_action))
+                            }
+                        }
+                    },
+                )
+
+                switchStatus?.let { status ->
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("persona_studio_status"),
+                    )
+                }
+
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            },
+            body = { listModifier ->
+                val editorTarget = editingPersona
+                if (isCreatingNew || editorTarget != null) {
+                    PersonaEditorForm(
+                        host = host,
+                        initial = editorTarget,
+                        outfitFolders = outfitFolders.map { it.id to it.name },
+                        aoSets = aoProfile.sets.map { it.id to it.name },
+                        onCancel = {
+                            isCreatingNew = false
+                            editingPersona = null
+                        },
+                        onSave = { saved ->
+                            host.saveRoleplayPersona(saved)
+                            isCreatingNew = false
+                            editingPersona = null
+                            performHaptic(HapticEffect.CONFIRM)
+                        },
+                        modifier = if (adaptiveSpec.twoColumn) {
+                            listModifier.widthIn(max = adaptiveSpec.maxWidth * 0.75f)
+                        } else {
+                            listModifier
+                        },
+                    )
+                } else if (personas.isEmpty()) {
+                    Box(
+                        modifier = listModifier.padding(
+                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.roleplay_persona_empty_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = stringResource(R.string.roleplay_persona_empty_summary),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    val columnCount = personaStudioColumnCount(adaptiveSpec.twoColumn)
+                    ResponsiveLazyColumn(
+                        modifier = listModifier.testTag("persona_studio_list"),
+                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    ) {
+                        if (columnCount == 1) {
+                            items(items = personas, key = { it.id }) { persona ->
+                                PersonaStudioCard(
+                                    persona = persona,
+                                    isActive = persona.id == activePersonaId,
+                                    borderWidth = layout.borderWidth,
+                                    onActivate = activatePersona,
+                                    onEdit = editPersona,
+                                    onDelete = deletePersona,
+                                )
+                            }
+                        } else {
+                            items(
+                                items = personas.chunked(columnCount),
+                                key = { it.first().id },
+                            ) { rowPersonas ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        look.densityTokens.listSpacing,
+                                    ),
+                                ) {
+                                    rowPersonas.forEach { persona ->
+                                        PersonaStudioCard(
+                                            persona = persona,
+                                            isActive = persona.id == activePersonaId,
+                                            borderWidth = layout.borderWidth,
+                                            onActivate = activatePersona,
+                                            onEdit = editPersona,
+                                            onDelete = deletePersona,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    if (rowPersonas.size < columnCount) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PersonaCard(
+    persona: RoleplayPersona,
+    isActive: Boolean,
+    onActivate: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    borderWidth: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val rangeLabel = stringResource(persona.defaultChatRange.toLocalChatRange().shortLabelRes)
+
+    ThemedCard(
+        border = if (isActive) {
+            look.borderStroke(cs.primary, width = look.emphasisBorderWidth(borderWidth.coerceAtLeast(1.5.dp)))
+        } else {
+            look.borderStroke(cs.outlineVariant, width = borderWidth)
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("persona_card_${persona.id}"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+            ) {
+                Text(
+                    text = persona.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isActive) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = cs.primaryContainer,
+                        contentColor = cs.onPrimaryContainer,
+                        modifier = Modifier.testTag("persona_active_badge_${persona.id}"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.roleplay_persona_active_badge),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                } else {
+                    ThemedButton(
+                        onClick = onActivate,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier.testTag("persona_switch_${persona.id}"),
+                    ) {
+                        Text(stringResource(R.string.roleplay_persona_switch_action))
+                    }
+                }
+            }
+
+            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                persona.outfitFolderId?.let {
+                    val outfitName = persona.outfitFolderName ?: it.toString().take(8)
+                    PersonaMetadataChip(
+                        text = stringResource(R.string.roleplay_persona_chip_outfit, outfitName),
+                        highlighted = false,
+                    )
+                }
+                persona.aoSetId?.let {
+                    val aoName = persona.aoSetName ?: it
+                    PersonaMetadataChip(
+                        text = stringResource(R.string.roleplay_persona_chip_ao, aoName),
+                        highlighted = false,
+                    )
+                }
+                val titlerSummary = if (persona.titlerChannel != null && !persona.titlerCommand.isNullOrBlank()) {
+                    stringResource(R.string.roleplay_persona_chip_titler_range, persona.titlerChannel!!, rangeLabel)
+                } else {
+                    rangeLabel
+                }
+                PersonaMetadataChip(text = titlerSummary, highlighted = isActive)
+                PersonaMetadataChip(text = persona.oocBracketStyle.displayLabel, highlighted = false)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedIconButton(
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("persona_edit_${persona.id}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Edit,
+                        contentDescription = stringResource(R.string.roleplay_persona_edit_cd, persona.displayName),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onDelete,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("persona_delete_${persona.id}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Trash,
+                        contentDescription = stringResource(R.string.roleplay_persona_delete_cd, persona.displayName),
+                        tint = cs.error,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonaMetadataChip(
+    text: String,
+    highlighted: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val highlightedColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = if (highlighted) highlightedColors.container else cs.surfaceContainerLowest,
+        contentColor = if (highlighted) highlightedColors.content else cs.onSurfaceVariant,
+        border = look.borderStroke(if (highlighted) cs.primary else cs.outlineVariant),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun PersonaEditorForm(
+    host: ViewerHost,
+    initial: RoleplayPersona?,
+    outfitFolders: List<Pair<UUID, String>>,
+    aoSets: List<Pair<String, String>>,
+    onCancel: () -> Unit,
+    onSave: (RoleplayPersona) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+
+    var displayName by remember(initial?.id) { mutableStateOf(initial?.displayName.orEmpty()) }
+    var selectedOutfitId by remember(initial?.id) { mutableStateOf(initial?.outfitFolderId) }
+    var selectedOutfitName by remember(initial?.id) { mutableStateOf(initial?.outfitFolderName) }
+    var selectedAoId by remember(initial?.id) { mutableStateOf(initial?.aoSetId) }
+    var selectedAoName by remember(initial?.id) { mutableStateOf(initial?.aoSetName) }
+    var titlerChannelText by remember(initial?.id) { mutableStateOf(initial?.titlerChannel?.toString().orEmpty()) }
+    var titlerCommand by remember(initial?.id) { mutableStateOf(initial?.titlerCommand.orEmpty()) }
+    var chatRange by remember(initial?.id) { mutableStateOf(initial?.defaultChatRange ?: PersonaChatRange.SAY) }
+    var oocStyle by remember(initial?.id) { mutableStateOf(initial?.oocBracketStyle ?: OocBracketStyle.DOUBLE_PAREN) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val nameRequiredMsg = stringResource(R.string.roleplay_persona_error_name_required)
+    val channelNonZeroMsg = stringResource(R.string.roleplay_persona_error_titler_channel)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+    ) {
+        ThemedTextField(
+            value = displayName,
+            onValueChange = {
+                displayName = it
+                validationError = null
+            },
+            label = { Text(stringResource(R.string.roleplay_persona_name_label)) },
+            placeholder = { Text(stringResource(R.string.roleplay_persona_name_hint)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .worldTextInputFocus(host.worldInput)
+                .testTag("persona_editor_name"),
+        )
+
+        if (outfitFolders.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.roleplay_persona_outfit_section),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                ThemedHudChip(
+                    label = stringResource(R.string.roleplay_persona_none_option),
+                    selected = selectedOutfitId == null,
+                    onClick = {
+                        selectedOutfitId = null
+                        selectedOutfitName = null
+                    },
+                )
+                for ((folderId, folderName) in outfitFolders.take(12)) {
+                    ThemedHudChip(
+                        label = folderName,
+                        selected = selectedOutfitId == folderId,
+                        onClick = {
+                            selectedOutfitId = folderId
+                            selectedOutfitName = folderName
+                        },
+                    )
+                }
+            }
+        }
+
+        if (aoSets.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.roleplay_persona_ao_section),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                ThemedHudChip(
+                    label = stringResource(R.string.roleplay_persona_none_option),
+                    selected = selectedAoId == null,
+                    onClick = {
+                        selectedAoId = null
+                        selectedAoName = null
+                    },
+                )
+                for ((setId, setName) in aoSets.take(12)) {
+                    ThemedHudChip(
+                        label = setName,
+                        selected = selectedAoId == setId,
+                        onClick = {
+                            selectedAoId = setId
+                            selectedAoName = setName
+                        },
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+        ) {
+            ThemedTextField(
+                value = titlerChannelText,
+                onValueChange = {
+                    titlerChannelText = it
+                    validationError = null
+                },
+                label = { Text(stringResource(R.string.roleplay_persona_titler_channel_label)) },
+                placeholder = { Text("9") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .weight(0.35f)
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("persona_editor_titler_channel"),
+            )
+            ThemedTextField(
+                value = titlerCommand,
+                onValueChange = {
+                    titlerCommand = it
+                    validationError = null
+                },
+                label = { Text(stringResource(R.string.roleplay_persona_titler_command_label)) },
+                placeholder = { Text(stringResource(R.string.roleplay_persona_titler_command_hint)) },
+                singleLine = true,
+                modifier = Modifier
+                    .weight(0.65f)
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("persona_editor_titler_command"),
+            )
+        }
+
+        Text(
+            text = stringResource(R.string.roleplay_persona_range_section),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            for (option in PersonaChatRange.entries) {
+                ThemedHudChip(
+                    label = stringResource(option.toLocalChatRange().shortLabelRes),
+                    selected = chatRange == option,
+                    onClick = { chatRange = option },
+                )
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.roleplay_persona_ooc_style_section),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            for (style in OocBracketStyle.entries) {
+                ThemedHudChip(
+                    label = style.displayLabel,
+                    selected = oocStyle == style,
+                    onClick = { oocStyle = style },
+                )
+            }
+        }
+
+        validationError?.let { err ->
+            Text(
+                text = err,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.error,
+            )
+        }
+
+        ThemedFlowActionRow(
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing, Alignment.End),
+        ) {
+            ThemedButton(
+                onClick = onCancel,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.testTag("persona_editor_cancel"),
+            ) {
+                Text(stringResource(R.string.roleplay_persona_cancel_action))
+            }
+            ThemedButton(
+                onClick = {
+                    val cleanName = displayName.trim()
+                    if (cleanName.isEmpty()) {
+                        validationError = nameRequiredMsg
+                        return@ThemedButton
+                    }
+                    val trimmedChan = titlerChannelText.trim()
+                    val trimmedCmd = titlerCommand.trim()
+                    val parsedChannel = if (trimmedChan.isNotEmpty() || trimmedCmd.isNotEmpty()) {
+                        val parsed = trimmedChan.toIntOrNull()
+                        if (parsed == null || parsed == 0) {
+                            validationError = channelNonZeroMsg
+                            return@ThemedButton
+                        }
+                        parsed
+                    } else {
+                        null
+                    }
+                    onSave(
+                        RoleplayPersona(
+                            id = initial?.id ?: UUID.randomUUID().toString(),
+                            displayName = cleanName,
+                            outfitFolderId = selectedOutfitId,
+                            outfitFolderName = selectedOutfitName,
+                            aoSetId = selectedAoId,
+                            aoSetName = selectedAoName,
+                            titlerChannel = if (trimmedCmd.isNotEmpty()) parsedChannel else null,
+                            titlerCommand = trimmedCmd.takeIf { it.isNotEmpty() },
+                            defaultChatRange = chatRange,
+                            oocBracketStyle = oocStyle,
+                        ),
+                    )
+                },
+                modifier = Modifier.testTag("persona_editor_save"),
+            ) {
+                Text(stringResource(R.string.roleplay_persona_save_action))
+            }
+        }
+    }
+}

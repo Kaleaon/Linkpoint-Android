@@ -88,11 +88,10 @@ class WorldScreenOverlayScopingTest {
         onChildComposed(simTelemetry.updatedAtMs)
     }
 
-    private fun readWorldUiSource(filename: String): String =
-        listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/$filename"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/$filename"),
-        ).first { it.exists() }.readText()
+    private fun readWorldUiSource(filename: String): String = listOf(
+        File("src/main/kotlin/app/linkpoint/viewer/ui/$filename"),
+        File("app/src/main/kotlin/app/linkpoint/viewer/ui/$filename"),
+    ).first { it.exists() }.readText()
 
     private fun readWorldStatsOverlaySource(): String {
         val file =

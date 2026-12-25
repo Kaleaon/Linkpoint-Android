@@ -93,7 +93,8 @@ class ShoppingSheetsAndUnpackTest {
         val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt") +
             readAppSource("app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt") +
             readAppSource("app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt")
+            readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt") +
+            readAppSource("app/linkpoint/viewer/ui/InventoryItemActionController.kt")
         val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt") +
             readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
         val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
@@ -263,6 +264,7 @@ class ShoppingSheetsAndUnpackTest {
             "app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "app/linkpoint/viewer/ui/InventoryModalsHost.kt",
             "app/linkpoint/viewer/ui/InventoryActionSheetHeaderAndClipboard.kt",
+            "app/linkpoint/viewer/ui/InventoryItemActionController.kt",
         ).joinToString("\n") { readAppSource(it) }
         val gridSplashSrc = readAppSource("app/linkpoint/viewer/ui/GridSplashPanel.kt")
         val notifSrc = readAppSource("app/linkpoint/viewer/ui/NotificationCenterUi.kt")
@@ -285,7 +287,8 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(infoSrc.contains("wornWearableType ?: inv.resolveWearableType(target.item)"))
         assertTrue(infoSrc.contains("wornEntry?.wearableType ?: inv.resolveWearableType(item)"))
         assertTrue(infoSrc.contains("wt == null || wt.isStackable"))
-        assertTrue(infoSrc.contains("wearItemResult(item, replace = false)"))
+        assertTrue(infoSrc.contains("wearItem(item, replace = false"))
+        assertTrue(infoSrc.contains("gateway.wearItemResult(item, replace = replace)"))
 
         // GridSplashPanel: preserves fetchGridLiveInfo errors and handles SlurlWebView browser launch failures
         assertFalse(gridSplashSrc.contains("fetchGridLiveInfo(grid) }.getOrNull()"))

@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.chat.ChatOutboundOptions
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ErrorRecoveryManager
@@ -116,6 +117,7 @@ internal fun createTestViewerSession(
     maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
     mirrorScriptDebugToLocalChat: () -> Boolean = { false },
+    defaultCreationPermissions: () -> DefaultCreationPermissions = { DefaultCreationPermissions.DEFAULT },
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
 ): ViewerSession {
@@ -138,6 +140,7 @@ internal fun createTestViewerSession(
         pingTimeoutMs = pingTimeoutMs,
         maxMissedPings = maxMissedPings,
         mirrorScriptDebugToLocalChat = mirrorScriptDebugToLocalChat,
+        defaultCreationPermissions = defaultCreationPermissions,
         assetDiskCache = assetDiskCache,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,

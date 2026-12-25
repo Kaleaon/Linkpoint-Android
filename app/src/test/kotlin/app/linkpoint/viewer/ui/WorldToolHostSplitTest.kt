@@ -68,15 +68,15 @@ class WorldToolHostSplitTest {
         )
         val modalTools = setOf(
             ActiveWorldTool.TOOLS_MENU,
-            ActiveWorldTool.COMMAND_PALETTE,
             ActiveWorldTool.VOICE_MIXER,
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
-            ActiveWorldTool.LSL_BRIDGE,
             ActiveWorldTool.AVATAR_HEALTH,
             ActiveWorldTool.GRIEF_GUARD_TRAY,
             ActiveWorldTool.GESTURES,
             ActiveWorldTool.TARGET_PICKER,
+            ActiveWorldTool.COMMAND_PALETTE,
+            ActiveWorldTool.LSL_BRIDGE,
         )
 
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)
@@ -232,7 +232,7 @@ class WorldToolHostSplitTest {
             assertTrue("Docked host must route ActiveWorldTool.$tool", dockedBlock.contains("ActiveWorldTool.$tool"))
         }
 
-        val modalBlock = worldSrc
+        val modalBlock = readAppSource("app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt")
             .substringAfter("fun WorldScreenState.WorldModalToolSheetHost(", missingDelimiterValue = "")
             .substringBefore("internal fun shouldShowLiveCaptionsOverlay(", missingDelimiterValue = "")
         assertFalse(
@@ -253,7 +253,7 @@ class WorldToolHostSplitTest {
         for (snippet in requiredModalSnippets) {
             assertTrue("Modal sheet host must contain $snippet", modalBlock.contains(snippet))
         }
-        for (tool in listOf("TOOLS_MENU", "COMMAND_PALETTE", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "LSL_BRIDGE", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "GESTURES", "TARGET_PICKER")) {
+        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "GESTURES", "TARGET_PICKER", "COMMAND_PALETTE", "LSL_BRIDGE")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
         }
         for (dockedTool in listOf("QUICK_PREFS", "AO")) {

@@ -1,8 +1,11 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.benchmark.CanonicalWorkloadTier
+import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
+import app.linkpoint.core.mock.Wire
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
@@ -57,11 +60,15 @@ import kotlin.math.sin
  * compression, GPU upload, and cache eviction churn.
  */
 internal class AndroidLoopbackMultiRegionGrid(
+    val workloadTier: CanonicalWorkloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID),
     regionCount: Int = 12,
     private val textureSizePx: Int = DEFAULT_TEXTURE_SIZE_PX,
-    private val primTexturesPerRegion: Int = DEFAULT_PRIM_TEXTURES_PER_REGION,
-    private val meshesPerRegion: Int = DEFAULT_MESHES_PER_REGION,
+    private val primTexturesPerRegion: Int = workloadTier.textureBudgetPerRegion,
+    private val meshesPerRegion: Int = workloadTier.meshCount.coerceAtLeast(1),
     private val advertisedHost: String = "127.0.0.1",
+    private val extraAvatarsPerRegion: Int = workloadTier.remoteAvatarCount,
+    private val pbrMaterialsPerRegion: Int = workloadTier.pbrMaterialCount,
+    private val particleEmittersPerRegion: Int = workloadTier.particleEmitterCount,
 ) : AutoCloseable {
 
     data class SoakRegion(
@@ -75,6 +82,8 @@ internal class AndroidLoopbackMultiRegionGrid(
         val pbrMaterialIds: List<UUID>,
         val riggedMeshAssetIds: List<UUID>,
         val textureSizePx: Int,
+        val extraAvatarCount: Int = 0,
+        val particleEmitterCount: Int = 0,
     ) {
         val meshAssetId: UUID
             get() = meshAssetIds.first()
@@ -82,9 +91,10 @@ internal class AndroidLoopbackMultiRegionGrid(
         val regionHandle: Long
             get() = ((gridX.toLong() * 256L) shl 32) or (gridY.toLong() * 256L)
 
-        // prims + static meshes + 1 Animesh rigged mesh + 1 self avatar + 1 rigged BoM avatar attachment
+        // prims + static meshes + 1 Animesh rigged mesh + 1 self avatar + 1 rigged BoM avatar attachment +
+        // 2 objects (avatar + rigged BoM attachment) per extra remote avatar
         val expectedObjectCount: Int
-            get() = primTextureIds.size + meshAssetIds.size + 3
+            get() = primTextureIds.size + meshAssetIds.size + 3 + (extraAvatarCount * 2)
 
         val uncompressedPrimTextureBytes: Long
             get() = primTextureIds.size.toLong() * textureSizePx.toLong() * textureSizePx.toLong() * 4L
@@ -100,6 +110,18 @@ internal class AndroidLoopbackMultiRegionGrid(
 
     private val effectivePrimTexturesPerRegion = primTexturesPerRegion.coerceAtLeast(1)
     private val effectiveMeshesPerRegion = meshesPerRegion.coerceAtLeast(1)
+    private val effectiveExtraAvatarsPerRegion = extraAvatarsPerRegion.coerceAtLeast(0)
+    private val effectivePbrMaterialsPerRegion = pbrMaterialsPerRegion.coerceAtLeast(0)
+    private val effectiveParticleEmittersPerRegion = particleEmittersPerRegion.coerceIn(
+        0,
+        effectivePrimTexturesPerRegion + effectiveMeshesPerRegion,
+    )
+    internal val regionLocalIdStride: Long = LiveThermalSoakConfig.computeRegionLocalIdStride(
+        primTexturesPerRegion = effectivePrimTexturesPerRegion,
+        meshesPerRegion = effectiveMeshesPerRegion,
+        extraAvatarsPerRegion = effectiveExtraAvatarsPerRegion,
+        minStride = REGION_LOCAL_ID_STRIDE,
+    )
 
     val regions: List<SoakRegion> = List(regionCount.coerceAtLeast(2)) { idx ->
         SoakRegion(
@@ -114,26 +136,29 @@ internal class AndroidLoopbackMultiRegionGrid(
             meshAssetIds = List(effectiveMeshesPerRegion) { slot ->
                 regionUuid(0xD0D0D0D0L, idx, slot + 1)
             },
-            pbrMaterialIds = List(DEFAULT_PBR_MATERIALS_PER_REGION) { slot ->
+            pbrMaterialIds = List(effectivePbrMaterialsPerRegion) { slot ->
                 regionUuid(0xE0E0E0E0L, idx, slot + 1)
             },
             riggedMeshAssetIds = List(2) { slot ->
                 regionUuid(0xD0D0D0D2L, idx, slot + 1)
             },
             textureSizePx = textureSizePx,
+            extraAvatarCount = effectiveExtraAvatarsPerRegion,
+            particleEmitterCount = effectiveParticleEmittersPerRegion,
         )
     }
 
     private val regionByHandle: Map<Long, SoakRegion> = regions.associateBy { it.regionHandle }
     private val regionByLowerName: Map<String, SoakRegion> = regions.associateBy { it.name.lowercase() }
+    private val textureSeedBandStride: Int = maxOf(64, effectivePrimTexturesPerRegion + 4)
     private val textureSeedById: Map<UUID, Int> = buildMap {
         for (region in regions) {
             val seedBand = region.index % J2K_SEED_BANDS
             region.primTextureIds.forEachIndexed { slot, id ->
-                val _ = put(id, seedBand * 64 + slot + 1)
+                val _ = put(id, seedBand * textureSeedBandStride + slot + 1)
             }
             region.terrainTextureIds.forEachIndexed { slot, id ->
-                val _ = put(id, seedBand * 64 + effectivePrimTexturesPerRegion + slot + 1)
+                val _ = put(id, seedBand * textureSeedBandStride + effectivePrimTexturesPerRegion + slot + 1)
             }
         }
     }
@@ -178,7 +203,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                         1.0f,
                     ),
                     metallicFactor = if (slot % 2 == 0) 0.2f else 0.8f,
-                    roughnessFactor = 0.35f + slot * 0.2f,
+                    roughnessFactor = 0.2f + (slot % 4) * 0.2f,
                     emissive = floatArrayOf(0f, 0f, 0f),
                     alphaMode = AlphaMode.OPAQUE,
                     alphaCutoff = 0.5f,
@@ -218,6 +243,7 @@ internal class AndroidLoopbackMultiRegionGrid(
     val meshRequests = CopyOnWriteArrayList<String>()
     val pbrMaterialRequests = CopyOnWriteArrayList<String>()
     val teleportHistory = CopyOnWriteArrayList<String>()
+    val particleObjectCount = AtomicInteger(0)
 
     val loginUrl: String
         get() = "http://$advertisedHost:${httpServer.localPort}/login"
@@ -655,17 +681,25 @@ internal class AndroidLoopbackMultiRegionGrid(
 
         if (generation != scenarioGeneration.get()) return
 
-        // Stream all textured prims (with PBR materials on a subset) + static meshes +
-        // 1 Animesh rigged multi-LOD object + self avatar (with BoM baked textures + animation) +
-        // 1 rigged BoM avatar attachment.
-        val localIdBase = 100L + region.index * REGION_LOCAL_ID_STRIDE
+        // Stream all textured prims (with PBR materials and particle emitters on configured subsets) +
+        // static meshes + 1 Animesh rigged multi-LOD object + self avatar (with BoM baked textures +
+        // animation) + 1 rigged BoM avatar attachment + optional rigged remote avatars.
+        val localIdBase = 100L + region.index * regionLocalIdStride
+        var remainingParticles = region.particleEmitterCount
+        fun nextParticleBlock(texId: UUID): ByteArray = if (remainingParticles > 0) {
+            remainingParticles -= 1
+            val _ = particleObjectCount.incrementAndGet()
+            Wire.particleBlock(textureId = texId)
+        } else {
+            ByteArray(0)
+        }
         region.primTextureIds.forEachIndexed { idx, texId ->
             if (generation != scenarioGeneration.get()) return
             val x = 126f + (idx % 4) * 2.5f
             val y = 119f + (idx / 4) * 2.5f
             val z = 25f + (idx % 2) * 1.2f
             val localId = localIdBase + idx
-            val pbrMaterialId = if (idx % 3 == 0) {
+            val pbrMaterialId = if (idx % 3 == 0 && region.pbrMaterialIds.isNotEmpty()) {
                 region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
             } else {
                 null
@@ -682,6 +716,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                         textureEntry = encodeSingleTextureEntry(texId),
                         meshAssetId = null,
                         pbrMaterialId = pbrMaterialId,
+                        particleBlock = nextParticleBlock(texId),
                     ),
                     false,
                 ),
@@ -694,7 +729,7 @@ internal class AndroidLoopbackMultiRegionGrid(
             val y = 120f + meshIdx * 1.5f
             val localId = localIdBase + region.primTextureIds.size.toLong() + meshIdx.toLong()
             val texId = region.primTextureIds[meshIdx % region.primTextureIds.size]
-            val pbrMaterialId = if (meshIdx % 2 == 0) {
+            val pbrMaterialId = if (meshIdx % 2 == 0 && region.pbrMaterialIds.isNotEmpty()) {
                 region.pbrMaterialIds[meshIdx % region.pbrMaterialIds.size]
             } else {
                 null
@@ -711,6 +746,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                         textureEntry = encodeSingleTextureEntry(texId),
                         meshAssetId = meshId,
                         pbrMaterialId = pbrMaterialId,
+                        particleBlock = nextParticleBlock(texId),
                     ),
                     false,
                 ),
@@ -801,6 +837,81 @@ internal class AndroidLoopbackMultiRegionGrid(
             ),
             target,
         )
+        for (avatarIdx in 0 until region.extraAvatarCount) {
+            if (generation != scenarioGeneration.get()) return
+            val remoteAvatarLocalId = attachmentLocalId + 1L + (avatarIdx.toLong() * 2L)
+            val remoteAttachmentLocalId = remoteAvatarLocalId + 1L
+            val remoteAvatarId = regionUuid(0x12340004L, region.index, avatarIdx + 1)
+            val remoteAttachmentId = regionUuid(0x12340005L, region.index, avatarIdx + 1)
+            val angle = (avatarIdx.toDouble() / region.extraAvatarCount.coerceAtLeast(1).toDouble()) * (2.0 * PI)
+            val radius = 4.5f + (avatarIdx % 3) * 1.4f
+            val avatarX = 122f + (cos(angle).toFloat() * radius)
+            val avatarY = 122f + (sin(angle).toFloat() * radius)
+            val avatarZ = 26f
+            val rotatedTextures = List(region.primTextureIds.size) { slot ->
+                region.primTextureIds[(slot + avatarIdx) % region.primTextureIds.size]
+            }
+            send(
+                Outgoing(
+                    Msg.ObjectUpdate,
+                    encodeFullObjectUpdate(
+                        localId = remoteAvatarLocalId,
+                        fullId = remoteAvatarId,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(avatarX, avatarY, avatarZ),
+                        scale = Vec3(0.45f, 0.6f, 1.9f),
+                        textureEntry = ByteArray(0),
+                        meshAssetId = null,
+                    ),
+                    false,
+                ),
+                target,
+            )
+            send(
+                Outgoing(
+                    Msg.AvatarAppearance,
+                    encodeAvatarAppearance(
+                        avatarId = remoteAvatarId,
+                        bakedTextures = buildBomBakedTextureMap(rotatedTextures),
+                        defaultTextureId = rotatedTextures.first(),
+                    ),
+                    false,
+                ),
+                target,
+            )
+            val animId = if (avatarIdx % 2 == 0) AvatarAnimations.WALK_ID else AvatarAnimations.STAND_ID
+            send(
+                Outgoing(
+                    Msg.AvatarAnimation,
+                    encodeAvatarAnimation(remoteAvatarId, listOf(animId)),
+                    false,
+                ),
+                target,
+            )
+            send(
+                Outgoing(
+                    Msg.ObjectUpdate,
+                    encodeFullObjectUpdate(
+                        localId = remoteAttachmentLocalId,
+                        fullId = remoteAttachmentId,
+                        pcode = PCode.PRIM,
+                        position = Vec3(0f, 0f, 0f),
+                        scale = Vec3(0.6f, 0.45f, 0.9f),
+                        textureEntry = encodeSingleTextureEntry(AvatarTextureSlots.BOM_UPPER),
+                        meshAssetId = region.riggedMeshAssetIds[avatarIdx % region.riggedMeshAssetIds.size],
+                        pbrMaterialId = if (region.pbrMaterialIds.isNotEmpty()) {
+                            region.pbrMaterialIds[avatarIdx % region.pbrMaterialIds.size]
+                        } else {
+                            null
+                        },
+                        state = ATTACHMENT_POINT_CHEST,
+                        parentId = remoteAvatarLocalId,
+                    ),
+                    false,
+                ),
+                target,
+            )
+        }
     }
 
     private fun encodeSyntheticJ2k(seed: Int): ByteArray {
@@ -835,9 +946,6 @@ internal class AndroidLoopbackMultiRegionGrid(
 
     companion object {
         const val DEFAULT_TEXTURE_SIZE_PX: Int = 256
-        const val DEFAULT_PRIM_TEXTURES_PER_REGION: Int = 16
-        const val DEFAULT_MESHES_PER_REGION: Int = 4
-        private const val DEFAULT_PBR_MATERIALS_PER_REGION: Int = 2
         private const val ATTACHMENT_POINT_CHEST: Int = 1
         private const val J2K_SEED_BANDS: Int = 2
         private const val REGION_LOCAL_ID_STRIDE: Long = 64L
@@ -1105,6 +1213,7 @@ internal class AndroidLoopbackMultiRegionGrid(
             state: Int = 0,
             parentId: Long = 0L,
             isAnimesh: Boolean = false,
+            particleBlock: ByteArray = ByteArray(0),
         ): ByteArray {
             val params = PrimParams()
             val motion = if (pcode == PCode.AVATAR) {
@@ -1162,7 +1271,7 @@ internal class AndroidLoopbackMultiRegionGrid(
             val _ = w.u16(q[13]).u16(q[14]).u16(q[15])
             val _ = w.bin2(textureEntry).bin1(ByteArray(0)).bin2(ByteArray(0)).bin2(ByteArray(0))
             val textRgba = byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
-            val _ = w.str1("").bytes(textRgba).str1("").bin1(ByteArray(0)).bin1(extraParams)
+            val _ = w.str1("").bytes(textRgba).str1("").bin1(particleBlock).bin1(extraParams)
             val _ = w.uuid(FaceAppearance.NULL_ID).uuid(FaceAppearance.NULL_ID).f32(0f).u8(0).f32(0f)
                 .u8(0).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
             return w.toByteArray()

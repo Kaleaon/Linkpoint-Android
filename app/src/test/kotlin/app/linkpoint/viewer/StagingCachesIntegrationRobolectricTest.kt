@@ -6,6 +6,7 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.ui.BulkUploadSpooler
+import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.ui.prepareSharedChatExportDir
 import app.linkpoint.viewer.update.ReleaseAsset
 import app.linkpoint.viewer.update.ReleaseInfo
@@ -48,6 +49,7 @@ class StagingCachesIntegrationRobolectricTest {
         host.updates.setStateForTest(UpdateUiState.Idle)
         host.pendingInboundUpload.value = null
         host.activeBulkUploadSpoolDirPath = null
+        host.activeColladaStagedExportPath = null
         cleanupStagingDirs()
     }
 
@@ -57,6 +59,8 @@ class StagingCachesIntegrationRobolectricTest {
         val _ = File(app.cacheDir, "ui_sounds").deleteRecursively()
         val _ = File(app.cacheDir, "inbound_shares").deleteRecursively()
         val _ = File(app.cacheDir, BulkUploadSpooler.SPOOL_DIR_NAME).deleteRecursively()
+        val _ = OfflineColladaExportHelper.cleanupStaleFiles(app.cacheDir)
+        val _ = OfflineColladaExportHelper.stageDir(app.cacheDir).deleteRecursively()
         val _ = ViewportVideoRecorder.cleanupOrphanClips(app.cacheDir)
     }
 
@@ -514,6 +518,77 @@ class StagingCachesIntegrationRobolectricTest {
             assertTrue("Active video clip must be preserved by ViewerHost.trimMemory", activeClip.isFile)
         } finally {
             ViewportVideoRecorder.unregisterActiveTempFile(activeClip)
+        }
+    }
+
+    @Test
+    fun `ViewerHost accounts, reclaims, clears, and trims COLLADA staging while protecting active export`() {
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val stageDir = OfflineColladaExportHelper.stageDir(app.cacheDir).apply { val _ = mkdirs() }
+        val staleManaged = File(stageDir, "collada_export_stage_stale.zip").apply {
+            writeBytes(ByteArray(3072) { 1 })
+            val _ = setLastModified(1_000L)
+        }
+        val legacyRoot = File(app.cacheDir, "collada_export_stage_legacy.dae").apply {
+            writeBytes(ByteArray(2048) { 2 })
+            val _ = setLastModified(2_000L)
+        }
+        val legacyLodDir = File(app.cacheDir, "collada_lod_legacy_dir").apply { val _ = mkdirs() }
+        val legacyLodFile = File(legacyLodDir, "high_lod.dae").apply {
+            writeBytes(ByteArray(1024) { 3 })
+            val _ = setLastModified(3_000L)
+        }
+        val activeStaged = File(stageDir, "collada_export_stage_active.dae").apply {
+            writeBytes(ByteArray(4096) { 4 })
+            val _ = setLastModified(500L)
+        }
+
+        host.activeColladaStagedExportPath = activeStaged.absolutePath
+        try {
+            val overview = host.caches.overview()
+            assertEquals(
+                3072L + 2048L + 1024L + 4096L,
+                overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE],
+            )
+
+            // Reclaim frees stale managed and legacy files while preserving activeColladaStagedExportPath.
+            val freed = host.caches.reclaimBytes(bytesToFree = 3072L + 2048L + 1024L)
+            assertTrue("Expected at least 6144 bytes freed, got ${freed.bytesFreed}", freed.bytesFreed >= 6144L)
+            assertFalse("Stale managed COLLADA file must be reclaimed", staleManaged.exists())
+            assertFalse("Legacy root COLLADA file must be reclaimed", legacyRoot.exists())
+            assertFalse("Legacy LOD file must be reclaimed", legacyLodFile.exists())
+            assertFalse("Empty legacy LOD dir must be removed", legacyLodDir.exists())
+            assertTrue("Active COLLADA staged file must be preserved on reclaim", activeStaged.isFile)
+
+            // Recreate stale file and verify clearAllGridCaches sweeps it while keeping active file.
+            val clearAllStale = File(stageDir, "collada_export_stage_clear_all.dae").apply {
+                writeBytes(ByteArray(1024) { 5 })
+            }
+            host.clearAllGridCaches()
+            awaitGridCacheIdleBlocking(host)
+            runBlocking { host.withGridCacheLock {} }
+            assertFalse("clearAllGridCaches must delete stale COLLADA file", clearAllStale.exists())
+            assertTrue("clearAllGridCaches must preserve active COLLADA file", activeStaged.isFile)
+
+            // Recreate stale file and verify trimMemory sweeps it while keeping active file.
+            val trimStale = File(stageDir, "collada_export_stage_trim.dae").apply {
+                writeBytes(ByteArray(1024) { 6 })
+            }
+            java.nio.file.FileSystems.getDefault().newWatchService().use { watchService ->
+                stageDir.toPath().register(watchService, java.nio.file.StandardWatchEventKinds.ENTRY_DELETE)
+                host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+                if (trimStale.exists()) {
+                    val key = watchService.poll(5L, java.util.concurrent.TimeUnit.SECONDS)
+                    key?.pollEvents()
+                    key?.reset()
+                }
+            }
+            assertFalse("trimMemory must delete stale COLLADA file", trimStale.exists())
+            assertTrue("trimMemory must preserve active COLLADA file", activeStaged.isFile)
+        } finally {
+            host.activeColladaStagedExportPath = null
+            host.webViewStorage.backend = originalBackend
         }
     }
 }

@@ -1,0 +1,297 @@
+package app.linkpoint.viewer.ui
+
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.data.HudClusterVisibilitySettings
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.data.ThumbstickPlacement
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Pure JVM unit tests for [computeHudOverlayPreviewBlocks] and [isPreviewClusterVisible],
+ * verifying that Settings preview block geometry mirrors live 2D HUD orientation profiles,
+ * custom grid positions, cluster visibility, handedness mirroring, one-handed stacking rules,
+ * and safe-area clamping.
+ */
+class HudOverlayLayoutPreviewGeometryTest {
+
+    private val canvasWidthPx = 600f
+    private val canvasHeightPx = 208f
+    private val density = 2f
+
+    @Test
+    fun nullVisibilityRendersAllSixClustersInsideSafeArea() {
+        val blocks = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        )
+
+        assertEquals(Hud2dClusterId.entries.size, blocks.size)
+        assertEquals(Hud2dClusterId.entries.toSet(), blocks.map { it.clusterId }.toSet())
+        assertTrue(blocks.first { it.clusterId == Hud2dClusterId.MOVEMENT_PAD }.isCircular)
+        assertFalse(blocks.first { it.clusterId == Hud2dClusterId.ACTION_CLUSTER }.isCircular)
+    }
+
+    @Test
+    fun rightThumbstickPlacementMirrorsMovementPadAndActionCluster() {
+        val leftBlocks = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        ).associateBy { it.clusterId }
+
+        val rightBlocks = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.RIGHT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        ).associateBy { it.clusterId }
+
+        val leftMove = leftBlocks.getValue(Hud2dClusterId.MOVEMENT_PAD)
+        val leftAction = leftBlocks.getValue(Hud2dClusterId.ACTION_CLUSTER)
+        val rightMove = rightBlocks.getValue(Hud2dClusterId.MOVEMENT_PAD)
+        val rightAction = rightBlocks.getValue(Hud2dClusterId.ACTION_CLUSTER)
+
+        assertTrue("LEFT placement puts Movement Pad left of Action Cluster", leftMove.left < leftAction.left)
+        assertTrue("RIGHT placement mirrors Movement Pad right of Action Cluster", rightMove.left > rightAction.left)
+        assertTrue("RIGHT placement moves Movement Pad right of LEFT placement", rightMove.left > leftMove.left)
+        assertTrue("RIGHT placement moves Action Cluster left of LEFT placement", rightAction.left < leftAction.left)
+    }
+
+    @Test
+    fun visibilitySkipsHiddenClusters() {
+        val defaultVisibilityBlocks = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            visibility = HudClusterVisibilitySettings.DEFAULT,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        )
+
+        val defaultIds = defaultVisibilityBlocks.map { it.clusterId }.toSet()
+        assertEquals(
+            setOf(
+                Hud2dClusterId.TOP_ESSENTIALS,
+                Hud2dClusterId.MOVEMENT_PAD,
+                Hud2dClusterId.ACTION_CLUSTER,
+                Hud2dClusterId.CHAT_BAR,
+                Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                Hud2dClusterId.MACRO_STRIP,
+                Hud2dClusterId.HOP_ITINERARY,
+            ),
+            defaultIds,
+        )
+
+        val customVisibility = HudClusterVisibilitySettings.DEFAULT.copy(
+            showTopEssentialsBar = false,
+            showBottomChatBar = false,
+            showMiniMap = true,
+            performanceMonitorEnabled = true,
+            showDesktopCameraHud = false,
+            showMacroStrip = false,
+            showHopItinerary = false,
+            showVoiceCaptions = true,
+        )
+        val customBlocks = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            visibility = customVisibility,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        )
+        assertEquals(
+            setOf(
+                Hud2dClusterId.MOVEMENT_PAD,
+                Hud2dClusterId.ACTION_CLUSTER,
+                Hud2dClusterId.MINIMAP,
+                Hud2dClusterId.PERF_LAG,
+                Hud2dClusterId.VOICE_CAPTIONS,
+            ),
+            customBlocks.map { it.clusterId }.toSet(),
+        )
+    }
+
+    @Test
+    fun customPortraitAndLandscapePositionsAreScopedByPreviewOrientation() {
+        val settings = HudOverlayLayoutSettings.DEFAULT
+            .withClusterPosition(
+                Hud2dClusterId.MINIMAP,
+                Hud2dClusterPosition(0f, 1f),
+                Hud2dLayoutOrientation.PORTRAIT,
+            )
+            .withClusterPosition(
+                Hud2dClusterId.MINIMAP,
+                Hud2dClusterPosition(0.5f, 0f),
+                Hud2dLayoutOrientation.LANDSCAPE,
+            )
+
+        val portraitMinimap = computeHudOverlayPreviewBlocks(
+            settings = settings,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        ).first { it.clusterId == Hud2dClusterId.MINIMAP }
+
+        val landscapeMinimap = computeHudOverlayPreviewBlocks(
+            settings = settings,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.LANDSCAPE,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        ).first { it.clusterId == Hud2dClusterId.MINIMAP }
+
+        assertTrue(
+            "Portrait custom position (0, 1) must sit near bottom-left (${portraitMinimap.left}, ${portraitMinimap.top})",
+            portraitMinimap.left < canvasWidthPx * 0.2f && portraitMinimap.bottom > canvasHeightPx * 0.8f,
+        )
+        assertTrue(
+            "Landscape custom position (0.5, 0) must sit near top-center (${landscapeMinimap.left}, ${landscapeMinimap.top})",
+            landscapeMinimap.left > portraitMinimap.left && landscapeMinimap.top < canvasHeightPx * 0.2f,
+        )
+    }
+
+    @Test
+    fun oneHandedStackingAppliesOnlyInPortraitWithoutCustomPositions() {
+        val oneHandedRight = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB)
+
+        val portraitBlocks = computeHudOverlayPreviewBlocks(
+            settings = oneHandedRight,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        ).associateBy { it.clusterId }
+
+        val portraitMove = portraitBlocks.getValue(Hud2dClusterId.MOVEMENT_PAD)
+        val portraitAction = portraitBlocks.getValue(Hud2dClusterId.ACTION_CLUSTER)
+        assertTrue(
+            "One-handed RIGHT_THUMB in portrait stacks Action Cluster above Movement Pad on right edge",
+            portraitMove.right > canvasWidthPx * 0.8f &&
+                portraitAction.right > canvasWidthPx * 0.8f &&
+                portraitAction.bottom <= portraitMove.top,
+        )
+
+        val landscapeBlocks = computeHudOverlayPreviewBlocks(
+            settings = oneHandedRight,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.LANDSCAPE,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        ).associateBy { it.clusterId }
+
+        val landscapeMove = landscapeBlocks.getValue(Hud2dClusterId.MOVEMENT_PAD)
+        val landscapeAction = landscapeBlocks.getValue(Hud2dClusterId.ACTION_CLUSTER)
+        assertTrue(
+            "Landscape must ignore one-handed portrait stacking and keep split bottom corners",
+            landscapeMove.left < landscapeAction.left,
+        )
+
+        val portraitWithCustom = oneHandedRight.withClusterPosition(
+            Hud2dClusterId.MOVEMENT_PAD,
+            Hud2dClusterPosition(0f, 0f),
+            Hud2dLayoutOrientation.PORTRAIT,
+        )
+        val customPortraitBlocks = computeHudOverlayPreviewBlocks(
+            settings = portraitWithCustom,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        ).associateBy { it.clusterId }
+        val customMove = customPortraitBlocks.getValue(Hud2dClusterId.MOVEMENT_PAD)
+        assertTrue(
+            "Custom portrait positions must disable one-handed stacking override",
+            customMove.left < canvasWidthPx * 0.2f && customMove.top < canvasHeightPx * 0.2f,
+        )
+    }
+
+    @Test
+    fun blocksStayClampedInsideSafeAreaAtMaxScaleAndMaxPadding() {
+        val extremeSettings = HudOverlayLayoutSettings(
+            globalScale = HudOverlayLayoutSettings.MAX_GLOBAL_SCALE,
+            horizontalPadding = HudOverlayLayoutSettings.MAX_PADDING,
+            topPadding = HudOverlayLayoutSettings.MAX_PADDING,
+            bottomPadding = HudOverlayLayoutSettings.MAX_PADDING,
+            topEssentialsScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            movementPadScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            actionClusterScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            chatBarScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            minimapScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            perfOverlayScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            desktopCameraHudScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            macroStripScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            voiceCaptionsScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            hopItineraryScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            clusterPositions = mapOf(
+                Hud2dClusterId.TOP_ESSENTIALS to Hud2dClusterPosition(0f, 0f),
+                Hud2dClusterId.PERF_LAG to Hud2dClusterPosition(1f, 0f),
+                Hud2dClusterId.MINIMAP to Hud2dClusterPosition(1f, 1f),
+                Hud2dClusterId.CHAT_BAR to Hud2dClusterPosition(0.5f, 1f),
+                Hud2dClusterId.MOVEMENT_PAD to Hud2dClusterPosition(0f, 1f),
+                Hud2dClusterId.ACTION_CLUSTER to Hud2dClusterPosition(1f, 0.5f),
+                Hud2dClusterId.DESKTOP_CAMERA_HUD to Hud2dClusterPosition(0f, 0.5f),
+                Hud2dClusterId.MACRO_STRIP to Hud2dClusterPosition(0.5f, 0f),
+                Hud2dClusterId.VOICE_CAPTIONS to Hud2dClusterPosition(0.5f, 0.5f),
+                Hud2dClusterId.HOP_ITINERARY to Hud2dClusterPosition(1f, 0.25f),
+            ),
+        ).normalized()
+
+        val padLeft = canvasWidthPx * extremeSettings.horizontalPadding
+        val padTop = canvasHeightPx * extremeSettings.topPadding
+        val safeWidth = (canvasWidthPx - padLeft * 2f).coerceAtLeast(12f * density)
+        val safeHeight = (canvasHeightPx - padTop - canvasHeightPx * extremeSettings.bottomPadding)
+            .coerceAtLeast(12f * density)
+        val safeRight = padLeft + safeWidth
+        val safeBottom = padTop + safeHeight
+
+        val blocks = computeHudOverlayPreviewBlocks(
+            settings = extremeSettings,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.RIGHT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        )
+
+        assertEquals(Hud2dClusterId.entries.size, blocks.size)
+        for (block in blocks) {
+            assertTrue("${block.clusterId} left ${block.left} must be >= $padLeft", block.left >= padLeft - 1e-3f)
+            assertTrue("${block.clusterId} top ${block.top} must be >= $padTop", block.top >= padTop - 1e-3f)
+            assertTrue("${block.clusterId} right ${block.right} must be <= $safeRight", block.right <= safeRight + 1e-3f)
+            assertTrue("${block.clusterId} bottom ${block.bottom} must be <= $safeBottom", block.bottom <= safeBottom + 1e-3f)
+        }
+    }
+}

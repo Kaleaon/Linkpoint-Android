@@ -30,6 +30,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -43,7 +44,10 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
@@ -339,7 +343,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         Dp.Unspecified
                     },
                 )
-                val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
+                val chatBarFontScale = currentEffectiveFontScale()
+                val chatBarCompactThreshold = HUD_COMPACT_CHAT_BAR_MAX_WIDTH +
+                    (if (LocalLinkpointLook.current.isCommandPromptChrome) 48.dp else 0.dp) +
+                    (if (chatBarFontScale > 1.25f) ((chatBarFontScale - 1f) * 120f).dp else 0.dp)
+                val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < chatBarCompactThreshold
                 val joystickDiameter = computeJoystickDiameter(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -663,13 +671,57 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     topStartEndPadding
                 }
 
+                val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+                val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
+                val liveVoiceState by host.session.voice.state.collectAsStateWithLifecycle()
+                val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlay(
+                    supported = liveCaptionState.supported,
+                    enabled = liveCaptionState.enabled,
+                    voiceConnected = liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
+                    hasTranscript = liveCaptionState.hasTranscript,
+                    zenMode = zenMode,
+                    camControlsExpanded = camControlsExpanded,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                    activeToolPresentationMode = activeTool.presentationMode,
+                )
+                val showHopItineraryHud = !zenMode &&
+                    !effectiveOneHandedMode.isActive &&
+                    hudVisibility.showHopItinerary &&
+                    hopItineraryState.isHudVisible
+                val showDesktopCameraHudCluster = desktopCameraHudPlacement != null &&
+                    desktopCameraHudVisible &&
+                    !effectiveOneHandedMode.isActive
+                val showMacroStripCluster = showMacroStrip && !effectiveOneHandedMode.isActive
+                val desktopTaskbarOnlyObstacles = if (
+                    desktopCameraHudPlacement != null &&
+                    !hasDesktopTaskbar &&
+                    !hud2dEditLayoutMode
+                ) {
+                    computeDesktopCameraHudObstacleRects(
+                        viewportWidthDp = maxWidth,
+                        viewportHeightDp = maxHeight,
+                        placement = desktopCameraHudPlacement,
+                        desktopCameraHudVisible = false,
+                        panelWidthDp = DESKTOP_CAMERA_HUD_WIDTH,
+                        panelHeightDp = DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT,
+                        taskbarWidthDp = with(density) { desktopCameraHudTaskbarWidthPx.toDp() }.let { measured ->
+                            if (measured > 0.dp) measured else DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH
+                        },
+                        taskbarHeightDp = with(density) { desktopCameraHudTaskbarHeightPx.toDp() }.let { measured ->
+                            if (measured > 0.dp) measured else DESKTOP_TASKBAR_HEIGHT
+                        },
+                        hasDesktopTaskbar = false,
+                    )
+                } else {
+                    emptyList()
+                }
                 val resolved2dClusterPlacements = solveActive2dClusterPlacements(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     dockedTrailingDrawerActive = dockedTrailingDrawerActive,
                     chatBarVisible = chatBarVisible,
-                    liveCaptionHeightPx = liveCaptionHeightPxState.intValue,
+                    liveCaptionHeightPx = 0,
                     protectedTopEndBounds = protectedTopEndBounds,
                     trailingDrawerClearance = trailingDrawerClearance,
                     effectiveOneHandedMode = effectiveOneHandedMode,
@@ -683,9 +735,13 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraHudPadH = extraHudPadH,
                     extraHudPadTop = extraHudPadTop,
                     extraHudPadBottom = extraHudPadBottom,
-                    macroStripObstacleBounds = macroStripObstacleBounds,
-                    extraFixedObstacles = desktopCameraHudObstacles,
+                    macroStripObstacleBounds = null,
+                    extraFixedObstacles = desktopTaskbarOnlyObstacles,
                     keypadActive = keypadActive,
+                    desktopCameraHudActive = showDesktopCameraHudCluster,
+                    macroStripActive = showMacroStripCluster,
+                    voiceCaptionsActive = showLiveCaptionsOverlay,
+                    hopItineraryActive = showHopItineraryHud,
                 )
 
                 val oneHandedLayout = if (effectiveOneHandedMode.isActive) {
@@ -819,7 +875,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     )
                 } else {
                     val soundRadarVisible = !radarSuppressed &&
-                        (audioSettings.isSoundRadarActive || effectiveShowEdgeVoiceCaptionPills)
+                        (
+                            audioSettings.isSoundRadarActive ||
+                                effectiveShowEdgeVoiceCaptionPills ||
+                                (hud2dEditLayoutMode && hudVisibility.showSoundRadar)
+                            )
                     val soundRadarObstacles = if (soundRadarVisible) {
                         val hasWornHud = displayedHud != null && rlvaCanShowHud
                         val (fallbackPadW, fallbackPadH) = computeMovementPadFallbackSizeDp(
@@ -833,16 +893,15 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         )
                         val effectivePadW = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp().value } else fallbackPadW.value
                         val effectivePadH = if (movementPadHeightPx > 0) with(density) { movementPadHeightPx.toDp().value } else fallbackPadH.value
-                        val fallbackActionW = (
-                            computeActionClusterFallbackWidthDp(
-                                compactActionRows = isNarrowActionStack,
-                                isSeated = isSeated,
-                                isGroundSitting = isGroundSitting,
-                                isFlying = isFlying,
-                                hasWornHud = hasWornHud,
-                                hudAdjustActive = hudEditLayoutMode,
-                            ).value * hudOverlayLayout.actionClusterScale
-                            ).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+                        val fallbackActionW = computeActionClusterFallbackWidthDp(
+                            compactActionRows = isNarrowActionStack,
+                            isSeated = isSeated,
+                            isGroundSitting = isGroundSitting,
+                            isFlying = isFlying,
+                            hasWornHud = hasWornHud,
+                            hudAdjustActive = hudEditLayoutMode,
+                            actionClusterScale = hudOverlayLayout.actionClusterScale,
+                        ).value
                         val fallbackActionH = computeActionClusterFallbackHeightDp(
                             compactActionRows = isNarrowActionStack,
                             isSeated = isSeated,
@@ -947,11 +1006,22 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         extraHudPadH = extraHudPadH,
                         trailingDrawerClearance = trailingDrawerClearance,
                         projectedWorldLabelsFlow = renderer.projectedWorldLabels,
-                        showRadarRing = audioSettings.isSoundRadarActive,
+                        showRadarRing = audioSettings.isSoundRadarActive || (hud2dEditLayoutMode && hudVisibility.showSoundRadar),
                         showEdgeVoiceCaptionPills = effectiveShowEdgeVoiceCaptionPills,
                         allowVoiceSpeakerNames = allowAvatarNames && !privacyShield.isActive,
                         allowVoiceCaptions = rlvaCanReceiveChat && !privacyShield.isActive,
                         obstacleRects = soundRadarObstacles,
+                        scale = hudOverlayLayout.soundRadarScale,
+                        editPreviewMode = hud2dEditLayoutMode,
+                        sourceOverridesFlow = host.soundController.sourceOverrides,
+                        onSetSourceGain = host.soundController::setSourceGain,
+                        onToggleSessionMute = { sourceKey ->
+                            val _ = host.soundController.toggleSessionMute(sourceKey)
+                        },
+                        onOpenMixer = {
+                            host.openSoundTargetKey.value = SOUND_LOCAL_3D_PANEL_KEY
+                            onOpenMoreDestination(MoreScreen.SOUND.name)
+                        },
                     )
                     WorldHudTopOverlay(
                         boxScope = this,
@@ -983,14 +1053,99 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             confirmLabel = stringResource(R.string.world_hud_macro_save_button),
                             onConfirm = { label -> savePendingHudMacro(label) },
                             onDismiss = { pendingMacroDraftHit = null },
-                            textFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
+                            modifier = Modifier.worldTextInputFocus(host.worldInput),
                         )
                     }
                 }
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
-                if (desktopCameraHudPlacement != null && !hud2dEditLayoutMode) {
-                    if (desktopCameraHudVisible) {
+                if (showMacroStripCluster) {
+                    WorldHud2dClusterSlot(
+                        boxScope = this,
+                        metrics = metrics,
+                        clusterId = Hud2dClusterId.MACRO_STRIP,
+                        defaultAlignment = Alignment.BottomCenter,
+                        defaultModeModifier = Modifier.padding(
+                            start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
+                            end = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance),
+                            bottom = bottomCenterBandBottomPadding,
+                        ),
+                    ) {
+                        HudMacroStripOverlay(
+                            macros = hudTapMacros,
+                            canShowHuds = rlvaCanShowHud,
+                            recordModeEnabled = hudMacroRecordModeEnabled,
+                            onTriggerMacro = { macro -> triggerHudMacroWithFeedback(macro) },
+                            onToggleRecordMode = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
+                            },
+                            onCollapse = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                host.setHudMacroStripVisible(false)
+                            },
+                            scale = hudOverlayLayout.macroStripScale,
+                            modifier = Modifier.onSizeChanged { size ->
+                                macroStripWidthPx = size.width
+                                macroStripHeightPx = size.height
+                            },
+                        )
+                    }
+                }
+                if (showHopItineraryHud) {
+                    hopItineraryState.activeItinerary?.let { activeTour ->
+                        WorldHud2dClusterSlot(
+                            boxScope = this,
+                            metrics = metrics,
+                            clusterId = Hud2dClusterId.HOP_ITINERARY,
+                            defaultAlignment = Alignment.TopCenter,
+                            defaultModeModifier = Modifier.padding(
+                                top = hudTopClearance + extraHudPadTop,
+                                start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
+                                end = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance),
+                            ),
+                        ) {
+                            HopItineraryHudPill(
+                                itinerary = activeTour,
+                                paused = hopItineraryState.activePaused,
+                                collapsed = hopItineraryState.hudCollapsed,
+                                onToggleCollapsed = host.hopItineraryController::toggleHudCollapsed,
+                                onNextStop = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    val _ = host.hopItineraryController.teleportToNextStop()
+                                },
+                                onSkipStop = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    val _ = host.hopItineraryController.skipCurrentStop()
+                                },
+                                onTogglePause = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    if (hopItineraryState.activePaused) {
+                                        host.hopItineraryController.resumeActiveItinerary()
+                                    } else {
+                                        host.hopItineraryController.pauseActiveItinerary()
+                                    }
+                                },
+                                onExit = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.hopItineraryController.exitActiveItinerary()
+                                },
+                                scale = hudOverlayLayout.hopItineraryScale,
+                            )
+                        }
+                    }
+                }
+                if (showDesktopCameraHudCluster) {
+                    WorldHud2dClusterSlot(
+                        boxScope = this,
+                        metrics = metrics,
+                        clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                        defaultAlignment = Alignment.BottomEnd,
+                        defaultModeModifier = Modifier.padding(
+                            end = desktopCameraHudPlacement.panelEndPaddingDp,
+                            bottom = desktopCameraHudPlacement.panelBottomPaddingDp,
+                        ),
+                    ) {
                         DesktopCameraHud(
                             camMode = camMode,
                             onAction = { action ->
@@ -1001,34 +1156,31 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                 )
                             },
                             onClose = { onDismissDesktopCameraHud() },
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(
-                                    end = desktopCameraHudPlacement.panelEndPaddingDp,
-                                    bottom = desktopCameraHudPlacement.panelBottomPaddingDp,
-                                ),
+                            maxWidthDp = desktopCameraHudPlacement.maxPanelWidthDp,
+                            hudScale = hudOverlayLayout.desktopCameraHudScale,
                             onSizeMeasured = { widthPx, heightPx ->
                                 desktopCameraHudWidthPx = widthPx
                                 desktopCameraHudHeightPx = heightPx
                             },
                         )
                     }
-                    if (!hasDesktopTaskbar) {
-                        DesktopCameraHudTaskbarToggle(
-                            visible = desktopCameraHudVisible,
-                            onToggle = { onToggleDesktopCameraHud() },
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(
-                                    end = desktopCameraHudPlacement.taskbarEndPaddingDp,
-                                    bottom = desktopCameraHudPlacement.taskbarBottomPaddingDp,
-                                ),
-                            onSizeMeasured = { widthPx, heightPx ->
-                                desktopCameraHudTaskbarWidthPx = widthPx
-                                desktopCameraHudTaskbarHeightPx = heightPx
-                            },
-                        )
-                    }
+                }
+                if (desktopCameraHudPlacement != null && !hud2dEditLayoutMode && !hasDesktopTaskbar) {
+                    DesktopCameraHudTaskbarToggle(
+                        visible = desktopCameraHudVisible,
+                        onToggle = { onToggleDesktopCameraHud() },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = desktopCameraHudPlacement.taskbarEndPaddingDp,
+                                bottom = desktopCameraHudPlacement.taskbarBottomPaddingDp,
+                            ),
+                        hudScale = hudOverlayLayout.desktopCameraHudScale,
+                        onSizeMeasured = { widthPx, heightPx ->
+                            desktopCameraHudTaskbarWidthPx = widthPx
+                            desktopCameraHudTaskbarHeightPx = heightPx
+                        },
+                    )
                 }
             }
             WorldRadialAndCaptureOverlays(boxScope = this)
@@ -1075,23 +1227,40 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     if (!isDesktopViewport || zenMode || imeVisible) {
         return null to emptyList()
     }
+    val clampedActionScale = HudOverlayLayoutSettings.clampClusterScale(hudOverlayLayout.actionClusterScale)
+    val fallbackPanelSpacing = computeScaledHudSpacingDp(baseSpacing = 10.dp, scale = clampedActionScale, maxSpacing = 14.dp)
+    val fallbackDesktopCameraHudWidthDp = resolveDesktopCameraHudMinWidth(
+        gridSpacing = fallbackPanelSpacing,
+        hudScale = clampedActionScale,
+    )
+    val fallbackDesktopCameraHudHeightDp = (DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value * clampedActionScale).dp
+        .coerceAtLeast(DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT)
+    val fallbackTaskbarWidthDp = if (clampedActionScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) {
+        (DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * clampedActionScale).dp
+    } else {
+        DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH
+    }
+    val fallbackTaskbarHeightDp = computeScaledTouchTargetDp(
+        scale = clampedActionScale,
+        baseDp = DESKTOP_TASKBAR_HEIGHT,
+    )
     val measuredDesktopCameraHudWidthDp = with(density) { desktopCameraHudWidthPx.toDp() }
     val measuredDesktopCameraHudHeightDp = with(density) { desktopCameraHudHeightPx.toDp() }
     val effectiveDesktopCameraHudWidthDp = if (measuredDesktopCameraHudWidthDp > 0.dp) {
         measuredDesktopCameraHudWidthDp
     } else {
-        DESKTOP_CAMERA_HUD_WIDTH
+        fallbackDesktopCameraHudWidthDp
     }
     val effectiveDesktopCameraHudHeightDp = if (measuredDesktopCameraHudHeightDp > 0.dp) {
         measuredDesktopCameraHudHeightDp
     } else {
-        DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT
+        fallbackDesktopCameraHudHeightDp
     }
     val effectiveTaskbarWidthDp = with(density) { desktopCameraHudTaskbarWidthPx.toDp() }.let { measured ->
-        if (measured > 0.dp) measured else DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH
+        if (measured > 0.dp) measured else fallbackTaskbarWidthDp
     }
     val effectiveTaskbarHeightDp = with(density) { desktopCameraHudTaskbarHeightPx.toDp() }.let { measured ->
-        if (measured > 0.dp) measured else DESKTOP_TASKBAR_HEIGHT
+        if (measured > 0.dp) measured else fallbackTaskbarHeightDp
     }
     val camFlyOnTrailingEdge = bottomSlots.camFlyHorizontalAlignment == Alignment.End
     val bottomEndClusterId = if (camFlyOnTrailingEdge) {
@@ -1125,16 +1294,15 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         movementPadScale = hudOverlayLayout.movementPadScale,
     )
     val hasWornHud = displayedHud != null && rlvaCanShowHud
-    val fallbackActionWidth = (
-        computeActionClusterFallbackWidthDp(
-            compactActionRows = isNarrowActionStack,
-            isSeated = isSeated,
-            isGroundSitting = isGroundSitting,
-            isFlying = isFlying,
-            hasWornHud = hasWornHud,
-            hudAdjustActive = hudEditLayoutMode,
-        ).value * hudOverlayLayout.actionClusterScale
-        ).dp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val fallbackActionWidth = computeActionClusterFallbackWidthDp(
+        compactActionRows = isNarrowActionStack,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = hasWornHud,
+        hudAdjustActive = hudEditLayoutMode,
+        actionClusterScale = hudOverlayLayout.actionClusterScale,
+    )
     val fallbackActionHeight = computeActionClusterFallbackHeightDp(
         compactActionRows = isNarrowActionStack,
         isSeated = isSeated,

@@ -155,13 +155,14 @@ sealed interface OxpExportOutcome {
 
 /**
  * True when [id] can never name a material asset: the null UUID and the
- * blank/invisible/Bakes on Mesh texture sentinels. A prim carrying one in a
+ * blank/invisible/default-avatar/Bakes on Mesh texture sentinels. A prim carrying one in a
  * PBR or legacy material slot has no material there, so export must not
  * audit, resolve, or fetch it (matching the raw-export fetch refusal).
  */
 private fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
     id == FaceAppearance.BLANK_ID ||
     AvatarTextureSlots.isInvisibleTexture(id) ||
+    id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
     AvatarTextureSlots.isBomSentinel(id)
 
 /**

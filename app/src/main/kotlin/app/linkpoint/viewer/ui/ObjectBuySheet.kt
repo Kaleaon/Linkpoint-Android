@@ -45,6 +45,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -69,10 +71,15 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import java.util.UUID
 
 /** Pure logic helpers for [ObjectBuySheet] affordability, permissions, and delivery copy. */
 object ObjectBuySheetLogic {
@@ -181,6 +188,43 @@ object ObjectBuySheetLogic {
 
         else -> UiText.StringResource(R.string.world_object_buy_delivery_received_items)
     }
+
+    /**
+     * Subscribes to [taskInventoryStates] before invoking [requestRefresh] and waits for a fresh
+     * [TaskInventoryLoadState.Loaded] or [TaskInventoryLoadState.Failed] transition for [targetId].
+     * Cached terminal states already present before [requestRefresh] do not satisfy the wait.
+     */
+    suspend fun awaitFreshTaskInventoryState(
+        taskInventoryStates: StateFlow<Map<UUID, TaskInventoryLoadState>>,
+        targetId: UUID,
+        timeoutMs: Long = LOAD_TIMEOUT_MS,
+        requestRefresh: () -> Unit,
+    ): TaskInventoryLoadState? = coroutineScope {
+        val stateBeforeRequest = taskInventoryStates.value[targetId]
+        var sawRefresh = stateBeforeRequest == null || stateBeforeRequest is TaskInventoryLoadState.Loading
+        val result = CompletableDeferred<TaskInventoryLoadState>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            taskInventoryStates.collect { states ->
+                val state = states[targetId]
+                if (!sawRefresh) {
+                    if (state == null || state is TaskInventoryLoadState.Loading || state !== stateBeforeRequest) {
+                        sawRefresh = true
+                    }
+                }
+                if (sawRefresh && (state is TaskInventoryLoadState.Loaded || state is TaskInventoryLoadState.Failed)) {
+                    val _ = result.complete(state)
+                }
+            }
+        }
+        try {
+            requestRefresh()
+            withTimeoutOrNull(timeoutMs) {
+                result.await()
+            }
+        } finally {
+            collector.cancel()
+        }
+    }
 }
 
 private fun taskItemIcon(assetType: Int): ImageVector = when (assetType) {
@@ -208,6 +252,7 @@ fun ObjectBuySheet(
     onDismiss: () -> Unit,
     onPurchased: (String) -> Unit,
     modifier: Modifier = Modifier,
+    requestTaskInventory: (Long) -> Unit = { host.session.requestTaskInventory(it) },
 ) {
     val session = host.session
     val context = LocalContext.current
@@ -215,7 +260,6 @@ fun ObjectBuySheet(
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val balance by session.balance.collectAsStateWithLifecycle()
-    val taskInventories by session.taskInventories.collectAsStateWithLifecycle()
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
@@ -225,45 +269,64 @@ fun ObjectBuySheet(
     val buyCurrencyUrl = remember(activeGrid.buyCurrencyUrl) {
         BuyLandModalDefaults.validatedHttpsUrl(activeGrid.buyCurrencyUrl)
     }
-    val obj = hit.obj
-    val targetId = hit.fullId ?: obj.fullId
-    val contents = targetId?.let { taskInventories[it] }
+    val liveObj = session.scene.get(hit.obj.localId) ?: hit.obj
+    val resolvedHit = resolveLinksetRootHit(session.scene, hit, liveObj)
+    val obj = resolvedHit.obj
+    val targetId = resolvedHit.fullId ?: obj.fullId
 
     var submitting by remember(obj.localId) { mutableStateOf(false) }
     var feedbackError by remember(obj.localId) { mutableStateOf<String?>(null) }
     var insufficientBalanceError by remember(obj.localId) { mutableStateOf(false) }
     var loadAttempt by remember(obj.localId, targetId) { mutableIntStateOf(0) }
+    var loadedContents by remember(obj.localId, targetId) { mutableStateOf<List<TaskInventoryItem>?>(null) }
     var contentsError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
     var balanceError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
     var guardrailAcknowledged by remember(obj.localId, targetId, props.salePrice) { mutableStateOf(false) }
     var showGuardrailsDialog by remember(obj.localId, targetId) { mutableStateOf(false) }
+    val contents = loadedContents
 
-    LaunchedEffect(contents != null) {
-        if (contents != null) contentsError = null
-    }
     LaunchedEffect(balance != null) {
         if (balance != null) balanceError = null
     }
 
     LaunchedEffect(obj.localId, targetId, loadAttempt) {
+        loadedContents = null
         contentsError = null
         if (targetId == null) {
             contentsError = resources.getString(R.string.world_object_buy_error_missing_id)
             return@LaunchedEffect
         }
-        try {
-            session.requestTaskInventory(obj.localId)
+        val freshState = try {
+            ObjectBuySheetLogic.awaitFreshTaskInventoryState(
+                taskInventoryStates = session.taskInventoryStates,
+                targetId = targetId,
+                timeoutMs = ObjectBuySheetLogic.LOAD_TIMEOUT_MS,
+            ) {
+                requestTaskInventory(obj.localId)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             contentsError = e.toUserFacingError(context, fallbackResId = R.string.world_object_buy_error_contents_timeout)
             return@LaunchedEffect
         }
-        val loaded = withTimeoutOrNull(ObjectBuySheetLogic.LOAD_TIMEOUT_MS) {
-            session.taskInventories.first { it.containsKey(targetId) }
-        }
-        if (loaded == null) {
-            contentsError = resources.getString(R.string.world_object_buy_error_contents_timeout)
+        when (freshState) {
+            is TaskInventoryLoadState.Loaded -> {
+                loadedContents = freshState.items
+                contentsError = null
+            }
+
+            is TaskInventoryLoadState.Failed -> {
+                loadedContents = null
+                contentsError = freshState.reason.ifBlank {
+                    resources.getString(R.string.world_object_buy_error_contents_timeout)
+                }
+            }
+
+            else -> {
+                loadedContents = null
+                contentsError = resources.getString(R.string.world_object_buy_error_contents_timeout)
+            }
         }
     }
 
@@ -432,7 +495,7 @@ fun ObjectBuySheet(
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                            borderColor = cs.error.copy(alpha = 0.4f),
+                            borderColor = cs.error,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = LocalLinkpointDensity.current.cardPadding)
@@ -557,7 +620,7 @@ fun ObjectBuySheet(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                        borderColor = cs.error.copy(alpha = 0.4f),
+                        borderColor = cs.error,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = LocalLinkpointDensity.current.rowVerticalPadding)
@@ -841,7 +904,7 @@ private fun ObjectBuyInsufficientBalanceCallout(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.errorContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f), width = layout.borderWidth),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.error, width = layout.borderWidth),
         modifier = Modifier
             .fillMaxWidth()
             .linkpointPoliteStatus()

@@ -74,6 +74,9 @@ updates:
     # Robolectric offline unit tests target @Config(sdk = [35]) (Android 15)
     # and load the pre-staged SDK 35 android-all-instrumented jar, so bumps
     # beyond SDK 35 break offline Robolectric tests until tests are migrated.
+    # Work-runtime is androidTest-only and must match the version
+    # glance-appwidget pulls into debugRuntimeClasspath (consistent
+    # resolution pins androidTest to it); bump together with glance.
     # Keep these rules in sync with the `# dependabot-hold:` annotations in
     # gradle/libs.versions.toml (enforced by tools/ci/check_repo_guardrails.sh).
     ignore:
@@ -85,3 +88,5 @@ updates:
         versions: [">1.82.0"]
       - dependency-name: "org.robolectric:android-all-instrumented"
         versions: [">15-robolectric-14663667-2-i7"]
+      - dependency-name: "androidx.work:work-runtime"
+        versions: [">2.7.1"]

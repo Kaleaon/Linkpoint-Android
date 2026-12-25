@@ -601,6 +601,62 @@ class KeypadModeTest {
     }
 
     @Test
+    fun softKeyHostIgnoreTextInputLockBypassesTextInputLocksWhileRespectingRebindCaptureAndEditorFocus() {
+        var captureActive = false
+        var externalTextFocused = false
+        var rightInvoked = 0
+        val host = SoftKeyHost(
+            isInterceptBlocked = { captureActive },
+            isExternalTextInputFocused = { externalTextFocused },
+        )
+        host.pushOrUpdate(
+            SoftKeyEntry(
+                id = "popup",
+                right = SoftKeyAction("Close") { rightInvoked++ },
+            ),
+        )
+
+        host.acquireTextInputFocus()
+        externalTextFocused = true
+
+        // Default dispatch remains blocked by both host and external text-input locks.
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(0, rightInvoked)
+
+        // Popup-scoped dispatch with ignoreTextInputLock = true bypasses parent text-input locks.
+        assertTrue(
+            host.dispatchKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
+                action = KeyEvent.ACTION_DOWN,
+                ignoreTextInputLock = true,
+            ),
+        )
+        assertEquals(1, rightInvoked)
+
+        // Active text editor inside the popup window still blocks soft-key dispatch.
+        assertFalse(
+            host.dispatchKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
+                action = KeyEvent.ACTION_DOWN,
+                isTextEditorFocused = true,
+                ignoreTextInputLock = true,
+            ),
+        )
+        assertEquals(1, rightInvoked)
+
+        // Key-rebind capture remains an unconditional block even with ignoreTextInputLock = true.
+        captureActive = true
+        assertFalse(
+            host.dispatchKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
+                action = KeyEvent.ACTION_DOWN,
+                ignoreTextInputLock = true,
+            ),
+        )
+        assertEquals(1, rightInvoked)
+    }
+
+    @Test
     fun computeSoftKeySlotPlacementsReallocatesBlankSlotSpaceAndScalesProportionally() {
         // Blank left slot reserves 0 width so center and right can use the full 304px width.
         val blankLeft = computeSoftKeySlotPlacements(

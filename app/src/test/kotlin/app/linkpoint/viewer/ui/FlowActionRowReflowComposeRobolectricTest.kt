@@ -362,8 +362,10 @@ class FlowActionRowReflowComposeRobolectricTest {
             "notif_offer_decline_offer-reflow-1",
             "notif_offer_block_offer-reflow-1",
         )) {
+            // Offer actions sit below the fold in the scrollable drawer at 320dp/2x;
+            // scroll to each action first, like the sibling tone-row test above.
             val node = composeRule.onNodeWithTag(tag)
-            val _ = node.assertIsDisplayed()
+            val _ = node.performScrollTo().assertIsDisplayed()
             assertButtonFitsAndNotClipped(tag, node, viewportBounds)
         }
     }

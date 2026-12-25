@@ -307,6 +307,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
                     maxMorphedRemoteAvatars = crowdBudget.maxMorphedRemoteAvatars,
                     avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
+                    gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
                 )
             }
             ownerTransformCache.beginFrame()

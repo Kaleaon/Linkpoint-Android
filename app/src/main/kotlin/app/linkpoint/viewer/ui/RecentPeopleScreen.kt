@@ -437,6 +437,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                     paneTitleText = paneTitle,
                     sheetState = sheetState,
                     delegateHeaderFocus = true,
+                    compactHeightScrollAdaptive = false,
                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 ) {
                     RecentPersonDetailPanel(
@@ -614,8 +615,8 @@ private fun RecentPersonRow(
         else -> cs.surfaceContainerHigh
     }
     val avatarBorder = when {
-        isBlocked -> cs.error.copy(alpha = 0.45f)
-        isSelected || isFriend -> cs.primary.copy(alpha = 0.45f)
+        isBlocked -> cs.error
+        isSelected || isFriend -> cs.primary
         else -> cs.outlineVariant
     }
     val avatarTextColor = when {
@@ -635,8 +636,8 @@ private fun RecentPersonRow(
         else -> cs.surfaceContainerHigh
     }
     val statusBorder = when {
-        isBlocked -> cs.error.copy(alpha = 0.4f)
-        isFriend -> cs.primary.copy(alpha = 0.4f)
+        isBlocked -> cs.error
+        isFriend -> cs.primary
         else -> cs.outlineVariant
     }
     val statusContentColor = when {
