@@ -1,6 +1,6 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
-import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
+import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
 import app.linkpoint.buildlogic.isImportBuild
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
@@ -16,8 +16,9 @@ plugins {
 }
 
 val isImportBuild = isImportBuild(project)
+val rootProjectDir = isolated.rootProject.projectDirectory
 val hasCoreTestFixtures =
-    !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+    !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
 val hasMediaAudioTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasMediaAudioBenchmarkTestSources =
@@ -75,15 +76,14 @@ dependencies {
 }
 
 if (hasMediaAudioBenchmarkTestSources) {
-    val rootProjectDir = rootProject.layout.projectDirectory
     val mediaAudioBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
             .map { rootProjectDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
-    val prepareSharedRobolectricDependencies =
+    val sharedRobolectricDependencies =
         if (hasAnyMediaAudioUnitTestSources) {
-            findSharedRobolectricDependenciesTask(project)
+            createSharedRobolectricDependenciesConfiguration(project)
         } else {
             null
         }
@@ -108,12 +108,9 @@ if (hasMediaAudioBenchmarkTestSources) {
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
-        prepareSharedRobolectricDependencies?.let { robolectricTask ->
-            dependsOn(robolectricTask)
+        sharedRobolectricDependencies?.let { robolectricDeps ->
             jvmArgumentProviders.add(
-                RobolectricOfflineArgProvider(
-                    robolectricTask.map { it.destinationDir },
-                ),
+                RobolectricOfflineArgProvider(robolectricDeps),
             )
         }
         testLogging {
