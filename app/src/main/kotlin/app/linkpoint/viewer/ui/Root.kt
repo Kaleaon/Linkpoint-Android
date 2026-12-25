@@ -5,6 +5,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -216,8 +217,10 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.retroBevelChrome
+import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -3045,14 +3048,21 @@ internal fun HeaderActionIcons(
                     else -> cs.onSurfaceVariant
                 }
                 val look = LocalLinkpointLook.current
+                val layout = LocalLinkpointLayout.current
                 val voiceShape = look.buttonShape
                 val voiceInteractionSource = remember { MutableInteractionSource() }
                 val isRetroBevel = look.usesRetroBevelChrome()
+                val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
                 val voiceBevelPolarity = rememberRetroBevelPolarity(
                     look = look,
                     interactionSource = voiceInteractionSource,
                     selectedOrChecked = voiceIsLive,
                 )
+                val isSkeuomorphPressed = if (isSkeuomorphBevel) {
+                    voiceInteractionSource.collectIsPressedAsState().value
+                } else {
+                    false
+                }
                 CompositionLocalProvider(LocalFocusRingShape provides voiceShape) {
                     Box(
                         modifier =
@@ -3063,13 +3073,23 @@ internal fun HeaderActionIcons(
                             .clip(voiceShape)
                             .background(voiceContainerColor, voiceShape)
                             .then(
-                                if (isRetroBevel) {
-                                    Modifier.retroBevelChrome(
+                                when {
+                                    isRetroBevel -> Modifier.retroBevelChrome(
                                         look = look,
                                         polarity = voiceBevelPolarity,
                                     )
-                                } else {
-                                    Modifier.themedBorder(border = look.borderStroke(voiceBorderColor), shape = voiceShape)
+
+                                    isSkeuomorphBevel -> Modifier.roundedTactileBevel(
+                                        cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                                        raised = !(voiceIsLive || isSkeuomorphPressed),
+                                        drawRim = true,
+                                        rimColor = voiceBorderColor,
+                                    )
+
+                                    else -> Modifier.themedBorder(
+                                        border = look.borderStroke(voiceBorderColor),
+                                        shape = voiceShape,
+                                    )
                                 },
                             )
                             .audioClickable(
