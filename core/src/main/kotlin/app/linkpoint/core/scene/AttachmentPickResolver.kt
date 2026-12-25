@@ -75,6 +75,13 @@ object AttachmentPickResolver {
         return isActionableAttachmentClickAction(resolveEffectiveClickAction(obj, scene))
     }
 
+    /** Resolve a pick only while its simulator local ID still denotes the recorded global identity. */
+    fun liveObjectForHit(hit: PickHit, scene: SceneStore): SimObject? {
+        val live = scene.get(hit.obj.localId) ?: return null
+        val targetId = hit.fullId ?: hit.obj.fullId
+        return live.takeIf { targetId == null || it.fullId == targetId }
+    }
+
     /**
      * Normalizes a raw [PickHit] at the shared viewport pick boundary.
      *
@@ -91,11 +98,10 @@ object AttachmentPickResolver {
         hasInteractiveSharedMedia: (PickHit, SimObject) -> Boolean = { _, _ -> false },
     ): PickHit {
         if (hit.isAvatar || hit.obj.isAvatar) return hit
-        val targetId = hit.fullId ?: hit.obj.fullId
-        val liveObj = targetId?.let { scene.findByFullId(it) } ?: scene.get(hit.obj.localId) ?: hit.obj
-        val attachRoot = scene.attachmentRoot(liveObj) ?: scene.attachmentRoot(hit.obj) ?: return hit
+        val liveObj = liveObjectForHit(hit, scene) ?: return hit
+        val attachRoot = scene.attachmentRoot(liveObj) ?: return hit
         if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) return hit
-        val avatar = scene.wearingAvatar(liveObj) ?: scene.wearingAvatar(hit.obj) ?: return hit
+        val avatar = scene.wearingAvatar(liveObj) ?: return hit
         val isSelf = (selfAvatarLocalId != null && avatar.localId == selfAvatarLocalId) ||
             (selfAvatarId != null && avatar.fullId != null && avatar.fullId == selfAvatarId)
         if (isSelf) return hit
