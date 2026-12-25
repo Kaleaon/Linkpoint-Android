@@ -251,7 +251,7 @@ core/src/test/kotlin/app/linkpoint/core/image/TextureDimensionCapAndDecodeGateTe
 core/src/test/kotlin/app/linkpoint/core/image/TextureFetcherRuntimeLimitsTest.kt 9
 core/src/test/kotlin/app/linkpoint/core/image/TextureMemoryTierTest.kt 5
 core/src/test/kotlin/app/linkpoint/core/inventory/AssetUploadPipelineSessionTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/inventory/InventoryBulkOperationsTest.kt 22
+core/src/test/kotlin/app/linkpoint/core/inventory/InventoryBulkOperationsTest.kt 21
 core/src/test/kotlin/app/linkpoint/core/inventory/InventoryMutationsSessionTest.kt 79
 core/src/test/kotlin/app/linkpoint/core/inventory/InventoryPermissionsAndPropertiesTest.kt 4
 core/src/test/kotlin/app/linkpoint/core/inventory/InventoryRepositoryTest.kt 2
