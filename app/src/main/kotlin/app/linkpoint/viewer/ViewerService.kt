@@ -447,8 +447,10 @@ open class ViewerService : Service() {
         val _ = runCatching { unregisterReceiver(receiver) }
     }
 
-    internal fun isSessionActive(): Boolean = lastConnectionState != ConnectionState.DISCONNECTED &&
-        lastConnectionState != ConnectionState.LOGGING_OUT
+    internal fun isSessionActive(): Boolean = (
+        lastConnectionState != ConnectionState.DISCONNECTED &&
+            lastConnectionState != ConnectionState.LOGGING_OUT
+        ) || lastCompanionCount > 0
 
     private fun isAgentPaused(): Boolean = resolveHost()?.session?.isAgentPaused?.value == true
 
