@@ -1618,6 +1618,7 @@ internal class WorldRendererFrameLoopDelegate(
             }
             activeTouchController?.dispatchCancel()
             hudControls.cancelActiveHudGrab()
+            worldTouchGrab.cancelActiveGrab()
             if (arCoreSessionActive || arCoreEglBridge != null || arCoreSceneLayer != null || arCoreCustomProjection != null) {
                 teardownArCorePassthroughResources()
             }
@@ -1794,6 +1795,8 @@ internal class WorldRendererFrameLoopDelegate(
     fun surfaceDestroyed(holder: SurfaceHolder) {
         with(host) {
             if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+            activeTouchController?.dispatchCancel()
+            worldTouchGrab.cancelActiveGrab()
             surfaceFrameRateApplier.reset()
             swapChainCoordinator.onSurfaceDestroyed()
             lastBackgroundWarmupNanos = 0L

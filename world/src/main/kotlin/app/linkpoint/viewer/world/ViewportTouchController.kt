@@ -38,6 +38,11 @@ class ViewportTouchController(
     private val onGizmoGrabMove: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
     private val onGizmoGrabUp: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
     private val onGizmoGrabCancel: () -> Unit = {},
+    worldGrabHoldTimeoutMs: Long = DEFAULT_WORLD_GRAB_HOLD_TIMEOUT_MS,
+    private val onWorldGrabHold: ((view: View, x: Float, y: Float) -> Boolean)? = null,
+    private val onWorldGrabMove: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
+    private val onWorldGrabUp: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
+    private val onWorldGrabCancel: () -> Unit = {},
     private val isHapticsEnabled: () -> Boolean = { true },
     private val isDoubleTapEnabled: () -> Boolean = { false },
     private val onFallbackTap: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
@@ -78,6 +83,7 @@ class ViewportTouchController(
     }
 
     private val touchSlopPx: Float = touchSlopPx.coerceAtLeast(1f)
+    private val worldGrabHoldTimeoutMs: Long = worldGrabHoldTimeoutMs.coerceAtLeast(1L)
     private val tapDetector =
         ViewportTapDetector(
             touchSlopPx = touchSlopPx,
@@ -94,6 +100,14 @@ class ViewportTouchController(
     private var hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
     private var hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
     private var gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
+    private var worldGrabPointerId = MotionEvent.INVALID_POINTER_ID
+    private var pendingWorldGrabPointerId = MotionEvent.INVALID_POINTER_ID
+    private var pendingWorldGrabView: View? = null
+    private var pendingWorldGrabRunnable: Runnable? = null
+    private var pendingWorldGrabDownX = 0f
+    private var pendingWorldGrabDownY = 0f
+    private var pendingWorldGrabLastX = 0f
+    private var pendingWorldGrabLastY = 0f
     private var stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
     private var pendingSingleTapView: View? = null
     private var pendingSingleTapRunnable: Runnable? = null
@@ -122,11 +136,12 @@ class ViewportTouchController(
         }
     }
 
-    /** True while an active drag, pinch, HUD grab, HUD loupe, gizmo grab, stylus side-button press, or mouse-button drag is in progress. */
+    /** True while an active drag, pinch, HUD grab, HUD loupe, gizmo grab, in-world touch grab, stylus side-button press, or mouse-button drag is in progress. */
     val isPointerGestureActive: Boolean
         get() = hudGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
             hudLoupePointerId != MotionEvent.INVALID_POINTER_ID ||
             gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
+            worldGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
             stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID ||
             activeMouseGesture != ActiveMouseGesture.NONE ||
             tapDetector.ownedPointerCount > 0
@@ -241,6 +256,8 @@ class ViewportTouchController(
                 return false
             }
         cancelPendingSingleTap()
+        cancelPendingWorldGrab()
+        cancelActiveWorldGrab()
         tapDetector.clearDoubleTapHistory()
         activeMouseGesture = gesture
         mousePointerId = pointerId
@@ -388,6 +405,8 @@ class ViewportTouchController(
     ) {
         if (touchInputSuppressed) return
         cancelPendingSingleTap()
+        cancelPendingWorldGrab()
+        cancelActiveWorldGrab()
         val worldSv = v as? WorldSurfaceView
         if (isStylusPrimaryButtonEvent(toolType, buttonState)) {
             handleCancel()
@@ -434,6 +453,9 @@ class ViewportTouchController(
         val ownedCount = handlePointerDown(pointerId, x, y, eventTimeMs)
         if (ownedCount == 1) {
             worldSv?.onViewportTouchDown?.invoke()
+            if (onWorldGrabHold != null && !isHudEditActive() && !isCameraPassthroughActive() && worldSv?.isTouchExplorationEnabled() != true) {
+                schedulePendingWorldGrab(v, pointerId, x, y)
+            }
         }
     }
 
@@ -450,7 +472,12 @@ class ViewportTouchController(
         if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) return
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) return
         if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) return
+        if (worldGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+            cancelActiveWorldGrab()
+            return
+        }
         cancelPendingSingleTap()
+        cancelPendingWorldGrab()
         val worldSv = v as? WorldSurfaceView
         if (onHudGrabDown(v, x, y)) {
             handleCancel()
@@ -504,7 +531,34 @@ class ViewportTouchController(
             }
             return
         }
-        val _ = handlePointersMove(viewHeight = viewHeight.coerceAtLeast(1), lookup = lookup)
+        if (worldGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+            val coords = lookup(worldGrabPointerId)
+            if (coords != null) {
+                onWorldGrabMove(v, coords.first, coords.second)
+            } else {
+                cancelActiveWorldGrab()
+            }
+            return
+        }
+        if (pendingWorldGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+            val coords = lookup(pendingWorldGrabPointerId)
+            if (coords == null) {
+                cancelPendingWorldGrab()
+            } else {
+                val dx = coords.first - pendingWorldGrabDownX
+                val dy = coords.second - pendingWorldGrabDownY
+                if (dx * dx + dy * dy > touchSlopPx * touchSlopPx) {
+                    cancelPendingWorldGrab()
+                } else {
+                    pendingWorldGrabLastX = coords.first
+                    pendingWorldGrabLastY = coords.second
+                }
+            }
+        }
+        val move = handlePointersMove(viewHeight = viewHeight.coerceAtLeast(1), lookup = lookup)
+        if (move.isDragging || move.isPinching) {
+            cancelPendingWorldGrab()
+        }
     }
 
     internal fun dispatchPointerUp(
@@ -544,6 +598,16 @@ class ViewportTouchController(
             }
             return
         }
+        if (worldGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+            if (pointerId == worldGrabPointerId) {
+                worldGrabPointerId = MotionEvent.INVALID_POINTER_ID
+                onWorldGrabUp(v, x, y)
+            }
+            return
+        }
+        if (pointerId == pendingWorldGrabPointerId) {
+            cancelPendingWorldGrab()
+        }
         syncOwned()
         val _ = finishPointerUp(v, pointerId, x, y, eventTimeMs, invokePerformClick)
     }
@@ -551,6 +615,7 @@ class ViewportTouchController(
     internal fun dispatchCancel() {
         stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
         resetMouseGestureState()
+        cancelPendingWorldGrab()
         if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
             hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
             onHudLoupeCancel()
@@ -563,6 +628,7 @@ class ViewportTouchController(
             gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
             onGizmoGrabCancel()
         }
+        cancelActiveWorldGrab()
         handleCancel()
     }
 
@@ -575,6 +641,7 @@ class ViewportTouchController(
         invokePerformClick: () -> Unit = { v.performClick() },
     ) {
         if (touchInputSuppressed) return
+        cancelPendingWorldGrab()
         if (stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID) {
             stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
             handleCancel()
@@ -609,6 +676,17 @@ class ViewportTouchController(
                 onGizmoGrabUp(v, x, y)
             } else {
                 onGizmoGrabCancel()
+            }
+            handleCancel()
+            return
+        }
+        if (worldGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+            val isGrabPointer = pointerId == worldGrabPointerId
+            worldGrabPointerId = MotionEvent.INVALID_POINTER_ID
+            if (isGrabPointer) {
+                onWorldGrabUp(v, x, y)
+            } else {
+                onWorldGrabCancel()
             }
             handleCancel()
             return
@@ -698,9 +776,74 @@ class ViewportTouchController(
     /** Pure JVM-testable entry point for gesture cancellation. */
     fun handleCancel() {
         cancelPendingSingleTap()
+        cancelPendingWorldGrab()
         tapDetector.onCancel()
         mouselookExitAccumMeters = 0f
         resetTwoFingerPanState()
+    }
+
+    private fun schedulePendingWorldGrab(
+        view: View,
+        pointerId: Int,
+        x: Float,
+        y: Float,
+    ) {
+        cancelPendingWorldGrab()
+        pendingWorldGrabPointerId = pointerId
+        pendingWorldGrabView = view
+        pendingWorldGrabDownX = x
+        pendingWorldGrabDownY = y
+        pendingWorldGrabLastX = x
+        pendingWorldGrabLastY = y
+        lateinit var runnable: Runnable
+        runnable = Runnable {
+            if (pendingWorldGrabRunnable !== runnable) return@Runnable
+            val targetX = pendingWorldGrabLastX
+            val targetY = pendingWorldGrabLastY
+            pendingWorldGrabPointerId = MotionEvent.INVALID_POINTER_ID
+            pendingWorldGrabView = null
+            pendingWorldGrabRunnable = null
+            if (touchInputSuppressed ||
+                tapDetector.ownedPointerCount != 1 ||
+                hudGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
+                hudLoupePointerId != MotionEvent.INVALID_POINTER_ID ||
+                gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
+                stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID ||
+                activeMouseGesture != ActiveMouseGesture.NONE ||
+                isHudEditActive() ||
+                isCameraPassthroughActive()
+            ) {
+                return@Runnable
+            }
+            if (onWorldGrabHold?.invoke(view, targetX, targetY) == true) {
+                worldGrabPointerId = pointerId
+                cancelPendingSingleTap()
+                tapDetector.onCancel()
+                tapDetector.clearDoubleTapHistory()
+                mouselookExitAccumMeters = 0f
+                resetTwoFingerPanState()
+            }
+        }
+        pendingWorldGrabRunnable = runnable
+        postDelayedAction(view, worldGrabHoldTimeoutMs, runnable)
+    }
+
+    internal fun cancelPendingWorldGrab() {
+        val view = pendingWorldGrabView
+        val runnable = pendingWorldGrabRunnable
+        pendingWorldGrabPointerId = MotionEvent.INVALID_POINTER_ID
+        pendingWorldGrabView = null
+        pendingWorldGrabRunnable = null
+        if (view != null && runnable != null) {
+            cancelDelayedAction(view, runnable)
+        }
+    }
+
+    private fun cancelActiveWorldGrab() {
+        if (worldGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+            worldGrabPointerId = MotionEvent.INVALID_POINTER_ID
+            onWorldGrabCancel()
+        }
     }
 
     /** Cancel any deferred single-tap confirmation callback (e.g. on view detach, stop, or second tap). */
@@ -853,6 +996,7 @@ class ViewportTouchController(
         private const val MOUSELOOK_EXIT_THRESHOLD_METERS = 0.2f
         private const val ALT_DOLLY_ZOOM_SCALE_PER_PX = 0.004f
         internal const val TWO_FINGER_PAN_DEADZONE_PX = 12f
+        const val DEFAULT_WORLD_GRAB_HOLD_TIMEOUT_MS = 250L
 
         /**
          * Returns true when a stylus or eraser pointer has its primary side button pressed

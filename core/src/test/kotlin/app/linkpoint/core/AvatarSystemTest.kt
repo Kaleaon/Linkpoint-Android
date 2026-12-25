@@ -155,6 +155,153 @@ class AvatarSystemTest {
     }
 
     @Test
+    fun avatarAnimationVariantUuidsClassifyAndInferFlight() {
+        fun id(s: String) = UUID.fromString(s)
+
+        // Public built-in animation UUIDs pinned to the official values.
+        assertEquals(id("c541c47f-e0c0-058b-ad1a-d6ae3a4584d9"), AvatarAnimations.TYPE_ANIM_ID)
+        assertEquals(id("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f"), AvatarAnimations.STAND_ID)
+        assertEquals(id("6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0"), AvatarAnimations.WALK_ID)
+        assertEquals(id("05ddbff8-aaa9-92a1-2b74-8fe77a29b445"), AvatarAnimations.RUN_ID)
+        assertEquals(id("201f3fdf-cb1f-dbec-201f-7333e328ae7c"), AvatarAnimations.CROUCH_ID)
+        assertEquals(id("47f5f6fb-22e5-ae44-f871-73aaaf4a6022"), AvatarAnimations.CROUCH_WALK_ID)
+        assertEquals(id("2305bd75-1ca9-b03b-1faa-b176b8a8c49e"), AvatarAnimations.JUMP_ID)
+        assertEquals(id("666307d9-a860-572d-6fd4-c3ab8865c094"), AvatarAnimations.FALL_ID)
+        assertEquals(id("aec4610c-757f-bc4e-c092-c6e9caf18daf"), AvatarAnimations.FLY_ID)
+        assertEquals(id("4ae8016b-31b9-03bb-c401-b1ea941db41d"), AvatarAnimations.HOVER_ID)
+        assertEquals(id("62c5de58-cb33-5743-3d07-9e4cd4352864"), AvatarAnimations.HOVER_UP_ID)
+        assertEquals(id("20f063ea-8306-2562-0b07-5c853b37b31e"), AvatarAnimations.HOVER_DOWN_ID)
+        assertEquals(id("1a5fe8ac-a804-8a5d-7cbd-56bd83184568"), AvatarAnimations.PRIM_SIT_ID)
+
+        assertEquals(
+            setOf(
+                id("1c7600d6-661f-b87b-efe2-d7421eb93c86"),
+                id("a2e76fcd-9360-4f6d-a924-000000000003"),
+            ),
+            AvatarAnimations.SIT_GROUND_IDS,
+        )
+        assertTrue(AvatarAnimations.isGroundSitting(listOf(id("1c7600d6-661f-b87b-efe2-d7421eb93c86"))))
+        assertTrue(AvatarAnimations.isGroundSitting(listOf(id("a2e76fcd-9360-4f6d-a924-000000000003"))))
+        assertFalse(AvatarAnimations.isGroundSitting(listOf(AvatarAnimations.PRIM_SIT_ID)))
+        assertFalse(AvatarAnimations.isGroundSitting(emptyList()))
+
+        // Variant UUIDs in the private sets classify to their pose.
+        assertEquals(
+            AvatarMotionPose.SIT_GROUND,
+            AvatarAnimations.classify(listOf(id("1c7600d6-661f-b87b-efe2-d7421eb93c86")), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.SIT_GROUND,
+            AvatarAnimations.classify(listOf(id("a2e76fcd-9360-4f6d-a924-000000000003")), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.SIT,
+            AvatarAnimations.classify(listOf(id("b1709c8d-ecd3-54a1-4f28-d55ac0840782")), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.SIT,
+            AvatarAnimations.classify(listOf(id("245f3c54-f1c0-bf2e-811f-4d8eed254016")), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.FLY,
+            AvatarAnimations.classify(listOf(id("2b5a38b2-5e00-3a97-a495-4c826bc443e6")), 0f),
+        )
+        assertEquals(AvatarMotionPose.HOVER, AvatarAnimations.classify(listOf(AvatarAnimations.HOVER_UP_ID), 0f))
+        assertEquals(AvatarMotionPose.HOVER, AvatarAnimations.classify(listOf(AvatarAnimations.HOVER_DOWN_ID), 0f))
+        assertEquals(
+            AvatarMotionPose.JUMP,
+            AvatarAnimations.classify(listOf(id("7a4e87fe-de39-6fcb-6223-024b00893244")), 0f),
+        )
+        assertEquals(AvatarMotionPose.CROUCH, AvatarAnimations.classify(listOf(AvatarAnimations.CROUCH_WALK_ID), 0f))
+        assertEquals(
+            AvatarMotionPose.RUN,
+            AvatarAnimations.classify(listOf(id("33339176-7ddc-9397-94a4-bf3403cbc8f5")), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.WALK,
+            AvatarAnimations.classify(listOf(id("f5fc7433-043d-e819-8298-f519a119b688")), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.WALK,
+            AvatarAnimations.classify(listOf(id("3147d815-6338-b932-f011-16b56d9ac18b")), 0f),
+        )
+        // Stand variants have no pose branch: speed alone decides.
+        for (stand in listOf(
+            "15468e00-3400-bb66-cecc-646d7c14458e",
+            "370f3a20-6ca6-9971-848c-9a01bc42ed3c",
+            "42b46214-4b44-79ae-deb8-0df61424ff4b",
+            "f22fed8b-a5ed-2c93-64d5-bdd8b93c889f",
+            "3da1d753-028a-5446-24f3-9c9b856d9422",
+        )) {
+            assertEquals(AvatarMotionPose.STAND, AvatarAnimations.classify(listOf(id(stand)), 0f))
+            assertEquals(AvatarMotionPose.RUN, AvatarAnimations.classify(listOf(id(stand)), 5.0f))
+            assertEquals(false, AvatarAnimations.inferFlightState(listOf(id(stand))))
+        }
+
+        // Pose priority chain: ground-sit > sit > fly > hover > fall >
+        // jump > crouch > run > walk.
+        assertEquals(
+            AvatarMotionPose.SIT_GROUND,
+            AvatarAnimations.classify(
+                listOf(id("1c7600d6-661f-b87b-efe2-d7421eb93c86"), AvatarAnimations.PRIM_SIT_ID),
+                0f,
+            ),
+        )
+        assertEquals(
+            AvatarMotionPose.FLY,
+            AvatarAnimations.classify(listOf(AvatarAnimations.FLY_ID, AvatarAnimations.HOVER_ID), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.HOVER,
+            AvatarAnimations.classify(listOf(AvatarAnimations.HOVER_ID, AvatarAnimations.FALL_ID), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.FALL,
+            AvatarAnimations.classify(listOf(AvatarAnimations.FALL_ID, AvatarAnimations.JUMP_ID), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.JUMP,
+            AvatarAnimations.classify(listOf(AvatarAnimations.JUMP_ID, AvatarAnimations.CROUCH_ID), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.CROUCH,
+            AvatarAnimations.classify(listOf(AvatarAnimations.CROUCH_ID, AvatarAnimations.RUN_ID), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.RUN,
+            AvatarAnimations.classify(listOf(AvatarAnimations.RUN_ID, AvatarAnimations.WALK_ID), 0f),
+        )
+
+        // Speed fallback thresholds are strict: >3.6 run, >0.25 walk.
+        assertEquals(AvatarMotionPose.WALK, AvatarAnimations.classify(emptyList(), 3.6f))
+        assertEquals(AvatarMotionPose.RUN, AvatarAnimations.classify(emptyList(), 3.61f))
+        assertEquals(AvatarMotionPose.STAND, AvatarAnimations.classify(emptyList(), 0.25f))
+        assertEquals(AvatarMotionPose.WALK, AvatarAnimations.classify(emptyList(), 0.26f))
+
+        // Flight inference over the variant sets.
+        assertEquals(true, AvatarAnimations.inferFlightState(listOf(AvatarAnimations.HOVER_UP_ID)))
+        assertEquals(true, AvatarAnimations.inferFlightState(listOf(AvatarAnimations.HOVER_DOWN_ID)))
+        assertEquals(
+            true,
+            AvatarAnimations.inferFlightState(listOf(id("2b5a38b2-5e00-3a97-a495-4c826bc443e6"))),
+        )
+        assertEquals(
+            false,
+            AvatarAnimations.inferFlightState(listOf(id("f5fc7433-043d-e819-8298-f519a119b688"))),
+        )
+        assertEquals(
+            false,
+            AvatarAnimations.inferFlightState(listOf(id("b1709c8d-ecd3-54a1-4f28-d55ac0840782"))),
+        )
+        assertEquals(
+            false,
+            AvatarAnimations.inferFlightState(listOf(id("1c7600d6-661f-b87b-efe2-d7421eb93c86"))),
+        )
+        assertEquals(false, AvatarAnimations.inferFlightState(listOf(AvatarAnimations.CROUCH_ID)))
+        assertEquals(false, AvatarAnimations.inferFlightState(listOf(AvatarAnimations.FALL_ID)))
+    }
+
+    @Test
     fun bakesOnMeshResolutionAndClassicAutoHide() {
         val avatarId = UUID.randomUUID()
         val headTex = UUID.randomUUID()
@@ -380,6 +527,58 @@ class AvatarSystemTest {
                 .all { it.wearableType == WearableType.ALPHA },
         )
 
+        // Baked-channel tables: BAKED_INDEX_TO_SLOT is the exact
+        // EBakedTextureIndex (0..10) -> TE face slot order, FALLBACK_SLOTS
+        // is exactly the six classic channels (no aux/left-limb entries,
+        // shirt/pants before bodypaint), and BOM_CHANNELS walks the same
+        // baked order with each sentinel resolving back to its own slot.
+        assertEquals(
+            listOf(
+                AvatarTextureSlots.HEAD_BAKED,
+                AvatarTextureSlots.UPPER_BAKED,
+                AvatarTextureSlots.LOWER_BAKED,
+                AvatarTextureSlots.EYES_BAKED,
+                AvatarTextureSlots.SKIRT_BAKED,
+                AvatarTextureSlots.HAIR_BAKED,
+                AvatarTextureSlots.LEFTARM_BAKED,
+                AvatarTextureSlots.LEFTLEG_BAKED,
+                AvatarTextureSlots.AUX1_BAKED,
+                AvatarTextureSlots.AUX2_BAKED,
+                AvatarTextureSlots.AUX3_BAKED,
+            ),
+            AvatarTextureSlots.BAKED_INDEX_TO_SLOT.toList(),
+        )
+        assertEquals(
+            AvatarTextureSlots.BAKED_INDEX_TO_SLOT.toList(),
+            (0..10).map { AvatarTextureSlots.bakedIndexToSlot(it) },
+        )
+        assertEquals(
+            mapOf(
+                AvatarTextureSlots.HEAD_BAKED to listOf(AvatarTextureSlots.HEAD_BODYPAINT),
+                AvatarTextureSlots.UPPER_BAKED to listOf(AvatarTextureSlots.UPPER_SHIRT, AvatarTextureSlots.UPPER_BODYPAINT),
+                AvatarTextureSlots.LOWER_BAKED to listOf(AvatarTextureSlots.LOWER_PANTS, AvatarTextureSlots.LOWER_BODYPAINT),
+                AvatarTextureSlots.EYES_BAKED to listOf(AvatarTextureSlots.EYES_IRIS),
+                AvatarTextureSlots.HAIR_BAKED to listOf(AvatarTextureSlots.HAIR),
+                AvatarTextureSlots.SKIRT_BAKED to listOf(AvatarTextureSlots.SKIRT),
+            ),
+            AvatarTextureSlots.FALLBACK_SLOTS,
+        )
+        assertEquals(
+            AvatarTextureSlots.BAKED_INDEX_TO_SLOT.toList(),
+            AvatarTextureSlots.BOM_CHANNELS.map { it.bakedSlot },
+        )
+        assertTrue(
+            AvatarTextureSlots.BOM_CHANNELS.all {
+                AvatarTextureSlots.BOM_UUID_TO_SLOT[it.sentinelUuid] == it.bakedSlot
+            },
+        )
+        assertEquals(
+            listOf("Head", "Upper Body", "Lower Body", "Eyes", "Skirt", "Hair", "Left Arm", "Left Leg", "Aux 1", "Aux 2", "Aux 3"),
+            AvatarTextureSlots.BOM_CHANNELS.map { it.label },
+        )
+        assertEquals(11, AvatarTextureSlots.BOM_CHANNELS.map { it.shortLabel }.toSet().size)
+        assertTrue(AvatarTextureSlots.BOM_CHANNELS.all { it.shortLabel.isNotBlank() })
+
         // Classic fallback resolution against raw ETextureIndex face numbers (legacy OpenSim grids).
         val classicFallbacks = listOf(
             Triple(AvatarTextureSlots.BOM_HEAD, 0, UUID.randomUUID()),
@@ -426,6 +625,52 @@ class AvatarSystemTest {
         assertEquals(5, AvatarTextureSlots.UPPER_BODYPAINT)
         assertEquals(6, AvatarTextureSlots.LOWER_BODYPAINT)
         assertEquals(18, AvatarTextureSlots.SKIRT)
+
+        // Remaining official ETextureIndex values (shoes/socks/jacket/
+        // gloves/undershirt/underpants, alpha, tattoo, universal) and
+        // NUM_INDICES: symbolic-only use would let two constants swap
+        // values without any test noticing.
+        assertEquals(7, AvatarTextureSlots.LOWER_SHOES)
+        assertEquals(12, AvatarTextureSlots.LOWER_SOCKS)
+        assertEquals(13, AvatarTextureSlots.UPPER_JACKET)
+        assertEquals(14, AvatarTextureSlots.LOWER_JACKET)
+        assertEquals(15, AvatarTextureSlots.UPPER_GLOVES)
+        assertEquals(16, AvatarTextureSlots.UPPER_UNDERSHIRT)
+        assertEquals(17, AvatarTextureSlots.LOWER_UNDERPANTS)
+        assertEquals(21, AvatarTextureSlots.LOWER_ALPHA)
+        assertEquals(22, AvatarTextureSlots.UPPER_ALPHA)
+        assertEquals(23, AvatarTextureSlots.HEAD_ALPHA)
+        assertEquals(24, AvatarTextureSlots.EYES_ALPHA)
+        assertEquals(25, AvatarTextureSlots.HAIR_ALPHA)
+        assertEquals(26, AvatarTextureSlots.HEAD_TATTOO)
+        assertEquals(27, AvatarTextureSlots.UPPER_TATTOO)
+        assertEquals(28, AvatarTextureSlots.LOWER_TATTOO)
+        assertEquals(29, AvatarTextureSlots.HEAD_UNIVERSAL_TATTOO)
+        assertEquals(30, AvatarTextureSlots.UPPER_UNIVERSAL_TATTOO)
+        assertEquals(31, AvatarTextureSlots.LOWER_UNIVERSAL_TATTOO)
+        assertEquals(32, AvatarTextureSlots.SKIRT_UNIVERSAL_TATTOO)
+        assertEquals(33, AvatarTextureSlots.HAIR_UNIVERSAL_TATTOO)
+        assertEquals(34, AvatarTextureSlots.EYES_UNIVERSAL_TATTOO)
+        assertEquals(35, AvatarTextureSlots.LEFT_ARM_UNIVERSAL_TATTOO)
+        assertEquals(36, AvatarTextureSlots.LEFT_LEG_UNIVERSAL_TATTOO)
+        assertEquals(37, AvatarTextureSlots.AUX1_UNIVERSAL_TATTOO)
+        assertEquals(38, AvatarTextureSlots.AUX2_UNIVERSAL_TATTOO)
+        assertEquals(39, AvatarTextureSlots.AUX3_UNIVERSAL_TATTOO)
+        assertEquals(45, AvatarTextureSlots.NUM_INDICES)
+
+        // Official EBakedTextureIndex values 0..10 (AgentCachedTexture /
+        // AgentSetAppearance.WearableData), distinct from TE face slots.
+        assertEquals(0, AvatarTextureSlots.BAKED_HEAD)
+        assertEquals(1, AvatarTextureSlots.BAKED_UPPER)
+        assertEquals(2, AvatarTextureSlots.BAKED_LOWER)
+        assertEquals(3, AvatarTextureSlots.BAKED_EYES)
+        assertEquals(4, AvatarTextureSlots.BAKED_SKIRT)
+        assertEquals(5, AvatarTextureSlots.BAKED_HAIR)
+        assertEquals(6, AvatarTextureSlots.BAKED_LEFTARM)
+        assertEquals(7, AvatarTextureSlots.BAKED_LEFTLEG)
+        assertEquals(8, AvatarTextureSlots.BAKED_AUX1)
+        assertEquals(9, AvatarTextureSlots.BAKED_AUX2)
+        assertEquals(10, AvatarTextureSlots.BAKED_AUX3)
 
         // Verify AvatarAppearanceResolver resolves extended baked slots 19, 20, and 40..44.
         val avatarId = UUID.randomUUID()
