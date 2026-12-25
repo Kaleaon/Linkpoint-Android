@@ -2010,6 +2010,20 @@ class LookTokenAndControlContractTest {
                 val extra = buildLinkpointExtraColors(palette, layout)
                 val resolved = LookResolver.resolve(layout, scheme, extra)
                 val tabRowStyle = resolveThemedTabRowStyle(resolved)
+                val expectHiddenIndicator = resolved.usesRetroBevelChrome() ||
+                    resolved.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+                    resolved.surfaceTreatment == SurfaceTreatment.GLOSS
+                if (expectHiddenIndicator) {
+                    assertFalse(
+                        "$tag tab showIndicator must be false for retro bevel, Aqua porcelain, and gloss packs",
+                        tabRowStyle.showIndicator,
+                    )
+                } else {
+                    assertTrue(
+                        "$tag tab showIndicator must be true for non-retro/non-aqua/non-gloss packs",
+                        tabRowStyle.showIndicator,
+                    )
+                }
 
                 when (layout.look.seg) {
                     SegStyle.PIVOT -> {

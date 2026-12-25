@@ -634,9 +634,13 @@ internal data class ThemedTabRowStyle(
     val dividerThickness: Dp,
     val indicatorShape: Shape,
     val showDivider: Boolean = true,
+    val showIndicator: Boolean = true,
 )
 
 internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
+    val showIndicator = !look.usesRetroBevelChrome() &&
+        look.surfaceTreatment != SurfaceTreatment.AQUA_PORCELAIN &&
+        look.surfaceTreatment != SurfaceTreatment.GLOSS
     if (look.look.seg == SegStyle.PIVOT) {
         return ThemedTabRowStyle(
             containerColor = Color.Transparent,
@@ -646,6 +650,7 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
             dividerThickness = 0.dp,
             indicatorShape = RectangleShape,
             showDivider = false,
+            showIndicator = showIndicator,
         )
     }
     if (look.look.seg == SegStyle.TEXT) {
@@ -657,6 +662,7 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
             dividerThickness = look.controlBorderWidth,
             indicatorShape = RectangleShape,
             showDivider = true,
+            showIndicator = showIndicator,
         )
     }
     val containerColor = look.sectionSurface
@@ -698,6 +704,7 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
             dividerColor = dividerColor,
             dividerThickness = dividerStyle.thickness,
             indicatorShape = look.navIndicatorShape,
+            showIndicator = showIndicator,
         )
     }
     if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
@@ -733,6 +740,7 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
             dividerColor = dividerColor,
             dividerThickness = dividerStyle.thickness,
             indicatorShape = look.navIndicatorShape,
+            showIndicator = showIndicator,
         )
     }
     val contentColor = ColorContrast.ensureMinContrast(
@@ -752,6 +760,7 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
         dividerColor = dividerStyle.color,
         dividerThickness = dividerStyle.thickness,
         indicatorShape = look.navIndicatorShape,
+        showIndicator = showIndicator,
     )
 }
 
