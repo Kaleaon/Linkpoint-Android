@@ -2506,6 +2506,8 @@
         <item quantity="other">%1$d совпадения. Лучшее: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Нет подходящих команд</string>
+    <string name="world_command_palette_routine_busy">Другой сценарий уже выполняется. Остановите его или дождитесь завершения.</string>
+    <string name="world_command_palette_routine_busy_named">Сценарий %1$s уже выполняется. Остановите его или дождитесь завершения.</string>
     <string name="world_command_palette_routine_started">Сценарий запущен: %1$s</string>
     <string name="world_command_palette_run">Выполнить</string>
     <string name="world_command_palette_run_cd">Выполнить %1$s</string>
@@ -2516,6 +2518,8 @@
     <string name="world_command_palette_section_recent">Недавние</string>
     <string name="world_command_palette_shortcut_triggered">Открыто: %1$s</string>
     <string name="world_command_palette_title">Палитра команд</string>
+    <string name="world_command_palette_tool_failed">Не удалось выполнить %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Не удалось выполнить %1$s: %2$s</string>
     <string name="world_command_palette_undo">Отменить</string>
     <string name="world_command_palette_undone">Предыдущие окружение и настройки восстановлены.</string>
     <string name="world_command_palette_voice_cd">Голосовая команда</string>
