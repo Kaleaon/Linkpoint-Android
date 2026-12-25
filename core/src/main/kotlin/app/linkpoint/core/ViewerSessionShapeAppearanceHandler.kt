@@ -2626,6 +2626,45 @@ internal class ViewerSessionShapeAppearanceHandler(
     }
 
     /**
+     * Best-effort sync of the active viewer language and script-visibility flag to the simulator
+     * via the `UpdateAgentLanguage` capability (matching Second Life's `LLAgentLanguage::update`).
+     *
+     * Quietly no-ops when disconnected, when `UpdateAgentLanguage` is not advertised (e.g. legacy
+     * OpenSim regions), or when [language] is blank. Preserves the server-issued capability URL
+     * verbatim and never blocks login, teleport, or local language switching.
+     */
+    fun updateAgentLanguage(language: String, isPublic: Boolean) {
+        with(session) {
+            if (_state.value != ConnectionState.CONNECTED) return
+            val normalizedLanguage = language.trim()
+            if (normalizedLanguage.isEmpty()) return
+            val capUrl = _capabilities.value["UpdateAgentLanguage"]?.takeIf { it.isNotBlank() } ?: return
+            val payload = Llsd.toXml(
+                mapOf(
+                    "language" to normalizedLanguage,
+                    "language_is_public" to isPublic,
+                ),
+            ).toByteArray()
+            agentLanguageJob?.cancel()
+            agentLanguageJob = scope.launch(Dispatchers.IO) {
+                try {
+                    val _ = http.post(
+                        url = capUrl,
+                        body = payload,
+                        contentType = "application/llsd+xml",
+                        headers = mapOf("Accept" to "application/llsd+xml"),
+                        timeoutMs = 15_000,
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort UpdateAgentLanguage sync; never block login, teleport, or local locale switching.
+                }
+            }
+        }
+    }
+
+    /**
      * Update the resident's server-synced account maturity preference (`access_prefs.max`)
      * via `UpdateAgentInformation`, falling back to `AgentPreferences` when absent or rejected.
      *

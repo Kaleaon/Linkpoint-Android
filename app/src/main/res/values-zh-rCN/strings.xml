@@ -410,6 +410,7 @@
     <string name="core_notice_save_shape_failed">无法保存体型。</string>
     <string name="core_notice_some_stale_outfit_links_failed">部分旧的服装链接无法移除。</string>
     <string name="core_notice_stand_up_before_flying">请先站起来再飞行</string>
+    <string name="core_notice_stand_up_before_moving">请先站起来再移动</string>
     <string name="core_notice_system_folder_cannot_empty">无法清空系统文件夹 %1$s。</string>
     <string name="core_notice_system_folder_protected">系统文件夹 %1$s 无法修改。</string>
     <string name="core_notice_teleport_failed">传送失败</string>
@@ -1256,7 +1257,6 @@
     <string name="inventory_nav_back_cd">后退</string>
     <string name="inventory_nav_forward_cd">前进</string>
     <string name="inventory_nav_target_missing">上一个文件夹已不可用。</string>
-    <string name="inventory_new_window_short">新窗口</string>
     <string name="inventory_open_folder_action">打开文件夹</string>
     <string name="inventory_open_item_action">打开项目</string>
     <string name="inventory_picker_root_my_inventory">我的物品栏</string>
@@ -1660,7 +1660,7 @@
     <string name="offline_grid_accounts_empty">尚未创建本地居民账号。</string>
     <string name="offline_grid_active_resident_label">当前居民：%1$s</string>
     <string name="offline_grid_asset_add_btn">添加</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">通过 NewFileAgentInventory 将 %1$s（%2$s）上传到 Second Life 将收取 L$%3$d。</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">通过库存上传服务将 %1$s（%2$s）上传到 Second Life 将收取 L$%3$d。</string>
     <string name="offline_grid_asset_fee_confirm_body_free">在此网格上将 %1$s（%2$s）上传到 Second Life 免费（L$0）。</string>
     <string name="offline_grid_asset_fee_confirm_title">确认上传到 Second Life</string>
     <string name="offline_grid_asset_quoting">正在请求 Second Life 上传费用报价…</string>
@@ -1675,7 +1675,7 @@
     <string name="offline_grid_asset_type_sound">音频</string>
     <string name="offline_grid_asset_type_texture">贴图</string>
     <string name="offline_grid_asset_upload_btn">上传到 SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">当前区域未提供 NewFileAgentInventory 上传能力。</string>
+    <string name="offline_grid_asset_upload_cap_missing">当前区域未提供库存上传能力。</string>
     <string name="offline_grid_asset_upload_center_subtitle">暂存本地资源并上传至已连接的 Second Life 会话</string>
     <string name="offline_grid_asset_upload_center_title">本地资源与 SL 上传中心</string>
     <string name="offline_grid_asset_upload_failed">资源上传失败：%1$s</string>
@@ -2046,6 +2046,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">暂停地块音频</string>
     <string name="pocket_mode_parcel_audio_play_cd">播放地块音频</string>
     <string name="pocket_mode_parcel_audio_playing">音频流播放中</string>
+    <string name="pocket_mode_parcel_audio_state_muted">已静音</string>
+    <string name="pocket_mode_parcel_audio_state_paused">已暂停</string>
+    <string name="pocket_mode_parcel_audio_state_playing">正在播放</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">已取消静音</string>
     <string name="pocket_mode_parcel_audio_title">地块音频</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">取消静音地块音频</string>
     <string name="pocket_mode_ptt_transmitting">正在发送…</string>
@@ -2059,6 +2063,8 @@
     <string name="pocket_mode_topbar_pill_label">3D 已关</string>
     <string name="pocket_mode_topbar_state_active">3D 渲染已暂停</string>
     <string name="pocket_mode_view_radar">查看雷达</string>
+    <string name="pocket_mode_voice_mic_state_muted">麦克风已静音</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">麦克风已开启</string>
     <string name="pocket_mode_voice_ready">语音就绪</string>
     <string name="pocket_mode_voice_route_bluetooth">蓝牙</string>
     <string name="pocket_mode_voice_route_earpiece">听筒</string>

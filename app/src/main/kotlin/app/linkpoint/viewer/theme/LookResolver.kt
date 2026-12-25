@@ -1427,9 +1427,7 @@ object LookResolver {
             -> NearbyChatToastSurfacePolicy.STANDARD
         }
         val toastBorderPolicy = when (navChrome) {
-            NavChrome.M3_EXPRESSIVE,
             NavChrome.STARGATE_COMMAND,
-            NavChrome.LEFT_RAIL,
             -> NearbyChatToastBorderPolicy.NONE
 
             NavChrome.BRUTALIST -> NearbyChatToastBorderPolicy.BRUTALIST_HUD
@@ -1442,6 +1440,8 @@ object LookResolver {
 
             NavChrome.SKEUOMORPH -> NearbyChatToastBorderPolicy.SKEUOMORPH_CONTROL
 
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.LEFT_RAIL,
             NavChrome.BOTTOM_DOCK,
             NavChrome.BOTTOM_TERMINAL,
             NavChrome.LCARS_SPLIT_FRAME,
@@ -1891,8 +1891,23 @@ object LookResolver {
      * [NavChrome.FRUTIGER_AERO] and [NavChrome.BOTTOM_TERMINAL] spacing overrides, and clamping
      * positive [LayoutLook.gap] to `4.dp..6.dp` for [DensityProfile.COMPACT] packs (such as
      * Brutalist `4.dp`).
+     *
+     * When [compactDensityEnabled] is `true`, overrides spacing tokens to
+     * [DensityProfile.COMPACT] across all layout packs while keeping
+     * [ResolvedDensityTokens.minTouchTarget] pinned at `48.dp`.
      */
-    fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
+    fun densityTokensFor(
+        layout: LayoutPack,
+        compactDensityEnabled: Boolean = false,
+    ): ResolvedDensityTokens {
+        if (compactDensityEnabled) {
+            val compactBase = densityTokensFor(DensityProfile.COMPACT)
+            return if (layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp) {
+                compactBase.copy(listSpacing = layout.look.gap.coerceIn(4.dp, 6.dp))
+            } else {
+                compactBase
+            }
+        }
         val base = densityTokensFor(layout.densityProfile)
         return when {
             layout.navChrome == NavChrome.SWISS_GRID -> base.copy(
@@ -3867,6 +3882,7 @@ object LookResolver {
         extra: LinkpointColors,
         paletteEffects: PaletteEffects? = null,
         paletteDesktopAdaptation: DesktopAdaptation? = null,
+        compactDensityEnabled: Boolean = false,
     ): ResolvedLook {
         val rawDesktopAdaptation = if (
             layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
@@ -4774,7 +4790,7 @@ object LookResolver {
             headerBackground = headerBg,
         )
 
-        val densityTokens = densityTokensFor(layout)
+        val densityTokens = densityTokensFor(layout, compactDensityEnabled = compactDensityEnabled)
         val rawBlur = paletteEffects?.blur
         val paletteBlurEnabled = rawBlur != null && rawBlur.enabled && rawBlur.radius > 0f
         val paletteBlurRadius = if (paletteBlurEnabled) rawBlur.radius.coerceAtLeast(0f) else 0f

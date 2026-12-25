@@ -10,6 +10,8 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.mock.MockGrid
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.net.UrlConnectionHttp
@@ -20,8 +22,10 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
@@ -33,7 +37,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -326,6 +332,62 @@ class WorldChatBarTest {
         } finally {
             scope.cancel()
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun followSlashCommandWhileSeatedReturnsErrorWithoutClearingInputAndSucceedsAfterStanding() = runBlocking {
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val grid = MockGrid()
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val login = LoginClient.login(
+                http,
+                LoginRequest(
+                    grid = Grid("local", "MockGrid", grid.loginUrl),
+                    username = "Slash Tester",
+                    password = "secret",
+                    deviceId = "dev-slash-follow-seated",
+                ),
+            )
+            session.connect(login)
+
+            // Wait for MockGrid's CoarseLocationUpdate + UUID name resolution for Visiting Avatar.
+            val _ = withTimeout(5_000L) {
+                session.nearby.first { list ->
+                    list.any { it.name == "Visiting Avatar" }
+                }
+            }
+
+            assertTrue(session.sitOnGround())
+            assertTrue(session.isSeated.value)
+
+            val seatedResult = dispatchChatOrSlashCommandResult(session, "/follow Visiting")
+            assertTrue("Expected Error for seated /follow, got $seatedResult", seatedResult is SlashCommandDispatchResult.Error)
+            assertFalse("Seated /follow must not clear input", seatedResult.clearInput)
+            assertEquals(
+                "Stand up before moving",
+                (seatedResult as SlashCommandDispatchResult.Error).message,
+            )
+            assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+
+            assertTrue(session.standUp())
+            assertFalse(session.isSeated.value)
+
+            val standingResult = dispatchChatOrSlashCommandResult(session, "/follow Visiting")
+            assertTrue("Expected Status for standing /follow, got $standingResult", standingResult is SlashCommandDispatchResult.Status)
+            assertTrue("Standing /follow should clear input", standingResult.clearInput)
+            assertTrue(session.autoPilot.value is AutoPilotState.Following)
+
+            session.logout()
+        } finally {
+            scope.cancel()
+            grid.close()
         }
     }
 
@@ -1246,6 +1308,184 @@ class WorldChatBarTest {
             skeuoLook.borderStroke(color = skeuoLook.inputFocusedBorder, width = skeuoLook.controlBorderWidth.coerceAtLeast(1.dp)),
             skeuoFocused.border,
         )
+    }
+
+    @Test
+    fun frutigerAeroWorldChatAndToastsDelegateSinglePassGlossToThemedSurface() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val chrome = LookResolver.worldChatChromeFor(aeroPack.navChrome)
+        assertEquals(WorldChatBarChromeStyle.FRUTIGER_AERO_GLOSS, chrome.barChromeStyle)
+        assertEquals(NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS, chrome.toastChromeStyle)
+
+        // Both overlays must delegate Aero gloss exclusively to ThemedSurface (no stacked outer modifier).
+        assertTrue(
+            "WorldChatBar FRUTIGER_AERO_GLOSS must delegate gloss to ThemedSurface",
+            worldChatBarChromeDelegatesToSurfaceTreatment(chrome.barChromeStyle),
+        )
+        assertTrue(
+            "NearbyChatOverlayStrip FRUTIGER_AERO_GLOSS must delegate gloss to ThemedSurface",
+            nearbyChatToastChromeDelegatesToSurfaceTreatment(chrome.toastChromeStyle),
+        )
+        assertTrue(
+            "NearbyChatOverlayStrip must keep applySurfaceTreatment enabled under FRUTIGER_AERO",
+            resolveNearbyChatToastApplySurfaceTreatment(aeroPack.navChrome),
+        )
+        assertFalse(
+            "NearbyChatOverlayStrip must keep applySurfaceTreatment disabled under SKEUOMORPH",
+            resolveNearbyChatToastApplySurfaceTreatment(NavChrome.SKEUOMORPH),
+        )
+
+        val expectedToastAlphas = listOf(0.88f, 0.80f, 0.72f)
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val look = LookResolver.resolve(aeroPack, cs, extra)
+            val glossHighlight = ColorContrast.specularHighlightFor(cs, extra)
+            val panelBase = look.panelSurface.copy(alpha = 1f)
+            val panelGlossed = ColorContrast.aeroGlossCompositedSurface(
+                base = panelBase,
+                highlight = glossHighlight,
+            )
+            val tag = "${palette.key}x${aeroPack.key}"
+
+            for (glassEnabled in listOf(true, false)) {
+                for (inputFocused in listOf(false, true)) {
+                    val config = resolveWorldChatBarSurfaceConfig(
+                        navChrome = aeroPack.navChrome,
+                        look = look,
+                        inputFocused = inputFocused,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertTrue("$tag chat bar must keep applySurfaceTreatment=true", config.applySurfaceTreatment)
+                    assertEquals("$tag chat bar must keep panelShape", look.panelShape, config.shape)
+                    if (glassEnabled) {
+                        assertEquals("$tag chat bar must preserve translucent panelSurface", look.panelSurface, config.containerColor)
+                        if (inputFocused) {
+                            assertEquals(
+                                "$tag focused chat bar must keep inputFocusedBorder (drawRim=false)",
+                                look.borderStroke(color = look.inputFocusedBorder),
+                                config.border,
+                            )
+                        } else {
+                            assertNull(
+                                "$tag unfocused chat bar must omit border so ThemedSurface draws one Aero rim",
+                                config.border,
+                            )
+                        }
+                    } else {
+                        assertEquals(
+                            "$tag glass-off chat bar must fall back to opaque panelSurface",
+                            look.panelSurface.copy(alpha = 1f),
+                            config.containerColor,
+                        )
+                        val expectedBorder = look.borderStroke(
+                            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+                        )
+                        assertEquals("$tag glass-off chat bar must preserve focus/unfocused border", expectedBorder, config.border)
+                    }
+
+                    val (_, policy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        role = ThemedSurfaceRole.PANEL,
+                        shape = config.shape,
+                        containerColor = config.containerColor,
+                        border = config.border,
+                        useDefaultBorder = false,
+                        shadowElevation = null,
+                        allowSurfaceTreatment = config.applySurfaceTreatment,
+                    )
+                    assertEquals(
+                        "$tag chat bar ThemedSurface shader backdrop must match glassEnabled=$glassEnabled",
+                        glassEnabled,
+                        policy.useShaderBackdrop,
+                    )
+                    assertEquals("$tag chat bar ThemedSurface border must match config", config.border, policy.surfaceBorder)
+                }
+
+                // Nearby chat toast pills: every age tier stays >= 0.7f so ThemedSurface runs the single rounded shader pass.
+                expectedToastAlphas.forEachIndexed { ageFromNewest, expectedAlpha ->
+                    val alpha = resolveNearbyChatToastSurfaceAlpha(
+                        pack = aeroPack,
+                        look = look,
+                        ageFromNewest = ageFromNewest,
+                    )
+                    assertEquals("$tag toast tier $ageFromNewest alpha", expectedAlpha, alpha, 0.0001f)
+                    assertTrue(
+                        "$tag toast tier $ageFromNewest alpha ($alpha) must stay >= 0.7f for rounded shader backdrop",
+                        alpha >= 0.7f,
+                    )
+                    val pillContainerColor = look.panelSurface.copy(alpha = alpha)
+                    val borderAlpha = when (ageFromNewest) {
+                        0 -> 0.55f
+                        1 -> 0.42f
+                        else -> 0.30f
+                    }
+                    val pillBorder = resolveNearbyChatToastBorder(
+                        pack = aeroPack,
+                        look = look,
+                        borderAlpha = borderAlpha,
+                        surfaceBackground = pillContainerColor,
+                    )
+                    assertNotNull(
+                        "$tag bordered toast tier $ageFromNewest must supply a border so ThemedSurface sets drawRim=false",
+                        pillBorder,
+                    )
+
+                    val (_, toastPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.chipShape,
+                        containerColor = pillContainerColor,
+                        border = pillBorder,
+                        useDefaultBorder = false,
+                        shadowElevation = null,
+                        allowSurfaceTreatment = resolveNearbyChatToastApplySurfaceTreatment(aeroPack.navChrome),
+                    )
+                    assertEquals(
+                        "$tag toast tier $ageFromNewest ThemedSurface shader backdrop must match glassEnabled=$glassEnabled",
+                        glassEnabled,
+                        toastPolicy.useShaderBackdrop,
+                    )
+                    assertEquals("$tag toast tier $ageFromNewest border", pillBorder, toastPolicy.surfaceBorder)
+                }
+
+                // WCAG 2.2 AA contrast verification against both base and peak-glossed panelSurface.
+                val barColors = resolveWorldChatBarContentColors(cs, look, extra, glassEnabled = glassEnabled)
+                val toastColors = resolveNearbyChatToastColors(cs, look, extra, glassEnabled = glassEnabled)
+                for (bg in listOf(panelBase, panelGlossed)) {
+                    assertTrue(
+                        "$tag inputText contrast < 4.5:1",
+                        ColorContrast.contrastRatio(barColors.inputText, bg) >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                    )
+                    assertTrue(
+                        "$tag placeholder contrast < 4.5:1",
+                        ColorContrast.contrastRatio(barColors.placeholder, bg) >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                    )
+                    assertTrue(
+                        "$tag activeIcon contrast < 3.0:1",
+                        ColorContrast.contrastRatio(barColors.activeIcon, bg) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                    )
+                    assertTrue(
+                        "$tag inactiveIcon contrast < 3.0:1",
+                        ColorContrast.contrastRatio(barColors.inactiveIcon, bg) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                    )
+                    assertTrue(
+                        "$tag toast body contrast < 4.5:1",
+                        ColorContrast.contrastRatio(toastColors.body, bg) >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                    )
+                    assertTrue(
+                        "$tag toast sender contrast < 4.5:1",
+                        ColorContrast.contrastRatio(toastColors.sender, bg) >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                    )
+                }
+            }
+        }
     }
 
     @Test
@@ -2194,6 +2434,39 @@ class WorldChatBarTest {
         assertTrue(
             "Expected tail-first to visit < 40 entries/msg, got $tailFirstVisitsPerMsg",
             tailFirstVisitsPerMsg < 40.0,
+        )
+    }
+
+    @Test
+    fun parseViewerSlashCommandParsesPublicPrivateAndMalformedRollCommands() {
+        val publicRoll = parseViewerSlashCommand("/roll 2d6+3")
+        assertTrue(publicRoll is SlashCommandAction.RollDice)
+        val pub = publicRoll as SlashCommandAction.RollDice
+        assertFalse(pub.isPrivate)
+        assertEquals(2, pub.spec.count)
+        assertEquals(6, pub.spec.sides)
+        assertEquals(3, pub.spec.modifier)
+
+        val defaultRoll = parseViewerSlashCommand("/roll")
+        assertTrue(defaultRoll is SlashCommandAction.RollDice)
+        val def = defaultRoll as SlashCommandAction.RollDice
+        assertFalse(def.isPrivate)
+        assertEquals(1, def.spec.count)
+        assertEquals(20, def.spec.sides)
+        assertEquals(0, def.spec.modifier)
+
+        val privateRoll = parseViewerSlashCommand("/roll private 1d20-2")
+        assertTrue(privateRoll is SlashCommandAction.RollDice)
+        val priv = privateRoll as SlashCommandAction.RollDice
+        assertTrue(priv.isPrivate)
+        assertEquals(1, priv.spec.count)
+        assertEquals(20, priv.spec.sides)
+        assertEquals(-2, priv.spec.modifier)
+
+        val malformed = parseViewerSlashCommand("/roll notadice")
+        assertEquals(
+            SlashCommandAction.Error("Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)"),
+            malformed,
         )
     }
 }

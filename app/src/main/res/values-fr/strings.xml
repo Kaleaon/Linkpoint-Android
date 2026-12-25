@@ -438,6 +438,7 @@
     <string name="core_notice_save_shape_failed">Impossible d\'enregistrer la silhouette.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Certains anciens liens de tenue n\'ont pas pu être supprimés.</string>
     <string name="core_notice_stand_up_before_flying">Levez-vous avant de voler</string>
+    <string name="core_notice_stand_up_before_moving">Levez-vous avant de vous déplacer</string>
     <string name="core_notice_system_folder_cannot_empty">Impossible de vider le dossier système %1$s.</string>
     <string name="core_notice_system_folder_protected">Le dossier système %1$s ne peut pas être modifié.</string>
     <string name="core_notice_teleport_failed">Échec de la téléportation</string>
@@ -1352,7 +1353,6 @@
     <string name="inventory_nav_back_cd">Précédent</string>
     <string name="inventory_nav_forward_cd">Suivant</string>
     <string name="inventory_nav_target_missing">Le dossier précédent n\'est plus disponible.</string>
-    <string name="inventory_new_window_short">Nouvelle fenêtre</string>
     <string name="inventory_open_folder_action">Ouvrir le dossier</string>
     <string name="inventory_open_item_action">Ouvrir l\'élément</string>
     <string name="inventory_picker_root_my_inventory">Mon inventaire</string>
@@ -1800,7 +1800,7 @@
     <string name="offline_grid_accounts_empty">Aucun compte de résident local créé pour le moment.</string>
     <string name="offline_grid_active_resident_label">Résident actif : %1$s</string>
     <string name="offline_grid_asset_add_btn">AJOUTER</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Le téléversement de %1$s (%2$s) vers Second Life coûtera L$%3$d via NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Le téléversement de %1$s (%2$s) vers Second Life coûtera L$%3$d via le service de téléversement d\'inventaire.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Le téléversement de %1$s (%2$s) vers Second Life est gratuit sur cette grille (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirmer le téléversement vers Second Life</string>
     <string name="offline_grid_asset_quoting">Demande de devis de frais Second Life…</string>
@@ -1815,7 +1815,7 @@
     <string name="offline_grid_asset_type_sound">Son</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">TÉLÉVERSER VERS SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">La région actuelle n\'annonce pas la capacité de téléversement NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">La région actuelle n\'annonce pas la capacité de téléversement d\'inventaire.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Préparez des ressources locales et téléversez-les vers une session Second Life active</string>
     <string name="offline_grid_asset_upload_center_title">Centre de ressources locales et téléversement SL</string>
     <string name="offline_grid_asset_upload_failed">Échec du téléversement de la ressource : %1$s</string>
@@ -2214,6 +2214,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">Mettre en pause l\'audio de la parcelle</string>
     <string name="pocket_mode_parcel_audio_play_cd">Lire l\'audio de la parcelle</string>
     <string name="pocket_mode_parcel_audio_playing">Flux actif</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Coupé</string>
+    <string name="pocket_mode_parcel_audio_state_paused">En pause</string>
+    <string name="pocket_mode_parcel_audio_state_playing">En lecture</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Son activé</string>
     <string name="pocket_mode_parcel_audio_title">Audio de la parcelle</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">Réactiver l\'audio de la parcelle</string>
     <string name="pocket_mode_ptt_transmitting">Transmission…</string>
@@ -2227,6 +2231,8 @@
     <string name="pocket_mode_topbar_pill_label">Sans 3D</string>
     <string name="pocket_mode_topbar_state_active">Rendu 3D en pause</string>
     <string name="pocket_mode_view_radar">Voir le radar</string>
+    <string name="pocket_mode_voice_mic_state_muted">Microphone coupé</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Microphone actif</string>
     <string name="pocket_mode_voice_ready">Voix prête</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Écouteur</string>

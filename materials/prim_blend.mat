@@ -5,6 +5,7 @@ material {
     name : prim_blend,
     shadingModel : unlit,
     blending : transparent,
+    instanced : true,
     depthWrite : false,
     doubleSided : false,
     // Keep VSM depth moments: unlit faces can still participate in shadow-map rendering.
@@ -14,6 +15,8 @@ material {
     ],
     parameters : [
         { type : float4, name : uColor },
+        { type : float,  name : uUseInstanceColors, default : 0.0 },
+        { type : float4[64], name : uInstanceColors },
         { type : float4, name : uBaseColorFactor, default : [1.0, 1.0, 1.0, 1.0] },
         { type : float3, name : uLightDir },
         { type : float3, name : uLightColor },
@@ -124,6 +127,9 @@ fragment {
         }
         vec4 c = base * vec4(srgbToLinear(materialParams.uColor.rgb), materialParams.uColor.a);
         c *= materialParams.uBaseColorFactor;
+        if (materialParams.uUseInstanceColors > 0.5) {
+            c *= materialParams.uInstanceColors[getInstanceIndex()];
+        }
         vec3 n = normalize(variable_worldNrm.xyz);
         if (!gl_FrontFacing) n = -n;
         float diff = max(dot(n, normalize(materialParams.uLightDir)), 0.0);

@@ -511,6 +511,7 @@
     <string name="offline_build_collada_format_single_dae">ملف ‎.dae واحد</string>
     <string name="offline_build_collada_format_title">التنسيق</string>
     <string name="offline_build_collada_inspecting_faces">جارٍ فحص حدود وجوه العناصر…</string>
+    <string name="offline_build_collada_insufficient_storage_error">لا توجد مساحة تخزين حرة كافية لتصدير COLLADA (يلزم توفر %1$s على الأقل، والمتاح %2$s). حرّر مساحة على الجهاز أو امسح ذاكرة التخزين المؤقت للتطبيق ثم أعد المحاولة.</string>
     <string name="offline_build_collada_policy_fail">فشل (&gt;8 وجوه)</string>
     <string name="offline_build_collada_policy_remap">إعادة تعيين الفائض</string>
     <string name="offline_build_collada_policy_split">تقسيم الشبكات</string>
@@ -650,10 +651,10 @@
     <string name="offline_grid_iar_limit_entries">يتجاوز الأرشيف حد الإدخالات (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">يتجاوز عنصر الأرشيف حد الحجم (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">يتجاوز الأرشيف حد المجلدات (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">يتجاوز الأرشيف حد العناصر (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">يتجاوز الأرشيف الحد الأقصى للحجم بعد فك الضغط (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">تم بلوغ سعة مخزن الأصول المحلي (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
     <string name="offline_grid_iar_limit_imported_asset_count">تم بلوغ الحد الأقصى لعدد الأصول المحلية (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
+    <string name="offline_grid_iar_limit_items">يتجاوز الأرشيف حد العناصر (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">يتجاوز الأرشيف الحد الأقصى للحجم بعد فك الضغط (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">يحتوي الأرشيف على مسار غير آمن أو غير صالح.</string>
     <string name="offline_grid_iar_open_failed">تعذر فتح أرشيف .iar المحدد.</string>
     <string name="offline_grid_iar_select_folders">اختر المجلدات للاستيراد</string>
@@ -1816,6 +1817,11 @@
     <string name="shell_login_biometric_failed_lockout">محاولات كثيرة جداً. انتظر قليلاً أو أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_biometric_failed_timeout">انتهت مهلة المطالبة. حاول مجدداً أو أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_biometric_not_found">لم يتم العثور على كلمة مرور محفوظة لهذا الحساب. أدخل كلمة المرور يدوياً.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">الفتح البيومتري غير مسجل</string>
+    <string name="shell_login_biometric_readiness_off">الفتح البيومتري متوقف</string>
+    <string name="shell_login_biometric_readiness_ready">الفتح البيومتري جاهز</string>
+    <string name="shell_login_biometric_readiness_security_update">يلزم تحديث أمان للفتح البيومتري</string>
+    <string name="shell_login_biometric_readiness_unavailable">الفتح البيومتري غير متاح</string>
     <string name="shell_login_biometric_subtitle">تحقق من هويتك لملء كلمة المرور المحفوظة لـ %1$s</string>
     <string name="shell_login_biometric_title">فتح الحساب المحفوظ</string>
     <string name="shell_login_biometric_unavailable">الفتح بالقياسات الحيوية غير متاح. أدخل كلمة المرور يدوياً.</string>
@@ -1864,6 +1870,7 @@
     <string name="shell_login_handoff_banner_tab">جارٍ متابعة التسليم (علامة التبويب %1$s).</string>
     <string name="shell_login_hide_password_cd">إخفاء كلمة المرور</string>
     <string name="shell_login_home">البيت</string>
+    <string name="shell_login_idle_status_last_session">الأخير: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">أدخل عنوان URI صالحًا لتسجيل الدخول يبدأ بـ http:// أو https://</string>
     <string name="shell_login_language_cd">اللغة: %1$s</string>
     <string name="shell_login_last_location">آخر موقع</string>
@@ -1912,6 +1919,9 @@
     <string name="shell_login_remove_profile">إزالة</string>
     <string name="shell_login_reset_password">إعادة كلمة السر</string>
     <string name="shell_login_save_password_encrypted">حفظ كلمة المرور (مشفّرة)</string>
+    <string name="shell_login_save_profile">حفظ الملف الشخصي</string>
+    <string name="shell_login_save_profile_name_required">أدخل اسم المقيم قبل حفظ الملف الشخصي.</string>
+    <string name="shell_login_save_profile_saved">تم حفظ الملف الشخصي لـ %1$s على %2$s.</string>
     <string name="shell_login_saved_accounts">الحسابات المحتفظ بها</string>
     <string name="shell_login_send_bug_report_cd">إرسال تقرير خطأ إلى GitHub أو عرض تقارير الأعطال المحفوظة</string>
     <plurals name="shell_login_send_bug_report_saved">

@@ -1942,15 +1942,8 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
 
-        // At 1.0x font scale, Win95 titlebar and shaded floater retain compact 32dp height.
-        composeRule.waitForIdle()
-        assertEquals(32f, composeRule.onNodeWithTag("floater_titlebar_chat").getUnclippedBoundsInRoot().height.value, 1f)
-        composeRule.runOnIdle { shaded = true }
-        composeRule.waitForIdle()
-        assertEquals(32f, composeRule.onNodeWithTag("desktop_floater_chat").getUnclippedBoundsInRoot().height.value, 1f)
-
-        // At 1.5x and 2.0x font scales, both active and shaded titlebars expand to >= 48dp for scaled text and 48dp caption targets.
-        for (scale in listOf(1.5f, 2.0f)) {
+        // At 1.0x, 1.5x, and 2.0x font scales, both active and shaded titlebars expand to >= 48dp for 48dp caption targets.
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
             for (isShaded in listOf(false, true)) {
                 composeRule.runOnIdle {
                     fontScale = scale
@@ -2458,14 +2451,14 @@ class DesktopChromeComposeRobolectricTest {
                         1f,
                     )
                     assertEquals(
-                        "FRUTIGER_AERO desktop Start orb width must measure 32dp at ${width}x$height (glass=$glass)",
-                        32f,
+                        "FRUTIGER_AERO desktop Start orb width must measure 48dp at ${width}x$height (glass=$glass)",
+                        48f,
                         startOrbBounds.width.value,
                         0.5f,
                     )
                     assertEquals(
-                        "FRUTIGER_AERO desktop Start orb height must measure 32dp at ${width}x$height (glass=$glass)",
-                        32f,
+                        "FRUTIGER_AERO desktop Start orb height must measure 48dp at ${width}x$height (glass=$glass)",
+                        48f,
                         startOrbBounds.height.value,
                         0.5f,
                     )
@@ -4122,7 +4115,7 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue("MoveHome at index 0 must stay silent", capturedSounds.isEmpty())
 
-        // Enter opens File dropdown (BUTTON_TAP), then Enter activates UploadAsset (BUTTON_TAP)
+        // Enter opens File dropdown (BUTTON_TAP), then Enter activates UploadAsset (suppressed because downstream More modal owns audio)
         capturedSounds.clear()
         val _ = fileHeader.performKeyInput { pressKey(Key.Enter) }
         composeRule.waitForIdle()
@@ -4130,7 +4123,7 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(listOf(DesktopMenuAction.UploadAsset), dispatchedActions)
         assertEquals(
-            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP),
+            listOf(UiInteractionSound.BUTTON_TAP),
             capturedSounds,
         )
 
@@ -4145,6 +4138,82 @@ class DesktopChromeComposeRobolectricTest {
             listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.TOGGLE_OFF),
             capturedSounds,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    fun desktopTaskbarPillsAndDockButtonsEmitModeAwareSemanticAudioCues() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var splitMode by mutableStateOf(SplitCockpitMode.DESKTOP_FLOATERS)
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(Modifier.size(width = 1280.dp, height = 768.dp)) {
+                        DesktopTaskbar(
+                            state = makeDesktopState(
+                                splitMode = splitMode,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    floaters = floaters,
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // In DESKTOP_FLOATERS mode: focused pill -> DRAWER_CLOSE, open unfocused -> SELECTION_TICK, minimized -> DRAWER_OPEN
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_chat_unfocused").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                UiInteractionSound.DRAWER_CLOSE,
+                UiInteractionSound.SELECTION_TICK,
+                UiInteractionSound.DRAWER_OPEN,
+            ),
+            capturedSounds,
+        )
+
+        // Dock buttons: HOME -> BUTTON_TAP, SNAP/AO/SUN -> silent, FLY -> TOGGLE_ON
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_home").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_snap").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_ao").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_sun").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.TOGGLE_ON),
+            capturedSounds,
+        )
+
+        // Outside DESKTOP_FLOATERS mode: unfocused/minimized destination pills stay silent, focused pill still emits DRAWER_CLOSE
+        composeRule.runOnIdle { splitMode = SplitCockpitMode.WIDE_HORIZONTAL }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_chat_unfocused").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
     }
 
     @Test
@@ -5331,6 +5400,156 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("Above keyboard"), sentMessages)
+    }
+
+    @Test
+    fun macAquaTaskbar_fitsAllEightDockButtonsWithoutClippingAt1024DpAndShowsOverflowCuesWhenConstrained() {
+        var containerWidth by mutableStateOf(1024.dp)
+        val openFloaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "radar" -> floater.copy(isOpen = true, isFocused = true)
+                "chat" -> floater.copy(isOpen = true, isFocused = false)
+                "friends" -> floater.copy(isOpen = true, isMinimized = true)
+                else -> floater.copy(isOpen = false)
+            }
+        }
+        val aquaPalette = Palettes.byKey("aqua_pinstripe")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = aquaPalette,
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                Box(modifier = Modifier.size(width = containerWidth, height = 160.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = openFloaters,
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // At 1024.dp under Mac Aqua (1000.dp inner width), all 8 default dock buttons fit inside
+        // desktop_taskbar_dock_buttons with zero clipping and no scroll overflow cues.
+        val dockBounds = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val floaterPillsBounds = composeRule.onNodeWithTag("desktop_taskbar_floater_pills")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected floater pills strip >= 120.dp at 1024.dp under Mac Aqua, got ${floaterPillsBounds.width}",
+            floaterPillsBounds.width >= DESKTOP_FLOATER_PILLS_MIN_WIDTH,
+        )
+        for (buttonId in DesktopDockButtonId.DEFAULT_DOCK_IDS) {
+            val buttonBounds = composeRule.onNodeWithTag("desktop_dock_btn_${buttonId.id}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Dock button ${buttonId.id} left (${buttonBounds.left}) clipped outside dock left (${dockBounds.left})",
+                buttonBounds.left >= dockBounds.left - 1.dp,
+            )
+            assertTrue(
+                "Dock button ${buttonId.id} right (${buttonBounds.right}) clipped outside dock right (${dockBounds.right})",
+                buttonBounds.right <= dockBounds.right + 1.dp,
+            )
+        }
+        composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end").assertDoesNotExist()
+
+        // Shrink viewport to 720.dp where 8 dock buttons must scroll horizontally -> end overflow cue appears.
+        composeRule.runOnIdle {
+            containerWidth = 720.dp
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_start").assertDoesNotExist()
+
+        // Scroll to the last dock button (SUN) -> start overflow cue appears.
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_sun").performScrollTo()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_start").assertIsDisplayed()
+    }
+
+    @Test
+    fun desktopTaskbar_rendersLocalizedSecondaryInventoryPillsAndKeepsViewMenuAtTwentyItems() {
+        val base = app.linkpoint.viewer.layout.LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1024, heightDp = 768),
+        )
+        val closedPanels = base.panels.mapValues { (id, panel) ->
+            if (id == "world_3d") panel else panel.copy(open = false, minimised = false, stackIndex = 0)
+        }
+        val invBase = closedPanels.getValue("inventory")
+        val stateWithSecondary = base.copy(
+            panels = closedPanels +
+                ("inventory" to invBase.copy(open = true, minimised = false, stackIndex = 1)) +
+                ("inventory#2" to invBase.copy(open = true, minimised = false, stackIndex = 3)) +
+                ("inventory#3" to invBase.copy(open = true, minimised = true, stackIndex = 2)) +
+                ("inventory#4" to invBase.copy(open = true, minimised = false, stackIndex = 2)),
+        )
+        val floaters = buildDesktopFloatersFromLayout(stateWithSecondary)
+        val clickedPills = mutableListOf<String>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                                clockText = "14:25",
+                                onFloaterPillClick = { clickedPills += it },
+                            ),
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_active")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Inventory #2")
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory#3_minimized")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Inventory #3")
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory#4_unfocused")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Inventory #4")
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory#3_minimized")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("inventory#3"), clickedPills)
+
+        // View menu remains strictly 20 canonical floaters (no secondary inventory#2..#4 rows).
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#2").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#3").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#4").assertDoesNotExist()
     }
 
     private fun readTextStyle(
