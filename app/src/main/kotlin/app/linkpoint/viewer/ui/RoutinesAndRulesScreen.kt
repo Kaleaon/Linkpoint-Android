@@ -405,6 +405,7 @@ fun RoutinesAndRulesContent(
             ) {
                 if (showTopBar) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
