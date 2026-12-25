@@ -414,4 +414,33 @@ class ObjectInspectorLinksetPartsTest {
 
         assertTrue("In-flight property batch coroutine must cancel on collapse", cancelled)
     }
+
+    @Test
+    fun propertyRequestsRejectRecycledMissingAndUnknownPrimIdentities() {
+        val original = UUID(100L, 1L)
+        val recycled = UUID(100L, 2L)
+        val part = LinksetPartInspectorItem(
+            linkIndex = 1,
+            localId = 100L,
+            fullId = original,
+            isRoot = true,
+            name = "Prim",
+            description = "",
+            creatorId = null,
+            creatorName = "—",
+            ownerId = null,
+            ownerName = "—",
+            creationDate = 0L,
+            isScripted = false,
+            propertiesLoaded = false,
+        )
+        assertEquals(100L to original, currentLinksetPartRequestIdentity(part, original))
+        assertEquals(null, currentLinksetPartRequestIdentity(part, recycled))
+        assertEquals(null, currentLinksetPartRequestIdentity(part, null))
+        assertEquals(null, currentLinksetPartRequestIdentity(part.copy(fullId = null), recycled))
+        assertEquals(null, currentLinksetPartRequestIdentity(part.copy(fullId = UUID(0L, 0L)), UUID(0L, 0L)))
+        val replacement = part.copy(fullId = recycled)
+        assertEquals(100L to recycled, currentLinksetPartRequestIdentity(replacement, recycled))
+        assertFalse(currentLinksetPartRequestIdentity(replacement, recycled) == currentLinksetPartRequestIdentity(part, original))
+    }
 }
