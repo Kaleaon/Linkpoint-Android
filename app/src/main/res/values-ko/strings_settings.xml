@@ -58,6 +58,9 @@
     <plurals name="bom_layer_attachment_count">
         <item quantity="other">부착물 %1$d개</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">착용됨</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">의상 목록으로 돌아가기</string>
     <string name="bom_layer_cat_all">전체</string>
     <string name="bom_layer_cat_attachments">부착물</string>
@@ -132,10 +135,16 @@
     <string name="bom_wardrobe_search_label">이름, 슬롯 또는 폴더 검색</string>
     <string name="bom_wardrobe_status_active">활성</string>
     <string name="bom_wardrobe_status_synced_folders">옷장 폴더 동기화됨</string>
+    <string name="bom_wardrobe_type_body_part">신체 부위</string>
+    <string name="bom_wardrobe_type_clothing">의상</string>
+    <string name="bom_wardrobe_type_item">항목</string>
+    <string name="bom_wardrobe_type_mesh">메시</string>
+    <string name="bom_wardrobe_type_object">오브젝트</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="other">아직 불러오지 않은 옷장 폴더 %1$d개</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">의상, 신체 부위 및 오브젝트를 가져와 모두 탐색하세요</string>
+    <string name="bom_wardrobe_unnamed_item">이름 없는 항목</string>
     <string name="bubble_chat_disconnected_banner">연결 끊김 — 다시 연결하려면 Linkpoint를 여세요</string>
     <string name="bubble_chat_open_in_app">Linkpoint에서 열기</string>
     <string name="bubble_chat_title_default">Linkpoint 채팅</string>

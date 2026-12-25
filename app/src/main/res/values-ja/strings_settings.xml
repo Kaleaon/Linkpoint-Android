@@ -58,6 +58,9 @@
     <plurals name="bom_layer_attachment_count">
         <item quantity="other">装着物 %1$d</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">装着中</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">アウトフィットに戻る</string>
     <string name="bom_layer_cat_all">すべて</string>
     <string name="bom_layer_cat_attachments">装着物</string>
@@ -132,10 +135,16 @@
     <string name="bom_wardrobe_search_label">名前、スロット、フォルダを検索</string>
     <string name="bom_wardrobe_status_active">有効</string>
     <string name="bom_wardrobe_status_synced_folders">ワードローブフォルダを同期しました</string>
+    <string name="bom_wardrobe_type_body_part">身体パーツ</string>
+    <string name="bom_wardrobe_type_clothing">衣類</string>
+    <string name="bom_wardrobe_type_item">アイテム</string>
+    <string name="bom_wardrobe_type_mesh">メッシュ</string>
+    <string name="bom_wardrobe_type_object">オブジェクト</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="other">未読み込みのワードローブフォルダ %1$d 件</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">衣類・身体パーツ・オブジェクトを取得してすべて表示</string>
+    <string name="bom_wardrobe_unnamed_item">名称未設定アイテム</string>
     <string name="bubble_chat_disconnected_banner">切断中 — Linkpoint を開いて再接続してください</string>
     <string name="bubble_chat_open_in_app">Linkpoint で開く</string>
     <string name="bubble_chat_title_default">Linkpoint チャット</string>
