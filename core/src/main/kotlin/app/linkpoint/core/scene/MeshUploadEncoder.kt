@@ -121,6 +121,8 @@ data class MeshUploadOptions(
 object MeshUploadEncoder {
 
     const val MAX_SUBMESH_VERTICES: Int = 65535
+    const val MAX_MODEL_SUBMESHES: Int = 512
+    const val MAX_MODEL_TOTAL_VERTICES: Int = 500_000
     const val PRIM_PHYSICS_SHAPE_PRIM: Int = 1
     const val PRIM_PHYSICS_SHAPE_CONVEX: Int = 2
 
@@ -192,11 +194,19 @@ object MeshUploadEncoder {
      */
     fun validateModelGeometry(model: ParsedModel, label: String = model.name) {
         require(model.submeshes.isNotEmpty()) { "$label contains no triangle geometry" }
+        require(model.submeshes.size <= MAX_MODEL_SUBMESHES) {
+            "$label submesh count ${model.submeshes.size} exceeds maximum ($MAX_MODEL_SUBMESHES)"
+        }
+        var totalVertices = 0
         for (sm in model.submeshes) {
             val vertCount = sm.positions.size / 3
             require(vertCount in 1..MAX_SUBMESH_VERTICES) {
                 "Submesh '${sm.name}' vertex count $vertCount out of bounds (1..$MAX_SUBMESH_VERTICES)"
             }
+            require(vertCount <= MAX_MODEL_TOTAL_VERTICES - totalVertices) {
+                "$label total vertex count exceeds maximum ($MAX_MODEL_TOTAL_VERTICES)"
+            }
+            totalVertices += vertCount
             require(sm.indices.size >= 3) { "Submesh '${sm.name}' has no triangles" }
         }
     }
@@ -1337,11 +1347,14 @@ object MeshUploadEncoder {
             parsedMeshes += meshPrims
         }
 
+        val budget = ColladaDomParser.SceneGraphBudget()
+
         fun emitMeshInstance(meshIdx: Int, worldMat: FloatArray) {
             val rawPrims = parsedMeshes.getOrNull(meshIdx) ?: return
             val isIdentity = isIdentityMat4(worldMat)
             val negDet = !isIdentity && mat4Determinant3x3(worldMat) < 0f
             for (prim in rawPrims) {
+                budget.recordPrimitiveEmission(prim.positions.size / 3, "glTF")
                 val positions = if (isIdentity) {
                     prim.positions.copyOf()
                 } else {
@@ -1366,6 +1379,7 @@ object MeshUploadEncoder {
         }
 
         if (nodes.isNotEmpty()) {
+            var usingCycleFallbackRoots = false
             val rootNodeIndices = if (scenes.isNotEmpty()) {
                 val activeSceneIdx = root["scene"]?.jsonPrimitive?.intOrNull ?: 0
                 val sceneObj = scenes.getOrNull(activeSceneIdx)?.jsonObject ?: scenes.firstOrNull()?.jsonObject
@@ -1379,15 +1393,28 @@ object MeshUploadEncoder {
                     }
                 }
                 val roots = nodes.indices.filter { it !in childSet }
-                roots.ifEmpty { nodes.indices.toList() }
+                if (roots.isEmpty()) {
+                    usingCycleFallbackRoots = true
+                    nodes.indices.toList()
+                } else {
+                    roots
+                }
             }
 
             val activePath = HashSet<Int>()
+            val visitedNodes = HashSet<Int>()
             val rootIdentity = identityMat4()
 
             fun traverseNode(nodeIdx: Int, parentWorld: FloatArray, depth: Int) {
                 if (depth > ColladaDomParser.MAX_SCENE_GRAPH_DEPTH || nodeIdx !in nodes.indices) return
-                if (!activePath.add(nodeIdx)) return
+                if (nodeIdx in activePath) return
+                if (!visitedNodes.add(nodeIdx)) {
+                    throw IllegalArgumentException(
+                        "glTF scene graph violates single-parent tree invariant: node $nodeIdx is referenced more than once",
+                    )
+                }
+                budget.recordNodeVisit("glTF")
+                val _ = activePath.add(nodeIdx)
                 try {
                     val nodeObj = nodes[nodeIdx].jsonObject
                     val localMat = parseGltfNodeLocalMatrix(nodeObj)
@@ -1411,6 +1438,7 @@ object MeshUploadEncoder {
             }
 
             for (rootIdx in rootNodeIndices) {
+                if (usingCycleFallbackRoots && rootIdx in visitedNodes) continue
                 traverseNode(rootIdx, rootIdentity, depth = 0)
             }
         }

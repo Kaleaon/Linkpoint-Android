@@ -5616,6 +5616,17 @@ class Materials(
     }
 
     /**
+     * Unbind all active and retired lit prim [MaterialInstance]s back to [whiteCubemap] with
+     * `uLocalProbeWeight = 0f` only when a global or per-probe bucket local box probe is currently
+     * bound. Returns immediately in O(1) with zero allocations and zero JNI calls when no local
+     * box probe is bound.
+     */
+    fun unbindLocalBoxProbeIfBound() {
+        if (!localBoxProbeState.hasBoundProbe && !localBoxProbeBuckets.hasAnyBoundProbe()) return
+        unbindLocalBoxProbeToWhiteCubemap()
+    }
+
+    /**
      * Unconditionally rebind all active and retired lit prim [MaterialInstance]s back to
      * [whiteCubemap] with `uLocalProbeWeight = 0f` before [LocalProbeCapturePass.releaseTargets]
      * or [LocalProbeCapturePass.destroy] retires any local probe cubemap.
