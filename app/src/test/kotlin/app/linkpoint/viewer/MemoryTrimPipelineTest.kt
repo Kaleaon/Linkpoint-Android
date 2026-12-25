@@ -45,6 +45,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -60,6 +62,8 @@ import org.robolectric.Shadows
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -820,12 +824,21 @@ class MemoryTrimPipelineTest {
             assertEquals(1, host.companionAlts.value.size)
 
             host.altMonitorSheetOpen.value = false
-            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
-            val deadlineMs = System.currentTimeMillis() + 5_000L
-            while (host.companionAlts.value.isNotEmpty() && System.currentTimeMillis() < deadlineMs) {
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
-                Thread.sleep(25L)
+            val altsCleared = CountDownLatch(1)
+            val altsWatcher = Thread {
+                runBlocking { host.companionAlts.first { it.isEmpty() } }
+                altsCleared.countDown()
+            }.apply {
+                isDaemon = true
+                start()
             }
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (altsCleared.count > 0L && System.nanoTime() < deadlineNanos) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                val _ = altsCleared.await(25L, TimeUnit.MILLISECONDS)
+            }
+            altsWatcher.interrupt()
             assertTrue(
                 "ViewerHost.trimMemory(AGGRESSIVE) must disconnect non-viewed companion on CONSTRAINED",
                 host.companionAlts.value.isEmpty(),

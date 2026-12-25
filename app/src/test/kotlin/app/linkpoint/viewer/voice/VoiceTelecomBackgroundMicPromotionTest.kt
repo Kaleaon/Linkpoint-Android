@@ -109,12 +109,14 @@ class VoiceTelecomBackgroundMicPromotionTest {
     fun setUp() {
         ViewerService.isRunning = false
         ViewerService.activeInstance = null
+        ViewerService.clearStopPending()
     }
 
     @After
     fun tearDown() {
         ViewerService.isRunning = false
         ViewerService.activeInstance = null
+        ViewerService.clearStopPending()
     }
 
     private fun startRunningService(
@@ -126,6 +128,8 @@ class VoiceTelecomBackgroundMicPromotionTest {
         fakeHasMicPerm = hasMicPerm,
     ).apply {
         currentFgsType = initialFgsType
+        // The synthetic service skips onCreate(), which clears this lifecycle latch.
+        ViewerService.clearStopPending()
         ViewerService.isRunning = true
         ViewerService.activeInstance = this
     }

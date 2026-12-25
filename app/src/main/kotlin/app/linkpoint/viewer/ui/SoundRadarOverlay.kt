@@ -34,6 +34,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -41,6 +43,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -1255,8 +1259,8 @@ internal fun SoundRadarOverlayContent(
                         if (hPx < 24.dp.toPx()) continue
                         val topLeft = Offset(edgeMarginPx, interval.topDp.dp.toPx())
                         val rectSize = Size(wPx, hPx)
-                        drawRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
-                        drawRoundRect(
+                        drawLaneRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
+                        drawLaneRoundRect(
                             color = laneBorder,
                             topLeft = topLeft,
                             size = rectSize,
@@ -1273,8 +1277,8 @@ internal fun SoundRadarOverlayContent(
                         if (hPx < 24.dp.toPx()) continue
                         val topLeft = Offset(leftPx, interval.topDp.dp.toPx())
                         val rectSize = Size(wPx, hPx)
-                        drawRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
-                        drawRoundRect(
+                        drawLaneRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
+                        drawLaneRoundRect(
                             color = laneBorder,
                             topLeft = topLeft,
                             size = rectSize,
@@ -1562,6 +1566,19 @@ private fun SoundRadarQuickMutePopover(
             )
         }
     }
+}
+
+private fun DrawScope.drawLaneRoundRect(
+    color: Color,
+    topLeft: Offset,
+    size: Size,
+    cornerRadius: CornerRadius,
+    style: DrawStyle = Fill,
+) {
+    val path = Path().apply {
+        addRoundRect(RoundRect(rect = Rect(topLeft, size), cornerRadius = cornerRadius))
+    }
+    drawPath(path = path, color = color, style = style)
 }
 
 private fun DrawScope.drawOffScreenVoiceCaptionPills(
