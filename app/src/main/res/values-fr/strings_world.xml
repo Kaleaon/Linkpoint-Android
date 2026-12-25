@@ -1515,6 +1515,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Cette parcelle ne vous autorise pas à créer des objets ici.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnectez-vous à une région avant de rezzer un plan studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Ce plan studio ne contient aucun prim à rezzer.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">L’envergure du linkset (%1$.1f m) dépasse le maximum autorisé (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Le nombre de prims du linkset (%1$d) dépasse le maximum autorisé (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">En attente de votre position dans la région avant de créer l\'objet.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">En attente des informations de la parcelle active du simulateur.</string>

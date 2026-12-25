@@ -1515,6 +1515,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Este terreno não permite criar objetos aqui.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconecte-se a uma região antes de materializar um plano de estúdio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plano de estúdio não contém prims para materializar.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">A extensão do linkset (%1$.1f m) excede o máximo permitido (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">A contagem de prims do linkset (%1$d) excede o máximo permitido (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Aguardando sua posição na região antes de materializar.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Aguardando detalhes do terreno ativo do simulador.</string>
