@@ -53,7 +53,7 @@ class ViewportCanvasLiquidGlassContrastTest {
         assertEquals(64, Palettes.ALL.size)
         val packs = listOf(
             LayoutPacks.LIQUID_GLASS,
-            LayoutPacks.ORBITAL_HUD,
+            LayoutPacks.ORBITAL,
             LayoutPacks.PSP_XMB,
             LayoutPacks.POLISHED,
             LayoutPacks.M3_EXPRESSIVE,
@@ -117,7 +117,7 @@ class ViewportCanvasLiquidGlassContrastTest {
         assertEquals(64, Palettes.ALL.size)
         val modes = listOf(
             "standard" to LayoutPacks.LIQUID_GLASS,
-            "void" to LayoutPacks.ORBITAL_HUD,
+            "void" to LayoutPacks.ORBITAL,
         )
         val backdrops = listOf(
             "black" to Color.Black,
@@ -421,6 +421,7 @@ class ViewportCanvasLiquidGlassContrastTest {
                     secondaryText = "8m",
                     screenX = 200f,
                     screenY = 260f,
+                    distanceMeters = 8f,
                 ),
                 ProjectedWorldLabel(
                     kind = ProjectedWorldLabelKind.HOVER_TEXT,
@@ -429,6 +430,7 @@ class ViewportCanvasLiquidGlassContrastTest {
                     textColorArgb = 0xFFFFFFFF.toInt(),
                     screenX = 200f,
                     screenY = 340f,
+                    distanceMeters = 5f,
                 ),
                 ProjectedWorldLabel(
                     kind = ProjectedWorldLabelKind.CHAT_BUBBLE,
@@ -436,6 +438,7 @@ class ViewportCanvasLiquidGlassContrastTest {
                     text = "Hello from the plaza!",
                     screenX = 200f,
                     screenY = 220f,
+                    distanceMeters = 8f,
                     alpha = 0.85f,
                 ),
                 ProjectedWorldLabel(
@@ -445,6 +448,7 @@ class ViewportCanvasLiquidGlassContrastTest {
                     text = "Testing 3D spatial voice.",
                     screenX = 200f,
                     screenY = 170f,
+                    distanceMeters = 8f,
                     alpha = 0.9f,
                     isLiveVoice = true,
                 ),
@@ -453,6 +457,7 @@ class ViewportCanvasLiquidGlassContrastTest {
         val blipsFlow = MutableStateFlow(
             listOf(
                 SoundRadarBlip(
+                    id = "voice-offscreen-1",
                     kind = SoundRadarBlipKind.VOICE,
                     sourceId = UUID.randomUUID(),
                     label = "Offscreen Speaker",
@@ -481,6 +486,82 @@ class ViewportCanvasLiquidGlassContrastTest {
                         ProjectedWorldLabelOverlay(
                             labelsFlow = labelsFlow,
                             visible = true,
+                            allowAvatarNames = true,
+                        )
+                        SoundRadarOverlay(
+                            blipsFlow = blipsFlow,
+                            visible = true,
+                            hudTopClearance = 48.dp,
+                            hudBottomClearance = 96.dp,
+                            showRadarRing = true,
+                            showEdgeVoiceCaptionPills = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_projected_label_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun allThreeOverlaysRenderCleanlyWhenGlassEffectsDisabled() {
+        val hoverFlow = MutableStateFlow<ViewportHoverTarget?>(
+            ViewportHoverTarget(
+                label = "Solid Tooltip",
+                screenX = 160f,
+                screenY = 180f,
+            ),
+        )
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    localId = 1L,
+                    avatarFullId = UUID.randomUUID(),
+                    text = "Kalea Resident",
+                    secondaryText = "8m",
+                    screenX = 200f,
+                    screenY = 260f,
+                    distanceMeters = 8f,
+                ),
+            ),
+        )
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice-offscreen-2",
+                    kind = SoundRadarBlipKind.VOICE,
+                    sourceId = UUID.randomUUID(),
+                    label = "Offscreen Speaker",
+                    captionText = "Solid fallback caption",
+                    captionIsLive = false,
+                    captionTimestampMs = 1_000L,
+                    distanceMeters = 14f,
+                    azimuthRad = 1.2f,
+                    elevationRad = 0f,
+                    intensity = 0.8f,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("emerald"),
+                layout = LayoutPacks.LIQUID_GLASS,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(modifier = Modifier.size(400.dp, 640.dp)) {
+                        ViewportHoverTooltipOverlay(
+                            hoveredTargetFlow = hoverFlow,
+                            visible = true,
+                        )
+                        ProjectedWorldLabelOverlay(
+                            labelsFlow = labelsFlow,
+                            visible = true,
+                            allowAvatarNames = true,
                         )
                         SoundRadarOverlay(
                             blipsFlow = blipsFlow,
