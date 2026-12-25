@@ -244,16 +244,19 @@ internal class InventoryItemActionController(
         if (trimmed.isEmpty()) {
             return InventoryItemRenameResult.Blocked("Item name cannot be blank.")
         }
-        val eligibility = evaluate(item = item, isBusy = isBusy)
+        val state = gateway.currentInventory()
+        val liveItem = state.findItem(item.id)
+            ?: return InventoryItemRenameResult.Blocked("Item is no longer available.")
+        val eligibility = evaluate(item = liveItem, isBusy = isBusy, state = state)
         if (!eligibility.canRename) {
-            return InventoryItemRenameResult.Blocked(blockedRenameReason(item, eligibility))
+            return InventoryItemRenameResult.Blocked(blockedRenameReason(liveItem, eligibility))
         }
         gateway.renameItem(item.id, trimmed)
-        val command = if (trimmed != item.name) {
+        val command = if (trimmed != liveItem.name) {
             InventoryUndoCommand.Rename(
                 targetId = item.id,
                 isFolder = false,
-                previousName = item.name,
+                previousName = liveItem.name,
                 newName = trimmed,
             ).also { undoCoordinator.record(it) }
         } else {
@@ -261,7 +264,7 @@ internal class InventoryItemActionController(
         }
         return InventoryItemRenameResult.Renamed(
             itemId = item.id,
-            previousName = item.name,
+            previousName = liveItem.name,
             newName = trimmed,
             undoCommand = command,
         )
@@ -275,11 +278,14 @@ internal class InventoryItemActionController(
         item: InventoryItem,
         isBusy: Boolean = false,
     ): InventoryItemTrashResult {
-        val eligibility = evaluate(item = item, isBusy = isBusy)
+        val state = gateway.currentInventory()
+        val liveItem = state.findItem(item.id)
+            ?: return InventoryItemTrashResult.Blocked("Item is no longer available.")
+        val eligibility = evaluate(item = liveItem, isBusy = isBusy, state = state)
         if (!eligibility.canTrash) {
-            return InventoryItemTrashResult.Blocked(blockedTrashReason(item, eligibility))
+            return InventoryItemTrashResult.Blocked(blockedTrashReason(liveItem, eligibility))
         }
-        val priorParentId = item.parentId
+        val priorParentId = liveItem.parentId
         gateway.trashItem(item.id)
         gateway.pruneClipboardOnItemDeleted(item.id)
         val command = InventoryUndoCommand.Trash(
@@ -287,7 +293,7 @@ internal class InventoryItemActionController(
                 InventoryUndoCommand.TrashedEntry(
                     id = item.id,
                     isFolder = false,
-                    name = item.name,
+                    name = liveItem.name,
                     previousParentId = priorParentId,
                 ),
             ),

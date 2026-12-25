@@ -387,4 +387,25 @@ class InventoryItemActionControllerTest {
         assertEquals(rootId, gateway.inventory.findItem(notecardItem.id)?.parentId)
         assertNull(undoCoordinator.state.value.peekUndo)
     }
+    @Test
+    fun staleInspectorUndoUsesActualLiveNameAndParent() = runBlocking {
+        val initial = baseState()
+        val moved = notecardItem.copy(parentId = objectsId, name = "Live Note")
+        val gateway = FakeGateway(
+            inventory = initial.copy(
+                items = initial.items + (customFolderId to emptyList<InventoryItem>()) +
+                    (objectsId to (initial.items[objectsId].orEmpty() + moved)),
+            ),
+        )
+        val controller = InventoryItemActionController(gateway, InventoryUndoCoordinator())
+
+        // The inspector still retains the original name and parent.
+        assertTrue(controller.renameItem(notecardItem, "Updated Note") is InventoryItemRenameResult.Renamed)
+        assertTrue(controller.undoLastMutation() is InventoryUndoOutcome.Applied)
+        assertEquals("Live Note", gateway.inventory.findItem(notecardItem.id)?.name)
+
+        assertTrue(controller.trashItem(notecardItem) is InventoryItemTrashResult.Trashed)
+        assertTrue(controller.undoLastMutation() is InventoryUndoOutcome.Applied)
+        assertEquals(objectsId, gateway.inventory.findItem(notecardItem.id)?.parentId)
+    }
 }
