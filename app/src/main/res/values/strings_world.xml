@@ -4246,6 +4246,19 @@
     <string name="world_sound_explorer_title">Sound Explorer</string>
     <string name="world_sound_head_tracked_spatial_audio">Head-Tracked Spatial Audio</string>
     <string name="world_sound_https_stream_example_com_listen" translatable="false">https://stream.example.com/listen.pls</string>
+    <string name="world_sound_live_mixer_activity_high">High Activity</string>
+    <string name="world_sound_live_mixer_activity_moderate">Moderate</string>
+    <string name="world_sound_live_mixer_activity_muted">Muted</string>
+    <string name="world_sound_live_mixer_activity_quiet">Quiet</string>
+    <string name="world_sound_live_mixer_empty">No active 3D sound emitters nearby.</string>
+    <string name="world_sound_live_mixer_loudness_label">Live Loudness</string>
+    <string name="world_sound_live_mixer_mute_session">Mute Session</string>
+    <string name="world_sound_live_mixer_muted_badge">Session muted</string>
+    <string name="world_sound_live_mixer_reset_all">Reset All</string>
+    <string name="world_sound_live_mixer_session_note">Session-only controls. Permanent simulator mute stays in Sound Explorer below.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">Volume for %1$s</string>
+    <string name="world_sound_live_mixer_title">Live Spatial Mixer</string>
+    <string name="world_sound_live_mixer_unmute_session">Unmute Session</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="one">%1$d active channel · Short &amp; 30s loops</item>
         <item quantity="other">%1$d active channels · Short &amp; 30s loops</item>
@@ -4269,6 +4282,10 @@
     <string name="world_sound_parcel_video_stream_title">Parcel Video Stream</string>
     <string name="world_sound_play_media">Play Media</string>
     <string name="world_sound_play_stream">Play Stream</string>
+    <string name="world_sound_radar_blip_cd">%1$s, %2$s away. Tap for quick volume and mute controls.</string>
+    <string name="world_sound_radar_open_mixer">Open Mixer</string>
+    <string name="world_sound_radar_popover_close_cd">Close quick sound controls</string>
+    <string name="world_sound_radar_popover_hint">Session audio only · Tap outside to dismiss</string>
     <string name="world_sound_recent_tracks_clear">Clear History</string>
     <string name="world_sound_recent_tracks_clear_message">This removes all saved song history from this device.</string>
     <string name="world_sound_recent_tracks_clear_title">Clear recent tracks?</string>

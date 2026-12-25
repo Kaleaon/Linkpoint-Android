@@ -4225,6 +4225,19 @@
     </plurals>
     <string name="world_sound_explorer_title">Ton-Explorer</string>
     <string name="world_sound_head_tracked_spatial_audio">Kopfverfolgtes Raumklang-Audio</string>
+    <string name="world_sound_live_mixer_activity_high">Hohe Aktivität</string>
+    <string name="world_sound_live_mixer_activity_moderate">Mittel</string>
+    <string name="world_sound_live_mixer_activity_muted">Stummgeschaltet</string>
+    <string name="world_sound_live_mixer_activity_quiet">Leise</string>
+    <string name="world_sound_live_mixer_empty">Keine aktiven 3D-Schallquellen in der Nähe.</string>
+    <string name="world_sound_live_mixer_loudness_label">Live-Lautstärke</string>
+    <string name="world_sound_live_mixer_mute_session">Sitzung stummschalten</string>
+    <string name="world_sound_live_mixer_muted_badge">Für Sitzung stumm</string>
+    <string name="world_sound_live_mixer_reset_all">Alle zurücksetzen</string>
+    <string name="world_sound_live_mixer_session_note">Nur für diese Sitzung. Dauerhaftes Stummschalten bleibt im Sound-Explorer unten.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">Lautstärke für %1$s</string>
+    <string name="world_sound_live_mixer_title">Live-Raummixer</string>
+    <string name="world_sound_live_mixer_unmute_session">Stummschaltung aufheben</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="one">%1$d aktiver Kanal · Kurz- &amp; 30-s-Schleifen</item>
         <item quantity="other">%1$d aktive Kanäle · Kurz- &amp; 30-s-Schleifen</item>
@@ -4248,6 +4261,10 @@
     <string name="world_sound_parcel_video_stream_title">Parzellen-Videostream</string>
     <string name="world_sound_play_media">Medien abspielen</string>
     <string name="world_sound_play_stream">Stream abspielen</string>
+    <string name="world_sound_radar_blip_cd">%1$s, %2$s entfernt. Tippen für schnelle Lautstärke- und Stummschaltsteuerung.</string>
+    <string name="world_sound_radar_open_mixer">Mixer öffnen</string>
+    <string name="world_sound_radar_popover_close_cd">Schnellsteuerung für Ton schließen</string>
+    <string name="world_sound_radar_popover_hint">Nur Sitzungston · Zum Schließen außen tippen</string>
     <string name="world_sound_recent_tracks_clear">Verlauf löschen</string>
     <string name="world_sound_recent_tracks_clear_message">Dadurch wird der gesamte gespeicherte Titelverlauf auf diesem Gerät entfernt.</string>
     <string name="world_sound_recent_tracks_clear_title">Titelverlauf löschen?</string>

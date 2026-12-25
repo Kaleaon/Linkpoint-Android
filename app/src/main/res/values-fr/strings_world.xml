@@ -4375,6 +4375,19 @@
     </plurals>
     <string name="world_sound_explorer_title">Explorateur de sons</string>
     <string name="world_sound_head_tracked_spatial_audio">Audio spatial avec suivi de la tête</string>
+    <string name="world_sound_live_mixer_activity_high">Activité élevée</string>
+    <string name="world_sound_live_mixer_activity_moderate">Modérée</string>
+    <string name="world_sound_live_mixer_activity_muted">Coupé</string>
+    <string name="world_sound_live_mixer_activity_quiet">Faible</string>
+    <string name="world_sound_live_mixer_empty">Aucune source sonore 3D active à proximité.</string>
+    <string name="world_sound_live_mixer_loudness_label">Niveau en direct</string>
+    <string name="world_sound_live_mixer_mute_session">Couper pour la session</string>
+    <string name="world_sound_live_mixer_muted_badge">Coupé pour la session</string>
+    <string name="world_sound_live_mixer_reset_all">Tout réinitialiser</string>
+    <string name="world_sound_live_mixer_session_note">Réglages limités à la session. Le blocage permanent reste dans l’Explorateur de sons ci-dessous.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">Volume pour %1$s</string>
+    <string name="world_sound_live_mixer_title">Mixeur spatial en direct</string>
+    <string name="world_sound_live_mixer_unmute_session">Rétablir le son</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="one">%1$d canal actif · Courts et boucles 30 s</item>
         <item quantity="many">%1$d canaux actifs · Courts et boucles 30 s</item>
@@ -4399,6 +4412,10 @@
     <string name="world_sound_parcel_video_stream_title">Flux vidéo de la parcelle</string>
     <string name="world_sound_play_media">Lire le média</string>
     <string name="world_sound_play_stream">Jouer au Stream</string>
+    <string name="world_sound_radar_blip_cd">%1$s, à %2$s. Touchez pour ouvrir les commandes rapides de volume et de coupure.</string>
+    <string name="world_sound_radar_open_mixer">Ouvrir le mixeur</string>
+    <string name="world_sound_radar_popover_close_cd">Fermer les commandes sonores rapides</string>
+    <string name="world_sound_radar_popover_hint">Audio de session uniquement · Touchez à l’extérieur pour fermer</string>
     <string name="world_sound_recent_tracks_clear">Effacer l\'historique</string>
     <string name="world_sound_recent_tracks_clear_message">Cela supprime tout l\'historique des titres enregistré sur cet appareil.</string>
     <string name="world_sound_recent_tracks_clear_title">Effacer les titres récents ?</string>

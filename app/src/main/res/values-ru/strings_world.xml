@@ -4525,6 +4525,19 @@
     </plurals>
     <string name="world_sound_explorer_title">Обозреватель звуков</string>
     <string name="world_sound_head_tracked_spatial_audio">Пространственный звук с отслеживанием головы</string>
+    <string name="world_sound_live_mixer_activity_high">Высокий уровень</string>
+    <string name="world_sound_live_mixer_activity_moderate">Средний</string>
+    <string name="world_sound_live_mixer_activity_muted">Без звука</string>
+    <string name="world_sound_live_mixer_activity_quiet">Тихо</string>
+    <string name="world_sound_live_mixer_empty">Поблизости нет активных 3D-источников звука.</string>
+    <string name="world_sound_live_mixer_loudness_label">Громкость в реальном времени</string>
+    <string name="world_sound_live_mixer_mute_session">Заглушить в сеансе</string>
+    <string name="world_sound_live_mixer_muted_badge">Заглушено в сеансе</string>
+    <string name="world_sound_live_mixer_reset_all">Сбросить всё</string>
+    <string name="world_sound_live_mixer_session_note">Только для текущего сеанса. Постоянная блокировка на симуляторе остаётся в обозревателе звуков ниже.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">Громкость для %1$s</string>
+    <string name="world_sound_live_mixer_title">Пространственный микшер</string>
+    <string name="world_sound_live_mixer_unmute_session">Включить звук</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="one">Активный канал: %1$d · Короткие и петли 30 с</item>
         <item quantity="few">Активных канала: %1$d · Короткие и петли 30 с</item>
@@ -4550,6 +4563,10 @@
     <string name="world_sound_parcel_video_stream_title">Видеопоток участка</string>
     <string name="world_sound_play_media">Воспроизвести медиа</string>
     <string name="world_sound_play_stream">Воспроизвести поток</string>
+    <string name="world_sound_radar_blip_cd">%1$s, на расстоянии %2$s. Нажмите для быстрого управления громкостью и заглушением.</string>
+    <string name="world_sound_radar_open_mixer">Открыть микшер</string>
+    <string name="world_sound_radar_popover_close_cd">Закрыть быстрое управление звуком</string>
+    <string name="world_sound_radar_popover_hint">Только звук сеанса · Нажмите вне окна, чтобы закрыть</string>
     <string name="world_sound_recent_tracks_clear">Очистить историю</string>
     <string name="world_sound_recent_tracks_clear_message">Это удалит всю сохранённую историю песен с этого устройства.</string>
     <string name="world_sound_recent_tracks_clear_title">Очистить недавние треки?</string>

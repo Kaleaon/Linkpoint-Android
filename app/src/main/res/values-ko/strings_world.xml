@@ -4075,6 +4075,19 @@
     </plurals>
     <string name="world_sound_explorer_title">사운드 탐색기</string>
     <string name="world_sound_head_tracked_spatial_audio">머리 추적 공간 오디오</string>
+    <string name="world_sound_live_mixer_activity_high">높은 활동</string>
+    <string name="world_sound_live_mixer_activity_moderate">보통</string>
+    <string name="world_sound_live_mixer_activity_muted">음소거됨</string>
+    <string name="world_sound_live_mixer_activity_quiet">조용함</string>
+    <string name="world_sound_live_mixer_empty">주변에 활성 3D 음원이 없습니다.</string>
+    <string name="world_sound_live_mixer_loudness_label">실시간 음량</string>
+    <string name="world_sound_live_mixer_mute_session">세션 음소거</string>
+    <string name="world_sound_live_mixer_muted_badge">세션 음소거됨</string>
+    <string name="world_sound_live_mixer_reset_all">모두 초기화</string>
+    <string name="world_sound_live_mixer_session_note">현재 세션에만 적용됩니다. 영구 시뮬레이터 차단은 아래 사운드 탐색기에서 할 수 있습니다.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">%1$s 음량</string>
+    <string name="world_sound_live_mixer_title">실시간 공간 믹서</string>
+    <string name="world_sound_live_mixer_unmute_session">세션 음소거 해제</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="other">활성 채널 %1$d개 · 단음 및 30초 루프</item>
     </plurals>
@@ -4097,6 +4110,10 @@
     <string name="world_sound_parcel_video_stream_title">구획 비디오 스트림</string>
     <string name="world_sound_play_media">미디어 재생</string>
     <string name="world_sound_play_stream">스트림을 재생</string>
+    <string name="world_sound_radar_blip_cd">%1$s, %2$s 거리. 탭하여 빠른 음량 및 음소거 제어를 엽니다.</string>
+    <string name="world_sound_radar_open_mixer">믹서 열기</string>
+    <string name="world_sound_radar_popover_close_cd">빠른 사운드 제어 닫기</string>
+    <string name="world_sound_radar_popover_hint">세션 오디오 전용 · 바깥쪽을 탭하여 닫기</string>
     <string name="world_sound_recent_tracks_clear">기록 지우기</string>
     <string name="world_sound_recent_tracks_clear_message">이 기기에 저장된 모든 곡 기록이 삭제됩니다.</string>
     <string name="world_sound_recent_tracks_clear_title">최근 트랙을 지울까요?</string>

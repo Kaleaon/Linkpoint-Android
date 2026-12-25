@@ -4375,6 +4375,19 @@
     </plurals>
     <string name="world_sound_explorer_title">Explorador de sons</string>
     <string name="world_sound_head_tracked_spatial_audio">Áudio espacial com rastreamento de cabeça</string>
+    <string name="world_sound_live_mixer_activity_high">Atividade alta</string>
+    <string name="world_sound_live_mixer_activity_moderate">Moderada</string>
+    <string name="world_sound_live_mixer_activity_muted">Silenciado</string>
+    <string name="world_sound_live_mixer_activity_quiet">Baixa</string>
+    <string name="world_sound_live_mixer_empty">Nenhum emissor de som 3D ativo por perto.</string>
+    <string name="world_sound_live_mixer_loudness_label">Intensidade ao vivo</string>
+    <string name="world_sound_live_mixer_mute_session">Silenciar sessão</string>
+    <string name="world_sound_live_mixer_muted_badge">Silenciado na sessão</string>
+    <string name="world_sound_live_mixer_reset_all">Redefinir tudo</string>
+    <string name="world_sound_live_mixer_session_note">Controles apenas desta sessão. O bloqueio permanente no simulador continua no Explorador de Sons abaixo.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">Volume de %1$s</string>
+    <string name="world_sound_live_mixer_title">Mixer espacial ao vivo</string>
+    <string name="world_sound_live_mixer_unmute_session">Reativar sessão</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="one">%1$d canal ativo · Curtos e loops de 30 s</item>
         <item quantity="many">%1$d canais ativos · Curtos e loops de 30 s</item>
@@ -4399,6 +4412,10 @@
     <string name="world_sound_parcel_video_stream_title">Stream de vídeo da parcela</string>
     <string name="world_sound_play_media">Reproduzir mídia</string>
     <string name="world_sound_play_stream">Jogue o stream</string>
+    <string name="world_sound_radar_blip_cd">%1$s, a %2$s de distância. Toque para controles rápidos de volume e silenciamento.</string>
+    <string name="world_sound_radar_open_mixer">Abrir mixer</string>
+    <string name="world_sound_radar_popover_close_cd">Fechar controles rápidos de som</string>
+    <string name="world_sound_radar_popover_hint">Somente áudio da sessão · Toque fora para fechar</string>
     <string name="world_sound_recent_tracks_clear">Limpar histórico</string>
     <string name="world_sound_recent_tracks_clear_message">Isso remove todo o histórico de músicas salvo neste dispositivo.</string>
     <string name="world_sound_recent_tracks_clear_title">Limpar faixas recentes?</string>

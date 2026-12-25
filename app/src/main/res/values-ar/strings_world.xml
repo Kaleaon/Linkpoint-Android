@@ -4825,6 +4825,19 @@
     </plurals>
     <string name="world_sound_explorer_title">مستكشف الأصوات</string>
     <string name="world_sound_head_tracked_spatial_audio">صوت مكاني مع تتبع حركة الرأس</string>
+    <string name="world_sound_live_mixer_activity_high">نشاط مرتفع</string>
+    <string name="world_sound_live_mixer_activity_moderate">متوسط</string>
+    <string name="world_sound_live_mixer_activity_muted">مكتوم</string>
+    <string name="world_sound_live_mixer_activity_quiet">هادئ</string>
+    <string name="world_sound_live_mixer_empty">لا توجد مصادر صوت ثلاثي الأبعاد نشطة بالجوار.</string>
+    <string name="world_sound_live_mixer_loudness_label">شدة الصوت المباشرة</string>
+    <string name="world_sound_live_mixer_mute_session">كتم للجلسة</string>
+    <string name="world_sound_live_mixer_muted_badge">مكتوم في الجلسة</string>
+    <string name="world_sound_live_mixer_reset_all">إعادة تعيين الكل</string>
+    <string name="world_sound_live_mixer_session_note">عناصر تحكم للجلسة فقط. يبقى الكتم الدائم في مستكشف الصوت أدناه.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">مستوى الصوت لـ %1$s</string>
+    <string name="world_sound_live_mixer_title">مازج الصوت المكاني المباشر</string>
+    <string name="world_sound_live_mixer_unmute_session">إلغاء كتم الجلسة</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="zero">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="one">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
@@ -4852,6 +4865,10 @@
     <string name="world_sound_parcel_video_stream_title">بث فيديو القطعة</string>
     <string name="world_sound_play_media">تشغيل الوسائط</string>
     <string name="world_sound_play_stream">مسرحية المسرح</string>
+    <string name="world_sound_radar_blip_cd">%1$s، على بُعد %2$s. انقر للتحكم السريع بمستوى الصوت والكتم.</string>
+    <string name="world_sound_radar_open_mixer">فتح المازج</string>
+    <string name="world_sound_radar_popover_close_cd">إغلاق عناصر التحكم السريعة بالصوت</string>
+    <string name="world_sound_radar_popover_hint">صوت الجلسة فقط · انقر خارجًا للإغلاق</string>
     <string name="world_sound_recent_tracks_clear">مسح السجل</string>
     <string name="world_sound_recent_tracks_clear_message">سيؤدي هذا إلى إزالة كل سجل الأغاني المحفوظ من هذا الجهاز.</string>
     <string name="world_sound_recent_tracks_clear_title">مسح المقاطع الأخيرة؟</string>

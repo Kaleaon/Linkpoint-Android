@@ -4075,6 +4075,19 @@
     </plurals>
     <string name="world_sound_explorer_title">声音浏览器</string>
     <string name="world_sound_head_tracked_spatial_audio">头部追踪空间音频</string>
+    <string name="world_sound_live_mixer_activity_high">高音量活动</string>
+    <string name="world_sound_live_mixer_activity_moderate">中等</string>
+    <string name="world_sound_live_mixer_activity_muted">已静音</string>
+    <string name="world_sound_live_mixer_activity_quiet">较低</string>
+    <string name="world_sound_live_mixer_empty">附近没有活跃的 3D 声源。</string>
+    <string name="world_sound_live_mixer_loudness_label">实时响度</string>
+    <string name="world_sound_live_mixer_mute_session">本次会话静音</string>
+    <string name="world_sound_live_mixer_muted_badge">会话已静音</string>
+    <string name="world_sound_live_mixer_reset_all">全部重置</string>
+    <string name="world_sound_live_mixer_session_note">仅在当前会话生效。永久模拟器屏蔽仍在下方声音浏览器中操作。</string>
+    <string name="world_sound_live_mixer_source_volume_cd">%1$s 的音量</string>
+    <string name="world_sound_live_mixer_title">实时空间混音器</string>
+    <string name="world_sound_live_mixer_unmute_session">取消会话静音</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="other">%1$d 个活跃声道 · 短音与 30 秒循环</item>
     </plurals>
@@ -4097,6 +4110,10 @@
     <string name="world_sound_parcel_video_stream_title">地块视频流</string>
     <string name="world_sound_play_media">播放媒体</string>
     <string name="world_sound_play_stream">播放流</string>
+    <string name="world_sound_radar_blip_cd">%1$s，距离 %2$s。点按打开快速音量与静音控制。</string>
+    <string name="world_sound_radar_open_mixer">打开混音器</string>
+    <string name="world_sound_radar_popover_close_cd">关闭快速声音控制</string>
+    <string name="world_sound_radar_popover_hint">仅限当前会话音频 · 点按外部关闭</string>
     <string name="world_sound_recent_tracks_clear">清空历史</string>
     <string name="world_sound_recent_tracks_clear_message">这将清除此设备上保存的所有歌曲历史记录。</string>
     <string name="world_sound_recent_tracks_clear_title">清空最近曲目？</string>
