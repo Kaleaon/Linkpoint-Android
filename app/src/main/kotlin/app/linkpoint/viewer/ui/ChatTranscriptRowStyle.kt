@@ -219,7 +219,7 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
         border = look.borderStroke(
             color = if (isActiveSearchMessage) colorScheme.secondary else bubbleBorder,
             width = if (isActiveSearchMessage || (look.isCommandPromptChrome && isKeywordMatch)) {
-                look.emphasisBorderWidth(look.controlBorderWidth.coerceAtLeast(2.dp))
+                look.controlBorderWidth.coerceAtLeast(2.dp)
             } else {
                 look.controlBorderWidth.coerceAtLeast(1.dp)
             },
@@ -258,7 +258,7 @@ internal fun resolveTranscriptBubbleBorder(
 
     isOutgoing -> colorScheme.primary.copy(alpha = 0.35f)
 
-    else -> colorScheme.outlineVariant.copy(alpha = 0.45f)
+    else -> colorScheme.outlineVariant
 }
 
 internal fun resolveEffectiveTranscriptBodyColor(

@@ -75,6 +75,8 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.GRIEF_GUARD_TRAY,
             ActiveWorldTool.GESTURES,
             ActiveWorldTool.TARGET_PICKER,
+            ActiveWorldTool.COMMAND_PALETTE,
+            ActiveWorldTool.LSL_BRIDGE,
         )
 
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)

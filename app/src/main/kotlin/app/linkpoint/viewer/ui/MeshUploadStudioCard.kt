@@ -24,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -45,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -280,7 +280,7 @@ private fun MeshLodTierRow(
         MeshLodSourceMode.LOAD_FROM_FILE -> stringResource(R.string.commerce_upload_mesh_lod_load_file)
     }
 
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
 
     Column(
         modifier = Modifier
@@ -635,7 +635,7 @@ private fun MeshPhysicsTabContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
     var sourceExpanded by remember { mutableStateOf(false) }
 
     val physicsSourceFieldLabel = stringResource(R.string.commerce_upload_mesh_physics_source_label)
@@ -954,7 +954,7 @@ private fun MeshOptionsTabContent(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
     val scaleText = "${LocaleFormatters.formatDecimal(meshUploadOptions.scaleMultiplier.toDouble(), decimals = 2)}x"
 
     Column(

@@ -81,6 +81,7 @@ class RezAndDeRezUiContractTest {
             "app/linkpoint/viewer/ui/InfoScreens.kt",
             "app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
+            "app/linkpoint/viewer/ui/InventoryItemActionController.kt",
         ).joinToString("\n", transform = ::readAppSource)
 
         assertTrue(
@@ -92,8 +93,11 @@ class RezAndDeRezUiContractTest {
             infoSrc.contains("testTag(\"inventory_sheet_rez_item\")"),
         )
         assertTrue(
-            "InventoryScreen must wire onRezItem to host.session.rezInventoryItemResult(item)",
+            "InventoryScreen must wire onRezItem through InventoryItemActionController to " +
+                "host.session.rezInventoryItemResult(item)",
             infoSrc.contains("onRezItem = { item ->") &&
+                infoSrc.contains("itemActionController.rezItem(item") &&
+                infoSrc.contains("gateway.rezInventoryItemResult(item)") &&
                 infoSrc.contains("host.session.rezInventoryItemResult(item)"),
         )
         assertEquals(
