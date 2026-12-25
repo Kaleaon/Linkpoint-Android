@@ -1,18 +1,23 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -21,6 +26,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -282,5 +288,122 @@ class WinampClassicShellRobolectricTest {
                 tabBounds.height >= 47.5.dp,
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun topBarAudioAndVoiceButtonsUseRetroBevelChromeAndButtonShapeOnWinampAndFlatBorderOnNonRetroPack() {
+        val host = testHost()
+        if (host.audioSettings.value.masterMuted) {
+            host.toggleMasterMute()
+        }
+        var activePackKey by mutableStateOf("winamp")
+        var capturedButtonShape: Shape? = null
+
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "cyber_ice"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                capturedButtonShape = LocalLinkpointLook.current.buttonShape
+                if (activePackKey == "winamp") {
+                    WinampClassicShell(
+                        state = makeWinampState(
+                            isWide = true,
+                            selected = NavDestination.INVENTORY,
+                        ),
+                    ) {
+                        Text("Winamp top-bar body")
+                    }
+                } else {
+                    Row {
+                        HeaderActionIcons(
+                            balance = "L$1,250",
+                            host = host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Winamp look.buttonShape must be RectangleShape", RectangleShape, capturedButtonShape)
+
+        val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+        assertTrue("Master mute button width ${muteBounds.width} must be >= 48.dp", muteBounds.width >= 47.5.dp)
+        assertTrue("Master mute button height ${muteBounds.height} must be >= 48.dp", muteBounds.height >= 47.5.dp)
+
+        val voiceBounds = composeRule.onNodeWithTag("topbar_voice_status_button").getUnclippedBoundsInRoot()
+        assertTrue("Voice status button width ${voiceBounds.width} must be >= 48.dp", voiceBounds.width >= 47.5.dp)
+        assertTrue("Voice status button height ${voiceBounds.height} must be >= 48.dp", voiceBounds.height >= 47.5.dp)
+
+        val winampMuteNode = composeRule.onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true).fetchSemanticsNode()
+        val winampMuteModifiers = winampMuteNode.layoutInfo.getModifierInfo().map { it.modifier }
+        val winampMuteBevels = winampMuteModifiers.filterIsInstance<Bevel3DFrameElement>()
+        assertEquals("Winamp topbar_master_mute_button must attach one Bevel3DFrameElement", 1, winampMuteBevels.size)
+        assertFalse("Unmuted Winamp topbar_master_mute_button must render raised bevel", winampMuteBevels.single().sunken)
+
+        // Toggle master mute and verify bevel polarity flips to sunken.
+        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").performClick()
+        composeRule.waitForIdle()
+        val mutedWinampNode = composeRule.onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true).fetchSemanticsNode()
+        val mutedWinampBevels = mutedWinampNode.layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+            .filterIsInstance<Bevel3DFrameElement>()
+        assertEquals("Muted Winamp topbar_master_mute_button must attach one Bevel3DFrameElement", 1, mutedWinampBevels.size)
+        assertTrue("Muted Winamp topbar_master_mute_button must render sunken bevel", mutedWinampBevels.single().sunken)
+        // Restore unmuted host state.
+        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").performClick()
+        composeRule.waitForIdle()
+
+        val winampVoiceNode = composeRule.onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true).fetchSemanticsNode()
+        val winampVoiceModifiers = winampVoiceNode.layoutInfo.getModifierInfo().map { it.modifier }
+        val winampVoiceBevels = winampVoiceModifiers.filterIsInstance<Bevel3DFrameElement>()
+        assertEquals("Winamp topbar_voice_status_button must attach one Bevel3DFrameElement", 1, winampVoiceBevels.size)
+        assertFalse("Idle Winamp topbar_voice_status_button must render raised bevel", winampVoiceBevels.single().sunken)
+        assertTrue(
+            "Winamp topbar_voice_status_button must not attach a flat border modifier",
+            winampVoiceModifiers.none { it.javaClass.simpleName.contains("Border") },
+        )
+
+        // Switch to non-retro pack and verify flat border is preserved without retro bevels.
+        activePackKey = "firestorm"
+        composeRule.waitForIdle()
+
+        val flatMuteModifiers = composeRule
+            .onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+        assertTrue(
+            "Non-retro topbar_master_mute_button must not attach Bevel3DFrameElement",
+            flatMuteModifiers.none { it is Bevel3DFrameElement },
+        )
+        assertTrue(
+            "Non-retro topbar_master_mute_button must keep a flat border modifier",
+            flatMuteModifiers.any { it.javaClass.simpleName.contains("Border") },
+        )
+
+        val flatVoiceModifiers = composeRule
+            .onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+        assertTrue(
+            "Non-retro topbar_voice_status_button must not attach Bevel3DFrameElement",
+            flatVoiceModifiers.none { it is Bevel3DFrameElement },
+        )
+        assertTrue(
+            "Non-retro topbar_voice_status_button must keep a flat border modifier",
+            flatVoiceModifiers.any { it.javaClass.simpleName.contains("Border") },
+        )
     }
 }
