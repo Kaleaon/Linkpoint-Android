@@ -1932,6 +1932,16 @@ class SceneStore(
     }
 
     /**
+     * If [o] is attached to an avatar (either the attachment root itself or a child prim of
+     * an attachment linkset), returns the wearing avatar [SimObject]. Returns null for avatars
+     * themselves, world objects, or attachments whose wearing avatar is not in [SceneStore].
+     */
+    fun wearingAvatar(o: SimObject): SimObject? {
+        val attachRoot = attachmentRoot(o) ?: return null
+        return objects[attachRoot.parentId]?.takeIf { it.isAvatar }
+    }
+
+    /**
      * Returns true if [o] is worn as an attachment — either carrying a non-zero
      * [SimObject.attachmentPoint] directly or descending from an avatar or an ancestor
      * with a non-zero attachment point (handling attachments that arrive before the wearing
