@@ -1,6 +1,6 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 1485,
+  "import_build_file_count": 1489,
   "included_exact_files": [
     "tools/ci/benchmark_baseline.json",
     "tools/ci/collect_as_state_allowlist.txt",
@@ -34,7 +34,6 @@
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
-    "build-logic/src/test/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
@@ -44,7 +43,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "0afb414fff3ae4a8bc8b65194d8671d6b67c58c5",
-  "tests_only_file_count": 3301,
-  "tests_only_total_files": 3302
+  "source_sha": "950fe08d8ebc6fcdedf8b68e3b753e9955043478",
+  "tests_only_file_count": 3313,
+  "tests_only_total_files": 3314
 }

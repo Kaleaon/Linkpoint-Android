@@ -170,7 +170,7 @@ class WindowPostureTest {
     }
 
     @Test
-    fun shouldUseWideNavChrome_defersBookPostureBelow840dpAndPreservesFlatAndWideTablets() {
+    fun shouldUseWideNavChrome_suppressesTabletopDefersBookBelow840dpAndPreservesFlatTablets() {
         val bookPosture =
             WindowPostureState(
                 kind = DevicePostureKind.BOOK,
@@ -187,6 +187,22 @@ class WindowPostureTest {
                 occlusionType = FoldingFeature.OcclusionType.NONE,
                 foldState = FoldingFeature.State.HALF_OPENED,
             )
+        val opaqueTabletopPosture =
+            WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(0, 440, 1024, 460),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+        val nonSeparatingTabletopPosture =
+            WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(0, 440, 720, 460),
+                isSeparating = false,
+                occlusionType = FoldingFeature.OcclusionType.NONE,
+                foldState = FoldingFeature.State.FLAT,
+            )
 
         // Flat viewports use the unified 720dp wide rail threshold.
         assertFalse(shouldUseWideNavChrome(599.9f, WindowPostureState.FLAT))
@@ -195,10 +211,19 @@ class WindowPostureTest {
         assertTrue(shouldUseWideNavChrome(720f, WindowPostureState.FLAT))
         assertTrue(shouldUseWideNavChrome(840f, WindowPostureState.FLAT))
 
-        // Tabletop foldables use the unified 720dp wide rail threshold.
-        assertFalse(shouldUseWideNavChrome(599.9f, tabletopPosture))
-        assertFalse(shouldUseWideNavChrome(719.9f, tabletopPosture))
-        assertTrue(shouldUseWideNavChrome(720f, tabletopPosture))
+        // Separating tabletop foldables always suppress the wide rail regardless of viewport width.
+        for (posture in listOf(tabletopPosture, opaqueTabletopPosture)) {
+            assertFalse(shouldUseWideNavChrome(599.9f, posture))
+            assertFalse(shouldUseWideNavChrome(719.9f, posture))
+            assertFalse(shouldUseWideNavChrome(720f, posture))
+            assertFalse(shouldUseWideNavChrome(840f, posture))
+            assertFalse(shouldUseWideNavChrome(1024f, posture))
+            assertFalse(shouldUseWideNavChrome(1440f, posture))
+        }
+
+        // Non-separating tabletop features are not active tabletop postures and keep flat thresholds.
+        assertFalse(nonSeparatingTabletopPosture.isTabletop)
+        assertTrue(shouldUseWideNavChrome(720f, nonSeparatingTabletopPosture))
 
         // Book-posture foldables below 840dp defer the wide rail to compact bottom navigation.
         assertFalse(shouldUseWideNavChrome(600f, bookPosture))
@@ -207,9 +232,12 @@ class WindowPostureTest {
         assertTrue(shouldUseWideNavChrome(840f, bookPosture))
         assertTrue(shouldUseWideNavChrome(1024f, bookPosture))
 
-        // classifyLinkpointWindowClass.useWideRail delegates to the same book deferral rule.
+        // classifyLinkpointWindowClass.useWideRail delegates to the same book and tabletop rules.
         assertFalse(classifyLinkpointWindowClass(widthDp = 720f, heightDp = 900f, posture = bookPosture).useWideRail)
         assertTrue(classifyLinkpointWindowClass(widthDp = 840f, heightDp = 900f, posture = bookPosture).useWideRail)
+        val wideTabletopClass = classifyLinkpointWindowClass(widthDp = 1024f, heightDp = 800f, posture = tabletopPosture)
+        assertFalse(wideTabletopClass.useWideRail)
+        assertEquals(SplitCockpitMode.TABLETOP, wideTabletopClass.splitMode)
     }
 
     @Test
