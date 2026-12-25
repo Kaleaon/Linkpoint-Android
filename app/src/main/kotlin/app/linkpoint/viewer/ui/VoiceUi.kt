@@ -565,7 +565,7 @@ fun IncomingVoiceCallBanner(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.primary.copy(alpha = 0.5f),
+        borderColor = cs.primary,
         modifier = modifier
             .fillMaxWidth()
             .testTag("voice_incoming_call_banner"),
@@ -659,7 +659,7 @@ fun IncomingVoiceCallBanner(
                     enabled = !busy,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                    border = LocalLinkpointLook.current.borderStroke(cs.error.copy(alpha = 0.6f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.error),
                     contentPadding = actionButtonPadding,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -847,7 +847,7 @@ internal fun VoiceAudioFocusSuspendedBanner(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.tertiary.copy(alpha = 0.6f),
+        borderColor = cs.tertiary,
         modifier = modifier
             .fillMaxWidth()
             .testTag("voice_audio_focus_suspended_banner"),
@@ -1754,7 +1754,7 @@ private fun ParticipantMixerRow(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
         shape = MaterialTheme.shapes.small,
-        borderColor = if (participant.speaking) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant,
+        borderColor = if (participant.speaking) cs.primary else cs.outlineVariant,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -2229,9 +2229,9 @@ fun ChatVoiceBar(
         else -> cs.surfaceContainerHigh
     }
     val modeBorderColor = when {
-        moderatorMuted -> cs.error.copy(alpha = 0.6f)
-        mode == ChatVoiceMode.PTT_READY -> cs.secondary.copy(alpha = 0.45f)
-        mode == ChatVoiceMode.SPEAKING -> cs.primary.copy(alpha = 0.5f)
+        moderatorMuted -> cs.error
+        mode == ChatVoiceMode.PTT_READY -> cs.secondary
+        mode == ChatVoiceMode.SPEAKING -> cs.primary
         else -> cs.outlineVariant
     }
     val modeIcon = when {

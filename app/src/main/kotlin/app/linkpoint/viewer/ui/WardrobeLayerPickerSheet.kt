@@ -114,6 +114,7 @@ fun WardrobeLayerPickerSheet(
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
+    val unnamedItemLabel = stringResource(R.string.bom_wardrobe_unnamed_item)
     var candidates by remember { mutableStateOf<List<InventoryWardrobeCandidate>>(emptyList()) }
     var hasLoadedCandidates by remember { mutableStateOf(false) }
     var lastAsyncQuery by remember { mutableStateOf(searchQuery) }
@@ -127,6 +128,7 @@ fun WardrobeLayerPickerSheet(
         searchQuery,
         activeLocaleTags,
         defaultLocale,
+        unnamedItemLabel,
         filterDispatcher,
     ) {
         // Claim the generation up front so an older in-flight filter can
@@ -158,6 +160,8 @@ fun WardrobeLayerPickerSheet(
                 query = searchQuery,
                 dispatcher = filterDispatcher,
                 locale = defaultLocale,
+                slotLabelResolver = { slot -> context.getString(slot.labelRes()) },
+                unnamedItemLabel = unnamedItemLabel,
             )
         }
         if (filterGeneration.get() == generation) {
@@ -399,7 +403,7 @@ private fun WardrobeCandidateRow(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = if (candidate.isAlreadyWorn) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant),
+        border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary else cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
@@ -419,7 +423,7 @@ private fun WardrobeCandidateRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${candidate.typeBadgeLabel} · ${candidate.folderBreadcrumb}",
+                        text = "${stringResource(candidate.typeBadgeLabelRes)} · ${candidate.folderBreadcrumb}",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
