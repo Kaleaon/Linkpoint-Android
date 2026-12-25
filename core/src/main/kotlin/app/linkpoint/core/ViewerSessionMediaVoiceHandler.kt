@@ -1579,6 +1579,7 @@ internal class ViewerSessionMediaVoiceHandler(
             _knownGroupNames.value = emptyMap()
             clearLandStatState()
             _offers.value = emptyList()
+            _resolvedLures.value = emptyList()
             _dialogs.value = emptyList()
             _scriptDebugState.value = scriptDebugStore.clearAll()
             overheadChatBuffer.clear()

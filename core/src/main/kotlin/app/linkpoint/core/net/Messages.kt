@@ -892,7 +892,31 @@ object Messages {
         return x
     }
 
+    /** Default foreground simulator UDP bandwidth cap in kbps (matches sum of [DEFAULT_THROTTLE]). */
+    const val DEFAULT_MAX_BANDWIDTH_KBPS = 1_500
+
+    /** Minimum user-configurable foreground simulator UDP bandwidth cap in kbps. */
+    const val MIN_MAX_BANDWIDTH_KBPS = 500
+
+    /** Maximum user-configurable foreground simulator UDP bandwidth cap in kbps. */
+    const val MAX_MAX_BANDWIDTH_KBPS = 10_000
+
+    /** Canonical foreground UDP bandwidth cap presets in kbps exposed in Connection settings. */
+    val BANDWIDTH_CAP_PRESETS_KBPS = listOf(500, 1_500, 3_000, 10_000)
+
     val DEFAULT_THROTTLE = listOf(150_000f, 170_000f, 34_000f, 34_000f, 446_000f, 446_000f, 220_000f)
+
+    /**
+     * Scales the seven [DEFAULT_THROTTLE] channels (resend, land, wind, cloud, task, texture,
+     * asset) proportionally to [maxBandwidthKbps], clamped to
+     * [MIN_MAX_BANDWIDTH_KBPS]..[MAX_MAX_BANDWIDTH_KBPS].
+     */
+    fun throttleForMaxBandwidthKbps(maxBandwidthKbps: Int): List<Float> {
+        val clamped = maxBandwidthKbps.coerceIn(MIN_MAX_BANDWIDTH_KBPS, MAX_MAX_BANDWIDTH_KBPS)
+        if (clamped == DEFAULT_MAX_BANDWIDTH_KBPS) return DEFAULT_THROTTLE
+        val scale = clamped.toFloat() / DEFAULT_MAX_BANDWIDTH_KBPS.toFloat()
+        return DEFAULT_THROTTLE.map { it * scale }
+    }
 
     /**
      * Low-bandwidth background throttle (58,000 bits/s aggregate vs. 1,500,000 bits/s foreground)

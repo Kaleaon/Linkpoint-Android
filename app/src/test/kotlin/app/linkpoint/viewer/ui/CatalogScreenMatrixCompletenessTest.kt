@@ -199,8 +199,8 @@ class CatalogScreenMatrixCompletenessTest {
             catalog.screens.size,
         )
         assertEquals(
-            "Expected 21 Android-only screens in androidUnmodeledScreens",
-            21,
+            "Expected 22 Android-only screens in androidUnmodeledScreens",
+            22,
             catalog.androidUnmodeledScreens.size,
         )
         assertEquals(

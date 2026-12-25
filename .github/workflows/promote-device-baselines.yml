@@ -13,6 +13,7 @@ on:
         default: 'emulator-and-profile'
         type: choice
         options:
+          - emulator-macrobenchmark
           - emulator
           - profile
           - emulator-and-profile
@@ -55,22 +56,139 @@ permissions:
   contents: read
 
 concurrency:
-  group: promote-device-baselines-${{ github.ref }}-${{ inputs.scope || 'emulator-and-profile' }}
+  group: promote-device-baselines-${{ github.ref }}-${{ github.event_name == 'schedule' && 'schedule' || inputs.scope || 'emulator-and-profile' }}
   cancel-in-progress: false
 
 jobs:
-  collect-candidates:
-    name: Collect & Strictly Validate Candidate Artifacts
+  resolve-scopes:
+    name: Resolve Staged Promotion Scopes
     if: >-
       github.repository == 'Kaleaon/Linkpoint-Android' &&
       github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
     outputs:
-      scope: ${{ steps.resolve-scope.outputs.scope }}
+      scopes: ${{ steps.resolve-scopes.outputs.scopes }}
+      has_scopes: ${{ steps.resolve-scopes.outputs.has_scopes }}
+    steps:
+      - name: Resolve promotion scopes
+        id: resolve-scopes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SCOPE: ${{ inputs.scope || 'emulator-and-profile' }}
+        run: |
+          set -euo pipefail
+
+          has_verified_candidate() {
+            local workflow_file="$1"
+            local artifact_prefix="$2"
+            local run_id run_json workflow_json workflow_id attempt head_sha
+
+            run_id="$(gh run list \
+              --repo "${REPO}" \
+              --workflow "${workflow_file}" \
+              --branch main \
+              --status success \
+              --limit 1 \
+              --json databaseId \
+              --jq '.[0].databaseId // ""')"
+            if [ -z "${run_id}" ]; then
+              return 1
+            fi
+
+            run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")"
+            workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}")"
+            workflow_id="$(jq -er '.id' <<< "${workflow_json}")"
+            if ! jq -e --arg repo "${REPO}" --arg file "${workflow_file}" \
+              --argjson workflow_id "${workflow_id}" \
+              --arg run_id "${run_id}" '
+                (.id|tostring) == $run_id and
+                .workflow_id == $workflow_id and
+                (.path|split("@")[0]) == (".github/workflows/" + $file) and
+                .repository.full_name == $repo and .head_repository.full_name == $repo and
+                .head_branch == "main" and .status == "completed" and .conclusion == "success" and
+                (.event == "schedule" or .event == "workflow_dispatch") and
+                (.head_sha|test("^[0-9a-f]{40}$"))
+              ' <<< "${run_json}" >/dev/null; then
+              return 1
+            fi
+
+            attempt="$(jq -er '.run_attempt' <<< "${run_json}")"
+            head_sha="$(jq -er '.head_sha' <<< "${run_json}")"
+            if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
+              return 1
+            fi
+
+            gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100" | jq -es \
+              --arg name "${artifact_prefix}${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
+                [.[].artifacts[] | select(.name == $name)] |
+                length == 1 and
+                .[0].expired == false and
+                (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
+                (.[0].workflow_run.id|tostring) == $run_id and
+                .[0].workflow_run.head_sha == $sha
+              ' >/dev/null
+          }
+
+          if [ "${EVENT_NAME}" = "schedule" ]; then
+            SCOPES=()
+            if has_verified_candidate "macrobenchmark-baseline-refresh.yml" "macrobenchmark-baseline-candidate-"; then
+              SCOPES+=("emulator-macrobenchmark")
+            else
+              echo "::notice::Skipping scheduled 'emulator-macrobenchmark' promotion: no verified main candidate artifact found."
+            fi
+
+            if has_verified_candidate "physical-device-lab.yml" "physical-lab-macrobenchmark-reports-"; then
+              SCOPES+=("physical")
+            else
+              echo "::notice::Skipping scheduled 'physical' promotion: no verified main candidate artifact found."
+            fi
+
+            if [ "${#SCOPES[@]}" -eq 0 ]; then
+              echo "scopes=[]" >> "${GITHUB_OUTPUT}"
+              echo "has_scopes=false" >> "${GITHUB_OUTPUT}"
+              echo "No verified macrobenchmark candidate artifacts found on main for scheduled promotion." >> "${GITHUB_STEP_SUMMARY}"
+            else
+              SCOPES_JSON="$(printf '%s\n' "${SCOPES[@]}" | jq -R . | jq -cs .)"
+              echo "scopes=${SCOPES_JSON}" >> "${GITHUB_OUTPUT}"
+              echo "has_scopes=true" >> "${GITHUB_OUTPUT}"
+            fi
+          else
+            SCOPE="${INPUT_SCOPE}"
+            case "${SCOPE}" in
+              emulator-macrobenchmark|emulator|profile|emulator-and-profile|physical|all) ;;
+              *)
+                echo "::error::Invalid promotion scope '${SCOPE}'."
+                exit 1
+                ;;
+            esac
+            SCOPES_JSON="$(jq -cn --arg s "${SCOPE}" '[$s]')"
+            echo "scopes=${SCOPES_JSON}" >> "${GITHUB_OUTPUT}"
+            echo "has_scopes=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+  collect-candidates:
+    name: Collect & Strictly Validate Candidate Artifacts (${{ matrix.scope }})
+    needs: [resolve-scopes]
+    if: >-
+      success() &&
+      needs.resolve-scopes.outputs.has_scopes == 'true' &&
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJson(needs.resolve-scopes.outputs.scopes) }}
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,32 +196,11 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Resolve staged promotion scope
-        id: resolve-scope
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_SCOPE: ${{ inputs.scope || 'emulator-and-profile' }}
-        run: |
-          set -euo pipefail
-          if [ "${EVENT_NAME}" = "schedule" ]; then
-            SCOPE="emulator-and-profile"
-          else
-            SCOPE="${INPUT_SCOPE}"
-          fi
-          case "${SCOPE}" in
-            emulator|profile|emulator-and-profile|physical|all) ;;
-            *)
-              echo "::error::Invalid promotion scope '${SCOPE}'."
-              exit 1
-              ;;
-          esac
-          echo "scope=${SCOPE}" >> "${GITHUB_OUTPUT}"
-
       - name: Download verified refresh workflow artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SCOPE: ${{ steps.resolve-scope.outputs.scope }}
+          SCOPE: ${{ matrix.scope }}
           MACROBENCHMARK_RUN_ID: ${{ inputs.macrobenchmark_run_id }}
           PSS_SOAK_RUN_ID: ${{ inputs.pss_soak_run_id }}
           THERMAL_STABILITY_RUN_ID: ${{ inputs.thermal_stability_run_id }}
@@ -223,8 +320,11 @@ jobs:
             rm -f "${archive}"
           }
 
-          if [ "${SCOPE}" = "emulator" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
+          if [ "${SCOPE}" = "emulator-macrobenchmark" ] || [ "${SCOPE}" = "emulator" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
             download_latest_artifact "macrobenchmark-baseline-refresh.yml" "${MACROBENCHMARK_RUN_ID}" "macrobenchmark-baseline-candidate-" "macrobenchmark"
+          fi
+
+          if [ "${SCOPE}" = "emulator" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
             download_latest_artifact "pss-soak-baseline-refresh.yml" "${PSS_SOAK_RUN_ID}" "pss-soak-baseline-candidate-" "pss-soak"
             download_latest_artifact "thermal-stability-baseline-refresh.yml" "${THERMAL_STABILITY_RUN_ID}" "thermal-stability-baseline-candidate-" "thermal-stability"
           fi
@@ -239,7 +339,7 @@ jobs:
 
       - name: Strictly validate candidate artifacts (dry-run)
         env:
-          SCOPE: ${{ steps.resolve-scope.outputs.scope }}
+          SCOPE: ${{ matrix.scope }}
         run: |
           set -euo pipefail
           python3 tools/ci/promote_device_baselines.py \
@@ -252,22 +352,27 @@ jobs:
       - name: Upload validated promotion candidate bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: promotion-candidates-${{ github.run_id }}
+          name: promotion-candidates-${{ github.run_id }}-${{ matrix.scope }}
           path: build/reports/promotion-candidates/**
           if-no-files-found: error
           retention-days: 1
           overwrite: true
 
   open-promotion-pr:
-    name: Open Device Baseline Promotion Pull Request
-    needs: [collect-candidates]
+    name: Open Device Baseline Promotion Pull Request (${{ matrix.scope }})
+    needs: [resolve-scopes, collect-candidates]
     if: >-
       success() &&
+      needs.resolve-scopes.outputs.has_scopes == 'true' &&
       github.repository == 'Kaleaon/Linkpoint-Android' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || inputs.dry_run != true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJson(needs.resolve-scopes.outputs.scopes) }}
     permissions:
       contents: write
       pull-requests: write
@@ -281,13 +386,13 @@ jobs:
       - name: Download validated promotion candidate bundle
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: promotion-candidates-${{ github.run_id }}
+          name: promotion-candidates-${{ github.run_id }}-${{ matrix.scope }}
           path: build/reports/promotion-candidates
 
       - name: Stage calibrated baselines, profiles, and one-way CI ratchets
         id: promote
         env:
-          SCOPE: ${{ needs.collect-candidates.outputs.scope }}
+          SCOPE: ${{ matrix.scope }}
         run: |
           set -euo pipefail
           python3 tools/ci/promote_device_baselines.py \
@@ -306,7 +411,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SCOPE: ${{ needs.collect-candidates.outputs.scope }}
+          SCOPE: ${{ matrix.scope }}
         run: |
           set -euo pipefail
           BRANCH="chore/promote-device-baselines-${SCOPE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
