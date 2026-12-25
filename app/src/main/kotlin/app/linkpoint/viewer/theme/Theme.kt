@@ -1613,6 +1613,7 @@ fun LinkpointTheme(
     glassEffectsEnabled: Boolean = true,
     decorativeMotionAllowed: Boolean = true,
     largeTypeEnabled: Boolean = false,
+    compactDensityEnabled: Boolean = false,
     uiEffectsState: UiEffectsState? = null,
     content: @Composable () -> Unit,
 ) {
@@ -1680,6 +1681,7 @@ fun LinkpointTheme(
         effectivePalette.effects,
         effectivePalette.desktopAdaptation,
         layout.key,
+        compactDensityEnabled,
     ) {
         LookResolver.resolve(
             layout = layout,
@@ -1687,6 +1689,7 @@ fun LinkpointTheme(
             extra = extra,
             paletteEffects = effectivePalette.effects,
             paletteDesktopAdaptation = effectivePalette.desktopAdaptation,
+            compactDensityEnabled = compactDensityEnabled,
         )
     }
     val effectiveGlassEffectsEnabled = if (uiEffectsState != null) {

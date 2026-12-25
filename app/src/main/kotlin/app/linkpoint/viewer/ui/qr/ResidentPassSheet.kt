@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui.qr
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -57,7 +56,6 @@ private val REQUEST_LINDEN_PRESET_AMOUNTS: List<Int> = listOf(50, 100, 250)
  * modules, hides NFC write controls when [nfcAvailabilityChecker] reports NFC unavailable, and
  * never embeds credentials or session tokens.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResidentPassSheet(
     agentId: UUID,
