@@ -450,6 +450,10 @@ internal fun PostUnpackTriageSheet(
                                                 trashItemIds = allTrashIds,
                                                 executor = activeUndoExecutor,
                                                 undoCoordinator = host.inventoryUndoCoordinator,
+                                                failureMessage = { error ->
+                                                    error?.toUserFacingError(host.app, R.string.world_action_error_request_failed)
+                                                        ?: host.app.getString(R.string.world_action_error_request_failed)
+                                                },
                                             )
                                             if (!result.hasChanges && (result.failedCount > 0 || result.failureDetails.isNotEmpty())) {
                                                 errorMessage = result.failureDetails.joinToString("\n").ifBlank {
@@ -461,8 +465,7 @@ internal fun PostUnpackTriageSheet(
                                         } catch (err: CancellationException) {
                                             throw err
                                         } catch (err: Exception) {
-                                            errorMessage = err.message?.takeIf { it.isNotBlank() }
-                                                ?: host.app.getString(R.string.world_action_error_request_failed)
+                                            errorMessage = err.toUserFacingError(host.app, R.string.world_action_error_request_failed)
                                         } finally {
                                             isApplying = false
                                         }

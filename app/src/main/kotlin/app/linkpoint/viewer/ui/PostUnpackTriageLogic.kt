@@ -267,6 +267,7 @@ internal object PostUnpackTriageLogic {
         trashItemIds: Collection<UUID>,
         executor: InventoryUndoExecutor,
         undoCoordinator: InventoryUndoCoordinator,
+        failureMessage: (Throwable?) -> String = { "Could not complete inventory request." },
     ): TriageBatchExecutionResult {
         val subCommands = ArrayList<InventoryUndoCommand>()
         var movedFolders = 0
@@ -302,8 +303,7 @@ internal object PostUnpackTriageLogic {
             } catch (err: Exception) {
                 failedCount += 1
                 errors.add(
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move \"${single.name}\" to Trash.",
+                    failureMessage(err),
                 )
             }
         } else if (validTrashItems.size > 1) {
@@ -314,7 +314,7 @@ internal object PostUnpackTriageLogic {
                 )
                 trashedCount += bulk.succeeded
                 failedCount += bulk.failed
-                errors.addAll(bulk.errors)
+                if (bulk.failed > 0) errors.add(failureMessage(null))
                 val failedSet = bulk.failedIds
                 val succeededEntries = validTrashItems
                     .filter { it.id !in failedSet }
@@ -335,8 +335,7 @@ internal object PostUnpackTriageLogic {
             } catch (err: Exception) {
                 failedCount += validTrashItems.size
                 errors.add(
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move selected items to Trash.",
+                    failureMessage(err),
                 )
             }
         }
@@ -385,8 +384,7 @@ internal object PostUnpackTriageLogic {
                 } catch (err: Exception) {
                     failedCount += 1
                     errors.add(
-                        err.message?.takeIf { it.isNotBlank() }
-                            ?: "Could not move folder \"${folder.name}\".",
+                        failureMessage(err),
                     )
                 }
             }
@@ -419,6 +417,7 @@ internal object PostUnpackTriageLogic {
         destinationFolderId: UUID,
         executor: InventoryUndoExecutor,
         undoCoordinator: InventoryUndoCoordinator,
+        failureMessage: (Throwable?) -> String = { "Could not complete inventory request." },
     ): TriageBatchExecutionResult {
         val eligible = ArrayList<InventoryFolder>()
         var precheckFailed = 0
@@ -485,10 +484,7 @@ internal object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
-                val allErrors = precheckErrors + (
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move folder \"${single.name}\"."
-                    )
+                val allErrors = precheckErrors + failureMessage(err)
                 TriageBatchExecutionResult(
                     movedFolderCount = 0,
                     failedCount = precheckFailed + 1,
@@ -527,16 +523,15 @@ internal object PostUnpackTriageLogic {
                 TriageBatchExecutionResult(
                     movedFolderCount = bulk.succeeded,
                     failedCount = precheckFailed + bulk.failed,
-                    failureDetails = normalizeFailureDetails(precheckErrors + bulk.errors),
+                    failureDetails = normalizeFailureDetails(
+                        precheckErrors + if (bulk.failed > 0) listOf(failureMessage(null)) else emptyList(),
+                    ),
                     recordedUndoCommand = command,
                 )
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
-                val allErrors = precheckErrors + (
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move selected folders."
-                    )
+                val allErrors = precheckErrors + failureMessage(err)
                 TriageBatchExecutionResult(
                     movedFolderCount = 0,
                     failedCount = precheckFailed + eligible.size,
@@ -555,6 +550,7 @@ internal object PostUnpackTriageLogic {
         folderIds: Collection<UUID>,
         executor: InventoryUndoExecutor,
         undoCoordinator: InventoryUndoCoordinator,
+        failureMessage: (Throwable?) -> String = { "Could not complete inventory request." },
     ): TriageBatchExecutionResult {
         val eligible = ArrayList<InventoryFolder>()
         var precheckFailed = 0
@@ -607,10 +603,7 @@ internal object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
-                val allErrors = precheckErrors + (
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move folder \"${single.name}\" to Trash."
-                    )
+                val allErrors = precheckErrors + failureMessage(err)
                 TriageBatchExecutionResult(
                     trashedCount = 0,
                     failedCount = precheckFailed + 1,
@@ -644,16 +637,15 @@ internal object PostUnpackTriageLogic {
                 TriageBatchExecutionResult(
                     trashedCount = bulk.succeeded,
                     failedCount = precheckFailed + bulk.failed,
-                    failureDetails = normalizeFailureDetails(precheckErrors + bulk.errors),
+                    failureDetails = normalizeFailureDetails(
+                        precheckErrors + if (bulk.failed > 0) listOf(failureMessage(null)) else emptyList(),
+                    ),
                     recordedUndoCommand = command,
                 )
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
-                val allErrors = precheckErrors + (
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move selected folders to Trash."
-                    )
+                val allErrors = precheckErrors + failureMessage(err)
                 TriageBatchExecutionResult(
                     trashedCount = 0,
                     failedCount = precheckFailed + eligible.size,
