@@ -7476,5 +7476,42 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertNotIn('BRANCH_UPDATE_TOKEN="${GITHUB_TOKEN', run_script)
 
 
+class RefreshCredentialVerificationTest(unittest.TestCase):
+    def test_exact_repository_positive_write_permission_is_required(self) -> None:
+        client = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="dummy-token")
+        valid = {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": True}}
+        with mock.patch.object(client, "_request_json", return_value=valid) as request:
+            client.verify_repository_access()
+            request.assert_called_once_with("GET", "https://api.github.com/repos/Kaleaon/Linkpoint-Android")
+        for payload in (
+            {"full_name": "Other/Linkpoint-Android", "permissions": {"push": True}},
+            {"full_name": "Kaleaon/Other", "permissions": {"push": True}},
+            {"full_name": "Kaleaon/Linkpoint-Android"},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": False}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": None}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": "true"}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": 1}},
+        ):
+            with self.subTest(payload=payload), mock.patch.object(client, "_request_json", return_value=payload):
+                with self.assertRaises(RuntimeError):
+                    client.verify_repository_access()
+
+    def test_preflight_never_uses_job_credential_or_logs_api_response(self) -> None:
+        args = ["--repo", "Kaleaon/Linkpoint-Android", "--verify-refresh-token"]
+        for env in ({"GH_TOKEN": "dummy-job"}, {"GH_TOKEN": "dummy-job", "BRANCH_UPDATE_TOKEN": "dummy-job"}):
+            with mock.patch.dict(audit.os.environ, env, clear=True), mock.patch.object(audit, "GitHubClient") as client:
+                self.assertEqual(audit.main(args), 1)
+                client.assert_not_called()
+        with (
+            mock.patch.dict(audit.os.environ, {"GH_TOKEN": "dummy-job", "BRANCH_UPDATE_TOKEN": "dummy-distinct"}, clear=True),
+            mock.patch.object(audit.GitHubClient, "verify_repository_access", side_effect=RuntimeError("dummy-response-body")),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            self.assertEqual(audit.main(args), 1)
+            self.assertNotIn("dummy-response-body", err.getvalue())
+            self.assertNotIn("dummy-distinct", err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

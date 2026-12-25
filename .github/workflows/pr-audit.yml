@@ -147,6 +147,17 @@ jobs:
           export BRANCH_UPDATE_TOKEN
           export BRANCH_UPDATE_TOKEN_SOURCE
 
+          if [ -n "${BRANCH_UPDATE_TOKEN:-}" ] &&
+             ! python3 tools/ci/audit_open_prs.py \
+               --repo "${GITHUB_REPOSITORY}" \
+               --branch-update-token-source "${BRANCH_UPDATE_TOKEN_SOURCE}" \
+               --verify-refresh-token; then
+            echo "::warning::Dedicated branch-update credential failed exact repository/write verification; refreshes disabled."
+            BRANCH_UPDATE_TOKEN=""
+            BRANCH_UPDATE_TOKEN_SOURCE="unset"
+            export BRANCH_UPDATE_TOKEN BRANCH_UPDATE_TOKEN_SOURCE
+          fi
+
           if [ -z "${BRANCH_UPDATE_TOKEN:-}" ]; then
             echo "::warning::BRANCH_UPDATE_TOKEN is unset (checked GitHub App token, BRANCH_UPDATE_TOKEN, and PR_AUTOMATION_TOKEN); automated update-branch refreshes are skipped (failing closed to prevent GITHUB_TOKEN from suppressing pull_request checks). Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY, BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
             if [ "${INPUT_RECOVER_STALLED:-false}" = "true" ]; then

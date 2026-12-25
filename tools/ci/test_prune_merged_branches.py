@@ -2583,7 +2583,15 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn('MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-250}"', hygiene_wf)
         self.assertIn('CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-2}"', hygiene_wf)
         self.assertIn('ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-archive/post-merge/}"', hygiene_wf)
-        self.assertIn("PR_CREATE_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}", hygiene_wf)
+        self.assertIn("PR_CREATE_TOKEN: ${{ steps.app-token.outputs.token || secrets.PR_AUTOMATION_TOKEN }}", hygiene_wf)
+        self.assertIn("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", hygiene_wf)
+        self.assertIn("ref: ${{ github.event.repository.default_branch }}", hygiene_wf)
+        self.assertIn("persist-credentials: false", hygiene_wf)
+        self.assertRegex(hygiene_wf, r"actions/create-github-app-token@[0-9a-f]{40}")
+        self.assertIn("--verify-refresh-token", hygiene_wf)
+        self.assertIn("refusing branch reconciliation", hygiene_wf)
+        self.assertIn('GIT_ASKPASS="${ASKPASS_FILE}"', hygiene_wf)
+        self.assertIn("GIT_TERMINAL_PROMPT=0", hygiene_wf)
         self.assertNotIn("secrets.PR_AUTOMATION_TOKEN || github.token", hygiene_wf)
 
     def test_lowered_commit_threshold_and_age_based_expiry(self) -> None:
@@ -4130,7 +4138,7 @@ class PruneMergedBranchesTest(unittest.TestCase):
         finally:
             os.chdir(orig_cwd)
 
-    def test_git_auth_config_args_resets_inherited_extraheader_before_token_auth(self) -> None:
+    def test_git_auth_environment_resets_inherited_extraheader_without_token_in_argv(self) -> None:
         base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         work = base / "work"
         work.mkdir()
@@ -4140,34 +4148,43 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self._git(work, "remote", "add", "ssh-origin", "git@github.com:Kaleaon/Linkpoint-Android.git")
         self._git(work, "remote", "add", "local-origin", str(base / "local.git"))
 
-        expected_basic = base64.b64encode(b"x-access-token:ghs_secret_token").decode("ascii")
-        self.assertEqual(
-            prune_merged_branches._git_auth_config_args("origin", "ghs_secret_token", cwd=work),
-            [
-                "-c",
-                "http.https://github.com/.extraheader=",
-                "-c",
-                f"http.https://github.com/.extraheader=AUTHORIZATION: basic {expected_basic}",
-            ],
-        )
-        self.assertEqual(
-            prune_merged_branches._git_auth_config_args("ghe", "ghs_secret_token", cwd=work),
-            [
-                "-c",
-                "http.https://ghe.example.com:8443/.extraheader=",
-                "-c",
-                f"http.https://ghe.example.com:8443/.extraheader=AUTHORIZATION: basic {expected_basic}",
-            ],
-        )
+        dummy = "dummy-token"
+        expected_basic = base64.b64encode(b"x-access-token:dummy-token").decode("ascii")
+        inherited = {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "credential.helper",
+            "GIT_CONFIG_VALUE_0": "",
+            "GIT_TRACE_CURL": "1",
+        }
+        with mock.patch.dict(os.environ, inherited):
+            for remote, host in (("origin", "github.com"), ("ghe", "ghe.example.com:8443")):
+                env = prune_merged_branches._git_auth_environment(remote, dummy, cwd=work)
+                self.assertIsNotNone(env)
+                self.assertEqual(env["GIT_CONFIG_COUNT"], "3")
+                self.assertEqual(env["GIT_CONFIG_KEY_0"], "credential.helper")
+                self.assertEqual(env["GIT_CONFIG_KEY_1"], f"http.https://{host}/.extraheader")
+                self.assertEqual(env["GIT_CONFIG_VALUE_1"], "")
+                self.assertEqual(env["GIT_CONFIG_KEY_2"], f"http.https://{host}/.extraheader")
+                self.assertEqual(env["GIT_CONFIG_VALUE_2"], f"AUTHORIZATION: basic {expected_basic}")
+                self.assertNotIn("GIT_TRACE_CURL", env)
+            self.assertEqual(os.environ["GIT_CONFIG_COUNT"], "1")
+            self.assertEqual(os.environ["GIT_TRACE_CURL"], "1")
 
-        # Empty or None tokens preserve inherited checkout credentials.
-        self.assertEqual(prune_merged_branches._git_auth_config_args("origin", None, cwd=work), [])
-        self.assertEqual(prune_merged_branches._git_auth_config_args("origin", "", cwd=work), [])
+        for remote, token in (("origin", None), ("origin", ""), ("ssh-origin", dummy), ("local-origin", dummy), ("missing", dummy)):
+            self.assertIsNone(prune_merged_branches._git_auth_environment(remote, token, cwd=work))
 
-        # Non-HTTPS remotes and missing remotes return no extraheader config overrides.
-        self.assertEqual(prune_merged_branches._git_auth_config_args("ssh-origin", "ghs_secret_token", cwd=work), [])
-        self.assertEqual(prune_merged_branches._git_auth_config_args("local-origin", "ghs_secret_token", cwd=work), [])
-        self.assertEqual(prune_merged_branches._git_auth_config_args("missing", "ghs_secret_token", cwd=work), [])
+        result = subprocess.CompletedProcess([], 0, "", "")
+        with (
+            mock.patch.object(prune_merged_branches, "_git_auth_environment", return_value={"DUMMY": "credential"}) as auth,
+            mock.patch.object(prune_merged_branches, "run_git", return_value=result) as run,
+        ):
+            prune_merged_branches.push_recovery_branch("origin", "a" * 40, "follow-up/test", token=dummy, cwd=work)
+            auth.assert_called_once_with("origin", dummy, cwd=work)
+            run.assert_called_once_with(
+                ["push", "origin", f"{'a' * 40}:refs/heads/follow-up/test"],
+                cwd=work,
+                env={"DUMMY": "credential"},
+            )
 
 
 if __name__ == "__main__":

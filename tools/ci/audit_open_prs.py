@@ -2755,6 +2755,18 @@ class GitHubClient:
             raise GitHubGraphQLError(result["errors"])
         return result.get("data") or {}
 
+    def verify_repository_access(self) -> None:
+        """Read-only preflight; unknown or nonpositive write permission fails closed."""
+        result = self._request_json("GET", f"{self.api_base}/repos/{self.owner}/{self.name}")
+        if not isinstance(result, dict):
+            raise RuntimeError("Unexpected repository verification response.")
+        full_name = result.get("full_name")
+        if not isinstance(full_name, str) or full_name.casefold() != self.repo.casefold():
+            raise RuntimeError("Repository identity did not match the requested repository.")
+        permissions = result.get("permissions")
+        if not isinstance(permissions, dict) or permissions.get("push") is not True:
+            raise RuntimeError("Repository did not report explicit push/write permission.")
+
     def _paginate_pr_connection(
         self,
         pr_id: str,
@@ -4451,6 +4463,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Exit with status 1 after completing the audit if no non-GITHUB_TOKEN refresh credential is configured.",
     )
     parser.add_argument(
+        "--verify-refresh-token",
+        action="store_true",
+        help="Read-only check of explicit repository write permission on a non-GITHUB_TOKEN refresh credential.",
+    )
+    parser.add_argument(
         "--no-close-superseded",
         action="store_false",
         dest="close_superseded",
@@ -4515,6 +4532,23 @@ def resolve_branch_update_token(
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.verify_refresh_token:
+        branch_token, _source = resolve_branch_update_token(
+            os.environ,
+            gh_token=os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or "",
+            explicit_source=args.branch_update_token_source,
+        )
+        if not branch_token:
+            print("audit_open_prs error: no dedicated refresh credential configured.", file=sys.stderr)
+            return 1
+        try:
+            GitHubClient(repo=args.repo, token=branch_token).verify_repository_access()
+        except Exception:
+            # Never include upstream response bodies or credentials in verification logs.
+            print("audit_open_prs error: unable to verify exact repository and explicit write permission.", file=sys.stderr)
+            return 1
+        print("[audit_open_prs] Verified dedicated refresh credential repository/write permission.")
+        return 0
     raw_sensitive_paths = (
         Path(args.sensitive_paths)
         if args.sensitive_paths
