@@ -96,6 +96,56 @@ def strip_kotlin_comments(source: str) -> str:
     return _KOTLIN_TOKEN_RE.sub(_replace, source)
 
 
+# Kotlin rewrites `needle in source` to `source.contains(needle)`. Count literal
+# membership checks inside Boolean assertions, but not loops, comments,
+# quoted examples, or unrelated non-literal enum/list membership.
+_ASSERT_CALL_RE = re.compile(r"\b(?:assertTrue|assertFalse|assert)\s*\(")
+_LITERAL_MEMBERSHIP_RE = re.compile(r'""\s*!?\bin\s+([A-Za-z_]\w*)')
+_LOCAL_DECL_RE = re.compile(r"\b(val|var)\s+([A-Za-z_]\w*)\s*(?::[^=\n]+)?=\s*([A-Za-z_]\w*)")
+_COLLECTION_DECL_RE = re.compile(
+    r"(?m)^\s*val\s+([A-Za-z_]\w*)\s*=\s*"
+    r"(?:listOf|mutableListOf|setOf|mutableSetOf|arrayOf|mapOf|mutableMapOf|emptyList|emptySet|emptyMap|hashSetOf|hashMapOf|linkedSetOf|linkedMapOf)"
+    r"(?:<[^>\n]+>)?\([^()\n]*\)\s*$"
+)
+
+
+def count_assert_literal_memberships(code: str) -> int:
+    # Mask literal content, retaining a recognizable token. Comments have already
+    # been stripped; nested parentheses in quoted source samples must not count.
+    masked = re.compile(_KOTLIN_TOKEN_RE.pattern + r"|'(?:\\.|[^'\\\n])'").sub(
+        lambda match: '""' if match.group(0).startswith('"') else "",
+        code,
+    )
+    # Ignore clearly unrelated collection literals assigned to a unique immutable
+    # local name. Do not infer types for ambiguous or reassigned receivers.
+    declarations: dict[str, list[tuple[str, str]]] = {}
+    for kind, name, factory in _LOCAL_DECL_RE.findall(masked):
+        declarations.setdefault(name, []).append((kind, factory))
+    collection_names = {
+        name for name in _COLLECTION_DECL_RE.findall(masked)
+        if len(declarations.get(name, ())) == 1
+    }
+    count = 0
+    start = 0
+    while match := _ASSERT_CALL_RE.search(masked, start):
+        depth = 1
+        end = match.end()
+        while end < len(masked) and depth:
+            if masked[end] == "(":
+                depth += 1
+            elif masked[end] == ")":
+                depth -= 1
+            end += 1
+        if depth:
+            break
+        count += sum(
+            receiver not in collection_names
+            for receiver in _LITERAL_MEMBERSHIP_RE.findall(masked[match.end() : end - 1])
+        )
+        start = end
+    return count
+
+
 def analyze_test_file(path: Path) -> tuple[bool, int]:
     """Return (is_kt_source_scraper, scraping_check_count) for a Kotlin test file."""
     raw = path.read_text(encoding="utf-8")
@@ -104,7 +154,7 @@ def analyze_test_file(path: Path) -> tuple[bool, int]:
         return False, 0
     if not KT_SOURCE_REF_RE.search(code):
         return False, 0
-    count = len(SCRAPING_CHECK_RE.findall(code))
+    count = len(SCRAPING_CHECK_RE.findall(code)) + count_assert_literal_memberships(code)
     return True, count
 
 
