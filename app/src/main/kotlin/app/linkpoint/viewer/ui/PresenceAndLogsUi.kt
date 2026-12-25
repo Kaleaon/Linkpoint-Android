@@ -930,6 +930,7 @@ fun ChatLogHistorySheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.social_presence_and_logs_chat_im_logs),
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("chat_log_history_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

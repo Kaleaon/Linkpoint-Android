@@ -136,7 +136,7 @@ class GroupNoticesTabComposeRobolectricTest {
         composeRule.waitForIdle()
 
         // Open group detail and switch to Notices tab.
-        val _ = composeRule.onNodeWithTag("group_row_$groupId").performClick()
+        val _ = composeRule.onNodeWithTag("group_name_$groupId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_tab_notices").performClick()
         composeRule.waitForIdle()
