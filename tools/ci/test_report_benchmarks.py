@@ -2191,7 +2191,7 @@ class ReportBenchmarksTest(unittest.TestCase):
             )
         self.assertEqual(uncapped_keys, [])
         self.assertAlmostEqual(unit_floors["MiB"], 2.0, places=4)
-        self.assertEqual(non_zero_count, 30)
+        self.assertEqual(non_zero_count, 27)
         self.assertEqual(zero_count, 0)
         self.assertIn(("bomBakeDurationMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
         self.assertIn(("materialDecodeTotalMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
@@ -2337,6 +2337,7 @@ class ReportBenchmarksTest(unittest.TestCase):
             "streamSettleDurationMs": 410,
             "primGeometryBuildMs": 28,
             "textureDecodeTotalMs": 1340,
+            "meshesRequested": 0,
             "meshDecodeTotalMs": 1,
             "sculptsRequested": 0,
             "sculptDecodeTotalMs": 0,
@@ -2353,14 +2354,73 @@ class ReportBenchmarksTest(unittest.TestCase):
             sparse_metrics,
             set(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["sparse-baseline"]),
         )
+        self.assertNotIn("meshDecodeTotalMs", sparse_metrics)
+        self.assertNotIn("sculptDecodeTotalMs", sparse_metrics)
 
-        # dense-pbr extracts materialDecodeTotalMs while omitting bomBakeDurationMs and teleportAvgDurationMs.
+        # crowded-avatars and teleport-churn omit sculptDecodeTotalMs (0 sculpt maps in their OARs)
+        # while retaining meshDecodeTotalMs; meshDecodeTotalMs is also guarded by meshesRequested.
+        crowded_samples = report_benchmarks._extract_opensim_workload_samples({
+            "profile": "crowded-avatars",
+            "loginDurationMs": 2800,
+            "streamSettleDurationMs": 2500,
+            "primGeometryBuildMs": 24,
+            "textureDecodeTotalMs": 1760,
+            "meshesRequested": 8,
+            "meshDecodeTotalMs": 590,
+            "sculptsRequested": 0,
+            "sculptDecodeTotalMs": 1,
+            "bomWearablesBakedCount": 5,
+            "bomBakeDurationMs": 36,
+            "heapDeltaMb": 16.7,
+        })
+        crowded_metrics = {metric for _, metric, _, _, _, _ in crowded_samples}
+        self.assertEqual(
+            crowded_metrics,
+            set(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["crowded-avatars"]),
+        )
+        self.assertIn("meshDecodeTotalMs", crowded_metrics)
+        self.assertNotIn("sculptDecodeTotalMs", crowded_metrics)
+
+        teleport_samples = report_benchmarks._extract_opensim_workload_samples({
+            "profile": "teleport-churn",
+            "loginDurationMs": 1530,
+            "streamSettleDurationMs": 500,
+            "primGeometryBuildMs": 34,
+            "textureDecodeTotalMs": 2400,
+            "meshesRequested": 4,
+            "meshDecodeTotalMs": 85,
+            "sculptsRequested": 0,
+            "sculptDecodeTotalMs": None,
+            "teleportCount": 4,
+            "teleportAvgDurationMs": 8500,
+            "heapDeltaMb": 4.0,
+        })
+        teleport_metrics = {metric for _, metric, _, _, _, _ in teleport_samples}
+        self.assertEqual(
+            teleport_metrics,
+            set(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["teleport-churn"]),
+        )
+        self.assertIn("meshDecodeTotalMs", teleport_metrics)
+        self.assertNotIn("sculptDecodeTotalMs", teleport_metrics)
+
+        # Count guard drops meshDecodeTotalMs when meshesRequested <= 0 even on a profile that allows it.
+        zero_mesh_samples = report_benchmarks._extract_opensim_workload_samples({
+            "profile": "crowded-avatars",
+            "loginDurationMs": 2800,
+            "meshesRequested": 0,
+            "meshDecodeTotalMs": 1.0,
+        })
+        self.assertNotIn("meshDecodeTotalMs", {metric for _, metric, _, _, _, _ in zero_mesh_samples})
+
+        # dense-pbr extracts both meshDecodeTotalMs and sculptDecodeTotalMs plus materialDecodeTotalMs
+        # while omitting bomBakeDurationMs and teleportAvgDurationMs.
         dense_samples = report_benchmarks._extract_opensim_workload_samples({
             "profile": "dense-pbr",
             "loginDurationMs": 1480,
             "streamSettleDurationMs": 1000,
             "primGeometryBuildMs": 95,
             "textureDecodeTotalMs": 2300,
+            "meshesRequested": 4,
             "meshDecodeTotalMs": 120,
             "sculptsRequested": 4,
             "sculptDecodeTotalMs": 115,
@@ -2371,9 +2431,50 @@ class ReportBenchmarksTest(unittest.TestCase):
             "heapDeltaMb": 3.9,
         })
         dense_metrics = {metric for _, metric, _, _, _, _ in dense_samples}
+        self.assertEqual(
+            dense_metrics,
+            set(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["dense-pbr"]),
+        )
+        self.assertIn("meshDecodeTotalMs", dense_metrics)
+        self.assertIn("sculptDecodeTotalMs", dense_metrics)
         self.assertIn("materialDecodeTotalMs", dense_metrics)
         self.assertNotIn("bomBakeDurationMs", dense_metrics)
         self.assertNotIn("teleportAvgDurationMs", dense_metrics)
+
+        # All four canonical profiles exit 0 with --fail-on-new against opensim_workload_baseline.json
+        # when unexercised metrics (sparse-baseline meshes, crowded-avatars/teleport-churn sculpts) are absent.
+        profile_counts: dict[str, dict[str, int]] = {
+            "sparse-baseline": {"meshesRequested": 0, "sculptsRequested": 0, "materialsRequested": 0, "teleportCount": 0, "bomWearablesBakedCount": 0},
+            "dense-pbr": {"meshesRequested": 4, "sculptsRequested": 1, "materialsRequested": 6, "teleportCount": 0, "bomWearablesBakedCount": 0},
+            "crowded-avatars": {"meshesRequested": 8, "sculptsRequested": 0, "materialsRequested": 0, "teleportCount": 0, "bomWearablesBakedCount": 5},
+            "teleport-churn": {"meshesRequested": 4, "sculptsRequested": 0, "materialsRequested": 0, "teleportCount": 4, "bomWearablesBakedCount": 0},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for profile, counts in profile_counts.items():
+                reports_dir = os.path.join(tmp, profile)
+                summary_path = os.path.join(tmp, f"{profile}-summary.md")
+                payload: dict[str, object] = {"profile": profile, **counts}
+                for metric in report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE[profile]:
+                    payload[metric] = baseline["benchmarks"][f"{profile}::{metric}"]["median"]
+                for idx in range(1, 6):
+                    _write_json(os.path.join(reports_dir, f"sample-{idx}.json"), payload)
+                stdout_buf = io.StringIO()
+                with mock.patch.object(sys, "stdout", stdout_buf):
+                    rc = report_benchmarks.main([
+                        "--title", f"OpenSim Workload Benchmark ({profile})",
+                        "--results-dir", reports_dir,
+                        "--baseline", opensim_path,
+                        "--suite", profile,
+                        "--min-samples", "5",
+                        "--fail-on-new",
+                        "--summary-file", summary_path,
+                    ])
+                self.assertEqual(
+                    rc,
+                    0,
+                    f"Expected profile {profile} to pass with --fail-on-new, stdout={stdout_buf.getvalue()!r}",
+                )
+                self.assertEqual(stdout_buf.getvalue(), "")
 
         # sparse-baseline::heapDeltaMb uses the bounded MiB floor (min(2.0, 3.59 * 0.25) = 0.8975 MiB),
         # so a 150% heap increase over the 3.59 MiB baseline fails comparison.
@@ -5547,6 +5648,137 @@ jobs:
                     "--require-static-benchmark-metrics",
                 ])
             self.assertEqual(rc_ok, 0)
+
+    def test_unbaselined_renderer_trace_metrics_emit_step_summary_warning_banner(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            report_dir = os.path.join(tmp, "reports")
+            summary_path = os.path.join(tmp, "summary.md")
+
+            baseline_doc = {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 30.0,
+                    "hardThresholdPct": 75.0,
+                    "p95SoftThresholdPct": 50.0,
+                    "p95HardThresholdPct": 120.0,
+                    "minDeltaAbs": 10.0,
+                    "minDeltaRelCap": 0.15,
+                    "minSamples": 5,
+                },
+                "benchmarks": {
+                    "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50": {
+                        "suite": "FrameTimingBenchmark",
+                        "metric": "viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": 20.0,
+                        "p95": 24.0,
+                        "tier": "pr",
+                    },
+                },
+            }
+            _write_json(baseline_path, baseline_doc)
+
+            cases = [
+                {
+                    "metric": "viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 20.5,
+                    "p95": 24.5,
+                },
+            ]
+            for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for pct, median_val in (("P50", 12.0), ("P95", 16.0), ("P99", 20.0)):
+                    cases.append({
+                        "metric": f"viewportFilamentDensePbrFrameTiming.{trace_metric}.{pct}",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": median_val,
+                        "p95": median_val * 1.2,
+                    })
+            _write_json(
+                os.path.join(report_dir, "FrameTimingBenchmark.json"),
+                _suite_envelope("FrameTimingBenchmark", cases),
+            )
+
+            # Without --fail-on-new: exits 0 and emits explicit warning banner in step summary.
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc = report_benchmarks.main([
+                    "--title", "Macrobenchmark Comparison",
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("> [!WARNING]", summary)
+            self.assertIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary)
+            self.assertIn("9 viewport renderer trace entry/entries", summary)
+            for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                self.assertIn(f"`{trace_metric}`", summary)
+            self.assertIn("emulator-macrobenchmark", summary)
+
+            # With --fail-on-new: unbaselined entries become STATUS_FAIL, not STATUS_NEW banner.
+            summary_fail_path = os.path.join(tmp, "summary_fail.md")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_fail = report_benchmarks.main([
+                    "--title", "Macrobenchmark Comparison",
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--summary-file", summary_fail_path,
+                ])
+            self.assertEqual(rc_fail, 1)
+            with open(summary_fail_path, encoding="utf-8") as fh:
+                summary_fail = fh.read()
+            self.assertNotIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary_fail)
+
+            # Without a committed baseline: no unbaselined-against-baseline warning banner.
+            summary_no_base_path = os.path.join(tmp, "summary_no_base.md")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_no_base = report_benchmarks.main([
+                    "--title", "Macrobenchmark No Baseline",
+                    "--results-dir", report_dir,
+                    "--summary-file", summary_no_base_path,
+                ])
+            self.assertEqual(rc_no_base, 0)
+            with open(summary_no_base_path, encoding="utf-8") as fh:
+                summary_no_base = fh.read()
+            self.assertNotIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary_no_base)
+
+            # When all renderer trace metrics are baselined: no warning banner is emitted.
+            for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for pct, median_val in (("P50", 12.0), ("P95", 16.0), ("P99", 20.0)):
+                    metric_name = f"viewportFilamentDensePbrFrameTiming.{trace_metric}.{pct}"
+                    baseline_doc["benchmarks"][f"FrameTimingBenchmark::{metric_name}"] = {
+                        "suite": "FrameTimingBenchmark",
+                        "metric": metric_name,
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": median_val,
+                        "p95": median_val * 1.2,
+                        "tier": "pr",
+                    }
+            _write_json(baseline_path, baseline_doc)
+            summary_baselined_path = os.path.join(tmp, "summary_baselined.md")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_baselined = report_benchmarks.main([
+                    "--title", "Macrobenchmark Baselined",
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_baselined_path,
+                ])
+            self.assertEqual(rc_baselined, 0)
+            with open(summary_baselined_path, encoding="utf-8") as fh:
+                summary_baselined = fh.read()
+            self.assertNotIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary_baselined)
 
 
 if __name__ == "__main__":

@@ -61,6 +61,9 @@
         <item quantity="one">%1$d attachment</item>
         <item quantity="other">%1$d attachments</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">Attached</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">Back to Outfits</string>
     <string name="bom_layer_cat_all">All</string>
     <string name="bom_layer_cat_attachments">Attachments</string>
@@ -137,11 +140,17 @@
     <string name="bom_wardrobe_search_label">Search name, slot, or folder</string>
     <string name="bom_wardrobe_status_active">Active</string>
     <string name="bom_wardrobe_status_synced_folders">Synced wardrobe folders</string>
+    <string name="bom_wardrobe_type_body_part">Body Part</string>
+    <string name="bom_wardrobe_type_clothing">Clothing</string>
+    <string name="bom_wardrobe_type_item">Item</string>
+    <string name="bom_wardrobe_type_mesh">Mesh</string>
+    <string name="bom_wardrobe_type_object">Object</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="one">%1$d wardrobe folder not yet loaded</item>
         <item quantity="other">%1$d wardrobe folders not yet loaded</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">Fetch Clothing, Body Parts &amp; Objects to browse everything</string>
+    <string name="bom_wardrobe_unnamed_item">Unnamed item</string>
     <string name="bubble_chat_disconnected_banner">Disconnected — open Linkpoint to reconnect</string>
     <string name="bubble_chat_open_in_app">Open in Linkpoint</string>
     <string name="bubble_chat_title_default">Linkpoint Chat</string>
@@ -1351,6 +1360,10 @@
     <string name="settings_graphics_atmospheric_sky">Atmospheric / Dynamic Sky Lighting</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Sky, reflections and IBL lighting follow the region\'s EEP day cycle</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Off — flat sky and legacy ambient lighting</string>
+    <string name="settings_graphics_avatar_physics_label">Avatar Physics</string>
+    <string name="settings_graphics_avatar_physics_summary">Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Disabled (0%) — static collision volumes.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Active — automatically scaled down under battery saver or thermal limits.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Glowing 3D rim outline with a smooth feet-up reveal sweep once loaded</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Fresnel Reveal</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Show avatar parts and attachments directly as they arrive</string>
@@ -1525,6 +1538,16 @@
     <string name="settings_graphics_status_preset">Preset: %1$s</string>
     <string name="settings_graphics_subtitle_custom">Custom (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Eco</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Raw counters like draw distance, objs, VRAM, and ping ms.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Advanced (Technical)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">DD %1$dm · 1,420 objs · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">World readout preview</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Heliotrope (Center)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">View distance %1$d m · Smooth (34 fps)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Plain labels like View distance, Frame rate, and Smooth.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Simple (Friendly)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Choose plain-language labels or raw protocol telemetry for world overlays.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Telemetry verbosity</string>
     <string name="settings_graphics_tier_budget">Budget</string>
     <string name="settings_graphics_tier_high_end">High-End</string>
     <string name="settings_graphics_tier_low_ram">Low-RAM</string>
@@ -1657,6 +1680,17 @@
     <string name="settings_lovense_enable_title">Enable Lovense Standard API</string>
     <string name="settings_lovense_endpoint_host_invalid">Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host.</string>
     <string name="settings_lovense_endpoint_saved">Saved endpoint: %1$s</string>
+    <string name="settings_lovense_error_api_code">Lovense API error (%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">Lovense API error (%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">Lovense command failed.</string>
+    <string name="settings_lovense_error_command_failed_detail">Lovense command failed: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">Unable to reach the Lovense companion app.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">Unable to reach the Lovense companion app: %1$s</string>
+    <string name="settings_lovense_error_disabled">Lovense integration is disabled.</string>
+    <string name="settings_lovense_error_http_status">Lovense companion returned HTTP %1$d.</string>
+    <string name="settings_lovense_error_status">Error: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">Test pulse failed.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">Test pulse failed: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="one">Found %1$d toy: %2$s</item>
         <item quantity="other">Found %1$d toys: %2$s</item>
@@ -1730,6 +1764,13 @@
     <string name="settings_maturity_desc_adult">General, Moderate, and Adult regions and search results.</string>
     <string name="settings_maturity_desc_general">General-rated regions, parcels, and search results only.</string>
     <string name="settings_maturity_desc_moderate">General and Moderate regions, events, and search results.</string>
+    <string name="settings_maturity_error_disconnected">Connect to a grid before changing account maturity.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">Requested rating (%1$s) exceeds account eligibility (%2$s).</string>
+    <string name="settings_maturity_error_http_rejected">Maturity update rejected (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">This grid does not report an account maturity limit.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">This grid does not advertise maturity preference updates.</string>
+    <string name="settings_maturity_error_update_failed">Failed to update account maturity.</string>
+    <string name="settings_maturity_error_update_failed_detail">Failed to update account maturity: %1$s</string>
     <string name="settings_maturity_ineligible">Unavailable for this account (eligible up to %1$s).</string>
     <string name="settings_maturity_notice_disconnected">Connect to a grid to view or update your server-synced account maturity rating.</string>
     <string name="settings_maturity_notice_unsupported">This grid did not advertise maturity preference controls. Rating changes are unavailable here.</string>
@@ -1947,6 +1988,23 @@
     <string name="settings_outfits_appearance_no_inventory_textures">No textures loaded in inventory yet. Open your Textures folder or paste a texture UUID below.</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modify item — use Save As Copy</string>
     <string name="settings_outfits_appearance_outfits">Outfits</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Belly Bounce</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Breast Bounce</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Breast Cleavage &amp; Sway</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Butt Bounce &amp; Sway</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">Collapse %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">Expand %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Reset physics sliders to defaults</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Physics sliders reset to defaults</string>
+    <string name="settings_outfits_appearance_physics_search_empty">No physics sliders match “%1$s”.</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">Search %1$d physics slider…</item>
+        <item quantity="other">Search %1$d physics sliders…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d slider</item>
+        <item quantity="other">%1$d sliders</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Pick</string>
     <string name="settings_outfits_appearance_pick_texture_title">Pick %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (No Modify)</string>
@@ -2791,4 +2849,8 @@
     <string name="theme_studio_unsaved_message">Save your custom theme changes before closing, or discard them to restore the last saved theme.</string>
     <string name="theme_studio_unsaved_save">Save</string>
     <string name="theme_studio_unsaved_title">Unsaved theme changes</string>
+    <string name="theme_studio_void_override_badge">Void: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s applies OLED Void surfaces. Your saved surface colors stay intact for other layouts.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s applies OLED Void surfaces and light-palette text overrides. Your saved colors stay intact for other layouts.</string>
+    <string name="theme_studio_void_override_layout_fallback">This layout</string>
 </resources>

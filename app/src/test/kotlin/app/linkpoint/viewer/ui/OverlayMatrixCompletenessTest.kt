@@ -109,12 +109,37 @@ class OverlayMatrixCompletenessTest {
     @Test
     fun allConcreteOverlayFilesAreRegisteredInOverlayRegistry() {
         val uiRoot = resolveUiSourceRoot()
-        val discoveredFiles = uiRoot.walkTopDown()
+        val allMatchedPaths = uiRoot.walkTopDown()
             .filter { file -> file.isFile && CONCRETE_OVERLAY_FILENAME_REGEX.matches(file.name) }
             .map { file -> file.relativeTo(uiRoot).invariantSeparatorsPath }
-            .filterNot { relativePath -> relativePath in SHARED_SHELL_PRIMITIVE_PATHS }
             .sorted()
-            .toList()
+            .toSet()
+
+        val staleCoordinatorHosts = COORDINATOR_HOST_PATHS - allMatchedPaths
+        assertTrue(
+            "Coordinator host paths no longer exist or no longer match CONCRETE_OVERLAY_FILENAME_REGEX " +
+                "(${staleCoordinatorHosts.size}): $staleCoordinatorHosts",
+            staleCoordinatorHosts.isEmpty(),
+        )
+
+        val stalePrimitives = SHARED_SHELL_PRIMITIVE_PATHS - allMatchedPaths
+        assertTrue(
+            "Shared shell primitive paths no longer exist under ${uiRoot.path} " +
+                "(${stalePrimitives.size}): $stalePrimitives",
+            stalePrimitives.isEmpty(),
+        )
+
+        val overlappingExclusions = COORDINATOR_HOST_PATHS.intersect(SHARED_SHELL_PRIMITIVE_PATHS)
+        assertTrue(
+            "COORDINATOR_HOST_PATHS and SHARED_SHELL_PRIMITIVE_PATHS must not overlap: $overlappingExclusions",
+            overlappingExclusions.isEmpty(),
+        )
+
+        val discoveredFiles = allMatchedPaths
+            .filterNot { relativePath ->
+                relativePath in SHARED_SHELL_PRIMITIVE_PATHS || relativePath in COORDINATOR_HOST_PATHS
+            }
+            .sorted()
 
         assertTrue(
             "Expected concrete overlay files under ${uiRoot.path}",
@@ -151,6 +176,19 @@ class OverlayMatrixCompletenessTest {
                 "Concrete overlay '${entry.relativeFilePath}' rootTag must be non-blank",
                 entry.rootTag.isNotBlank(),
             )
+            if (entry.shellPolicy == OverlayShellPolicy.EXPLICIT_UNWRAPPED_OPT_OUT) {
+                assertTrue(
+                    "Concrete overlay '${entry.relativeFilePath}' with EXPLICIT_UNWRAPPED_OPT_OUT " +
+                        "must declare a non-blank shellOptOutReason",
+                    !entry.shellOptOutReason.isNullOrBlank(),
+                )
+            } else {
+                assertTrue(
+                    "Concrete overlay '${entry.relativeFilePath}' should only set shellOptOutReason " +
+                        "when shellPolicy is EXPLICIT_UNWRAPPED_OPT_OUT",
+                    entry.shellOptOutReason == null,
+                )
+            }
         }
     }
 
@@ -169,7 +207,9 @@ class OverlayMatrixCompletenessTest {
     private companion object {
         const val CATALOG_RESOURCE_PATH = "canonical-overlay-catalog.json"
         val SURFACE_ID_REGEX = Regex("^[a-z0-9_]+$")
-        val CONCRETE_OVERLAY_FILENAME_REGEX = Regex(".*(Dialog|Dialogs|Sheet|Sheets|Modal|Modals|Drawer|Drawers)\\.kt$")
+        val CONCRETE_OVERLAY_FILENAME_REGEX = Regex(
+            ".*((Dialog|Dialogs|Sheet|Sheets|Modal|Modals|Drawer|Drawers)(Host)?|Deck)\\.kt$",
+        )
 
         /**
          * Shared overlay shell primitives (not concrete feature overlays); verified directly via
@@ -179,6 +219,19 @@ class OverlayMatrixCompletenessTest {
             "components/ThemedBottomSheet.kt",
             "components/ThemedCommerceConfirmationDialog.kt",
             "components/ThemedDialog.kt",
+        )
+
+        /**
+         * Multi-overlay coordinator hosts that orchestrate state and dispatch to individual
+         * concrete overlay files already registered in [OverlayRegistry.CONCRETE_ENTRIES].
+         * Fails CI if any coordinator host is removed or renamed without updating this set.
+         */
+        val COORDINATOR_HOST_PATHS: Set<String> = setOf(
+            "GroupsListAndDialogsHost.kt",
+            "InventoryContextualActionSheetHost.kt",
+            "InventoryModalsHost.kt",
+            "SystemDialogSheetHost.kt",
+            "WorldOverlaySheetHost.kt",
         )
     }
 }

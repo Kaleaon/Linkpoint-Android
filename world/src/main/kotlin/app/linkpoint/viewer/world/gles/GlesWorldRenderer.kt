@@ -518,6 +518,12 @@ class GlesWorldRenderer(
             }
         }
 
+    override var avatarPhysicsDetail: Float
+        get() = avatarTracker.avatarPhysicsDetail
+        set(value) {
+            avatarTracker.avatarPhysicsDetail = value
+        }
+
     @Volatile override var dynamicResolutionEnabled: Boolean = true
         set(value) {
             if (field != value) {
@@ -2744,11 +2750,14 @@ class GlesWorldRenderer(
                 allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
                 batterySaverEnabled = effectiveBatterySaver,
             )
+            val activePreset = currentGraphicsPreset()
             val terrainTriplanar = es3Pipeline &&
                 softwareRendererCaps.allowOffscreenPostProcessing &&
                 !effectiveBatterySaver &&
                 currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.FULL &&
-                currentGraphicsPreset().level >= GraphicsPreset.HIGH.level
+                activePreset.level >= GraphicsPreset.HIGH.level
+            val triplanarFadeStart = if (terrainTriplanar) activePreset.terrainTriplanarFadeStartMeters else 0f
+            val triplanarFadeEnd = if (terrainTriplanar) activePreset.terrainTriplanarFadeEndMeters else 0f
             envPasses?.updateTerrain(
                 session.heightmap,
                 region.terrain,
@@ -2761,6 +2770,8 @@ class GlesWorldRenderer(
                 pbrEnabled = terrainPbrEnabled,
                 textureCapabilityUrl = session.capabilities.value["GetTexture"],
                 useTriplanar = terrainTriplanar,
+                triplanarFadeStartMeters = triplanarFadeStart,
+                triplanarFadeEndMeters = triplanarFadeEnd,
                 maxChunksPerFrame = maxTerrainChunksPerFrame,
                 camX = camPos[0],
                 camY = camPos[1],
@@ -3039,6 +3050,7 @@ class GlesWorldRenderer(
                 gpuSkinningEnabled = gpuSkinningEnabled,
                 vramBudgetMb = lastResolvedBudget.vramBudgetMb,
                 maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+                avatarPhysicsDetail = avatarTracker.avatarPhysicsDetail,
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
