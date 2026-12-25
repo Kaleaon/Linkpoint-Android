@@ -1810,6 +1810,59 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         self.assertTrue(any(spec_reader in v and "stale" in v for v in stale_violations))
         self.assertTrue(any(stale_entry in v and "stale" in v for v in stale_violations))
 
+    def test_creative_studio_reads_are_scoped_to_each_sheet_content(self) -> None:
+        path = "app/src/main/kotlin/app/linkpoint/viewer/ui/Studio.kt"
+        source = (
+            "fun Unrelated() { val spec = LocalAdaptiveSheetSpec.current }\n"
+            "fun Studio() {\n"
+            "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO) {\n"
+            "        val spec = LocalAdaptiveSheetSpec.current\n"
+            "    }\n"
+            "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+            "        onDismissRequest = { val spec = LocalAdaptiveSheetSpec.current }) {}\n"
+            "}\n"
+        )
+        violations = find_creative_studio_sheet_spec_usage_violations(
+            {path: source}, allowlist=frozenset()
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn(f"{path}:6:", violations[0])
+        self.assertEqual(
+            find_creative_studio_sheet_spec_usage_violations(
+                {path: source}, allowlist=frozenset({path})
+            ),
+            [],
+        )
+
+    def test_creative_studio_accepts_named_content_and_rejects_deleted_allowlist(self) -> None:
+        path = "app/src/main/kotlin/app/linkpoint/viewer/ui/Studio.kt"
+        removed = "app/src/main/kotlin/app/linkpoint/viewer/ui/RemovedStudio.kt"
+        source = (
+            "ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+            "    content = { val spec = LocalAdaptiveSheetSpec.current })\n"
+        )
+        violations = find_creative_studio_sheet_spec_usage_violations(
+            {path: source}, allowlist=frozenset({removed})
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn(removed, violations[0])
+        self.assertIn("stale", violations[0])
+
+    def test_nested_sheet_read_does_not_credit_enclosing_sheet(self) -> None:
+        path = "app/src/main/kotlin/app/linkpoint/viewer/ui/Studio.kt"
+        source = (
+            "ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO) {\n"
+            "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO) {\n"
+            "        val spec = LocalAdaptiveSheetSpec.current\n"
+            "    }\n"
+            "}\n"
+        )
+        violations = find_creative_studio_sheet_spec_usage_violations(
+            {path: source}, allowlist=frozenset()
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn(f"{path}:1:", violations[0])
+
     def test_real_repo_overlay_archetype_reclassifications_and_allowlist_pass(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
         self.assertNotIn(

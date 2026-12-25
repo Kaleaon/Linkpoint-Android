@@ -72,7 +72,7 @@ under app/src/test/kotlin/:
      predictivePreloadCoordinator.scheduleAsync()/run(), and
      FilamentRenderPolicy.resolveViewFog()/resolveAerialFog().
  18. CREATIVE_STUDIO ThemedBottomSheet(...) calls under app/src/main/kotlin/
-     must either read LocalAdaptiveSheetSpec.current or appear on the explicit
+     must either read LocalAdaptiveSheetSpec.current in their own content or appear on the explicit
      CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST (preventing single-column
      action pickers like ChangeThumbnailSheet from stretching to studio widths).
 """
@@ -841,11 +841,36 @@ def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: st
     return violations
 
 
+def _creative_sheet_content_reads_spec(content: str) -> bool:
+    """Do not credit a nested sheet's own content to its enclosing sheet."""
+    content_parts: list[str] = []
+    cursor = 0
+    while True:
+        nested = _THEMED_BOTTOM_SHEET_CALL_RE.search(content, cursor)
+        if nested is None:
+            content_parts.append(content[cursor:])
+            break
+        content_parts.append(content[cursor:nested.start()])
+        end = _skip_balanced_parens(content, nested.end() - 1)
+        if end == -1:
+            break
+        body_open = end
+        while body_open < len(content) and content[body_open].isspace():
+            body_open += 1
+        if body_open < len(content) and content[body_open] == "{":
+            body_end = _skip_balanced_braces(content, body_open)
+            end = len(content) if body_end == -1 else body_end
+        # Replace the nested call with a separator, not a concatenation.
+        content_parts.append(" ")
+        cursor = end
+    return _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE.search("".join(content_parts)) is not None
+
+
 def find_creative_studio_sheet_spec_usage_violations(
     main_sources: Mapping[str, str],
     allowlist: frozenset[str] = CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
 ) -> list[str]:
-    """Ensure CREATIVE_STUDIO ThemedBottomSheet files read LocalAdaptiveSheetSpec or are allowlisted."""
+    """Require a spec read in each creative sheet content or an explicit file allowlist."""
     violations: list[str] = []
     observed_allowlisted: set[str] = set()
     app_prefix = f"{MAIN_KOTLIN_REL_PATH.as_posix()}/"
@@ -857,7 +882,7 @@ def find_creative_studio_sheet_spec_usage_violations(
         masked = mask_kotlin_strings_and_comments(source)
         n = len(masked)
         search_from = 0
-        creative_studio_lines: list[int] = []
+        creative_studio_calls: list[tuple[int, bool]] = []
 
         while search_from < n:
             match = _THEMED_BOTTOM_SHEET_CALL_RE.search(masked, search_from)
@@ -882,17 +907,41 @@ def find_creative_studio_sheet_spec_usage_violations(
                 and _CREATIVE_STUDIO_ARCHETYPE_VALUE_RE.search(archetype_match.group(1))
                 is not None
             ):
-                creative_studio_lines.append(source.count("\n", 0, match.start()) + 1)
+                # A read in an unrelated function, argument callback, or sibling
+                # sheet is not evidence that this sheet's content adapts.
+                content = ""
+                if call_end > open_paren_idx:
+                    trailing_open = call_end
+                    while trailing_open < n and masked[trailing_open].isspace():
+                        trailing_open += 1
+                    if trailing_open < n and masked[trailing_open] == "{":
+                        body_end = _skip_balanced_braces(masked, trailing_open)
+                        if body_end != -1:
+                            content = masked[trailing_open + 1 : body_end - 1]
+                    else:
+                        content_arg = re.search(r"\bcontent\s*=", top_level_args)
+                        if content_arg is not None:
+                            body_open = open_paren_idx + 1 + content_arg.end()
+                            while body_open < call_end and masked[body_open].isspace():
+                                body_open += 1
+                            if body_open < call_end and masked[body_open] == "{":
+                                body_end = _skip_balanced_braces(masked, body_open)
+                                if body_end != -1 and body_end <= call_end:
+                                    content = masked[body_open + 1 : body_end - 1]
+                creative_studio_calls.append((
+                    source.count("\n", 0, match.start()) + 1,
+                    _creative_sheet_content_reads_spec(content),
+                ))
 
-        if not creative_studio_lines:
+        if not creative_studio_calls:
             continue
 
-        reads_spec = _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE.search(masked) is not None
-        if reads_spec:
+        unread_lines = [line for line, reads_spec in creative_studio_calls if not reads_spec]
+        if not unread_lines:
             if rel_repo in allowlist:
                 violations.append(
                     f"{rel_repo}: stale CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST entry "
-                    f"(file now reads LocalAdaptiveSheetSpec.current; remove it from the allowlist)"
+                    f"(all creative sheet contents now read LocalAdaptiveSheetSpec.current; remove it)"
                 )
             continue
 
@@ -900,7 +949,7 @@ def find_creative_studio_sheet_spec_usage_violations(
             observed_allowlisted.add(rel_repo)
             continue
 
-        for line in creative_studio_lines:
+        for line in unread_lines:
             violations.append(
                 f"{rel_repo}:{line}: ThemedBottomSheet(..., archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO) "
                 f"does not read LocalAdaptiveSheetSpec.current and is not in "
@@ -910,12 +959,12 @@ def find_creative_studio_sheet_spec_usage_violations(
             )
 
     for rel_repo in sorted(allowlist):
-        if rel_repo in main_sources and rel_repo not in observed_allowlisted:
+        if rel_repo not in observed_allowlisted:
             already_reported = any(v.startswith(f"{rel_repo}: stale ") for v in violations)
             if not already_reported:
                 violations.append(
                     f"{rel_repo}: stale CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST entry "
-                    f"(no CREATIVE_STUDIO ThemedBottomSheet call found; remove it from the allowlist)"
+                    f"(source missing or no CREATIVE_STUDIO ThemedBottomSheet call found; remove it from the allowlist)"
                 )
 
     return violations
