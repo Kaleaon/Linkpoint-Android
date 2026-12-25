@@ -79,6 +79,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -93,11 +94,13 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
+import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.StateFlow
@@ -725,50 +728,64 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
     look: ResolvedLook,
+    glassEnabled: Boolean = true,
 ): SoundRadarCaptionPillContrastColors {
-    val fill = colorScheme.hudOverlaySurface(look)
-    val darkBackdrop = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
-    val brightBackdrop = Color(red = 1f, green = 1f, blue = 1f, alpha = 1f)
-    fun compositeOver(fg: Color, bg: Color): Color {
-        val a = fg.alpha.coerceIn(0f, 1f)
-        val inv = 1f - a
-        return Color(
-            red = fg.red * a + bg.red * inv,
-            green = fg.green * a + bg.green * inv,
-            blue = fg.blue * a + bg.blue * inv,
-            alpha = 1f,
+    val useFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val fill: Color
+    val backgrounds: List<Color>
+    val recentBorderBase: Color
+    val captionTextBase: Color
+    if (useFrosted) {
+        val tokens = resolveLiquidGlassCanvasTokens(
+            baseTint = colorScheme.hudOverlaySurface(look, glassEnabled = true),
+            look = look,
+            colorScheme = colorScheme,
+            extraColors = extra,
+            glassEnabled = true,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            rimBorderBaseColor = look.liquidGlassRimBorder,
         )
+        fill = tokens.fillTint
+        backgrounds = tokens.compositeEnvelope
+        recentBorderBase = look.liquidGlassRimBorder
+        captionTextBase = look.liquidGlassForeground
+    } else {
+        fill = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled)
+        backgrounds = if (fill.alpha >= 1f) {
+            listOf(fill.copy(alpha = 1f))
+        } else {
+            listOf(
+                ColorContrast.compositeOver(fill, Color.Black),
+                ColorContrast.compositeOver(fill, Color.White),
+            )
+        }
+        recentBorderBase = colorScheme.outline
+        captionTextBase = colorScheme.onSurface
     }
-    val bgOverDark = compositeOver(fill, darkBackdrop)
-    val bgOverLight = compositeOver(fill, brightBackdrop)
-    val borderLive = ColorContrast.ensureMinContrastAgainstBoth(
+    val borderLive = ColorContrast.ensureMinContrastAgainstAll(
         fg = extra.info,
-        bg1 = bgOverDark,
-        bg2 = bgOverLight,
+        backgrounds = backgrounds,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
-    val borderRecent = ColorContrast.ensureMinContrastAgainstBoth(
-        fg = colorScheme.outline,
-        bg1 = bgOverDark,
-        bg2 = bgOverLight,
+    val borderRecent = ColorContrast.ensureMinContrastAgainstAll(
+        fg = recentBorderBase,
+        backgrounds = backgrounds,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
-    val speakerText = ColorContrast.ensureMinContrastAgainstBoth(
+    val speakerText = ColorContrast.ensureMinContrastAgainstAll(
         fg = extra.info,
-        bg1 = bgOverDark,
-        bg2 = bgOverLight,
+        backgrounds = backgrounds,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
-    val distanceText = ColorContrast.ensureMinContrastAgainstBoth(
+    val distanceText = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.onSurfaceVariant,
-        bg1 = bgOverDark,
-        bg2 = bgOverLight,
+        backgrounds = backgrounds,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
-    val captionText = ColorContrast.ensureMinContrastAgainstBoth(
-        fg = colorScheme.onSurface,
-        bg1 = bgOverDark,
-        bg2 = bgOverLight,
+    val captionText = ColorContrast.ensureMinContrastAgainstAll(
+        fg = captionTextBase,
+        backgrounds = backgrounds,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
     return SoundRadarCaptionPillContrastColors(
@@ -1003,7 +1020,9 @@ internal fun SoundRadarOverlayContent(
     }
     val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
     val aeroRingBase = remember(cs, look) { cs.hudOverlaySurface(look) }
-    val pillColors = remember(cs, lp, look) { resolveSoundRadarCaptionPillContrastColors(cs, lp, look) }
+    val pillColors = remember(cs, lp, look, glassEnabled) {
+        resolveSoundRadarCaptionPillContrastColors(cs, lp, look, glassEnabled = glassEnabled)
+    }
     val pillFrameStyle = remember(pack, look, cs, lp, glassEnabled) {
         resolveViewportHoverTooltipFrameStyle(
             layout = pack,
@@ -1239,6 +1258,9 @@ internal fun SoundRadarOverlayContent(
                     useAeroGloss = pillFrameStyle.useAeroGloss,
                     aeroAccent = pillFrameStyle.aeroAccent,
                     aeroHighlight = pillFrameStyle.aeroHighlight,
+                    useFrostedGlass = pillFrameStyle.useFrostedGlass,
+                    frostedHighlight = pillFrameStyle.frostedHighlight,
+                    frostedIsLight = pillFrameStyle.frostedIsLight,
                     glassEnabled = glassEnabled,
                 )
             }
@@ -1499,6 +1521,9 @@ private fun DrawScope.drawOffScreenVoiceCaptionPills(
     useAeroGloss: Boolean = false,
     aeroAccent: Color = Color.Unspecified,
     aeroHighlight: Color = Color.Unspecified,
+    useFrostedGlass: Boolean = false,
+    frostedHighlight: Color = Color.Unspecified,
+    frostedIsLight: Boolean = false,
     glassEnabled: Boolean = true,
 ) {
     if (pills.isEmpty() || size.width <= 0f || size.height <= 0f) return
@@ -1668,6 +1693,18 @@ private fun DrawScope.drawOffScreenVoiceCaptionPills(
                             highlight = aeroHighlight,
                             glassEnabled = glassEnabled,
                             borderColor = borderColor,
+                            borderWidthPx = borderWidthPx,
+                        )
+                    } else if (useFrostedGlass) {
+                        drawLiquidGlassCanvasFrame(
+                            topLeft = pillTopLeft,
+                            size = pillSize,
+                            cornerRadiusPx = cornerRadiusPx,
+                            fillTint = colors.fill,
+                            highlight = frostedHighlight,
+                            borderColor = borderColor,
+                            isLight = frostedIsLight,
+                            glassEnabled = glassEnabled,
                             borderWidthPx = borderWidthPx,
                         )
                     } else {

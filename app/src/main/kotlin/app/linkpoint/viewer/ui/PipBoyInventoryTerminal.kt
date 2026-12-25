@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCrawlProgress
@@ -72,6 +73,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
@@ -148,7 +150,7 @@ internal fun computePipBoyCompactInspectorBudget(
         maxFieldsHeight = maxFieldsHeight,
     )
 }
-internal val PIPBOY_COMMAND_BAR_WIDE_MIN_WIDTH = 480.dp
+internal val PIPBOY_COMMAND_BAR_WIDE_MIN_WIDTH = 680.dp
 internal const val PIPBOY_COMMAND_BAR_LARGE_FONT_SCALE = 1.35f
 
 internal fun shouldUseTwoRowPipBoyCommandBar(
@@ -2016,8 +2018,28 @@ internal fun PipBoyInventoryTerminalBody(
     showOutfitError: (String) -> Unit,
 ) {
     with(uiState) {
-        val pipBoySubEntries = remember(host) {
+        val gridProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+        val hideMarketplaceTab = gridProfile.platform == GridPlatform.LOCAL ||
+            gridProfile.platform == GridPlatform.OPENSIM
+        val allPipBoySubEntries = remember(host) {
             host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_INVENTORY)
+        }
+        val pipBoySubEntries = remember(allPipBoySubEntries, hideMarketplaceTab) {
+            if (hideMarketplaceTab) {
+                allPipBoySubEntries.filterNot { it.id == "marketplace" }
+            } else {
+                allPipBoySubEntries
+            }
+        }
+        LaunchedEffect(hideMarketplaceTab, activeSubView) {
+            if (hideMarketplaceTab && activeSubView == "marketplace") {
+                host.inventoryNavigation.selectTab("all", recordHistory = false)
+            }
+        }
+        val effectiveActiveSubId = if (hideMarketplaceTab && activeSubView == "marketplace") {
+            pipBoySubEntries.firstOrNull()?.id ?: "all"
+        } else {
+            activeSubView
         }
         val pipBoyInboxCount = remember(inv) {
             inv.receivedItemsFolderId()?.let { inv.items[it]?.size ?: 0 } ?: 0
@@ -2150,10 +2172,10 @@ internal fun PipBoyInventoryTerminalBody(
                 if (!dockInventoryThumbTabsAtBottom) {
                     PipBoyInventoryThumbTabs(
                         entries = pipBoySubEntries,
-                        activeSubId = activeSubView,
+                        activeSubId = effectiveActiveSubId,
                         inboxCount = pipBoyInboxCount,
                         onSelect = { selectedSubId ->
-                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, selectedSubId)
+                            host.inventoryNavigation.selectTab(selectedSubId)
                         },
                         dockedAtTop = true,
                     )
@@ -2527,7 +2549,7 @@ internal fun PipBoyInventoryTerminalBody(
                 if (dockInventoryThumbTabsAtBottom && !imeOpen) {
                     PipBoyInventoryThumbTabs(
                         entries = pipBoySubEntries,
-                        activeSubId = activeSubView,
+                        activeSubId = effectiveActiveSubId,
                         inboxCount = pipBoyInboxCount,
                         onSelect = { selectedSubId ->
                             host.inventoryNavigation.selectTab(selectedSubId)

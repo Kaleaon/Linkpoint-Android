@@ -1131,6 +1131,13 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
                     tone = StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("oxp_import_outcome_banner"),
                 )
+                if (outcome.warnings.isNotEmpty()) {
+                    ThemedInlineStatusBanner(
+                        message = outcome.warnings.joinToString(separator = "\n"),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("oxp_import_outcome_warnings"),
+                    )
+                }
             }
 
             is OxpImportOutcome.Blocked -> {

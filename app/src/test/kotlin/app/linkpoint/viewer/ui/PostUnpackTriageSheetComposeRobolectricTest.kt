@@ -1,0 +1,347 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.TryOnPostSessionHandoff
+import app.linkpoint.viewer.TryOnSandboxController
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class PostUnpackTriageSheetComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val rootId = UUID.fromString("10000000-0000-4000-8000-000000000001")
+    private val clothingId = UUID.fromString("10000000-0000-4000-8000-000000000005")
+    private val trashId = UUID.fromString("10000000-0000-4000-8000-000000000014")
+    private val receivedId = UUID.fromString("10000000-0000-4000-8000-000000000050")
+    private val unpackedFolderId = UUID.fromString("10000000-0000-4000-8000-000000000100")
+
+    private fun setInventory(session: ViewerSession, state: InventoryState) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<InventoryState>
+        flow.value = state
+    }
+
+    private fun setTryOnHandoff(host: ViewerHost, handoff: TryOnPostSessionHandoff?) {
+        val controllerField = ViewerHost::class.java.getDeclaredField("tryOnSandboxController")
+        controllerField.isAccessible = true
+        val controller = controllerField.get(host) as TryOnSandboxController
+        val handoffField = TryOnSandboxController::class.java.getDeclaredField("_handoff")
+        handoffField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = handoffField.get(controller) as MutableStateFlow<TryOnPostSessionHandoff?>
+        flow.value = handoff
+    }
+
+    private fun item(
+        id: UUID,
+        name: String,
+        assetType: Int,
+        parentId: UUID = unpackedFolderId,
+        canCopy: Boolean = true,
+    ): InventoryItem = InventoryItem(
+        id = id,
+        parentId = parentId,
+        name = name,
+        assetType = assetType,
+        invType = assetType,
+        description = "",
+        assetId = id,
+        ownerMask = if (canCopy) InventoryItem.PERM_ALL else InventoryItem.PERM_TRANSFER,
+    )
+
+    private fun baseInventory(
+        unpackedItems: List<InventoryItem> = emptyList(),
+        receivedItems: List<InventoryItem> = emptyList(),
+        userProtectedFolderIds: Set<UUID> = emptySet(),
+    ): InventoryState {
+        val folders = linkedMapOf(
+            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+            trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            receivedId to InventoryFolder(receivedId, rootId, "Received Items", 50, 1),
+            unpackedFolderId to InventoryFolder(unpackedFolderId, receivedId, "Cyber Jacket Box", -1, 1),
+        )
+        val items = linkedMapOf<UUID, List<InventoryItem>>()
+        if (unpackedItems.isNotEmpty()) {
+            items[unpackedFolderId] = unpackedItems
+        }
+        if (receivedItems.isNotEmpty()) {
+            items[receivedId] = receivedItems
+        }
+        return InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys.toSet(),
+            userProtectedFolderIds = userProtectedFolderIds,
+        )
+    }
+
+    private open class NoOpUndoExecutor(
+        private val invProvider: () -> InventoryState,
+    ) : InventoryUndoExecutor {
+        override fun currentInventory(): InventoryState = invProvider()
+        override suspend fun renameFolder(folderId: UUID, newName: String) = Unit
+        override suspend fun renameItem(itemId: UUID, newName: String) = Unit
+        override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) = Unit
+        override suspend fun moveItem(itemId: UUID, destinationFolderId: UUID) = Unit
+        override suspend fun moveBulk(folderIds: List<UUID>, itemIds: List<UUID>, destinationFolderId: UUID) = BulkInventoryResult(succeeded = 0, failed = 0)
+        override suspend fun trashFolder(folderId: UUID) = Unit
+        override suspend fun trashItem(itemId: UUID) = Unit
+        override suspend fun trashBulk(folderIds: List<UUID>, itemIds: List<UUID>) = BulkInventoryResult(succeeded = 0, failed = 0)
+        override suspend fun restoreFolderFromTrash(folderId: UUID): UUID = UUID(0, 0)
+        override suspend fun restoreFromTrash(itemId: UUID): UUID = UUID(0, 0)
+        override suspend fun restoreBulkFromTrash(folderIds: List<UUID>, itemIds: List<UUID>) = BulkInventoryResult(succeeded = 0, failed = 0)
+    }
+
+    @Test
+    fun postUnpackTriageSheetAppliesLateSyncedDefaultsWhilePreservingManualToggles() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        val landmark1 = item(UUID.fromString("10000000-0000-4000-8000-000000000201"), "Initial Landmark", 3, canCopy = true)
+        val wearable1 = item(UUID.fromString("10000000-0000-4000-8000-000000000202"), "Cyber Jacket", 5, canCopy = true)
+        val lateNotecard = item(UUID.fromString("10000000-0000-4000-8000-000000000203"), "Late Styling Guide", 7, canCopy = true)
+        val lateNoCopyLandmark = item(UUID.fromString("10000000-0000-4000-8000-000000000204"), "Rare No-Copy LM", 3, canCopy = false)
+        val lateSourceBox = item(
+            UUID.fromString("10000000-0000-4000-8000-000000000205"),
+            "Cyber Jacket Box",
+            6,
+            parentId = receivedId,
+            canCopy = true,
+        )
+
+        setInventory(host.session, baseInventory(unpackedItems = listOf(landmark1, wearable1)))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                PostUnpackTriageSheet(
+                    host = host,
+                    folderId = unpackedFolderId,
+                    sourceBoxItemId = lateSourceBox.id,
+                    onDismiss = {},
+                    onCompleted = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Initial defaults: copyable landmark is ON, wearable is OFF
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${landmark1.id}").performScrollTo().assertIsOn()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${wearable1.id}").performScrollTo().assertIsOff()
+
+        // User manually unchecks landmark1 and checks wearable1
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${landmark1.id}").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${wearable1.id}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${landmark1.id}").assertIsOff()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${wearable1.id}").assertIsOn()
+
+        // Late-synced items and copyable spent box arrive
+        setInventory(
+            host.session,
+            baseInventory(
+                unpackedItems = listOf(landmark1, wearable1, lateNotecard, lateNoCopyLandmark),
+                receivedItems = listOf(lateSourceBox),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        // Manual toggles preserved
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${landmark1.id}").performScrollTo().assertIsOff()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${wearable1.id}").performScrollTo().assertIsOn()
+        // Late-synced copyable clutter and spent box receive defaults; no-copy clutter stays OFF
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${lateNotecard.id}").performScrollTo().assertIsOn()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${lateNoCopyLandmark.id}").performScrollTo().assertIsOff()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_spent_box_checkbox").performScrollTo().assertIsOn()
+    }
+
+    @Test
+    fun postUnpackTriageSheetDoesNotCallOnDismissDuringCompositionWhenPlanIsNull() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setInventory(host.session, InventoryState())
+
+        var inComposition = false
+        var dismissedDuringComposition = false
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                inComposition = true
+                PostUnpackTriageSheet(
+                    host = host,
+                    folderId = unpackedFolderId,
+                    sourceBoxItemId = null,
+                    onDismiss = {
+                        if (inComposition) {
+                            dismissedDuringComposition = true
+                        }
+                        dismissCount += 1
+                    },
+                    onCompleted = {},
+                )
+                inComposition = false
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("onDismiss must not be invoked directly during composition", dismissedDuringComposition)
+        assertEquals("LaunchedEffect should dismiss once when plan is null", 1, dismissCount)
+    }
+
+    @Test
+    fun postUnpackTriageSheetShowsErrorWithoutDismissingOnTotalFailure() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setInventory(host.session, baseInventory(userProtectedFolderIds = setOf(unpackedFolderId)))
+
+        var completedCalled = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                PostUnpackTriageSheet(
+                    host = host,
+                    folderId = unpackedFolderId,
+                    sourceBoxItemId = null,
+                    onDismiss = {},
+                    onCompleted = { completedCalled = true },
+                    undoExecutor = NoOpUndoExecutor { host.session.inventory.value },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_suggest_5").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertFalse("Sheet must not complete silently when entire batch fails", completedCalled)
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_error").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Protected folder", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun tryOnSandboxUiDisplaysErrorInsteadOfDismissingWhenKeepAndFileFailsOrThrows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setInventory(host.session, baseInventory(userProtectedFolderIds = setOf(unpackedFolderId)))
+        setTryOnHandoff(
+            host,
+            TryOnPostSessionHandoff.KeepAndFile(
+                demoName = "Cyber Jacket Demo",
+                folderIds = listOf(unpackedFolderId),
+            ),
+        )
+
+        val throwingExecutor = object : NoOpUndoExecutor({ host.session.inventory.value }) {
+            override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID): Unit = throw IllegalStateException("Move RPC timed out")
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                TryOnSandboxBannerHost(host = host, undoExecutor = throwingExecutor)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Zero-success pre-check failure (user-protected folder)
+        val _ = composeRule.onNodeWithText("Clothing").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull("Keep & File handoff must remain open on zero-success failure", host.tryOnHandoff.value)
+        val _ = composeRule.onNodeWithTag("try_on_keep_file_folder_picker").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Protected folder", substring = true).assertIsDisplayed()
+
+        // Unprotect folder and retry against throwing executor
+        setInventory(host.session, baseInventory(userProtectedFolderIds = emptySet()))
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Clothing").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull("Keep & File handoff must remain open when moveFolder throws", host.tryOnHandoff.value)
+        val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Move RPC timed out", substring = true).assertIsDisplayed()
+
+        host.dismissTryOnHandoff()
+    }
+
+    @Test
+    fun tryOnSandboxUiDisplaysErrorInsteadOfDismissingWhenTrashDemoFailsOrThrows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setInventory(host.session, baseInventory(userProtectedFolderIds = setOf(unpackedFolderId)))
+        setTryOnHandoff(
+            host,
+            TryOnPostSessionHandoff.RevertTrashPrompt(
+                demoName = "Cyber Jacket Demo",
+                folderIds = listOf(unpackedFolderId),
+            ),
+        )
+
+        val throwingExecutor = object : NoOpUndoExecutor({ host.session.inventory.value }) {
+            override suspend fun trashFolder(folderId: UUID): Unit = throw IllegalStateException("Trash RPC timed out")
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                TryOnSandboxBannerHost(host = host, undoExecutor = throwingExecutor)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Zero-success pre-check failure (user-protected folder)
+        val _ = composeRule.onNodeWithTag("try_on_revert_trash_button").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull("Trash Demo handoff must remain open on zero-success failure", host.tryOnHandoff.value)
+        val _ = composeRule.onNodeWithTag("try_on_handoff_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Protected folder", substring = true).assertIsDisplayed()
+
+        // Unprotect folder and retry against throwing executor
+        setInventory(host.session, baseInventory(userProtectedFolderIds = emptySet()))
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("try_on_revert_trash_button").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull("Trash Demo handoff must remain open when trashFolder throws", host.tryOnHandoff.value)
+        val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Trash RPC timed out", substring = true).assertIsDisplayed()
+
+        host.dismissTryOnHandoff()
+    }
+}
