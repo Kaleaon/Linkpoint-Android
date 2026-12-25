@@ -235,12 +235,12 @@ class DrawerMuteAndControlCuesComposeTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("sound_master_mute").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertTrue(host.audioSettings.value.masterMuted)
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
-        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertFalse(host.audioSettings.value.masterMuted)
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF, UiInteractionSound.TOGGLE_ON), captured)
