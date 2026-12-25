@@ -2231,6 +2231,7 @@ internal fun MacAquaShell(
                             .padding(vertical = if (isCompressed) 2.dp else 5.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}")
                         if (isCompressed) {
+                            val badgeCount = state.badgeCount(dest)
                             Row(
                                 modifier = itemModifier,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2247,7 +2248,7 @@ internal fun MacAquaShell(
                                 }
                                 ShellBadgedTabIcon(
                                     destination = dest,
-                                    badgeCount = state.badgeCount(dest),
+                                    badgeCount = 0,
                                     tint = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
@@ -2262,6 +2263,13 @@ internal fun MacAquaShell(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
+                                if (badgeCount > 0) {
+                                    ShellTabBadge(
+                                        count = badgeCount,
+                                        destination = dest,
+                                        active = active,
+                                    )
+                                }
                             }
                         } else {
                             Column(
@@ -2360,6 +2368,7 @@ internal fun MacAquaShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
+                            overflowFadeColor = cs.surfaceContainerHigh,
                             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),

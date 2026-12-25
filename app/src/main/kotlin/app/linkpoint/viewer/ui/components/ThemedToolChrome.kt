@@ -48,9 +48,12 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +80,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -93,7 +98,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -135,6 +139,9 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
+import app.linkpoint.viewer.theme.hudRecessedOverlayColors
+import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 private fun preferredAccentForeground(
@@ -2588,6 +2595,19 @@ fun ThemedTerminalBanner(
 }
 
 /**
+ * Minimum visible body viewport height required before [ThemedToolPanel] unpins its header and
+ * footer into a single unified vertical scroll container on bounded compact-height viewports.
+ * Matches `MIN_PRIMARY_SCROLL_VIEWPORT_HEIGHT_DP` in `LayoutInvariantChecker`.
+ */
+internal val COMPACT_CHROME_MIN_BODY_HEIGHT_DP: Dp = 72.dp
+
+/**
+ * `true` while an enclosing [ThemedToolPanel] has switched to unified vertical scrolling on a
+ * compact-height viewport so child panes can avoid nested unbounded `verticalScroll` or `weight(1f)`.
+ */
+internal val LocalCompactChromeUnifiedScroll = compositionLocalOf { false }
+
+/**
  * Shared theme-aware tool chrome so every floating panel, drawer, sheet, pill, and HUD widget
  * adapts natively to all Linkpoint [LayoutPack]s and all Ktheme palettes without a single hardcoded color.
  */
@@ -2609,6 +2629,8 @@ fun ThemedToolPanel(
     headerActions: (@Composable () -> Unit)? = null,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
+    compactHeightScrollAdaptive: Boolean = scrollableBody,
+    compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
     embeddedInSheet: Boolean = false,
     playCloseSound: Boolean = !embeddedInSheet && !LocalModalTransitionAudioActive.current,
     playToggleSound: Boolean = true,
@@ -2734,64 +2756,106 @@ fun ThemedToolPanel(
                 }
             }
         }
-        if (fillHeight || collapsible) {
-            Column(modifier = containerModifier) {
+        val hasFooter = effectiveShowBody && footerSlot != null
+        var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
+        var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
+        val measuredHeaderSlot: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { measuredHeaderHeightPx = it.height },
+            ) {
                 headerSlot()
-                if (collapsible && !fillHeight) {
-                    val themeMotion = LocalLinkpointMotion.current
-                    val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
-                        themeMotion.collapsed()
-                    } else {
-                        themeMotion
-                    }
-                    AnimatedVisibility(
-                        visible = effectiveShowBody,
-                        enter = effectiveMotion.expandEnterTransition(),
-                        exit = effectiveMotion.shrinkExitTransition(),
-                    ) {
+            }
+        }
+        val measuredFooterSlot: (@Composable () -> Unit)? = footerSlot?.let { slot ->
+            {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { measuredFooterHeightPx = it.height },
+                ) {
+                    slot()
+                }
+            }
+        }
+        val renderUnifiedScrollLayout: @Composable (Modifier) -> Unit = { layoutModifier ->
+            Column(
+                modifier = layoutModifier
+                    .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides true) {
+                    measuredHeaderSlot()
+                    if (effectiveShowBody) {
                         Box(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.TopCenter,
                         ) {
-                            bodyInnerContent(scrollableBody)
+                            bodyInnerContent(false)
                         }
                     }
-                } else if (effectiveShowBody) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        bodyInnerContent(scrollableBody)
+                    if (hasFooter && measuredFooterSlot != null) {
+                        measuredFooterSlot()
                     }
                 }
-                if (effectiveShowBody && footerSlot != null) {
-                    footerSlot()
-                }
             }
-        } else {
-            // Measure header (and optional pinned footer) first and cap body height to remaining
-            // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
-            // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
-            val hasFooter = effectiveShowBody && footerSlot != null
-            val renderAdaptiveLayout: @Composable (Modifier, Boolean) -> Unit = { layoutModifier, enableScroll ->
+        }
+        val renderPinnedLayout: @Composable (Modifier, Boolean) -> Unit = { layoutModifier, enableBoundedScroll ->
+            if (fillHeight || collapsible) {
+                Column(modifier = layoutModifier) {
+                    measuredHeaderSlot()
+                    if (collapsible && !fillHeight) {
+                        val themeMotion = LocalLinkpointMotion.current
+                        val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
+                            themeMotion.collapsed()
+                        } else {
+                            themeMotion
+                        }
+                        AnimatedVisibility(
+                            visible = effectiveShowBody,
+                            enter = effectiveMotion.expandEnterTransition(),
+                            exit = effectiveMotion.shrinkExitTransition(),
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                bodyInnerContent(enableBoundedScroll)
+                            }
+                        }
+                    } else if (effectiveShowBody) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            bodyInnerContent(enableBoundedScroll)
+                        }
+                    }
+                    if (hasFooter && measuredFooterSlot != null) {
+                        measuredFooterSlot()
+                    }
+                }
+            } else {
+                // Measure header (and optional pinned footer) first and cap body height to remaining
+                // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
+                // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
                 Layout(
                     modifier = layoutModifier,
                     content = {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            headerSlot()
-                        }
+                        measuredHeaderSlot()
                         if (effectiveShowBody) {
                             Box(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = Alignment.TopCenter,
                             ) {
-                                bodyInnerContent(enableScroll)
+                                bodyInnerContent(enableBoundedScroll)
                             }
                         }
-                        if (hasFooter) {
-                            footerSlot.invoke()
+                        if (hasFooter && measuredFooterSlot != null) {
+                            measuredFooterSlot()
                         }
                     },
                 ) { measurables, constraints ->
@@ -2837,13 +2901,26 @@ fun ThemedToolPanel(
                     }
                 }
             }
-            if (scrollableBody) {
-                BoxWithConstraints(modifier = containerModifier) {
-                    renderAdaptiveLayout(Modifier.fillMaxWidth(), constraints.hasBoundedHeight)
+        }
+
+        if (compactHeightScrollAdaptive || scrollableBody) {
+            BoxWithConstraints(modifier = containerModifier) {
+                val minBodyHeightPx = with(LocalDensity.current) { compactMinBodyHeight.roundToPx() }
+                val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
+                val shouldUnpinChrome = compactHeightScrollAdaptive &&
+                    effectiveShowBody &&
+                    constraints.hasBoundedHeight &&
+                    (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
+                    (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+                if (shouldUnpinChrome) {
+                    renderUnifiedScrollLayout(innerModifier)
+                } else {
+                    renderPinnedLayout(innerModifier, scrollableBody && constraints.hasBoundedHeight)
                 }
-            } else {
-                renderAdaptiveLayout(containerModifier, false)
             }
+        } else {
+            renderPinnedLayout(containerModifier, false)
         }
     }
 
@@ -3427,7 +3504,37 @@ internal fun resolveHudIconButtonTokens(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     glassEnabled: Boolean = true,
+    recessed: Boolean = false,
 ): HudIconButtonTokens {
+    if (recessed) {
+        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val contentColor = if (active) {
+            colorScheme.hudRecessedOverlayContentColor(
+                look = look,
+                baseColor = accent,
+                surfaceBackground = recessedColors.surface,
+            )
+        } else {
+            recessedColors.content
+        }
+        val borderColor = if (active) {
+            colorScheme.hudRecessedOverlayBorderColor(
+                look = look,
+                baseColor = accent,
+                surfaceBackground = recessedColors.surface,
+            )
+        } else {
+            recessedColors.border
+        }
+        return HudIconButtonTokens(
+            containerColor = recessedColors.surface,
+            contentColor = contentColor,
+            borderColor = borderColor,
+            borderWidth = look.hudOverlayBorderWidth,
+            drawExplicitBorder = true,
+            shape = look.buttonShape,
+        )
+    }
     val containerColor = when {
         active -> colorScheme.primaryContainer
         look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled -> colorScheme.surface.copy(alpha = 1f)
@@ -3487,6 +3594,7 @@ fun ThemedHudIconButton(
     accent: Color = MaterialTheme.colorScheme.primary,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    recessed: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -3498,6 +3606,7 @@ fun ThemedHudIconButton(
         look = look,
         colorScheme = cs,
         glassEnabled = glassEnabled,
+        recessed = recessed,
     )
     val borderModifier = if (tokens.drawExplicitBorder) {
         Modifier.themedBorder(color = tokens.borderColor, width = tokens.borderWidth, shape = tokens.shape)
@@ -3736,6 +3845,7 @@ fun ThemedHudChip(
     accessibilityLabel: String? = null,
     playInteractionSound: Boolean = true,
     shape: Shape? = null,
+    recessed: Boolean = false,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -3748,45 +3858,82 @@ fun ThemedHudChip(
     val isActive = checked ?: selected ?: active
     val showStatefulActiveCue = isStateful && isActive
     val resolvedShape: Shape = shape ?: resolvedLook.chipShape
-    val (fg, baseBg) = hudChipColors(
-        active = isActive,
-        accent = accent,
-        navChrome = pack.navChrome,
-        colorScheme = cs,
-        extra = lp,
-        glassEnabled = glassEnabled,
-    )
+    val recessedColors = if (recessed) cs.hudRecessedOverlayColors(resolvedLook) else null
+    val (fg, baseBg) = if (recessedColors != null) {
+        val recessedFg = if (isActive) {
+            cs.hudRecessedOverlayContentColor(
+                look = resolvedLook,
+                baseColor = accent,
+                surfaceBackground = recessedColors.surface,
+            )
+        } else {
+            recessedColors.content
+        }
+        recessedFg to recessedColors.surface
+    } else {
+        hudChipColors(
+            active = isActive,
+            accent = accent,
+            navChrome = pack.navChrome,
+            colorScheme = cs,
+            extra = lp,
+            glassEnabled = glassEnabled,
+        )
+    }
     val activeCueColor = hudChipActiveBorderColor(
         accent = accent,
         navChrome = pack.navChrome,
         colorScheme = cs,
         extra = lp,
     )
-    val effectiveBg = hudChipBackgroundColor(
-        pack = pack,
-        isActive = isActive,
-        enabled = enabled,
-        activeBaseBg = baseBg,
-        resolvedLook = resolvedLook,
-        colorScheme = cs,
-        glassEnabled = glassEnabled,
-        inFrostedBackdropHost = inFrostedBackdropHost,
-    )
-    val chipBorderColor = hudChipBorderColor(
-        active = isActive,
-        accent = accent,
-        navChrome = pack.navChrome,
-        colorScheme = cs,
-        extra = lp,
-        glassEnabled = glassEnabled,
-    )
-    val border = hudChipBorder(
-        showStatefulActiveCue = showStatefulActiveCue,
-        navChrome = pack.navChrome,
-        resolvedLook = resolvedLook,
-        chipBorderColor = chipBorderColor,
-        activeCueColor = activeCueColor,
-    )
+    val effectiveBg = if (recessedColors != null) {
+        recessedColors.surface
+    } else {
+        hudChipBackgroundColor(
+            pack = pack,
+            isActive = isActive,
+            enabled = enabled,
+            activeBaseBg = baseBg,
+            resolvedLook = resolvedLook,
+            colorScheme = cs,
+            glassEnabled = glassEnabled,
+            inFrostedBackdropHost = inFrostedBackdropHost,
+        )
+    }
+    val chipBorderColor = if (recessedColors != null) {
+        if (showStatefulActiveCue) {
+            cs.hudRecessedOverlayBorderColor(
+                look = resolvedLook,
+                baseColor = accent,
+                surfaceBackground = recessedColors.surface,
+            )
+        } else {
+            recessedColors.border
+        }
+    } else {
+        hudChipBorderColor(
+            active = isActive,
+            accent = accent,
+            navChrome = pack.navChrome,
+            colorScheme = cs,
+            extra = lp,
+            glassEnabled = glassEnabled,
+        )
+    }
+    val border = if (recessedColors != null) {
+        resolvedLook.borderStroke(
+            color = chipBorderColor,
+            width = resolvedLook.hudOverlayBorderWidth,
+        )
+    } else {
+        hudChipBorder(
+            showStatefulActiveCue = showStatefulActiveCue,
+            navChrome = pack.navChrome,
+            resolvedLook = resolvedLook,
+            chipBorderColor = chipBorderColor,
+            activeCueColor = activeCueColor,
+        )
+    }
     val densityTokens = resolvedLook.densityTokens
     val effectiveBorderColor = if (showStatefulActiveCue && pack.navChrome != NavChrome.TOP_PIVOT) {
         activeCueColor
@@ -3876,7 +4023,7 @@ fun ThemedHudChip(
     } else {
         Modifier
     }
-    val macAquaChipGel = if (pack.navChrome == NavChrome.MAC_AQUA && isActive) {
+    val macAquaChipGel = if (!recessed && pack.navChrome == NavChrome.MAC_AQUA && isActive) {
         resolveMacAquaHudChipGel(
             accent = accent,
             preferredForeground = fg,
@@ -3909,11 +4056,12 @@ fun ThemedHudChip(
         pack = pack,
         isActive = isActive,
         effectiveBorder = effectiveBorder,
-        glassEnabled = glassEnabled,
+        glassEnabled = glassEnabled && !recessed,
         inFrostedBackdropHost = inFrostedBackdropHost,
     )
     val skinSurfaceModifier = when {
-        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+        !recessed &&
+            LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
             !isActive &&
             glassEnabled &&
             !inFrostedBackdropHost -> {
@@ -3965,7 +4113,7 @@ fun ThemedHudChip(
 
         else -> Modifier
     }
-    val aeroGlossModifier = if (pack.navChrome == NavChrome.FRUTIGER_AERO) {
+    val aeroGlossModifier = if (!recessed && pack.navChrome == NavChrome.FRUTIGER_AERO) {
         val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
         val glossCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
         Modifier.frutigerAeroGloss(

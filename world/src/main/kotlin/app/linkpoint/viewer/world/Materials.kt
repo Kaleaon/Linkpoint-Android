@@ -1252,6 +1252,17 @@ object LitMaterial {
     )
 
     /**
+     * Computes the linear-space RGBA per-instance tint for a static instanced face (both lit and
+     * unlit shaders multiply `c` by linear `uInstanceColors[getInstanceIndex()]`).
+     */
+    fun resolveFaceTint(app: FaceAppearance, resolved: ResolvedPbr?): FloatArray = floatArrayOf(
+        srgbChannelToLinear(app.color.getOrElse(0) { 1f }) * (resolved?.baseColor?.getOrElse(0) { 1f } ?: 1f),
+        srgbChannelToLinear(app.color.getOrElse(1) { 1f }) * (resolved?.baseColor?.getOrElse(1) { 1f } ?: 1f),
+        srgbChannelToLinear(app.color.getOrElse(2) { 1f }) * (resolved?.baseColor?.getOrElse(2) { 1f } ?: 1f),
+        app.color.getOrElse(3) { 1f } * (resolved?.baseColor?.getOrElse(3) { 1f } ?: 1f),
+    )
+
+    /**
      * Computes the effective linear-space RGBA `uColor` uniform for an opaque
      * planar mirror face (`prim_mirror.mat`) by linearizing the display-sRGB
      * TextureEntry face colour (`app.color[0..2]`, clamped to `0f..1f`) with
@@ -2678,6 +2689,9 @@ class Materials(
     private val retiredUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredMirrorInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    private val staticBatchLitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    private val staticBatchUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    private val staticBatchUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val projectorState = ProjectorUniformState<Texture>()
     private val projectorShadowScope = ProjectorShadowScopeLogic<MaterialInstance>()
     private val projectorParamCapsCache = IdentityHashMap<Material, Boolean>()
@@ -3427,6 +3441,38 @@ class Materials(
         }
     }
 
+    /**
+     * Register a batch-owned lit [MaterialInstance] duplicated for static hardware instancing so
+     * global fog, aerial fog, amblit, local probe, diffuse SH, and projector updates stay in sync.
+     */
+    fun registerStaticBatchLitInstance(mi: MaterialInstance) {
+        val _ = staticBatchLitInstances.add(mi)
+        applyCachedLitGlobals(mi, includeFog = true)
+    }
+
+    /**
+     * Register a batch-owned unlit [MaterialInstance] duplicated for static hardware instancing so
+     * [relight] and (for blended faces) [refog] keep it in sync.
+     */
+    fun registerStaticBatchUnlitInstance(mi: MaterialInstance, hasWaterFog: Boolean) {
+        val _ = staticBatchUnlitInstances.add(mi)
+        applyLight(mi, lastLighting)
+        if (hasWaterFog) {
+            val _ = staticBatchUnlitBlendInstances.add(mi)
+            if (fogStateCache.ready) {
+                applyPrimWaterFog(mi, fogStateCache.color, fogStateCache.density, fogStateCache.ks, fogStateCache.waterHeight)
+            }
+        }
+    }
+
+    /** Unregister a batch-owned static instancing [MaterialInstance] prior to destroying it. */
+    fun unregisterStaticBatchInstance(mi: MaterialInstance) {
+        val _ = staticBatchLitInstances.remove(mi)
+        val _ = staticBatchUnlitInstances.remove(mi)
+        val _ = staticBatchUnlitBlendInstances.remove(mi)
+        projectorShadowScope.onInstanceRetired(mi)
+    }
+
     private inline fun forEachActiveLitPrimInstance(action: (MaterialInstance) -> Unit) {
         for (mi in litInstances.values) action(mi)
         for (mi in litMaskedInstances.values) action(mi)
@@ -3434,6 +3480,9 @@ class Materials(
         for (mi in litRefractInstances.values) action(mi)
         for (mi in avatarSkinSssInstances.values) action(mi)
         for (mi in avatarSkinSssMaskInstances.values) action(mi)
+        for (mi in staticBatchLitInstances) {
+            if (safeMaterialNativeObject(mi) != 0L) action(mi)
+        }
     }
 
     private inline fun forEachRetiredLitPrimInstance(action: (MaterialInstance) -> Unit) {
@@ -3464,6 +3513,9 @@ class Materials(
         yieldAll(litRefractInstances.values)
         yieldAll(avatarSkinSssInstances.values)
         yieldAll(avatarSkinSssMaskInstances.values)
+        for (mi in staticBatchLitInstances) {
+            if (safeMaterialNativeObject(mi) != 0L) yield(mi)
+        }
         terrainInstance?.let { mi ->
             if (safeMaterialNativeObject(mi) != 0L) yield(mi)
         }
@@ -3505,6 +3557,7 @@ class Materials(
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
         emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
+        stripTint: Boolean = false,
     ): MaterialInstance {
         val validTex = validBindableTexture(texture)
         val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
@@ -3531,6 +3584,7 @@ class Materials(
             emissiveTextureNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
             emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+            stripTint = stripTint,
         )
         return instances.getOrPut(key) {
             val baseMaterial = when {
@@ -3540,7 +3594,7 @@ class Materials(
                 else -> prim
             }
             baseMaterial.createInstance().also { mi ->
-                mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
+                mi.setParameter("uColor", key.colorR, key.colorG, key.colorB, key.colorA)
                 mi.setParameter(
                     "uBaseColorFactor",
                     key.baseColorR,
@@ -3667,6 +3721,7 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode: Boolean = false,
         anisotropyTexture: Texture? = null,
         anisotropyKhr: TextureTransform? = null,
+        stripTint: Boolean = false,
         localProbeId: Long = 0L,
     ): MaterialInstance = resolveLitFaceInstance(
         material = primLit,
@@ -3708,6 +3763,7 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
         anisotropyTexture = anisotropyTexture,
         anisotropyKhr = anisotropyKhr,
+        stripTint = stripTint,
         localProbeId = localProbeId,
     )
 
@@ -3758,6 +3814,7 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode: Boolean = false,
         anisotropyTexture: Texture? = null,
         anisotropyKhr: TextureTransform? = null,
+        stripTint: Boolean = false,
         localProbeId: Long = 0L,
     ): MaterialInstance = resolveLitFaceInstance(
         material = primLitMask,
@@ -3800,6 +3857,7 @@ class Materials(
         anisotropyTexture = anisotropyTexture,
         anisotropyKhr = anisotropyKhr,
         cutoff = cutoff,
+        stripTint = stripTint,
         localProbeId = localProbeId,
     )
 
@@ -3845,6 +3903,7 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode: Boolean = false,
         anisotropyTexture: Texture? = null,
         anisotropyKhr: TextureTransform? = null,
+        stripTint: Boolean = false,
         localProbeId: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -3883,6 +3942,7 @@ class Materials(
                 emissiveTexture = fallback.emissiveTexture,
                 emissiveKhr = fallback.emissiveKhr,
                 emissiveTextureRequiresShaderSrgbDecode = fallback.emissiveTextureRequiresShaderSrgbDecode,
+                stripTint = stripTint,
             )
         }
         return resolveLitFaceInstance(
@@ -3926,6 +3986,7 @@ class Materials(
             anisotropyTexture = anisotropyTexture,
             anisotropyKhr = anisotropyKhr,
             useTwoPass = useTwoPass,
+            stripTint = stripTint,
             localProbeId = localProbeId,
         )
     }
@@ -4254,6 +4315,7 @@ class Materials(
         transmissionThicknessChannelMask: Float = 0f,
         cutoff: Float = 0f,
         useTwoPass: Boolean = false,
+        stripTint: Boolean = false,
         localProbeId: Long = 0L,
     ): MaterialInstance {
         val validTex = validBindableTexture(texture)
@@ -4355,6 +4417,7 @@ class Materials(
                 sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
                 anisotropyNative = anisotropyNative,
                 khrAnisotropy = kan,
+                stripTint = stripTint && !useExtendedPbr,
                 localProbeId = effectiveLocalProbeId,
             )
 
@@ -4396,6 +4459,7 @@ class Materials(
                 sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
                 anisotropyNative = anisotropyNative,
                 khrAnisotropy = kan,
+                stripTint = stripTint && !useExtendedPbr,
                 localProbeId = effectiveLocalProbeId,
             )
 
@@ -4437,6 +4501,7 @@ class Materials(
                 sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
                 anisotropyNative = anisotropyNative,
                 khrAnisotropy = kan,
+                stripTint = stripTint && !useExtendedPbr,
                 localProbeId = effectiveLocalProbeId,
             )
 
@@ -4571,6 +4636,7 @@ class Materials(
                     ktr = ktr,
                     kth = kth,
                     transmissionThicknessChannelMask = effectiveTransmissionThicknessMask,
+                    stripTint = stripTint && !useExtendedPbr,
                 )
                 mi.setParameter("uGlow", app.glow)
                 if (cacheKind == CacheKind.LIT_MASKED || cacheKind == CacheKind.AVATAR_SKIN_SSS_MASK) {
@@ -4656,8 +4722,9 @@ class Materials(
         ktr: TextureTransform = TextureTransform(),
         kth: TextureTransform = TextureTransform(),
         transmissionThicknessChannelMask: Float = 0f,
+        stripTint: Boolean = false,
     ) {
-        val uColor = LitMaterial.resolveLitColor(app, resolved)
+        val uColor = if (stripTint) floatArrayOf(1f, 1f, 1f, 1f) else LitMaterial.resolveLitColor(app, resolved)
         val uEmissive = LitMaterial.resolveLitEmissive(resolved)
         mi.setParameter("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
         mi.setParameter("uRoughness", resolved.roughness)
@@ -4869,6 +4936,9 @@ class Materials(
             if (!key.hud) applyLight(mi, l)
         }
         for (mi in retiredUnlitInstances) applyLight(mi, l)
+        for (mi in staticBatchUnlitInstances) {
+            if (safeMaterialNativeObject(mi) != 0L) applyLight(mi, l)
+        }
         unlitTerrainInstance?.let { mi ->
             if (safeMaterialNativeObject(mi) != 0L) applyLight(mi, l)
         }
@@ -4944,6 +5014,9 @@ class Materials(
             if (key.blend && !key.hud) applyFogParams(mi, l)
         }
         for (mi in retiredUnlitBlendInstances) applyFogParams(mi, l)
+        for (mi in staticBatchUnlitBlendInstances) {
+            if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
+        }
         forEachLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
         for (mi in mirrorInstances.values) {
             if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
@@ -5471,6 +5544,61 @@ class Materials(
             probeLocalId = probeLocalId,
             texture = validTex,
             uniforms = uniforms,
+            isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+            applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
+        )
+    }
+
+    /**
+     * Zero-allocation scalar-input variant of [bindLocalBoxProbeBucket] that checks transform,
+     * scale, mip level, intensity, weight, and texture identity before building
+     * [LocalBoxProbeBindingLogic.BoxProbeUniforms] or [Vec3] axis objects.
+     */
+    internal fun bindLocalBoxProbeBucketFromTransform(
+        probeLocalId: Long,
+        probeTexture: Texture?,
+        centerX: Float,
+        centerY: Float,
+        centerZ: Float,
+        rotX: Float,
+        rotY: Float,
+        rotZ: Float,
+        rotW: Float,
+        halfExtentX: Float,
+        halfExtentY: Float,
+        halfExtentZ: Float,
+        maxMipLevel: Float,
+        iblIntensity: Float,
+        weight: Float,
+    ) {
+        if (probeLocalId == 0L) return
+        if (usesLowTierLitMaterials && !localBoxProbeCapsFor(primLit).hasBoxProbeParams && primLitBlend == null && primLitBlend2Pass == null) {
+            val _ = localBoxProbeBuckets.updateProbe(
+                probeLocalId = probeLocalId,
+                texture = null,
+                uniforms = null,
+                isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+                applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
+            )
+            return
+        }
+        val validTex = validBindableTexture(probeTexture)
+        val _ = localBoxProbeBuckets.updateProbeFromTransform(
+            probeLocalId = probeLocalId,
+            texture = validTex,
+            centerX = centerX,
+            centerY = centerY,
+            centerZ = centerZ,
+            rotX = rotX,
+            rotY = rotY,
+            rotZ = rotZ,
+            rotW = rotW,
+            halfExtentX = halfExtentX,
+            halfExtentY = halfExtentY,
+            halfExtentZ = halfExtentZ,
+            maxMipLevel = maxMipLevel,
+            iblIntensity = iblIntensity,
+            weight = weight,
             isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
             applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
         )
@@ -6034,6 +6162,9 @@ class Materials(
         retiredUnlitInstances.clear()
         retiredUnlitBlendInstances.clear()
         retiredMirrorInstances.clear()
+        staticBatchLitInstances.clear()
+        staticBatchUnlitInstances.clear()
+        staticBatchUnlitBlendInstances.clear()
         localBoxProbeBuckets.clearAll()
         mirrorParamCapsCache.clear()
         mirrorBindingState.clear()

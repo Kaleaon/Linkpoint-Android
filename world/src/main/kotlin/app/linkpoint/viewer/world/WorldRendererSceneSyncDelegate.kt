@@ -82,7 +82,8 @@ internal class WorldRendererSceneSyncDelegate(
                 forceSync = true
             }
             val simDt = freezeFrameClock.advance(dt, frozen)
-            val own = ownLocalId?.let { session.scene.get(it) }
+            val own = resolveLiveSelfAvatar(session.scene, session.selfId)
+            ownLocalId = own?.localId
             val ownTransform = own?.let { session.scene.interpolatedWorldTransform(it, now) }
             val ownPos = ownTransform?.first
             val rp = session.agentPosition.value
@@ -199,14 +200,11 @@ internal class WorldRendererSceneSyncDelegate(
                 forceSync = true
             }
             val isMouselookNow = cameraRig.mode == CameraMode.MOUSELOOK
-            val frameSelfLocalId = ownLocalId ?: session.selfId?.let {
-                session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId
-            }
             mouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.resolve(
                 scene = session.scene,
                 isMouselook = isMouselookNow,
                 visibility = renderDebugFilter.mouselookSelfVisibility,
-                selfLocalId = frameSelfLocalId,
+                selfLocalId = ownLocalId,
                 selfAvatarId = session.selfId,
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
                 previous = mouselookSelfVisibilitySnapshot,
@@ -350,35 +348,24 @@ internal class WorldRendererSceneSyncDelegate(
                     nowNanos = now,
                 )
             }
-            val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
-                session.scene,
-                camPos[0],
-                camPos[1],
-                camPos[2],
-                includeMirrors = false,
-                previousProbeLocalId = enclosingLocalProbeObj?.localId,
-                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
-            )
-            enclosingLocalProbeObj = enclosingProbe
-            val nextActiveProbes = ReflectionProbeEvaluator.selectActiveProbes(
+            ReflectionProbeEvaluator.selectActiveProbesInto(
                 scene = session.scene,
                 camX = camPos[0],
                 camY = camPos[1],
                 camZ = camPos[2],
-                culler = frustumCuller,
-                maxDistanceMeters = effectiveDrawDistanceMeters(),
-                previousCameraProbeLocalId = enclosingProbe?.localId,
-                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+                out = activeProbeSelectionScratch,
                 maxCount = LocalProbeCapturePass.MAX_CACHED_PROBES,
+                includeMirrors = false,
+                previousCameraProbeLocalId = enclosingLocalProbeObj?.localId,
+                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+                maxDistanceMeters = effectiveDrawDistanceMeters(),
+                culler = frustumCuller,
             )
-            val nextActiveProbeIds = LongArray(nextActiveProbes.size) { idx -> nextActiveProbes[idx].localId }
-            if (!activeLocalProbeIds.contentEquals(nextActiveProbeIds)) {
-                activeLocalProbes = nextActiveProbes
-                activeLocalProbeIds = nextActiveProbeIds
-                preparedStaticCandidateCache.clear()
+            val enclosingProbe = activeProbeSelectionScratch.enclosingProbe
+            enclosingLocalProbeObj = enclosingProbe
+            activeLocalProbes = activeProbeSelectionScratch.activeProbes
+            if (activeBoxProbeSetTracker.updateFromActiveProbes(activeLocalProbes)) {
                 forceSync = true
-            } else {
-                activeLocalProbes = nextActiveProbes
             }
             if (localProbeAmbiance.update(enclosingProbe, dt) && effectiveDynamicSkyIbl) {
                 val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
@@ -593,7 +580,7 @@ internal class WorldRendererSceneSyncDelegate(
                     pose = pose,
                     fovDegrees = fovDegrees,
                     nearPlane = CAMERA_NEAR,
-                    farPlane = drawDistanceMeters,
+                    farPlane = effectiveDrawDistanceMeters(),
                     viewportWidth = viewportWidth,
                     viewportHeight = viewportHeight,
                     nowNanos = now,
@@ -767,7 +754,7 @@ internal class WorldRendererSceneSyncDelegate(
             )
             if (cullingParams.bypassBackgroundPrepCache) return
             val me = session.selfId
-            val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId }
+            val selfLocalId = resolveLiveSelfAvatar(session.scene, me)?.localId
             val baseFilter = renderDebugFilter
             val autoIsolateForPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
             val filter = if ((cinematicLook.isolateSelfOnly || autoIsolateForPassthrough) && selfLocalId != null && baseFilter.isolatedLocalId == null) {
@@ -823,7 +810,7 @@ internal class WorldRendererSceneSyncDelegate(
             var flexUploadsThisSync = 0
 
             val me = session.selfId
-            ownLocalId = me?.let { session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId }
+            ownLocalId = resolveLiveSelfAvatar(session.scene, me)?.localId
             val baseFilter = renderDebugFilter
             val autoIsolateForPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
             val filter = if ((cinematicLook.isolateSelfOnly || autoIsolateForPassthrough) && ownLocalId != null && baseFilter.isolatedLocalId == null) {
@@ -1764,7 +1751,7 @@ internal class WorldRendererSceneSyncDelegate(
             pose = lastCameraPose,
             aspect = aspect.toFloat(),
             fovDegrees = fovDegrees,
-            drawDistanceMeters = drawDistanceMeters,
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
             batterySaver = effectiveBatterySaver,
             isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
         )
@@ -1779,7 +1766,7 @@ internal class WorldRendererSceneSyncDelegate(
                 pose = lastCameraPose,
                 aspect = aspect.toFloat(),
                 fovDegrees = fovDegrees,
-                drawDistanceMeters = drawDistanceMeters,
+                drawDistanceMeters = effectiveDrawDistanceMeters(),
                 batterySaver = effectiveBatterySaver,
                 warmReadyPrefetches = { maxItems -> gpuTextures.warmReadyPrefetches(maxItems) },
                 isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
@@ -2655,6 +2642,7 @@ internal class WorldRendererSceneSyncDelegate(
         distanceSq: Float = 0f,
         allowSecondaryMaps: Boolean = true,
         resolvedBase: ResolvedAvatarTexture? = null,
+        canonicalUntinted: Boolean = false,
     ): Pair<MaterialInstance, String> {
         with(host) {
             if (o.isAvatar) {
@@ -2917,6 +2905,7 @@ internal class WorldRendererSceneSyncDelegate(
                             sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                             anisotropyTexture = extAnisotropyTex,
                             anisotropyKhr = extAnisotropyKhr,
+                            stripTint = canonicalUntinted,
                             localProbeId = localProbeId,
                         ) to WorldRenderOptimization.selectLitExtShaderPath(
                             baseShaderPath = "prim_lit_mask",
@@ -2996,6 +2985,7 @@ internal class WorldRendererSceneSyncDelegate(
                             sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                             anisotropyTexture = extAnisotropyTex,
                             anisotropyKhr = extAnisotropyKhr,
+                            stripTint = canonicalUntinted,
                             localProbeId = localProbeId,
                         ) to WorldRenderOptimization.selectLitExtShaderPath(
                             baseShaderPath = "prim_lit",
@@ -3042,6 +3032,7 @@ internal class WorldRendererSceneSyncDelegate(
                         sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                         anisotropyTexture = extAnisotropyTex,
                         anisotropyKhr = extAnisotropyKhr,
+                        stripTint = canonicalUntinted,
                         localProbeId = localProbeId,
                     ) to WorldRenderOptimization.selectLitExtShaderPath(
                         baseShaderPath = baseBlendLabel,
@@ -3095,6 +3086,7 @@ internal class WorldRendererSceneSyncDelegate(
                         emissiveTexture = emissiveTex?.texture,
                         emissiveKhr = emissiveKhr,
                         emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        stripTint = canonicalUntinted,
                     ) to "prim_mask"
 
                 WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND -> {
@@ -3115,6 +3107,7 @@ internal class WorldRendererSceneSyncDelegate(
                         emissiveTexture = emissiveTex?.texture,
                         emissiveKhr = emissiveKhr,
                         emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        stripTint = canonicalUntinted,
                     ) to Materials.selectUnlitMaterialName(
                         blend = true,
                         masked = false,
@@ -3140,6 +3133,7 @@ internal class WorldRendererSceneSyncDelegate(
                         emissiveTexture = emissiveTex?.texture,
                         emissiveKhr = emissiveKhr,
                         emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        stripTint = canonicalUntinted,
                     ) to "prim"
             }
         }
@@ -3251,6 +3245,7 @@ internal class WorldRendererSceneSyncDelegate(
             allowTwoPassBlend = allowTwoPassBlend,
             pbrMaterialVersion = pbrMaterialVersion,
             legacyMaterialVersion = legacyMaterialVersion,
+            localProbeId = resolveObjectLocalProbeId(o, hud = false),
         )
     }
 
@@ -3293,6 +3288,7 @@ internal class WorldRendererSceneSyncDelegate(
                 castShadows = castShadows,
                 faces = cached.faces,
                 materialInstances = cached.materialInstances,
+                faceColors = cached.faceColors,
                 shaderPaths = cached.shaderPaths,
                 referencedTextures = cached.referencedTextures,
                 hasPreviewMip = false,
@@ -3354,6 +3350,7 @@ internal class WorldRendererSceneSyncDelegate(
                     castShadows = castShadows,
                     faces = cached.faces,
                     materialInstances = cached.materialInstances,
+                    faceColors = cached.faceColors,
                     shaderPaths = cached.shaderPaths,
                     referencedTextures = cached.referencedTextures,
                     hasPreviewMip = false,
@@ -3402,6 +3399,7 @@ internal class WorldRendererSceneSyncDelegate(
             val allowLitBlend = fingerprint.allowLitBlend
             val prioTier = if (distMeters <= 36f) PriorityTextureLoadQueue.TIER_WORLD_NEAR else PriorityTextureLoadQueue.TIER_WORLD_DISTANT
             val materialInstances = ArrayList<MaterialInstance>(faces.size)
+            val faceColors = FloatArray(faces.size * 4) { 1f }
             val shaderPaths = Array(faces.size) { "uninitialized" }
             val referencedTextures = HashSet<UUID>()
             var hasPreviewMip = false
@@ -3775,9 +3773,18 @@ internal class WorldRendererSceneSyncDelegate(
                         transmissionThicknessChannelMask = staticRefractSel.channelMask,
                         allowSecondaryMaps = allowSecondaryMaps,
                         resolvedBase = resolvedBase,
+                        canonicalUntinted = true,
                     )
                     mi = resolvedPair.first
                     shaderLabel = resolvedPair.second
+                    if (StaticInstancingPolicy.supportsPerInstanceTint(shaderLabel)) {
+                        val tint = LitMaterial.resolveFaceTint(app ?: WHITE_APPEARANCE, pbr)
+                        val colorBase = i * 4
+                        faceColors[colorBase] = tint[0]
+                        faceColors[colorBase + 1] = tint[1]
+                        faceColors[colorBase + 2] = tint[2]
+                        faceColors[colorBase + 3] = tint[3]
+                    }
                 }
                 materialInstances += mi
                 shaderPaths[i] = shaderLabel
@@ -3785,10 +3792,11 @@ internal class WorldRendererSceneSyncDelegate(
                 matSig = matSig * 31 + miHandle.hashCode()
                 matSig = matSig * 31 + shaderLabel.hashCode()
             }
-            // Route any candidate with an alpha-blended face to the per-object buildDrawn path so
-            // Filament sorts individual transparent instances back-to-front and Issue #51 hiding stays exact.
-            val hasBlendFace = !StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(shaderPaths)
-            if (hasBlendFace) {
+            // Route all-alpha-blend candidates to the per-object buildDrawn path so Filament sorts
+            // individual transparent instances back-to-front and Issue #51 hiding stays exact.
+            // Mixed-blend candidates (at least one opaque/masked/hidden face + blended face(s))
+            // proceed into resolveSplitRenderablePlan with a companion blendEntity.
+            if (!StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(shaderPaths)) {
                 preparedStaticCandidateCache.remove(o.localId)
                 return null
             }
@@ -3810,6 +3818,7 @@ internal class WorldRendererSceneSyncDelegate(
                 value = CachedPreparedStaticCandidate(
                     faces = faces,
                     materialInstances = materialInstances,
+                    faceColors = faceColors,
                     shaderPaths = shaderPaths,
                     referencedTextures = referencedTextures,
                     localHalfExtents = localHalfExtents,
@@ -3831,6 +3840,7 @@ internal class WorldRendererSceneSyncDelegate(
                 castShadows = castShadows,
                 faces = faces,
                 materialInstances = materialInstances,
+                faceColors = faceColors,
                 shaderPaths = shaderPaths,
                 referencedTextures = referencedTextures,
                 hasPreviewMip = hasPreviewMip,
@@ -4100,12 +4110,12 @@ internal class WorldRendererSceneSyncDelegate(
 
     internal fun resolveObjectLocalProbeId(o: SimObject, hud: Boolean): Long = with(host) {
         if (hud || activeLocalProbes.isEmpty()) return@with 0L
-        val worldPos = session.scene.worldTransform(o)?.first ?: return@with 0L
+        if (!session.scene.worldPosition(o, objectLocalProbePosScratch)) return@with 0L
         ReflectionProbeEvaluator.findEnclosingProbeAmong(
             scene = session.scene,
-            pointX = worldPos.x,
-            pointY = worldPos.y,
-            pointZ = worldPos.z,
+            pointX = objectLocalProbePosScratch[0],
+            pointY = objectLocalProbePosScratch[1],
+            pointZ = objectLocalProbePosScratch[2],
             candidates = activeLocalProbes,
             boxOnly = true,
         )?.localId ?: 0L

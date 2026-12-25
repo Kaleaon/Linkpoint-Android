@@ -64,11 +64,16 @@ enum class GraphicsPreset(
     val anisotropyLevel: Float,
     /** Slope-gated triplanar cliff projection on Filament PBR terrain (High and higher presets). */
     val terrainTriplanarEnabled: Boolean = false,
+    /** Camera distance (m) where terrain triplanar side-plane projection begins fading out. */
+    val terrainTriplanarFadeStartMeters: Float = 0f,
+    /** Camera distance (m) where terrain triplanar projection cuts off completely to planar XY. */
+    val terrainTriplanarFadeEndMeters: Float = 0f,
     val keepWorldSceneInBackground: Boolean = true,
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
     val auroraSkyEnabled: Boolean = true,
     val pbrMaterialsEnabled: Boolean = true,
+    val avatarPhysicsDetail: Float = 0.5f,
     @param:StringRes val labelRes: Int,
     @param:StringRes val shortLabelRes: Int,
     @param:StringRes val summaryRes: Int,
@@ -107,6 +112,7 @@ enum class GraphicsPreset(
         auroraGodRaysEnabled = false,
         auroraSkyEnabled = false,
         pbrMaterialsEnabled = false,
+        avatarPhysicsDetail = 0.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_SUMMARY),
@@ -144,6 +150,7 @@ enum class GraphicsPreset(
         predictiveTexturePreloading = true,
         auroraGodRaysEnabled = false,
         auroraSkyEnabled = false,
+        avatarPhysicsDetail = 0.25f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SUMMARY),
@@ -177,6 +184,7 @@ enum class GraphicsPreset(
         maxParticles = 1024,
         maxWeatherDrops = 640,
         anisotropyLevel = 4f,
+        avatarPhysicsDetail = 0.50f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_SUMMARY),
@@ -210,6 +218,7 @@ enum class GraphicsPreset(
         maxParticles = 1280,
         maxWeatherDrops = 768,
         anisotropyLevel = 4f,
+        avatarPhysicsDetail = 0.75f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SUMMARY),
@@ -244,6 +253,9 @@ enum class GraphicsPreset(
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
         terrainTriplanarEnabled = true,
+        terrainTriplanarFadeStartMeters = 64f,
+        terrainTriplanarFadeEndMeters = 96f,
+        avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_SUMMARY),
@@ -278,6 +290,9 @@ enum class GraphicsPreset(
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
         terrainTriplanarEnabled = true,
+        terrainTriplanarFadeStartMeters = 96f,
+        terrainTriplanarFadeEndMeters = 144f,
+        avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SUMMARY),
@@ -312,6 +327,9 @@ enum class GraphicsPreset(
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
         terrainTriplanarEnabled = true,
+        terrainTriplanarFadeStartMeters = 128f,
+        terrainTriplanarFadeEndMeters = 192f,
+        avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY),
@@ -341,6 +359,7 @@ enum class GraphicsPreset(
         auroraGodRaysEnabled = auroraGodRaysEnabled,
         auroraSkyEnabled = auroraSkyEnabled,
         pbrMaterialsEnabled = pbrMaterialsEnabled,
+        avatarPhysicsDetail = avatarPhysicsDetail,
     )
 
     companion object {
@@ -764,6 +783,8 @@ object WorldRenderOptimization {
         val ssaoBentNormals: Boolean = false,
         val ssaoSsctEnabled: Boolean = false,
         val terrainTriplanarEnabled: Boolean = false,
+        val terrainTriplanarFadeStartMeters: Float = 0f,
+        val terrainTriplanarFadeEndMeters: Float = 0f,
         val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
     ) {
         val taaPreventFlickering: Boolean
@@ -921,6 +942,17 @@ object WorldRenderOptimization {
             !directionalContactShadowsActive
         val terrainTriplanarEnabled = !throttled &&
             clampedPresetLevel >= GraphicsPreset.HIGH.level
+        val presetForTriplanar = GraphicsPreset.byLevel(clampedPresetLevel)
+        val terrainTriplanarFadeStartMeters = if (terrainTriplanarEnabled) {
+            presetForTriplanar.terrainTriplanarFadeStartMeters
+        } else {
+            0f
+        }
+        val terrainTriplanarFadeEndMeters = if (terrainTriplanarEnabled) {
+            presetForTriplanar.terrainTriplanarFadeEndMeters
+        } else {
+            0f
+        }
         val ssaoRadius = when (effectiveSsao) {
             SsaoQuality.OFF, SsaoQuality.LOW -> 0.30f
             SsaoQuality.MEDIUM -> 0.35f
@@ -964,6 +996,8 @@ object WorldRenderOptimization {
             ssaoBentNormals = ssaoBentNormals,
             ssaoSsctEnabled = ssaoSsctEnabled,
             terrainTriplanarEnabled = terrainTriplanarEnabled,
+            terrainTriplanarFadeStartMeters = terrainTriplanarFadeStartMeters,
+            terrainTriplanarFadeEndMeters = terrainTriplanarFadeEndMeters,
             taaPlan = taaPlan,
         )
     }

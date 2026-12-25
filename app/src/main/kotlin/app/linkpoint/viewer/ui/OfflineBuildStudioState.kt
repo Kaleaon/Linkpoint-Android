@@ -22,9 +22,9 @@ import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrameBasis
 import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.MaterialOverride
-import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.OfflineLandImpactEstimator
 import app.linkpoint.core.scene.ParcelBudgetEvaluation
 import app.linkpoint.core.scene.ParcelBudgetPreset
@@ -236,9 +236,9 @@ internal class OfflineBuildStudioState(
 
     /**
      * Replaces all scene objects with [prims] (for example when restoring an autosaved or imported
-     * `.pfs` project), clearing stale metadata/inventory/overrides, restoring optional metadata
-     * and per-face PBR overrides, advancing [nextLocalId] past any restored IDs, and resetting
-     * selection.
+     * `.pfs` project), clearing stale metadata/inventory/overrides/legacy materials, restoring
+     * optional metadata, per-face PBR overrides, and per-face legacy materials, advancing
+     * [nextLocalId] past any restored IDs, and resetting selection.
      */
     fun replaceSceneObjects(
         prims: List<SimObject>,
@@ -247,6 +247,7 @@ internal class OfflineBuildStudioState(
         inspectInfoByLocalId: Map<Long, ObjectInspectInfo> = emptyMap(),
         taskInventoryByLocalId: Map<Long, List<TaskInventoryItem>> = emptyMap(),
         faceMaterialOverridesByLocalId: Map<Long, Map<Int, MaterialOverride>> = emptyMap(),
+        faceLegacyMaterialsByLocalId: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
     ) {
         scene.clear()
         committedSnapshots.clear()
@@ -261,6 +262,9 @@ internal class OfflineBuildStudioState(
             }
             faceMaterialOverridesByLocalId[prim.localId]?.forEach { (faceIndex, override) ->
                 scene.setLocalFaceOverride(prim.localId, faceIndex, override)
+            }
+            faceLegacyMaterialsByLocalId[prim.localId]?.forEach { (faceIndex, material) ->
+                scene.setLocalLegacyMaterial(prim.localId, faceIndex, material)
             }
         }
         val maxId = prims.maxOfOrNull { it.localId } ?: (FIRST_LOCAL_ID - 1L)
@@ -285,7 +289,8 @@ internal class OfflineBuildStudioState(
 
     /**
      * Captures the current offline scene as sorted [LocalScenePrim] records including live
-     * inspect metadata, staged task inventory, media entries, and per-face PBR overrides.
+     * inspect metadata, staged task inventory, media entries, per-face PBR overrides, and
+     * per-face legacy Blinn-Phong materials.
      */
     fun buildLocalScenePrims(): List<LocalScenePrim> = scene.snapshot()
         .sortedBy { it.localId }
@@ -295,6 +300,7 @@ internal class OfflineBuildStudioState(
                 inspectInfo = inspectInfoMap[obj.localId],
                 taskInventory = taskInventoryMap[obj.localId].orEmpty(),
                 faceMaterialOverrides = scene.overridesFor(obj.localId)?.toMap().orEmpty(),
+                faceLegacyMaterials = scene.localLegacyMaterialsFor(obj.localId)?.toMap().orEmpty(),
             )
         }
 
@@ -901,16 +907,11 @@ internal class OfflineBuildStudioState(
         val beforeReference = referenceLocalId
         val beforeFaceIndex = selectedFaceIndex
         val beforeSnapshot = scene.snapshot().associateBy { it.localId }
-        val toDeleteSet = LinkedHashSet<Long>(selectedLocalIds)
-        var addedChild: Boolean
-        do {
-            addedChild = false
-            for (obj in beforeSnapshot.values) {
-                if (obj.parentId != 0L && obj.parentId in toDeleteSet && toDeleteSet.add(obj.localId)) {
-                    addedChild = true
-                }
-            }
-        } while (addedChild)
+        val toDeleteSet = LinksetRules.collectTransitiveDescendants(
+            seedIds = selectedLocalIds,
+            objects = beforeSnapshot.values,
+            includeSeeds = true,
+        )
         val beforeOverridesAll = snapshotOverrides(beforeSnapshot.keys)
         val beforeLegacyMaterialsAll = snapshotLegacyMaterials(beforeSnapshot.keys)
         var removed = 0
@@ -1020,7 +1021,7 @@ internal class OfflineBuildStudioState(
         val safeY = sanitizeCoordinate(position.y, prim.position.y)
         val safeZ = sanitizeCoordinate(position.z, prim.position.z)
         return if (prim.parentId != 0L) {
-            val maxOffset = OXP_MAX_LINK_DISTANCE_METERS
+            val maxOffset = LinksetRules.MAX_LINK_DISTANCE_METERS
             Vec3(
                 x = safeX.coerceIn(-maxOffset, maxOffset),
                 y = safeY.coerceIn(-maxOffset, maxOffset),

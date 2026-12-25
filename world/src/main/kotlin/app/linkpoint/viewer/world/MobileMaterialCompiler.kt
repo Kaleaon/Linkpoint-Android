@@ -741,6 +741,7 @@ object MobileMaterialCompiler {
             .vertexDomain(mapVertexDomain(parsed.vertexDomain))
             .culling(mapCulling(parsed.culling))
             .doubleSided(parsed.doubleSided)
+            .instanced(parsed.instanced)
             .depthCulling(parsed.depthCulling)
             .colorWrite(parsed.colorWrite)
             .flipUV(parsed.flipUV)
