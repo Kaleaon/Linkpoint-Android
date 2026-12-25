@@ -575,7 +575,7 @@
     <string name="performance_deck_feedback_parcel_pushed">تم دفع البث إلى القطعة: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">تم شكر %1$s</string>
     <string name="performance_deck_feedback_track_announced">تم الإعلان عن المقطع في الدردشة.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">&#x2066;L$ %1$s&#x2069;</string>
     <string name="performance_deck_location_hidden">الموقع مخفي</string>
     <string name="performance_deck_no_station">لا توجد محطة نشطة</string>
     <string name="performance_deck_notif_summary_desc">عرض حالة الجلسة المباشرة في إشعار المقدمة</string>
@@ -591,7 +591,7 @@
     <string name="performance_deck_status_idle">استعداد</string>
     <string name="performance_deck_status_live">مباشر</string>
     <string name="performance_deck_stream_switcher_title">مبدّل بث المكان</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">&#x2066;L$ %1$s&#x2069; · %2$s</string>
     <string name="performance_deck_thank_action">شكر</string>
     <string name="performance_deck_thank_template_label">قالب الشكر ({supporter}، {amount})</string>
     <string name="performance_deck_thanked_action">تم الشكر</string>
