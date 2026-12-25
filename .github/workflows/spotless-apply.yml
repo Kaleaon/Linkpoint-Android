@@ -49,6 +49,7 @@ jobs:
             --dependency-verification=strict \
             --continue \
             --no-build-cache \
+            --no-configuration-cache \
             --no-daemon \
             --stacktrace
           git diff --binary > spotless.patch
