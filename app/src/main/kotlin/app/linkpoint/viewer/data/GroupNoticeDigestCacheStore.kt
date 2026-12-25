@@ -307,6 +307,48 @@ class GroupNoticeDigestCacheStore(
         return result
     }
 
+    /** Total bytes used by canonical grid-partitioned notice digests, keyed by [GridCacheKey]. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!rootDir.isDirectory) return emptyMap()
+        val totals = LinkedHashMap<String, Long>()
+        for (child in rootDir.listFiles().orEmpty()) {
+            if (!child.isDirectory) continue
+            if (isCanonicalGridDir(child)) {
+                val bytes = directoryBytesLocked(child)
+                if (bytes > 0L) {
+                    totals[child.name] = bytes
+                }
+            }
+        }
+        totals
+    }
+
+    /** Total bytes used by non-canonical (legacy/fallback) account directories. */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        if (!rootDir.isDirectory) return 0L
+        var total = 0L
+        for (child in rootDir.listFiles().orEmpty()) {
+            if (child.isDirectory && !isCanonicalGridDir(child)) {
+                total += directoryBytesLocked(child)
+            } else if (child.isFile) {
+                total += child.length().coerceAtLeast(0L)
+            }
+        }
+        total
+    }
+
+    /** Evicts oldest-modified account digest directories until at least [bytesToFree] bytes are reclaimed. */
+    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val result = synchronized(lock) {
+            reclaimBytesLocked(bytesToFree = bytesToFree, protectedDir = null)
+        }
+        if (result.filesRemoved > 0) {
+            _revision.update { it + 1L }
+        }
+        return result
+    }
+
     private fun isWriteEpochCurrentLocked(key: AccountKey, expectedEpoch: WriteEpoch?): Boolean {
         if (expectedEpoch == null) return true
         if (expectedEpoch.globalEpoch != globalClearEpoch) return false
@@ -439,15 +481,25 @@ class GroupNoticeDigestCacheStore(
         val allDirs = collectAccountDirsLocked()
         val totalBytes = allDirs.sumOf { it.bytes }
         if (totalBytes <= totalLimit) return PurgeResult()
+        return reclaimBytesLocked(
+            bytesToFree = totalBytes - totalLimit,
+            protectedDir = protectedDir,
+        )
+    }
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        protectedDir: File?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
         val protectedPath = protectedDir?.canonicalPath
-        val victims = allDirs
+        val victims = collectAccountDirsLocked()
             .filter { protectedPath == null || it.dir.canonicalPath != protectedPath }
             .sortedBy { it.lastModifiedMs }
         var freedBytes = 0L
         var deletedFiles = 0
-        val toFree = totalBytes - totalLimit
         for (victim in victims) {
-            if (freedBytes >= toFree) break
+            if (freedBytes >= bytesToFree) break
             if (runCatching { victim.dir.deleteRecursively() }.getOrDefault(false)) {
                 freedBytes += victim.bytes
                 deletedFiles += victim.fileCount
@@ -455,6 +507,21 @@ class GroupNoticeDigestCacheStore(
             }
         }
         return PurgeResult(filesRemoved = deletedFiles, bytesFreed = freedBytes)
+    }
+
+    private fun directoryBytesLocked(dir: File): Long {
+        if (!dir.exists()) return 0L
+        if (dir.isFile) return dir.length().coerceAtLeast(0L)
+        var total = 0L
+        for (child in dir.listFiles().orEmpty()) {
+            total += directoryBytesLocked(child)
+        }
+        return total
+    }
+
+    private fun isCanonicalGridDir(dir: File): Boolean {
+        val children = dir.listFiles().orEmpty()
+        return children.any { it.isDirectory }
     }
 
     private data class AccountDirStats(
@@ -469,9 +536,8 @@ class GroupNoticeDigestCacheStore(
         val out = ArrayList<AccountDirStats>()
         for (child in rootDir.listFiles().orEmpty()) {
             if (!child.isDirectory) continue
-            val children = child.listFiles().orEmpty()
-            if (children.any { it.isDirectory }) {
-                for (accountDir in children) {
+            if (isCanonicalGridDir(child)) {
+                for (accountDir in child.listFiles().orEmpty()) {
                     if (!accountDir.isDirectory) continue
                     statsForAccountDirLocked(accountDir)?.let { out += it }
                 }
@@ -566,6 +632,14 @@ class GroupNoticeDigestCacheStore(
         private val json = Json {
             ignoreUnknownKeys = true
             encodeDefaults = false
+        }
+
+        /** True when [accountScope] is a canonical scope belonging to [gridCacheKey]. */
+        fun matchesGrid(accountScope: String, gridCacheKey: String): Boolean {
+            val normalized = accountScope.trim()
+            if (normalized.isEmpty()) return false
+            val canonical = ChatLogStore.parseCanonicalAccountScope(normalized) ?: return false
+            return canonical.first == GridCacheKey.sanitize(gridCacheKey)
         }
 
         private fun sanitizeField(value: String, maxChars: Int): String = value.trim().take(maxChars)

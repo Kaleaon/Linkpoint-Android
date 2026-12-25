@@ -104,6 +104,61 @@ class SwissGridShellContrastAndLayoutTest {
     }
 
     @Test
+    fun activeTabBadgeMeetsWcagContrastAcrossAll64CanonicalPalettes() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+            val activeTab = resolveSwissGridTabColors(cs, active = true)
+            val activeBadge = resolveShellTabBadgeColors(
+                colorScheme = cs,
+                active = true,
+                activeTabContainerColor = activeTab.container,
+            )
+
+            val containerRatio = ColorContrast.contrastRatio(activeBadge.container, activeTab.container)
+            if (containerRatio < ColorContrast.WCAG_AA_CHROME) {
+                failures += "${palette.key}: active badge container contrast ${"%.2f".format(containerRatio)}:1 < 3.0:1"
+            }
+
+            val textRatio = ColorContrast.contrastRatio(activeBadge.content, activeBadge.container)
+            if (textRatio < ColorContrast.WCAG_AA_TEXT) {
+                failures += "${palette.key}: active badge text contrast ${"%.2f".format(textRatio)}:1 < 4.5:1"
+            }
+
+            if (ColorContrast.contrastRatio(cs.primary, activeTab.container) >= ColorContrast.WCAG_AA_CHROME) {
+                assertEquals(
+                    "${palette.key}: already-contrasting palette must keep primary active badge container",
+                    cs.primary,
+                    activeBadge.container,
+                )
+                if (ColorContrast.contrastRatio(cs.onPrimary, cs.primary) >= ColorContrast.WCAG_AA_TEXT) {
+                    assertEquals(
+                        "${palette.key}: already-contrasting palette must keep onPrimary active badge content",
+                        cs.onPrimary,
+                        activeBadge.content,
+                    )
+                }
+            }
+
+            val inactiveBadge = resolveShellTabBadgeColors(
+                colorScheme = cs,
+                active = false,
+                activeTabContainerColor = Color.Transparent,
+            )
+            assertEquals("${palette.key}: inactive badge container must use primaryContainer", cs.primaryContainer, inactiveBadge.container)
+            assertEquals("${palette.key}: inactive badge content must use onPrimaryContainer", cs.onPrimaryContainer, inactiveBadge.content)
+        }
+
+        assertTrue(
+            "SwissGridShell active tab badges failed WCAG contrast on canonical palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun modularSpacingDerivesFromSpacingUnitAndPackGeometry() {
         val swissGeometry = LpLayoutModel.geometryFor("swiss")
         val spacing = resolveSwissGridSpacing(
