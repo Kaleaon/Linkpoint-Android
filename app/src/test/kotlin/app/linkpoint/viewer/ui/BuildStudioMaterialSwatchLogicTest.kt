@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.GltfAlphaMode
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
@@ -219,7 +219,7 @@ class BuildStudioMaterialSwatchLogicTest {
             baseColor = floatArrayOf(0.25f, 0.65f, 0.85f, 1.0f),
             metallicFactor = 0.9f,
             roughnessFactor = 0.2f,
-            alphaMode = GltfAlphaMode.OPAQUE,
+            alphaMode = AlphaMode.OPAQUE,
             doubleSided = true,
         )
 
@@ -236,8 +236,9 @@ class BuildStudioMaterialSwatchLogicTest {
         )
         assertTrue(backend.updateObjectTextureEntry(sourcePrim.localId, sourceTe, onError = {}))
         assertTrue(backend.commitLegacyMaterialEdit(sourcePrim.localId, listOf(0), legacyMat, onError = {}))
-        assertTrue(backend.applyBaseMaterial(sourcePrim.localId, listOf(0), pbrBaseId, onError = {}))
-        assertTrue(backend.commitFacesMaterialEdit(sourcePrim.localId, listOf(0), pbrMat, onError = {}))
+        val sourceFullId = requireNotNull(sourcePrim.fullId)
+        assertTrue(backend.applyBaseMaterial(sourcePrim.localId, sourceFullId, listOf(0), pbrBaseId, onError = {}))
+        assertTrue(backend.commitFacesMaterialEdit(sourcePrim.localId, sourceFullId, listOf(0), pbrMat, onError = {}))
 
         // Sample source prim face 0 into a MaterialSwatch
         val liveSource = state.scene.get(sourcePrim.localId)!!
@@ -263,10 +264,12 @@ class BuildStudioMaterialSwatchLogicTest {
             backend = backend,
             targetObject = liveTarget,
             currentTextureSnapshot = BuildTextureSnapshot.from(liveTarget.textures!!),
-            currentLegacyMaterialSnapshot = BuildLegacyMaterialSnapshot.from(state.scene.localLegacyMaterialsFor(liveTarget.localId)),
+            currentLegacyMaterialSnapshot = BuildLegacyMaterialSnapshot(
+                faces = state.scene.localLegacyMaterialsFor(liveTarget.localId).orEmpty(),
+            ),
             currentPbrMaterialSnapshot = BuildPbrMaterialSnapshot.from(
-                materialIds = liveTarget.materialIds,
-                overrides = state.scene.overridesFor(liveTarget.localId),
+                obj = liveTarget,
+                faceOverrides = state.scene.overridesFor(liveTarget.localId),
             ),
             faceIdx = 1,
             faceCount = 6,
@@ -287,7 +290,7 @@ class BuildStudioMaterialSwatchLogicTest {
         assertEquals(pbrBaseId, BuildStudioTextureLogic.resolveFaceMaterialId(updatedTarget.materialIds, 1))
         val targetPbrOverride = state.scene.overridesFor(targetPrim.localId)?.get(1)
         assertNotNull(targetPbrOverride)
-        assertEquals(0.9f, targetPbrOverride!!.metallicFactor, 1e-4f)
+        assertEquals(0.9f, targetPbrOverride!!.metallicFactor!!, 1e-4f)
         assertNull(state.scene.overridesFor(targetPrim.localId)?.get(0))
     }
 
@@ -306,7 +309,7 @@ class BuildStudioMaterialSwatchLogicTest {
             baseColor = floatArrayOf(0.4f, 0.5f, 0.6f, 1.0f),
             metallicFactor = 0.7f,
             roughnessFactor = 0.35f,
-            emissiveFactor = floatArrayOf(0.1f, 0.2f, 0.3f),
+            emissive = floatArrayOf(0.1f, 0.2f, 0.3f),
         )
         val swatches = listOf(
             sampleSwatch("Alloy", pinned = true, legacyMaterial = legacyMat, pbrBaseMaterialId = pbrBaseId, pbrOverride = pbrMat),

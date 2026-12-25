@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.GltfAlphaMode
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.TextureEntry
@@ -47,15 +47,14 @@ class BuildStudioPbrUndoTest {
             baseColor = floatArrayOf(0.8f, 0.3f, 0.2f, 0.9f),
             metallicFactor = 0.85f,
             roughnessFactor = 0.15f,
-            emissiveFactor = floatArrayOf(0.1f, 0.05f, 0f),
-            alphaMode = GltfAlphaMode.MASK,
+            emissive = floatArrayOf(0.1f, 0.05f, 0f),
+            alphaMode = AlphaMode.MASK,
             alphaCutoff = 0.45f,
             doubleSided = true,
         )
         val pbrSnap = BuildPbrMaterialSnapshot(
-            defaultBaseMaterialId = baseMatA,
-            faceBaseMaterialIds = mapOf(2 to baseMatB),
-            faceOverrides = mapOf(0 to override0),
+            baseMaterialIds = mapOf(0 to baseMatA, 2 to baseMatB),
+            overrides = mapOf(0 to override0),
         )
         val snapshot = baseSnapshot(te = te, pbrMaterial = pbrSnap)
 
@@ -63,13 +62,13 @@ class BuildStudioPbrUndoTest {
         val decoded = BuildStudioUndoJournal.decodeSnapshot(encoded)
         assertNotNull(decoded)
         assertEquals(BuildEditKind.PBR_MATERIAL, decoded!!.kind)
-        assertEquals(baseMatA, decoded.pbrMaterial.defaultBaseMaterialId)
-        assertEquals(baseMatB, decoded.pbrMaterial.faceBaseMaterialIds[2])
-        val decodedOverride = decoded.pbrMaterial.faceOverrides[0]
+        assertEquals(baseMatA, decoded.pbrMaterial.baseMaterialIds[0])
+        assertEquals(baseMatB, decoded.pbrMaterial.baseMaterialIds[2])
+        val decodedOverride = decoded.pbrMaterial.overrides[0]
         assertNotNull(decodedOverride)
         assertEquals(0.85f, decodedOverride!!.metallicFactor, 1e-4f)
         assertEquals(0.15f, decodedOverride.roughnessFactor, 1e-4f)
-        assertEquals(GltfAlphaMode.MASK, decodedOverride.alphaMode)
+        assertEquals(AlphaMode.MASK, decodedOverride.alphaMode)
         assertEquals(0.45f, decodedOverride.alphaCutoff, 1e-4f)
         assertTrue(decodedOverride.doubleSided)
 
@@ -77,9 +76,8 @@ class BuildStudioPbrUndoTest {
         val legacyJsonWithoutPbr = encoded.replace(Regex(""",\s*"pbrMaterial"\s*:\s*\{.*\}\s*\}\s*$"""), "}")
         val decodedLegacy = BuildStudioUndoJournal.decodeSnapshot(legacyJsonWithoutPbr)
         assertNotNull(decodedLegacy)
-        assertNull(decodedLegacy!!.pbrMaterial.defaultBaseMaterialId)
-        assertTrue(decodedLegacy.pbrMaterial.faceBaseMaterialIds.isEmpty())
-        assertTrue(decodedLegacy.pbrMaterial.faceOverrides.isEmpty())
+        assertTrue(decodedLegacy!!.pbrMaterial.baseMaterialIds.isEmpty())
+        assertTrue(decodedLegacy.pbrMaterial.overrides.isEmpty())
     }
 
     @Test
@@ -102,19 +100,20 @@ class BuildStudioPbrUndoTest {
         val afterSnap = baseSnapshot(
             te = te,
             pbrMaterial = BuildPbrMaterialSnapshot(
-                defaultBaseMaterialId = null,
-                faceBaseMaterialIds = mapOf(0 to baseMatA, 1 to baseMatB),
-                faceOverrides = mapOf(0 to overrideMat),
+                baseMaterialIds = mapOf(0 to baseMatA, 1 to baseMatB),
+                overrides = mapOf(0 to overrideMat),
             ),
         )
 
         val errors = mutableListOf<String>()
 
+        val primFullId = requireNotNull(prim.fullId)
         // Forward replay (redo): applies face base material UUIDs and face 0 glTF override
         assertTrue(
             replayBuildPbrMaterialSnapshot(
                 backend = backend,
                 localId = prim.localId,
+                objectId = primFullId,
                 from = beforeSnap,
                 target = afterSnap,
                 onDisconnected = { errors += it },
@@ -131,6 +130,7 @@ class BuildStudioPbrUndoTest {
             replayBuildPbrMaterialSnapshot(
                 backend = backend,
                 localId = prim.localId,
+                objectId = primFullId,
                 from = afterSnap,
                 target = beforeSnap,
                 onDisconnected = { errors += it },

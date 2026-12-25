@@ -79,8 +79,8 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.AMETHYST_DARK,
-                layoutPack = LayoutPacks.M3_EXPRESSIVE,
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.M3_EXPRESSIVE,
             ) {
                 BuildStudioMaterialSwatchTray(
                     swatches = swatches,
@@ -135,8 +135,8 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
         var cancelled = false
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.AMETHYST_DARK,
-                layoutPack = LayoutPacks.M3_EXPRESSIVE,
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.M3_EXPRESSIVE,
             ) {
                 BuildStudioFaceDropperBar(onCancel = { cancelled = true })
             }
