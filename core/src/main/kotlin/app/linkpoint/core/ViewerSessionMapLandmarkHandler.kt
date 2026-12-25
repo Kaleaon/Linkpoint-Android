@@ -1583,7 +1583,7 @@ internal class ViewerSessionMapLandmarkHandler(
                 prev
             }
             val c = circuit!!
-            if (previous != null) {
+            if (previous != null && !isRecycledTouchGrab(previous)) {
                 c.send(
                     Messages.objectDeGrab(
                         agentId,
@@ -1626,6 +1626,12 @@ internal class ViewerSessionMapLandmarkHandler(
             val currentGrab = synchronized(touchGrabLock) {
                 activeTouchGrab?.takeIf { it.localId == localId }
             } ?: return false
+            if (isRecycledTouchGrab(currentGrab)) {
+                synchronized(touchGrabLock) {
+                    if (activeTouchGrab === currentGrab) activeTouchGrab = null
+                }
+                return false
+            }
             val reachCheckPos = if (faceIndex >= 0) position else Vec3.ZERO
             if (!checkTouchAllowed(localId, reachCheckPos)) {
                 val _ = endTouchObject(
@@ -1641,7 +1647,11 @@ internal class ViewerSessionMapLandmarkHandler(
             }
             val updateInfo = synchronized(touchGrabLock) {
                 val current = activeTouchGrab ?: return false
-                if (current.localId != localId) return false
+                if (current !== currentGrab) return false
+                if (isRecycledTouchGrab(current)) {
+                    activeTouchGrab = null
+                    return false
+                }
                 val elapsedMs = nowMs - current.lastUpdateMs
                 if (elapsedMs < TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS) return false
                 activeTouchGrab = current.copy(
@@ -1674,6 +1684,14 @@ internal class ViewerSessionMapLandmarkHandler(
     }
 
     /**
+     * ObjectDeGrab addresses a simulator-local ID, not a UUID. Do not send it to a known
+     * replacement object, even if a stale renderer still owns the original gesture.
+     * A temporarily absent scene entry does not prove recycling and must not suppress teardown.
+     */
+    private fun isRecycledTouchGrab(grab: ActiveTouchGrab): Boolean =
+        session.scene.get(grab.localId)?.fullId?.let { it != grab.objectId } == true
+
+    /**
      * Release any active touch grab with `ObjectDeGrab` and clear local grab tracking.
      * Invoked during session disconnect/teardown before closing the UDP circuit.
      */
@@ -1684,6 +1702,7 @@ internal class ViewerSessionMapLandmarkHandler(
                 activeTouchGrab = null
                 current
             } ?: return
+            if (isRecycledTouchGrab(grab)) return
             val c = circuit ?: return
             c.send(
                 Messages.objectDeGrab(
@@ -1715,11 +1734,12 @@ internal class ViewerSessionMapLandmarkHandler(
         binormal: Vec3 = Vec3.ZERO,
     ): Boolean {
         with(session) {
-            synchronized(touchGrabLock) {
-                if (activeTouchGrab?.localId == localId) {
-                    activeTouchGrab = null
-                }
+            val grab = synchronized(touchGrabLock) {
+                val current = activeTouchGrab?.takeIf { it.localId == localId } ?: return false
+                activeTouchGrab = null
+                current
             }
+            if (isRecycledTouchGrab(grab)) return false
             val c = circuit ?: return false
             c.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
             return true
