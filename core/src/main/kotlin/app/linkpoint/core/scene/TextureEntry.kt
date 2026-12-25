@@ -355,20 +355,47 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
 }
 
 /**
- * Collect all unique, fetchable server texture UUIDs referenced by [target]:
+ * Structured set of refreshable server asset UUIDs referenced by an entity (avatar + worn
+ * attachments, attachment linkset, or world linkset) for targeted texture and material refresh.
+ */
+data class EntityRefreshResources(
+    val textureIds: Set<UUID>,
+    val gltfMaterialIds: Set<UUID>,
+    val legacyMaterialIds: Set<UUID>,
+) {
+    /** True when no refreshable server textures or material assets were collected. */
+    val isEmpty: Boolean
+        get() = textureIds.isEmpty() && gltfMaterialIds.isEmpty() && legacyMaterialIds.isEmpty()
+}
+
+/**
+ * Collect all unique, fetchable server texture UUIDs, glTF PBR material asset UUIDs, and
+ * legacy Blinn-Phong material UUIDs referenced by [target]:
  * - For an avatar (`target.isAvatar`): collects the avatar's baked/appearance textures plus
  *   every worn attachment linkset (resolving Bakes on Mesh sentinels via [AvatarAppearanceResolver]).
  * - For an attachment prim: collects all members of its attachment linkset (resolving BoM
  *   sentinels against its owning avatar).
  * - For a world object: collects all members of its linkset (`root(target) ?: target`).
  *
- * Skips `UUID(0, 0)`, [FaceAppearance.BLANK_ID], synthetic [LocalTextureRegistry] UUIDs,
- * invisible sentinels, and unresolved BoM sentinels.
+ * Includes per-face PBR override textures (`overridesFor`), cached glTF material textures
+ * (`GltfMaterial.textures`, `specularTextureId`, `specularColorTextureId`), and cached legacy
+ * material maps (`LegacyMaterial.normMap`, `LegacyMaterial.specMap`). Every collected texture
+ * UUID is routed through [AvatarAppearanceResolver.resolveFaceTexture] so PBR-only BoM sentinels
+ * resolve to the owning avatar's baked textures.
+ *
+ * Skips `UUID(0, 0)`, [FaceAppearance.BLANK_ID], synthetic [LocalTextureRegistry] texture or
+ * material UUIDs, invisible sentinels, and unresolved BoM sentinels.
  */
-fun SceneStore.collectEntityTextureIds(target: SimObject): Set<UUID> {
-    val out = LinkedHashSet<UUID>()
+fun SceneStore.collectEntityRefreshResources(
+    target: SimObject,
+    peekGltfMaterial: (UUID) -> GltfMaterial? = { null },
+    peekLegacyMaterial: (UUID) -> LegacyMaterial? = { null },
+): EntityRefreshResources {
+    val textureIds = LinkedHashSet<UUID>()
+    val gltfMaterialIds = LinkedHashSet<UUID>()
+    val legacyMaterialIds = LinkedHashSet<UUID>()
 
-    fun addIfRefreshable(
+    fun addTextureIfRefreshable(
         id: UUID?,
         hasOwnerAvatar: Boolean = false,
         ownerState: AvatarAppearanceState? = null,
@@ -384,7 +411,27 @@ fun SceneStore.collectEntityTextureIds(target: SimObject): Set<UUID> {
         ).textureId ?: return
         if (resolved == FaceAppearance.NULL_ID || resolved == FaceAppearance.BLANK_ID) return
         if (LocalTextureRegistry.isLocalTextureId(resolved)) return
-        val _ = out.add(resolved)
+        val _ = textureIds.add(resolved)
+    }
+
+    fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+        id == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(id) ||
+        AvatarTextureSlots.isBomSentinel(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR
+
+    fun collectLegacyMaterial(
+        materialId: UUID,
+        hasOwnerAvatar: Boolean,
+        ownerState: AvatarAppearanceState?,
+        ownerAvatarTextures: TextureEntry?,
+    ) {
+        if (isSentinelMaterialId(materialId)) return
+        if (LocalTextureRegistry.isLocalTextureId(materialId)) return
+        if (!legacyMaterialIds.add(materialId)) return
+        val legacy = peekLegacyMaterial(materialId) ?: return
+        addTextureIfRefreshable(legacy.normMap, hasOwnerAvatar, ownerState, ownerAvatarTextures)
+        addTextureIfRefreshable(legacy.specMap, hasOwnerAvatar, ownerState, ownerAvatarTextures)
     }
 
     fun collectTextureEntry(
@@ -394,9 +441,12 @@ fun SceneStore.collectEntityTextureIds(target: SimObject): Set<UUID> {
         ownerAvatarTextures: TextureEntry?,
     ) {
         if (te == null) return
-        addIfRefreshable(te.default.textureId, hasOwnerAvatar, ownerState, ownerAvatarTextures)
+        addTextureIfRefreshable(te.default.textureId, hasOwnerAvatar, ownerState, ownerAvatarTextures)
+        collectLegacyMaterial(te.default.materialId, hasOwnerAvatar, ownerState, ownerAvatarTextures)
         for (faceIdx in te.explicitFaces) {
-            addIfRefreshable(te.face(faceIdx).textureId, hasOwnerAvatar, ownerState, ownerAvatarTextures)
+            val face = te.face(faceIdx)
+            addTextureIfRefreshable(face.textureId, hasOwnerAvatar, ownerState, ownerAvatarTextures)
+            collectLegacyMaterial(face.materialId, hasOwnerAvatar, ownerState, ownerAvatarTextures)
         }
     }
 
@@ -407,11 +457,27 @@ fun SceneStore.collectEntityTextureIds(target: SimObject): Set<UUID> {
         ownerAvatarTextures: TextureEntry?,
     ) {
         collectTextureEntry(prim.textures, hasOwnerAvatar, ownerState, ownerAvatarTextures)
-        prim.sculpt?.takeIf { it.kind == SculptKind.SCULPT }?.let { addIfRefreshable(it.assetId) }
-        prim.lightImage?.let { addIfRefreshable(it.texture) }
-        prim.particles?.let { addIfRefreshable(it.textureId) }
+        prim.sculpt?.takeIf { it.kind == SculptKind.SCULPT }?.let { addTextureIfRefreshable(it.assetId) }
+        prim.lightImage?.let { addTextureIfRefreshable(it.texture) }
+        prim.particles?.let { addTextureIfRefreshable(it.textureId) }
         for (mediaId in prim.mediaTextureIds) {
-            addIfRefreshable(mediaId)
+            addTextureIfRefreshable(mediaId)
+        }
+        overridesFor(prim.localId)?.values?.forEach { override ->
+            for (texId in override.textures) {
+                addTextureIfRefreshable(texId, hasOwnerAvatar, ownerState, ownerAvatarTextures)
+            }
+        }
+        for (materialId in prim.materialIds) {
+            if (isSentinelMaterialId(materialId)) continue
+            if (LocalTextureRegistry.isLocalTextureId(materialId)) continue
+            if (!gltfMaterialIds.add(materialId)) continue
+            val gltf = peekGltfMaterial(materialId) ?: continue
+            for (texId in gltf.textures.values) {
+                addTextureIfRefreshable(texId, hasOwnerAvatar, ownerState, ownerAvatarTextures)
+            }
+            addTextureIfRefreshable(gltf.specularTextureId, hasOwnerAvatar, ownerState, ownerAvatarTextures)
+            addTextureIfRefreshable(gltf.specularColorTextureId, hasOwnerAvatar, ownerState, ownerAvatarTextures)
         }
     }
 
@@ -430,7 +496,11 @@ fun SceneStore.collectEntityTextureIds(target: SimObject): Set<UUID> {
                 collectPrim(att, hasOwnerAvatar = true, ownerState = avatarState, ownerAvatarTextures = target.textures)
             }
         }
-        return out
+        return EntityRefreshResources(
+            textureIds = textureIds,
+            gltfMaterialIds = gltfMaterialIds,
+            legacyMaterialIds = legacyMaterialIds,
+        )
     }
 
     val attachRoot = attachmentRoot(target)
@@ -445,12 +515,33 @@ fun SceneStore.collectEntityTextureIds(target: SimObject): Set<UUID> {
                 ownerAvatarTextures = ownerAvatar?.textures,
             )
         }
-        return out
+        return EntityRefreshResources(
+            textureIds = textureIds,
+            gltfMaterialIds = gltfMaterialIds,
+            legacyMaterialIds = legacyMaterialIds,
+        )
     }
 
     val linksetRoot = root(target) ?: target
     for (member in members(linksetRoot)) {
         collectPrim(member, hasOwnerAvatar = false, ownerState = null, ownerAvatarTextures = null)
     }
-    return out
+    return EntityRefreshResources(
+        textureIds = textureIds,
+        gltfMaterialIds = gltfMaterialIds,
+        legacyMaterialIds = legacyMaterialIds,
+    )
 }
+
+/**
+ * Collect all unique, fetchable server texture UUIDs referenced by [target]:
+ * - For an avatar (`target.isAvatar`): collects the avatar's baked/appearance textures plus
+ *   every worn attachment linkset (resolving Bakes on Mesh sentinels via [AvatarAppearanceResolver]).
+ * - For an attachment prim: collects all members of its attachment linkset (resolving BoM
+ *   sentinels against its owning avatar).
+ * - For a world object: collects all members of its linkset (`root(target) ?: target`).
+ *
+ * Skips `UUID(0, 0)`, [FaceAppearance.BLANK_ID], synthetic [LocalTextureRegistry] UUIDs,
+ * invisible sentinels, and unresolved BoM sentinels.
+ */
+fun SceneStore.collectEntityTextureIds(target: SimObject): Set<UUID> = collectEntityRefreshResources(target).textureIds

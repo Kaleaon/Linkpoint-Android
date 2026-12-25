@@ -1021,6 +1021,33 @@ class MaterialFetcher(
     /** Update the in-memory material cache ceiling and immediately evict oldest completed entries. */
     fun updateCacheLimits(maxCachedBytes: Long) = cache.updateMaxCachedBytes(maxCachedBytes)
 
+    /**
+     * Evict a single server PBR material [id] from RAM, failure caches, and glTF disk cache.
+     * Skips sentinel IDs ([FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], invisible textures,
+     * BoM sentinels) and synthetic local preview IDs.
+     */
+    fun evict(id: UUID): Boolean = evict(listOf(id)) > 0
+
+    /**
+     * Evict targeted server PBR material [ids] from RAM, failure caches, and glTF disk cache
+     * so subsequent frames re-fetch fresh material assets.
+     *
+     * Skips sentinel IDs ([FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], invisible textures,
+     * BoM sentinels) and synthetic [app.linkpoint.core.image.LocalTextureRegistry] UUIDs. Returns the
+     * number of unique material entries evicted from RAM or failure caches.
+     */
+    fun evict(ids: Collection<UUID>): Int {
+        if (ids.isEmpty()) return 0
+        val sanitized = ArrayList<UUID>(ids.size)
+        for (id in ids) {
+            if (isSentinelMaterialId(id)) continue
+            if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) continue
+            val _ = sanitized.add(id)
+        }
+        if (sanitized.isEmpty()) return 0
+        return cache.evict(sanitized)
+    }
+
     fun trimMemory() = cache.trimMemory()
 
     fun clear() = cache.clear()
