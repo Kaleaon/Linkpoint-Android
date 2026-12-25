@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -650,16 +651,31 @@ internal object BenchmarkConfig {
     }
 
     /**
-     * Clicks a Compose text input, waits for focus/IME relayout, re-queries the node
-     * to avoid [androidx.test.uiautomator.StaleObjectException], and sets its text.
+     * Clicks a Compose text input, waits for focus/IME relayout, and re-queries
+     * before setting its text. A node can become stale even before its first
+     * click, so reacquire both handles on bounded retries; never skip a missing field.
      */
     fun setTextSafely(device: UiDevice, resourceTag: String, value: String) {
-        val target = device.findObject(By.res(resourceTag)) ?: return
-        target.click()
-        device.waitForIdle()
-        val refreshed = device.findObject(By.res(resourceTag)) ?: return
-        refreshed.text = value
-        device.waitForIdle()
+        var lastStale: StaleObjectException? = null
+        repeat(3) {
+            try {
+                val target = device.findObject(By.res(resourceTag))
+                if (target != null) {
+                    target.click()
+                    device.waitForIdle()
+                    val refreshed = device.findObject(By.res(resourceTag))
+                    if (refreshed != null) {
+                        refreshed.text = value
+                        device.waitForIdle()
+                        return
+                    }
+                }
+            } catch (e: StaleObjectException) {
+                lastStale = e
+            }
+            device.waitForIdle()
+        }
+        throw AssertionError("Could not set benchmark input $resourceTag after 3 attempts", lastStale)
     }
 
     /**
