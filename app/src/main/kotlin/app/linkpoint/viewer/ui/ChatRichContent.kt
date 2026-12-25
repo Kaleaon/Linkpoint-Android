@@ -1888,7 +1888,6 @@ internal fun ImComposeResidentSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
                         .heightIn(max = 360.dp)
                         .testTag("im_compose_resident_list"),
                     verticalArrangement = Arrangement.spacedBy(listSpacing),

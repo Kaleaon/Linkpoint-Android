@@ -99,6 +99,19 @@ configurations.named("apiElements") {
     }
 }
 
+// Android consumers dex the runtimeElements classes variant, not the jar:
+// without this, mcpSchema classes (McpAccessScope et al.) compile but are
+// missing from the APK and crash on first class load.
+configurations.named("runtimeElements") {
+    outgoing.variants.matching { it.name == "classes" }.configureEach {
+        mcpSchema.output.classesDirs.forEach { classesDir ->
+            artifact(classesDir) {
+                builtBy(mcpSchema.classesTaskName)
+            }
+        }
+    }
+}
+
 val mcpSchemaJar =
     tasks.register<Jar>("mcpSchemaJar") {
         archiveClassifier.set("mcp-schema")

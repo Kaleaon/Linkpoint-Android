@@ -830,6 +830,7 @@ class PipBoyVisualSnapshotTest {
                     host = host,
                     focusRequester = remember { FocusRequester() },
                     onOpenFullChat = {},
+                    compactLayout = true,
                 )
             }
         }
@@ -1317,7 +1318,7 @@ class PipBoyVisualSnapshotTest {
     private fun PipBoyInShellWorldHudContent(
         host: ViewerHost,
         nearbyAvatars: List<NearbyAvatar>,
-        compactChatBar: Boolean = false,
+        compactChatBar: Boolean = true,
     ) {
         val shellOverlayInsets = LocalShellOverlayInsets.current
         Box(
@@ -1468,7 +1469,11 @@ class PipBoyVisualSnapshotTest {
                 title = "World",
                 subtitle = "Ahern (128, 128)",
             ) {
-                PipBoyInShellWorldHudContent(host = host, nearbyAvatars = nearbyAvatars)
+                PipBoyInShellWorldHudContent(
+                    host = host,
+                    nearbyAvatars = nearbyAvatars,
+                    compactChatBar = false,
+                )
             }
         }
         captureRootSnapshot(frameCount = 6)

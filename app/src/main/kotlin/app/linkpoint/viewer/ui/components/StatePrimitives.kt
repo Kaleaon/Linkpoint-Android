@@ -92,6 +92,14 @@ object StatePrimitivesDefaults {
     }
 
     fun clampProgress(progress: Float?): Float? = progress?.coerceIn(0f, 1f)
+
+    /**
+     * Own scrolling only under a finite, positive height bound. Infinite
+     * (unbounded host), NaN, zero, and negative heights leave scrolling to
+     * the parent; Compose throws on verticalScroll under infinite bounds.
+     */
+    fun shouldScroll(scrollable: Boolean, maxHeight: Dp): Boolean =
+        scrollable && maxHeight.value.isFinite() && maxHeight.value > 0f
 }
 
 /**
@@ -187,13 +195,16 @@ fun LinkpointStateBlock(
             // A state block hosted in an unbounded-height parent (e.g. a
             // LazyColumn item) must not verticalScroll: Compose throws on
             // infinite max-height constraints. Only scroll when bounded.
+            // Remembered unconditionally so a bounded/unbounded host flip
+            // keeps the same composition slot and scroll position.
+            val scrollState = rememberScrollState()
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            if (scrollable && maxHeight != Dp.Infinity) {
-                                Modifier.verticalScroll(rememberScrollState())
+                            if (StatePrimitivesDefaults.shouldScroll(scrollable, maxHeight)) {
+                                Modifier.verticalScroll(scrollState)
                             } else {
                                 Modifier
                             },
