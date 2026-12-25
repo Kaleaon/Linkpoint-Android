@@ -1060,12 +1060,14 @@
     <string name="world_action_drop_desc">Lascia sul terreno nel mondo</string>
     <string name="world_action_error_request_failed">Richiesta non riuscita</string>
     <string name="world_action_inspect_attachments">Ispeziona allegati</string>
+    <string name="world_action_inspect_picked_attachment">Ispeziona allegato</string>
     <string name="world_action_object_blocked">Oggetto bloccato</string>
     <string name="world_action_object_unblocked">Oggetto sbloccato</string>
     <string name="world_action_owner_fallback">Proprietario</string>
     <string name="world_action_render_override_always_render">Renderizza sempre</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Azioni residente</string>
     <string name="world_action_resident_blocked">Residente bloccato</string>
     <string name="world_action_resident_unblocked">Residente sbloccato</string>
     <string name="world_action_scan_sign">Scansiona cartello</string>
@@ -4302,8 +4304,10 @@
     <string name="world_radial_pie_cancel">ANNULLA</string>
     <string name="world_radial_pie_cancel_cd">Annulla azioni per %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Chiudi menu radiale</string>
+    <string name="world_radial_pie_inspect_attachment">Ispeziona allegato</string>
     <string name="world_radial_pie_menu_cd">Azioni oggetto per %1$s</string>
     <string name="world_radial_pie_more_actions">Altre azioni</string>
+    <string name="world_radial_pie_resident">Residente</string>
     <string name="world_radial_pie_slice_inspect">ISPEZIONA</string>
     <string name="world_radial_pie_slice_mute">SILENZIA</string>
     <string name="world_radial_pie_slice_pay">PAGA</string>
