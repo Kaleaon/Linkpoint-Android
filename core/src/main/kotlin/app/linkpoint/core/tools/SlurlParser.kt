@@ -2,10 +2,16 @@ package app.linkpoint.core.tools
 
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.scene.SharedSpatialPinEntry
+import app.linkpoint.core.scene.SpatialPin
+import app.linkpoint.core.scene.SpatialPinCategory
+import app.linkpoint.core.scene.SpatialPinColor
+import app.linkpoint.core.scene.SpatialPinLimits
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -154,6 +160,12 @@ sealed class ViewerUriAction {
 
     data class Event(
         val eventId: Long,
+        val gridHost: String? = null,
+    ) : ViewerUriAction()
+
+    data class SpatialPinPack(
+        val pins: List<SharedSpatialPinEntry>,
+        val packTitle: String? = null,
         val gridHost: String? = null,
     ) : ViewerUriAction()
 
@@ -662,6 +674,14 @@ object SlurlParser {
                 ViewerUriAction.Event(eventId = eventId, gridHost = gridHost)
             }
 
+            afterApp.startsWith("pin/", ignoreCase = true) -> {
+                parseSpatialPinSubpath(afterApp.substring("pin/".length), gridHost = gridHost)
+            }
+
+            afterApp.startsWith("pinpack/", ignoreCase = true) -> {
+                parseSpatialPinPackSubpath(afterApp.substring("pinpack/".length), gridHost = gridHost)
+            }
+
             else -> {
                 val command = stripQueryAndFragment(afterApp).substringBefore('/').trim()
                 if (!APP_COMMAND_TOKEN_REGEX.matches(command)) return null
@@ -704,6 +724,278 @@ object SlurlParser {
             gridHost = gridHost,
         )
     }
+
+    /**
+     * Builds a shareable single-pin Linkpoint SLURL:
+     * `secondlife:///app/pin/<Region>/<x>/<y>/<z>?title=...&note=...&cat=...&color=...`
+     * (or `hop://<gridHost>/app/pin/...` when [gridHost] is provided).
+     */
+    fun buildSpatialPinSlurl(
+        pin: SpatialPin,
+        gridHost: String? = null,
+    ): String {
+        val clean = pin.sanitized()
+        val prefix = buildPinAuthorityPrefix(gridHost)
+        val encodedRegion = encodePercentUtf8(clean.regionName)
+        val xStr = formatPinCoord(clean.x)
+        val yStr = formatPinCoord(clean.y)
+        val zStr = formatPinCoord(clean.z)
+        val query = buildList {
+            if (clean.title.isNotEmpty()) {
+                add("title=${encodeQueryComponent(clean.title)}")
+            }
+            if (clean.note.isNotEmpty()) {
+                add("note=${encodeQueryComponent(clean.note)}")
+            }
+            add("cat=${clean.category.wireKey}")
+            add("color=${clean.color.wireKey}")
+        }.joinToString("&")
+        return "$prefix/app/pin/$encodedRegion/$xStr/$yStr/$zStr?$query"
+    }
+
+    /**
+     * Builds a compact regional pin pack Linkpoint SLURL:
+     * `secondlife:///app/pinpack/<Region>?name=...&p=<x>,<y>,<z>,<cat>,<color>,<title>,<note>&...`
+     * Capped to [SpatialPinLimits.MAX_PACK_PINS] entries and [SpatialPinLimits.MAX_SLURL_LENGTH] chars.
+     */
+    fun buildSpatialPinPackSlurl(
+        regionName: String,
+        pins: List<SpatialPin>,
+        packTitle: String? = null,
+        gridHost: String? = null,
+    ): String? {
+        val cleanRegion = SpatialPinLimits.sanitizeSingleLine(regionName, SpatialPinLimits.MAX_REGION_LENGTH)
+        if (!REGION_NAME_REGEX.matches(cleanRegion)) return null
+        val boundedPins = pins
+            .filter { it.regionName.equals(cleanRegion, ignoreCase = true) }
+            .take(SpatialPinLimits.MAX_PACK_PINS)
+            .map { it.sanitized() }
+        if (boundedPins.isEmpty()) return null
+        if (boundedPins.size == 1 && packTitle.isNullOrBlank()) {
+            return buildSpatialPinSlurl(boundedPins.first(), gridHost = gridHost)
+        }
+        val prefix = buildPinAuthorityPrefix(gridHost)
+        val encodedRegion = encodePercentUtf8(cleanRegion)
+        val sb = StringBuilder("$prefix/app/pinpack/$encodedRegion?")
+        val cleanPackTitle = packTitle
+            ?.let { SpatialPinLimits.sanitizeSingleLine(it, SpatialPinLimits.MAX_PACK_TITLE_LENGTH) }
+            ?.takeIf { it.isNotEmpty() }
+        var hasParam = false
+        if (cleanPackTitle != null) {
+            sb.append("name=").append(encodeQueryComponent(cleanPackTitle))
+            hasParam = true
+        }
+        var addedCount = 0
+        for (pin in boundedPins) {
+            val encodedEntry = listOf(
+                formatPinCoord(pin.x),
+                formatPinCoord(pin.y),
+                formatPinCoord(pin.z),
+                pin.category.wireKey,
+                pin.color.wireKey,
+                encodePercentUtf8(pin.title),
+                encodePercentUtf8(pin.note),
+            ).joinToString(",")
+            val paramChunk = (if (hasParam) "&" else "") + "p=" + encodeQueryComponent(encodedEntry)
+            if (sb.length + paramChunk.length > SpatialPinLimits.MAX_SLURL_LENGTH) {
+                break
+            }
+            sb.append(paramChunk)
+            hasParam = true
+            addedCount++
+        }
+        if (addedCount == 0) return null
+        return sb.toString()
+    }
+
+    private fun buildPinAuthorityPrefix(gridHost: String?): String {
+        val host = gridHost?.trim()?.takeIf { it.isNotEmpty() && HOST_AUTHORITY_REGEX.matches(it) }
+        return if (host != null) "hop://$host" else "secondlife://"
+    }
+
+    private fun parseSpatialPinSubpath(
+        remainder: String,
+        gridHost: String?,
+    ): ViewerUriAction.SpatialPinPack? {
+        if (remainder.length > SpatialPinLimits.MAX_SLURL_LENGTH) return null
+        val withoutFragment = remainder.substringBefore('#')
+        val queryStart = withoutFragment.indexOf('?')
+        val pathPart = (if (queryStart >= 0) withoutFragment.substring(0, queryStart) else withoutFragment).trim('/')
+        val queryPart = if (queryStart >= 0) withoutFragment.substring(queryStart + 1) else ""
+        if (pathPart.isEmpty()) return null
+        val segments = pathPart.split('/')
+        if (segments.size !in 1..4 || segments.any { it.isEmpty() }) return null
+
+        val decodedRegion = decodePercentUtf8(segments[0])
+            ?.let { SpatialPinLimits.sanitizeSingleLine(it, SpatialPinLimits.MAX_REGION_LENGTH) }
+            ?.takeIf { REGION_NAME_REGEX.matches(it) }
+            ?: return null
+
+        val x = if (segments.size >= 2) {
+            parseFinitePinCoordinate(segments[1])?.coerceIn(SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY) ?: return null
+        } else {
+            DEFAULT_X.toFloat()
+        }
+        val y = if (segments.size >= 3) {
+            parseFinitePinCoordinate(segments[2])?.coerceIn(SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY) ?: return null
+        } else {
+            DEFAULT_Y.toFloat()
+        }
+        val z = if (segments.size >= 4) {
+            parseFinitePinCoordinate(segments[3])?.coerceIn(SpatialPinLimits.MIN_Z, SpatialPinLimits.MAX_Z) ?: return null
+        } else {
+            DEFAULT_Z.toFloat()
+        }
+
+        val params = parseQueryParams(queryPart)
+        val category = SpatialPinCategory.fromWireKey(params["cat"] ?: params["category"])
+        val color = params["color"]?.let { SpatialPinColor.fromWireKey(it) }
+            ?: SpatialPinColor.defaultForCategory(category)
+        val rawTitle = params["title"] ?: params["t"] ?: ""
+        val title = SpatialPinLimits.sanitizeSingleLine(rawTitle, SpatialPinLimits.MAX_TITLE_LENGTH)
+            .ifEmpty { category.defaultLabel }
+        val rawNote = params["note"] ?: params["n"] ?: ""
+        val note = SpatialPinLimits.sanitizeMultiline(rawNote, SpatialPinLimits.MAX_NOTE_LENGTH)
+
+        return ViewerUriAction.SpatialPinPack(
+            pins = listOf(
+                SharedSpatialPinEntry(
+                    regionName = decodedRegion,
+                    x = x,
+                    y = y,
+                    z = z,
+                    title = title,
+                    note = note,
+                    category = category,
+                    color = color,
+                    gridHost = gridHost,
+                ),
+            ),
+            packTitle = null,
+            gridHost = gridHost,
+        )
+    }
+
+    private fun parseSpatialPinPackSubpath(
+        remainder: String,
+        gridHost: String?,
+    ): ViewerUriAction.SpatialPinPack? {
+        if (remainder.length > SpatialPinLimits.MAX_SLURL_LENGTH) return null
+        val withoutFragment = remainder.substringBefore('#')
+        val queryStart = withoutFragment.indexOf('?')
+        if (queryStart < 0) return null
+        val pathPart = withoutFragment.substring(0, queryStart).trim('/')
+        val queryPart = withoutFragment.substring(queryStart + 1)
+        if (pathPart.isEmpty() || pathPart.contains('/') || queryPart.isEmpty()) return null
+
+        val decodedRegion = decodePercentUtf8(pathPart)
+            ?.let { SpatialPinLimits.sanitizeSingleLine(it, SpatialPinLimits.MAX_REGION_LENGTH) }
+            ?.takeIf { REGION_NAME_REGEX.matches(it) }
+            ?: return null
+
+        val multiParams = parseMultiQueryParams(queryPart)
+        val rawEntries = multiParams["p"].orEmpty()
+        if (rawEntries.isEmpty() || rawEntries.size > SpatialPinLimits.MAX_PACK_PINS) return null
+
+        val packTitle = multiParams["name"]?.firstOrNull()
+            ?.let { SpatialPinLimits.sanitizeSingleLine(it, SpatialPinLimits.MAX_PACK_TITLE_LENGTH) }
+            ?.takeIf { it.isNotEmpty() }
+
+        val parsedPins = ArrayList<SharedSpatialPinEntry>(rawEntries.size)
+        for (rawEntry in rawEntries) {
+            val fields = rawEntry.split(',')
+            if (fields.size < 6 || fields.size > 7) return null
+            val x = parseFinitePinCoordinate(fields[0])?.coerceIn(SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY) ?: return null
+            val y = parseFinitePinCoordinate(fields[1])?.coerceIn(SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY) ?: return null
+            val z = parseFinitePinCoordinate(fields[2])?.coerceIn(SpatialPinLimits.MIN_Z, SpatialPinLimits.MAX_Z) ?: return null
+            val category = SpatialPinCategory.fromWireKey(fields[3])
+            val color = fields[4].takeIf { it.isNotBlank() }?.let { SpatialPinColor.fromWireKey(it) }
+                ?: SpatialPinColor.defaultForCategory(category)
+            val decodedTitle = decodePercentUtf8(fields[5]) ?: return null
+            val decodedNote = if (fields.size >= 7) decodePercentUtf8(fields[6]) ?: return null else ""
+            val title = SpatialPinLimits.sanitizeSingleLine(decodedTitle, SpatialPinLimits.MAX_TITLE_LENGTH)
+                .ifEmpty { category.defaultLabel }
+            val note = SpatialPinLimits.sanitizeMultiline(decodedNote, SpatialPinLimits.MAX_NOTE_LENGTH)
+            parsedPins += SharedSpatialPinEntry(
+                regionName = decodedRegion,
+                x = x,
+                y = y,
+                z = z,
+                title = title,
+                note = note,
+                category = category,
+                color = color,
+                gridHost = gridHost,
+            )
+        }
+        if (parsedPins.isEmpty()) return null
+        return ViewerUriAction.SpatialPinPack(
+            pins = parsedPins,
+            packTitle = packTitle,
+            gridHost = gridHost,
+        )
+    }
+
+    private fun parseMultiQueryParams(query: String): Map<String, List<String>> {
+        if (query.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<String, MutableList<String>>()
+        for (pair in query.split('&')) {
+            if (pair.isEmpty()) continue
+            val eq = pair.indexOf('=')
+            if (eq <= 0) continue
+            val rawKey = pair.substring(0, eq)
+            val rawValue = pair.substring(eq + 1)
+            val key = decodeQueryComponent(rawKey)?.trim()?.lowercase(Locale.ROOT) ?: continue
+            val value = decodeQueryComponent(rawValue) ?: continue
+            if (key.isNotEmpty()) {
+                result.getOrPut(key) { ArrayList() }.add(value)
+            }
+        }
+        return result
+    }
+
+    private fun parseFinitePinCoordinate(token: String): Float? {
+        val clean = token.trim()
+        if (clean.isEmpty() || !LOCAL_COORDINATES_NUMBER_REGEX.matches(clean)) return null
+        val value = clean.toFloatOrNull() ?: return null
+        return value.takeIf { it.isFinite() }
+    }
+
+    private fun formatPinCoord(value: Float): String {
+        val rounded = (value * 10f).roundToInt() / 10f
+        return if (rounded == rounded.toInt().toFloat()) {
+            rounded.toInt().toString()
+        } else {
+            String.format(Locale.ROOT, "%.1f", rounded)
+        }
+    }
+
+    private fun encodePercentUtf8(value: String): String {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        val sb = StringBuilder(bytes.size * 2)
+        for (b in bytes) {
+            val code = b.toInt() and 0xFF
+            val isUnreserved = (code in 'A'.code..'Z'.code) ||
+                (code in 'a'.code..'z'.code) ||
+                (code in '0'.code..'9'.code) ||
+                code == '-'.code ||
+                code == '_'.code ||
+                code == '.'.code ||
+                code == '~'.code
+            if (isUnreserved) {
+                sb.append(code.toChar())
+            } else {
+                sb.append('%')
+                sb.append(HEX_DIGITS[code ushr 4])
+                sb.append(HEX_DIGITS[code and 0x0F])
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun encodeQueryComponent(value: String): String = encodePercentUtf8(value)
+
+    private val HEX_DIGITS = charArrayOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F')
 
     private fun parseQueryParams(query: String): Map<String, String> {
         if (query.isEmpty()) return emptyMap()
