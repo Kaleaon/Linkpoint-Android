@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.scene.BundledAnims
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
@@ -13,6 +15,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 import java.util.UUID
 
 class OfflineDressingRoomAnimeshTest {
@@ -451,5 +454,33 @@ class OfflineDressingRoomAnimeshTest {
         )
         assertFalse(unriggedAnimeshPlacement.isRiggedAnimesh)
         assertEquals(Vec3(0.5f, 0.5f, 0.75f), unriggedAnimeshPlacement.scale)
+    }
+
+    @Test
+    fun hasCachedAnimationReportsAllBuiltInEmotesGesturesAndDancesAvailableOffline() {
+        val tempDir = Files.createTempDirectory("offline-dressing-room-bundled-anims").toFile()
+        try {
+            val cache = AssetCacheManager(tempDir, initialGridKey = "agni")
+            // Every packed built-in gesture, dance, and locomotion UUID must be available offline.
+            for (animId in BundledAnims.MANIFEST.keys) {
+                assertTrue(
+                    "Expected OfflineDressingRoomRenderer.hasCachedAnimation=true for bundled $animId",
+                    OfflineDressingRoomRenderer.hasCachedAnimation(animId, "agni", cache),
+                )
+            }
+            // Every direct built-in ANIM_AGENT_EXPRESS_* emote UUID must also be available offline.
+            for (emoteId in BundledAnims.EMOTE_MANIFEST.keys) {
+                assertTrue(
+                    "Expected OfflineDressingRoomRenderer.hasCachedAnimation=true for built-in emote $emoteId",
+                    OfflineDressingRoomRenderer.hasCachedAnimation(emoteId, "agni", cache),
+                )
+            }
+            // Uncached custom UUID must still report false.
+            assertFalse(
+                OfflineDressingRoomRenderer.hasCachedAnimation(UUID.randomUUID(), "agni", cache),
+            )
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
     }
 }
