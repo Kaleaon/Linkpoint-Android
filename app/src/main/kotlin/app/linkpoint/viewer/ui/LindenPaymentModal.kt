@@ -1319,7 +1319,6 @@ fun LindenPaymentModal(
         BlockKeypadDialog(
             title = stringResource(R.string.commerce_linden_payment_keypad_title),
             subtitle = keypadSubtitle,
-            systemCode = "FIN-01-SEND",
             unit = "L$",
             unitPosition = BlockKeypadUnitPosition.PREFIX,
             minValue = 1,
@@ -2119,7 +2118,6 @@ internal fun BalanceAndPaymentsDialogContent(
                     }
                 }
             }
-
         }
     }
 

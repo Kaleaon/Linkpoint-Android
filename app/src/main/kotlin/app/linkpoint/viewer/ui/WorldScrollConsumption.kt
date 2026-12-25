@@ -24,3 +24,29 @@ internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(U
         }
     }
 }
+
+/**
+ * Consumes leftover [PointerEventType.Scroll], [PointerEventType.Press], [PointerEventType.Move],
+ * and [PointerEventType.Release] events on [PointerEventPass.Main] after child controls have had
+ * a chance to handle them, preventing clicks, drags, and mouse-wheel gestures over floating HUD
+ * overlays from leaking to `WorldSurfaceView`.
+ */
+internal fun Modifier.consumeUnconsumedOverlayPointerEvents(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            if (
+                event.type == PointerEventType.Scroll ||
+                event.type == PointerEventType.Press ||
+                event.type == PointerEventType.Move ||
+                event.type == PointerEventType.Release
+            ) {
+                event.changes.forEach { change ->
+                    if (!change.isConsumed) {
+                        change.consume()
+                    }
+                }
+            }
+        }
+    }
+}

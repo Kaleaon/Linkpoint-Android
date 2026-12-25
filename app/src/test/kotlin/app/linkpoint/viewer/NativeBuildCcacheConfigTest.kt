@@ -168,7 +168,7 @@ class NativeBuildCcacheConfigTest {
         val sdkActionFile = File(root, ".github/actions/setup-android-sdk/action.yml")
         Assume.assumeTrue(
             "Full repository checkout required for .github/actions/setup-android-sdk/action.yml verification",
-            sdkActionFile.isFile,
+            !isExplicitSlimExport(root),
         )
         val sdkAction = Files.readString(sdkActionFile.toPath())
         assertTrue(
