@@ -2408,6 +2408,7 @@
     <string name="spatial_pin_delete_cd">ピンを削除</string>
     <string name="spatial_pin_delete_confirm_body">「%1$s」をローカルのフィールドノートから削除しますか？</string>
     <string name="spatial_pin_delete_confirm_title">空間ピンを削除しますか？</string>
+    <string name="spatial_pin_drop_cd">ここに空間ピンを置く</string>
     <string name="spatial_pin_drop_chip">ピン</string>
     <string name="spatial_pin_edit_cd">ピンを編集</string>
     <string name="spatial_pin_edit_title">空間ピンを編集</string>

@@ -2678,6 +2678,7 @@
     <string name="spatial_pin_delete_cd">Удалить метку</string>
     <string name="spatial_pin_delete_confirm_body">Убрать «%1$s» из локальных полевых заметок?</string>
     <string name="spatial_pin_delete_confirm_title">Удалить пространственную метку?</string>
+    <string name="spatial_pin_drop_cd">Поставить пространственную метку здесь</string>
     <string name="spatial_pin_drop_chip">Метка</string>
     <string name="spatial_pin_edit_cd">Изменить метку</string>
     <string name="spatial_pin_edit_title">Изменить пространственную метку</string>

@@ -2503,6 +2503,7 @@
     <string name="spatial_pin_delete_cd">Delete pin</string>
     <string name="spatial_pin_delete_confirm_body">Remove \"%1$s\" from your local field notes?</string>
     <string name="spatial_pin_delete_confirm_title">Delete spatial pin?</string>
+    <string name="spatial_pin_drop_cd">Drop spatial pin here</string>
     <string name="spatial_pin_drop_chip">Pin</string>
     <string name="spatial_pin_edit_cd">Edit pin</string>
     <string name="spatial_pin_edit_title">Edit Spatial Pin</string>

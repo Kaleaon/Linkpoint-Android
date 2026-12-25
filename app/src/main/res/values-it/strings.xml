@@ -2588,6 +2588,7 @@
     <string name="spatial_pin_delete_cd">Elimina segnaposto</string>
     <string name="spatial_pin_delete_confirm_body">Rimuovere \"%1$s\" dalle note sul campo locali?</string>
     <string name="spatial_pin_delete_confirm_title">Eliminare il segnaposto spaziale?</string>
+    <string name="spatial_pin_drop_cd">Posiziona segnaposto spaziale qui</string>
     <string name="spatial_pin_drop_chip">Segnaposto</string>
     <string name="spatial_pin_edit_cd">Modifica segnaposto</string>
     <string name="spatial_pin_edit_title">Modifica segnaposto spaziale</string>

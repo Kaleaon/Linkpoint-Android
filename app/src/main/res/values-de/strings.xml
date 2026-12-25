@@ -2498,6 +2498,7 @@
     <string name="spatial_pin_delete_cd">Pin löschen</string>
     <string name="spatial_pin_delete_confirm_body">„%1$s“ aus deinen lokalen Feldnotizen entfernen?</string>
     <string name="spatial_pin_delete_confirm_title">Räumlichen Pin löschen?</string>
+    <string name="spatial_pin_drop_cd">Hier Ortsmarke setzen</string>
     <string name="spatial_pin_drop_chip">Pin</string>
     <string name="spatial_pin_edit_cd">Pin bearbeiten</string>
     <string name="spatial_pin_edit_title">Räumlichen Pin bearbeiten</string>

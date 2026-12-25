@@ -2588,6 +2588,7 @@
     <string name="spatial_pin_delete_cd">Supprimer l\'épingle</string>
     <string name="spatial_pin_delete_confirm_body">Retirer « %1$s » de vos notes de terrain locales ?</string>
     <string name="spatial_pin_delete_confirm_title">Supprimer l\'épingle spatiale ?</string>
+    <string name="spatial_pin_drop_cd">Placer un repère spatial ici</string>
     <string name="spatial_pin_drop_chip">Épingle</string>
     <string name="spatial_pin_edit_cd">Modifier l\'épingle</string>
     <string name="spatial_pin_edit_title">Modifier l\'épingle spatiale</string>

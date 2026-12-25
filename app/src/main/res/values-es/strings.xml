@@ -2588,6 +2588,7 @@
     <string name="spatial_pin_delete_cd">Eliminar pin</string>
     <string name="spatial_pin_delete_confirm_body">¿Eliminar \"%1$s\" de tus notas de campo locales?</string>
     <string name="spatial_pin_delete_confirm_title">¿Eliminar pin espacial?</string>
+    <string name="spatial_pin_drop_cd">Colocar marcador espacial aquí</string>
     <string name="spatial_pin_drop_chip">Pin</string>
     <string name="spatial_pin_edit_cd">Editar pin</string>
     <string name="spatial_pin_edit_title">Editar pin espacial</string>

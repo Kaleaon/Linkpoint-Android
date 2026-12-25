@@ -2408,6 +2408,7 @@
     <string name="spatial_pin_delete_cd">删除标记</string>
     <string name="spatial_pin_delete_confirm_body">要从本地现场笔记中移除“%1$s”吗？</string>
     <string name="spatial_pin_delete_confirm_title">删除空间标记？</string>
+    <string name="spatial_pin_drop_cd">在此放置空间标记</string>
     <string name="spatial_pin_drop_chip">标记</string>
     <string name="spatial_pin_edit_cd">编辑标记</string>
     <string name="spatial_pin_edit_title">编辑空间标记</string>

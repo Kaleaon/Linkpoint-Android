@@ -2858,6 +2858,7 @@
     <string name="spatial_pin_delete_cd">حذف الدبوس</string>
     <string name="spatial_pin_delete_confirm_body">إزالة \"%1$s\" من ملاحظاتك الميدانية المحلية؟</string>
     <string name="spatial_pin_delete_confirm_title">حذف الدبوس المكاني؟</string>
+    <string name="spatial_pin_drop_cd">وضع علامة مكانية هنا</string>
     <string name="spatial_pin_drop_chip">دبوس</string>
     <string name="spatial_pin_edit_cd">تعديل الدبوس</string>
     <string name="spatial_pin_edit_title">تعديل الدبوس المكاني</string>
