@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -351,11 +352,14 @@ class WorldInlineSubViewOverlayTest {
                 .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
                 .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
         }
-        val _ = drawNode.assertContentDescriptionContains("Draw distance", substring = true)
+        val _ = drawNode.assertContentDescriptionContains("View distance", substring = true)
         val _ = qualityNode.assertContentDescriptionContains("Graphics quality", substring = true)
-        val _ = fpsNode.assertContentDescriptionContains("Frame rate cap", substring = true)
+        val _ = fpsNode.assertContentDescriptionContains("Frame rate", substring = true)
         val _ = shadowsNode.assertContentDescriptionContains("Shadows", substring = true)
         val _ = batteryNode.assertContentDescriptionContains("Battery mode", substring = true)
+        val _ = drawNode.assertTextContains("VIEW DISTANCE")
+        val _ = qualityNode.assertTextContains("GRAPHICS")
+        val _ = fpsNode.assertTextContains("FRAME RATE")
 
         // 1. Tap DRAW: 128m -> 192m
         val _ = drawNode.performClick()
@@ -385,7 +389,7 @@ class WorldInlineSubViewOverlayTest {
         val _ = batteryNode.performClick()
         composeRule.waitForIdle()
         assertTrue(host.batterySaverEnabled.value)
-        val _ = batteryNode.assertTextContains("SAVER")
+        val _ = batteryNode.assertTextContains("Saver Mode")
 
         // 6. External updates (e.g. from QuickPrefsDrawer or Settings) reflect immediately
         host.setDrawDistanceMeters(256f)
@@ -396,7 +400,24 @@ class WorldInlineSubViewOverlayTest {
 
         val _ = drawNode.assertTextContains("256 m")
         val _ = fpsNode.assertTextContains("60 FPS")
+        val _ = shadowsNode.assertTextContains("Disabled")
+        val _ = batteryNode.assertTextContains("Full Power")
+
+        // 7. Switching to ADVANCED verbosity restores terse technical labels and tokens immediately
+        host.setTelemetryVerbosity(TelemetryVerbosity.ADVANCED)
+        host.setBatterySaverEnabled(true)
+        composeRule.waitForIdle()
+
+        val _ = drawNode.assertTextContains("DRAW")
+        val _ = qualityNode.assertTextContains("QUALITY")
+        val _ = fpsNode.assertTextContains("FPS")
         val _ = shadowsNode.assertTextContains("OFF")
+        val _ = batteryNode.assertTextContains("SAVER")
+        val _ = drawNode.assertContentDescriptionContains("Draw distance", substring = true)
+        val _ = fpsNode.assertContentDescriptionContains("Frame rate cap", substring = true)
+
+        host.setBatterySaverEnabled(false)
+        composeRule.waitForIdle()
         val _ = batteryNode.assertTextContains("FULL")
     }
 

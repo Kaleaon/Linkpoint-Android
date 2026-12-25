@@ -514,4 +514,89 @@ class RlvaConventionTest {
         assertTrue(engine.canShare(otherResident))
         assertTrue(engine.canShareWithAnyResident())
     }
+
+    @Test
+    fun `clear command supports equals filter parameter, preserves unrelated restrictions and other objects, and cleans up vision sphere`() {
+        val objectA = UUID.fromString("aaaa0000-0000-4000-8000-000000000101")
+        val objectB = UUID.fromString("bbbb0000-0000-4000-8000-000000000202")
+        val engine = RlvaEngine(enabled = true)
+
+        // Apply multiple restrictions on objectA and matching ones on objectB
+        assertTrue(
+            engine.processCommand(
+                objectA,
+                "CollarA",
+                "@fly=n,sit=n,tplm=n,tploc=n,sendchat=n,setsphere=n,setsphere_distmax:5=force,setsphere_tint:1/0/0=force",
+            ).isEmpty(),
+        )
+        assertTrue(
+            engine.processCommand(
+                objectB,
+                "CollarB",
+                "@fly=n,tplm=n,setsphere=n,setsphere_distmax:8=force",
+            ).isEmpty(),
+        )
+
+        assertFalse(engine.canFly())
+        assertFalse(engine.canSit())
+        assertFalse(engine.canTeleportLandmark())
+        assertFalse(engine.canTeleportLocation())
+        assertFalse(engine.canSendChat())
+        assertTrue(engine.visionSphereState().active)
+        assertEquals(5f, engine.visionSphereState().distMaxMeters, 0.001f)
+
+        // Case-insensitive @clear=<filter> removes only matching keys on objectA, leaving objectB and sphere intact
+        assertTrue(engine.processCommand(objectA, "CollarA", "@clear=FLY").isEmpty())
+        assertFalse("objectB's @fly=n must remain active", engine.canFly())
+        assertFalse("objectA's unrelated @sit=n must remain active", engine.canSit())
+        assertFalse("objectA's unrelated @tplm=n must remain active", engine.canTeleportLandmark())
+        assertFalse("objectA's unrelated @sendchat=n must remain active", engine.canSendChat())
+        assertTrue("Unrelated @clear=FLY must preserve objectA's vision sphere", engine.visionSphereState().active)
+        assertEquals(5f, engine.visionSphereState().distMaxMeters, 0.001f)
+
+        // Substring @clear=tp removes tplm and tploc on objectA, preserving objectB's tplm and objectA's other locks
+        assertTrue(engine.processCommand(objectA, "CollarA", "@clear=tp").isEmpty())
+        assertTrue("objectA's @tploc=n should be cleared by @clear=tp", engine.canTeleportLocation())
+        assertFalse("objectB's @tplm=n must remain active", engine.canTeleportLandmark())
+        assertFalse("objectA's @sit=n must remain active", engine.canSit())
+        assertFalse("objectA's @sendchat=n must remain active", engine.canSendChat())
+
+        // Colon-form @clear:<filter> remains supported
+        assertTrue(engine.processCommand(objectA, "CollarA", "@clear:sendchat").isEmpty())
+        assertTrue(engine.canSendChat())
+        assertFalse(engine.canSit())
+
+        // Partial filter @clear=set removes @setsphere and clears objectA's stored sphere params
+        assertTrue(engine.processCommand(objectA, "CollarA", "@clear=set").isEmpty())
+        assertFalse("objectA's @sit=n must remain active after @clear=set", engine.canSit())
+        assertTrue("objectB's vision sphere must remain active", engine.visionSphereState().active)
+        assertEquals(8f, engine.visionSphereState().distMaxMeters, 0.001f)
+
+        // Re-enabling @setsphere=n on objectA uses fresh defaults rather than stale distMax=5 / tint=(1,0,0)
+        assertTrue(engine.processCommand(objectB, "CollarB", "@clear=sphere").isEmpty())
+        assertFalse("Both objects cleared vision sphere", engine.visionSphereState().active)
+        assertTrue(engine.processCommand(objectA, "CollarA", "@setsphere=n").isEmpty())
+        val freshSphere = engine.visionSphereState()
+        assertTrue(freshSphere.active)
+        assertEquals(10f, freshSphere.distMaxMeters, 0.001f)
+        assertEquals(0f, freshSphere.tintRed, 0.001f)
+
+        // Compound command @clear=sit,fly=n executes tokens in order
+        assertTrue(engine.processCommand(objectA, "CollarA", "@clear=sit,fly=n").isEmpty())
+        assertTrue("@clear=sit should lift sit restriction", engine.canSit())
+        assertFalse("fly=n in compound command should restrict flying", engine.canFly())
+        assertTrue("Vision sphere should still be active after @clear=sit,fly=n", engine.visionSphereState().active)
+
+        // Empty-value @clear= performs a full clear for objectA only
+        assertTrue(engine.processCommand(objectA, "CollarA", "@clear=").isEmpty())
+        assertFalse("objectA's vision sphere should be cleared by @clear=", engine.visionSphereState().active)
+        assertFalse("objectB's @fly=n must still remain active", engine.canFly())
+        assertFalse("objectB's @tplm=n must still remain active", engine.canTeleportLandmark())
+
+        // Bare @clear performs a full clear for objectB
+        assertTrue(engine.processCommand(objectB, "CollarB", "@clear").isEmpty())
+        assertTrue(engine.canFly())
+        assertTrue(engine.canTeleportLandmark())
+        assertTrue(engine.activeRestrictions().isEmpty())
+    }
 }

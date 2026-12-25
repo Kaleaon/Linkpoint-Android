@@ -69,6 +69,12 @@ internal class AvatarRenderer(
             coordinator.forceJellyDollNonSelf = value
         }
 
+    var avatarPhysicsDetail: Float
+        get() = coordinator.avatarPhysicsDetail
+        set(value) {
+            coordinator.avatarPhysicsDetail = value
+        }
+
     var selfPoserOverrides: Map<String, Quat>
         get() = coordinator.selfPoserOverrides
         set(value) {

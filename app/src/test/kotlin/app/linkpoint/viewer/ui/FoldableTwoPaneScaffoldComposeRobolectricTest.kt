@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1096,7 +1097,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun foldableTwoPaneScaffold_preservesNonCompactHeightOnFlatTabletEvenWhenContainerHeightShrinks() {
-        var containerHeightPx by mutableStateOf(768f)
+        var containerHeightPx by mutableFloatStateOf(768f)
         var observedPrimaryClass: WindowLayoutClass? = null
         var observedSecondaryClass: WindowLayoutClass? = null
 
@@ -1210,7 +1211,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
     @Config(qualifiers = "w768dp-h1024dp-port")
     fun foldableTwoPaneScaffold_portraitStackedPropagatesPaneHeightsAndPreventsThreePaneNesting() {
         var showSecondary by mutableStateOf(true)
-        var containerHeightPx by mutableStateOf(1024f)
+        var containerHeightPx by mutableFloatStateOf(1024f)
         var observedPrimaryClass: WindowLayoutClass? = null
         var observedSecondaryClass: WindowLayoutClass? = null
 
@@ -1584,9 +1585,10 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
             hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
             isSeparating = true,
         )
-        var containerHeightPx by mutableStateOf(720f)
+        var containerHeightPx by mutableFloatStateOf(720f)
         var observedPrimaryClass: WindowLayoutClass? = null
         var observedSecondaryClass: WindowLayoutClass? = null
+        var observedLeadingSpanDp: Dp? = null
 
         composeRule.setContent {
             CompositionLocalProvider(
@@ -1594,22 +1596,29 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                 LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
             ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
-                    FoldableTwoPaneScaffold(
-                        splitMode = SplitCockpitMode.TABLETOP,
-                        posture = tabletopPosture,
-                        containerOriginInWindow = Offset.Zero,
-                        containerWidthPx = 600f,
-                        containerHeightPx = containerHeightPx,
-                        bottomChromeHeightDp = 80.dp,
-                        primaryContent = { paneModifier ->
-                            observedPrimaryClass = LocalWindowLayoutClass.current
-                            Box(paneModifier.testTag("narrow_tabletop_primary"))
-                        },
-                        secondaryContent = { paneModifier ->
-                            observedSecondaryClass = LocalWindowLayoutClass.current
-                            Box(paneModifier.testTag("narrow_tabletop_secondary"))
-                        },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(containerHeightPx.dp),
+                    ) {
+                        FoldableTwoPaneScaffold(
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            posture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 600f,
+                            containerHeightPx = containerHeightPx,
+                            bottomChromeHeightDp = 80.dp,
+                            primaryContent = { paneModifier ->
+                                observedPrimaryClass = LocalWindowLayoutClass.current
+                                observedLeadingSpanDp = LocalFoldableLeadingPaneSpanDp.current
+                                Box(paneModifier.testTag("narrow_tabletop_primary"))
+                            },
+                            secondaryContent = { paneModifier ->
+                                observedSecondaryClass = LocalWindowLayoutClass.current
+                                Box(paneModifier.testTag("narrow_tabletop_secondary"))
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -1621,13 +1630,279 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         assertEquals(310f, initialSecondary.heightDp, 1f)
         assertTrue(initialPrimary.isCompactHeight)
         assertTrue(initialSecondary.isCompactHeight)
+        assertEquals(390f, requireNotNull(observedLeadingSpanDp).value, 1f)
 
-        // Simulate IME shrinking live containerHeightPx: structural bottomLayoutClass.heightDp stays stable.
+        val initialSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val initialPrimaryBounds = composeRule.onNodeWithTag("narrow_tabletop_primary").getUnclippedBoundsInRoot()
+        val initialSecondaryBounds = composeRule.onNodeWithTag("narrow_tabletop_secondary").getUnclippedBoundsInRoot()
+        assertEquals(390f, initialSpacer.top.value, 1f)
+        assertEquals(410f, initialSpacer.bottom.value, 1f)
+        assertEquals(0f, initialPrimaryBounds.top.value, 1f)
+        assertEquals(390f, initialPrimaryBounds.bottom.value, 1f)
+        assertEquals(410f, initialSecondaryBounds.top.value, 1f)
+        assertEquals(720f, initialSecondaryBounds.bottom.value, 1f)
+
+        // Simulate IME shrinking live containerHeightPx from 720f to 460f:
+        // structural pane classes, LocalFoldableLeadingPaneSpanDp, and laid-out hinge spacer stay pinned to [390, 410].
         composeRule.runOnIdle { containerHeightPx = 460f }
         composeRule.waitForIdle()
         val imePrimary = requireNotNull(observedPrimaryClass)
         val imeSecondary = requireNotNull(observedSecondaryClass)
         assertEquals(390f, imePrimary.heightDp, 1f)
         assertEquals(310f, imeSecondary.heightDp, 1f)
+        assertEquals(390f, requireNotNull(observedLeadingSpanDp).value, 1f)
+
+        val imeSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val imePrimaryBounds = composeRule.onNodeWithTag("narrow_tabletop_primary").getUnclippedBoundsInRoot()
+        val imeSecondaryBounds = composeRule.onNodeWithTag("narrow_tabletop_secondary").getUnclippedBoundsInRoot()
+        assertEquals(390f, imeSpacer.top.value, 1f)
+        assertEquals(410f, imeSpacer.bottom.value, 1f)
+        assertEquals(0f, imePrimaryBounds.top.value, 1f)
+        assertEquals(390f, imePrimaryBounds.bottom.value, 1f)
+        assertEquals(410f, imeSecondaryBounds.top.value, 1f)
+        assertEquals(460f, imeSecondaryBounds.bottom.value, 1f)
+
+        // Extreme IME shrinkage (< leading + hingeGap) clamps leading so the container never overflows,
+        // while keeping structural LocalFoldableLeadingPaneSpanDp stable.
+        composeRule.runOnIdle { containerHeightPx = 300f }
+        composeRule.waitForIdle()
+        val extremeSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val extremePrimaryBounds = composeRule.onNodeWithTag("narrow_tabletop_primary").getUnclippedBoundsInRoot()
+        assertEquals(280f, extremePrimaryBounds.bottom.value, 1f)
+        assertEquals(280f, extremeSpacer.top.value, 1f)
+        assertEquals(300f, extremeSpacer.bottom.value, 1f)
+        assertEquals(390f, requireNotNull(observedLeadingSpanDp).value, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTwoPaneScaffold_tabletopFormOnlyFallbackStaysSplitOnImeShrinkage() {
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+                isSeparating = true,
+            ),
+        )
+        var containerHeightPx by mutableFloatStateOf(800f)
+        var primaryDisposals = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, posture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(containerHeightPx.dp),
+                    ) {
+                        FoldableTwoPaneScaffold(
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            posture = posture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 600f,
+                            containerHeightPx = containerHeightPx,
+                            tabletopFallbackPrimaryWeight = 0.45f,
+                            tabletopFallbackSecondaryWeight = 0.55f,
+                            fallbackToSinglePaneInTabletopWithoutHinge = true,
+                            primaryContent = { paneModifier ->
+                                DisposableEffect(Unit) {
+                                    onDispose { primaryDisposals++ }
+                                }
+                                Box(paneModifier.testTag("form_only_primary"))
+                            },
+                            secondaryContent = { paneModifier ->
+                                Box(paneModifier.testTag("form_only_secondary"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        assertEquals(390f, initialSpacer.top.value, 1f)
+        assertEquals(410f, initialSpacer.bottom.value, 1f)
+        val _ = composeRule.onNodeWithTag("form_only_secondary").assertExists()
+
+        // Shrinking live height for IME must NOT collapse tabletop form-only mode to renderSinglePane().
+        composeRule.runOnIdle { containerHeightPx = 460f }
+        composeRule.waitForIdle()
+        val imeSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        assertEquals(390f, imeSpacer.top.value, 1f)
+        assertEquals(410f, imeSpacer.bottom.value, 1f)
+        val _ = composeRule.onNodeWithTag("form_only_secondary").assertExists()
+        assertEquals(0, primaryDisposals)
+
+        // Removing hinge bounds genuinely has no structural hinge and still falls back to single-pane.
+        composeRule.runOnIdle {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = null,
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("form_only_secondary").fetchSemanticsNodes().isEmpty())
+        val _ = composeRule.onNodeWithTag("form_only_primary").assertExists()
+        assertEquals(0, primaryDisposals)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTwoPaneScaffold_tabletopImeShrinkageHidesTrailingTabletopBarAndRestoresOnClose() {
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var containerHeightPx by mutableFloatStateOf(800f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(containerHeightPx.dp),
+                    ) {
+                        FoldableTwoPaneScaffold(
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            posture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 600f,
+                            containerHeightPx = containerHeightPx,
+                            trailingTabletopBar = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("tabletop_trailing_bar"),
+                                )
+                            },
+                            primaryContent = { paneModifier ->
+                                Box(paneModifier.testTag("trailing_bar_primary"))
+                            },
+                            secondaryContent = { paneModifier ->
+                                Box(paneModifier.testTag("trailing_bar_secondary"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val initialSecondary = composeRule.onNodeWithTag("trailing_bar_secondary").getUnclippedBoundsInRoot()
+        assertEquals(390f, initialSpacer.top.value, 1f)
+        assertEquals(410f, initialSpacer.bottom.value, 1f)
+        val _ = composeRule.onNodeWithTag("tabletop_trailing_bar").assertIsDisplayed()
+        assertEquals(751f, initialSecondary.bottom.value, 2f)
+
+        // IME shrinks containerHeightPx to 460dp: hinge stays pinned at [390, 410] and
+        // trailingTabletopBar is suppressed so lower pane keeps the full 50dp above the keyboard.
+        composeRule.runOnIdle { containerHeightPx = 460f }
+        composeRule.waitForIdle()
+        val imeSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val imeSecondary = composeRule.onNodeWithTag("trailing_bar_secondary").getUnclippedBoundsInRoot()
+        assertEquals(390f, imeSpacer.top.value, 1f)
+        assertEquals(410f, imeSpacer.bottom.value, 1f)
+        assertEquals(410f, imeSecondary.top.value, 1f)
+        assertEquals(460f, imeSecondary.bottom.value, 1f)
+        assertTrue(
+            "Expected trailingTabletopBar to hide when IME constrains lower-pane height",
+            composeRule.onAllNodesWithTag("tabletop_trailing_bar").fetchSemanticsNodes().isEmpty(),
+        )
+
+        // Closing IME restores trailingTabletopBar while keeping hinge aligned.
+        composeRule.runOnIdle { containerHeightPx = 800f }
+        composeRule.waitForIdle()
+        val restoredSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        assertEquals(390f, restoredSpacer.top.value, 1f)
+        assertEquals(410f, restoredSpacer.bottom.value, 1f)
+        val _ = composeRule.onNodeWithTag("tabletop_trailing_bar").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun nonWorldSplitHost_tabletopImeShrinkageKeepsHingeAlignedAndPreservesSlots() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var containerHeightPx by mutableFloatStateOf(800f)
+        var primaryDisposals = 0
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(containerHeightPx.dp),
+                    ) {
+                        NonWorldSplitHost(
+                            host = app.host,
+                            destination = NavDestination.MORE,
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            posture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 600f,
+                            containerHeightPx = containerHeightPx,
+                            paneMode = PersistentSidePaneMode.BOTH,
+                            onCyclePaneMode = {},
+                            onSelectPaneMode = {},
+                        ) {
+                            DisposableEffect(Unit) {
+                                onDispose { primaryDisposals++ }
+                            }
+                            Box(Modifier.fillMaxSize().testTag("non_world_ime_primary_content"))
+                        }
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        val initialSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        assertEquals(390f, initialSpacer.top.value, 1f)
+        assertEquals(410f, initialSpacer.bottom.value, 1f)
+
+        // Simulate IME shrinking container height to 460dp: hinge stays pinned at [390, 410]
+        // and lower pane spans [410, 460] without disposing primary content.
+        containerHeightPx = 460f
+        pumpFrames()
+
+        val imeSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val imePrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val imeSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+        assertEquals(390f, imeSpacer.top.value, 1f)
+        assertEquals(410f, imeSpacer.bottom.value, 1f)
+        assertEquals(390f, imePrimary.bottom.value, 1f)
+        assertEquals(410f, imeSecondary.top.value, 1f)
+        assertEquals(460f, imeSecondary.bottom.value, 1f)
+        assertEquals(0, primaryDisposals)
+
+        // Closing IME keeps hinge aligned and preserves primary slot identity.
+        containerHeightPx = 800f
+        pumpFrames()
+        val restoredSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        assertEquals(390f, restoredSpacer.top.value, 1f)
+        assertEquals(410f, restoredSpacer.bottom.value, 1f)
+        assertEquals(0, primaryDisposals)
     }
 }
