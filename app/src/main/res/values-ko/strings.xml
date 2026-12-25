@@ -343,6 +343,7 @@
     <string name="core_notice_no_copy_permission">%1$s은(는) 복사 금지 항목이므로 복사할 수 없습니다.</string>
     <string name="core_notice_no_modify_object">이 오브젝트를 수정할 권한이 없습니다.</string>
     <string name="core_notice_no_modify_script">이 스크립트를 수정할 권한이 없습니다.</string>
+    <string name="core_notice_no_transfer_object_drop">%1$s은(는) 양도 불가 항목이므로 소유하지 않은 오브젝트에 추가할 수 없습니다.</string>
     <string name="core_notice_not_connected">시뮬레이터에 연결되어 있지 않습니다.</string>
     <string name="core_notice_outfit_folder_load_failed">의상 폴더를 불러올 수 없습니다.</string>
     <string name="core_notice_outfit_op_in_progress">다른 의상 변경이 이미 진행 중입니다.</string>
@@ -2249,6 +2250,7 @@
     <string name="settings_backup_security_note">저장된 비밀번호, MFA 기기 해시, MCP 토큰, 기기 ID, 약관 동의 플래그 및 보안 제어 항목(생체 인증, 지출 한도, RLVa 및 Lovense 신뢰 설정, MCP, 버그 업로드 엔드포인트)은 기기에 로컬로 유지되며 절대 내보내거나 덮어쓰거나 초기화되지 않습니다.</string>
     <string name="settings_backup_select_all">모두 선택</string>
     <string name="settings_backup_select_none">선택 해제</string>
+    <string name="settings_cache_shared_group_notice_digest_label">그룹 공지 요약</string>
     <string name="settings_cache_shared_inventory_snapshots_label">오프라인 인벤토리 스냅샷</string>
     <string name="settings_graphics_max_texture_res_summary">월드 및 아바타 텍스처 디코딩 크기를 제한(GPU 하드웨어 한도로 제한)하여 선명도와 메모리 사용량의 균형을 맞춥니다</string>
     <string name="settings_graphics_max_texture_res_title">최대 텍스처 해상도</string>

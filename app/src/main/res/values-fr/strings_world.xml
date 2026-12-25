@@ -1774,8 +1774,10 @@
     <string name="world_build_section_target_face">Face cible</string>
     <string name="world_build_studio_add_item">Ajouter un élément</string>
     <string name="world_build_studio_add_item_empty">Aucun élément d\'inventaire chargé ne correspond. Ouvrez les dossiers dans l\'inventaire pour charger des éléments.</string>
+    <string name="world_build_studio_add_item_empty_transferable">Aucun élément d\'inventaire transférable chargé ne correspond. Ouvrez les dossiers dans l\'inventaire pour charger des éléments.</string>
     <string name="world_build_studio_add_item_search">Filter les articles d\'inventaire chargés</string>
     <string name="world_build_studio_add_item_title">Ajouter un élément d\'inventaire à l\'objet</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">Seuls les éléments transférables peuvent être ajoutés aux objets qui ne vous appartiennent pas.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Faces planaires alignées sur %1$d objet</item>
         <item quantity="many">Faces planaires alignées sur %1$d objets</item>
