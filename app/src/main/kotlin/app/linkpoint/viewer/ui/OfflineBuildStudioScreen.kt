@@ -288,6 +288,11 @@ internal fun formatOfflineColladaExportError(
         AssetCacheManager.formatBytes(error.availableBytes),
     )
 
+    is FileNotFoundException -> resources.getString(
+        R.string.offline_build_collada_export_failed,
+        resources.getString(R.string.shell_saf_open_destination_failed),
+    )
+
     else -> resources.getString(
         R.string.offline_build_collada_export_failed,
         resources.getString(R.string.shell_dest_unknown_error),
@@ -2504,6 +2509,7 @@ private fun OfflineBuildViewportFallbackCard(
     ) {
         Column(
             modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                .verticalScroll(rememberScrollState())
                 .padding(density.cardPadding),
             verticalArrangement = Arrangement.Center,
         ) {

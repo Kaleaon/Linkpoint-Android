@@ -423,12 +423,16 @@ jobs:
           key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
 
       - name: Run multi-sample OpenSim workload profiles
+        id: run_opensim_profiles
         env:
           OPENSIM_SAMPLES: ${{ inputs.opensim_samples || '5' }}
         run: |
           set -euo pipefail
-          rm -rf build/opensim-workload-samples
+          rm -rf build/opensim-workload-samples build/opensim-workload-failed-samples
+          failed_profiles=()
+          passed_profiles=()
           for profile in sparse-baseline dense-pbr crowded-avatars teleport-churn; do
+            profile_ok=1
             for sample_idx in $(seq 1 "${OPENSIM_SAMPLES}"); do
               sample_dir="build/opensim-workload-samples/${profile}/sample-${sample_idx}"
               sample_ok=0
@@ -445,13 +449,30 @@ jobs:
                 echo "::warning::OpenSim workload profile=${profile} sample=${sample_idx} attempt ${attempt}/2 failed; retrying..."
               done
               if [ "${sample_ok}" -ne 1 ]; then
-                echo "::error::OpenSim workload profile=${profile} sample=${sample_idx} failed after 2 attempts."
-                exit 1
+                echo "::error::OpenSim workload profile=${profile} sample=${sample_idx} failed after 2 attempts; continuing with remaining profiles."
+                profile_ok=0
+                break
               fi
             done
+            if [ "${profile_ok}" -eq 1 ]; then
+              passed_profiles+=("${profile}")
+            else
+              failed_profiles+=("${profile}")
+              if [ -d "build/opensim-workload-samples/${profile}" ]; then
+                mkdir -p build/opensim-workload-failed-samples
+                mv "build/opensim-workload-samples/${profile}" "build/opensim-workload-failed-samples/${profile}"
+              fi
+            fi
           done
+          echo "passed_profiles=${passed_profiles[*]:-}" >> "${GITHUB_OUTPUT}"
+          echo "failed_profiles=${failed_profiles[*]:-}" >> "${GITHUB_OUTPUT}"
+          echo "Passed OpenSim profiles: ${passed_profiles[*]:-none}"
+          if [ "${#failed_profiles[@]}" -gt 0 ]; then
+            echo "::warning::Failed OpenSim profiles (will fail closed after reporting and artifact upload): ${failed_profiles[*]}"
+          fi
 
       - name: Aggregate multi-sample OpenSim workload baseline candidate
+        if: ${{ steps.run_opensim_profiles.outputs.passed_profiles != '' }}
         env:
           OPENSIM_SOFT_THRESHOLD_PCT: ${{ inputs.opensim_soft_threshold_pct || '35' }}
           OPENSIM_HARD_THRESHOLD_PCT: ${{ inputs.opensim_hard_threshold_pct || '100' }}
@@ -489,4 +510,13 @@ jobs:
           path: |
             build/reports/opensim_workload_baseline_candidate.json
             build/opensim-workload-samples/**/*.json
+            build/opensim-workload-failed-samples/**/*.json
           if-no-files-found: ignore
+
+      - name: Fail if any OpenSim workload profile failed
+        if: ${{ steps.run_opensim_profiles.outputs.failed_profiles != '' }}
+        env:
+          FAILED_PROFILES: ${{ steps.run_opensim_profiles.outputs.failed_profiles }}
+        run: |
+          echo "::error::OpenSim workload baseline refresh failed for profile(s): ${FAILED_PROFILES}"
+          exit 1

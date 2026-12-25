@@ -47,6 +47,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.tools.ContactSet
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordAlertMatcher
@@ -753,18 +754,9 @@ class MetroVisualSnapshotTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val alertId = "metro-viewport-overlay-alert-$light"
+        host.session.setDoNotDisturb(false)
+        host.setPresenceStatus(PresenceStatus.ONLINE)
         host.notificationPresentation.reset()
-        host.notificationPresentation.onLiveNotification(
-            NotificationRecord(
-                id = alertId,
-                category = NotificationCategory.ALERTS,
-                kind = NotificationKind.SIMULATOR_ALERT,
-                title = "Region Notice",
-                body = "Ahern rolling restart in 15 minutes.",
-                timestampMs = FIXED_TIMESTAMP_MS,
-                modal = false,
-            ),
-        )
         val quickReplyController = QuickReplyToastController()
         val nowMs = System.currentTimeMillis() + 60_000L
         val _ = quickReplyController.offer(
@@ -793,6 +785,17 @@ class MetroVisualSnapshotTest {
                     quickReplyController = quickReplyController,
                 )
             }
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = alertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Region Notice",
+                    body = "Ahern rolling restart in 15 minutes.",
+                    timestampMs = FIXED_TIMESTAMP_MS,
+                    modal = false,
+                ),
+            )
             captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
         } finally {
             host.dismissAlertToast(alertId)
