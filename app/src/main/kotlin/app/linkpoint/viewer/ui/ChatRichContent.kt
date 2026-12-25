@@ -2038,7 +2038,7 @@ private fun ImComposeResidentCard(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(
                 modifier = Modifier.size(40.dp),
@@ -2111,7 +2111,7 @@ private fun ImComposeResidentCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = item.name,
@@ -2132,7 +2132,7 @@ private fun ImComposeResidentCard(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 if (distanceLabel != null) {
                     ThemedSurface(

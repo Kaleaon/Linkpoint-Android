@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -783,8 +782,8 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
             listOf(fill.copy(alpha = 1f))
         } else {
             listOf(
-                ColorContrast.compositeOver(fill, Color.Black),
-                ColorContrast.compositeOver(fill, Color.White),
+                ColorContrast.compositeOver(fill, ColorContrast.BLACK),
+                ColorContrast.compositeOver(fill, ColorContrast.WHITE),
             )
         }
         recentBorderBase = colorScheme.outline
@@ -1215,7 +1214,7 @@ internal fun SoundRadarOverlayContent(
                                     }
                                     .linkpointFocusRing(
                                         interactionSource = blipInteractionSource,
-                                        shape = CircleShape,
+                                        shape = LocalLinkpointLook.current.badgeShape,
                                     )
                                     .clickable(
                                         role = Role.Button,
@@ -1442,7 +1441,7 @@ private fun SoundRadarQuickMutePopover(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

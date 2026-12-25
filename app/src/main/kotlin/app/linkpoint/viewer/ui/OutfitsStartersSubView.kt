@@ -442,6 +442,7 @@ internal fun OutfitsStartersSubView(
                         ThemedHudChip(
                             label = stringResource(labelRes),
                             active = isSelected,
+                            selected = isSelected,
                             onClick = { selectedCategoryName = cat?.name },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

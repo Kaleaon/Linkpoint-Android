@@ -583,7 +583,7 @@ internal fun DesktopDropdownMenuItemRow(
                 pointerIcon = PointerIcon.Hand,
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
