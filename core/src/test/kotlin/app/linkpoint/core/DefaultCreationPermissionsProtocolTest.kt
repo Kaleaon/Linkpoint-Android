@@ -11,6 +11,7 @@ import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.WireReader
@@ -36,13 +37,18 @@ import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 class DefaultCreationPermissionsProtocolTest {
 
     private class CapturingUdpSim : Closeable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 50 }
         val packets = CopyOnWriteArrayList<Pair<Int, ByteArray>>()
+        private val packetLock = ReentrantLock()
+        private val packetArrived = packetLock.newCondition()
 
         @Volatile
         private var running = true
@@ -59,7 +65,10 @@ class DefaultCreationPermissionsProtocolTest {
                     return@Thread
                 }
                 val p = PacketCodec.decode(buf, dp.length)
-                val _ = packets.add(p.messageId to p.body)
+                packetLock.withLock {
+                    val _ = packets.add(p.messageId to p.body)
+                    packetArrived.signalAll()
+                }
             }
         }.apply {
             isDaemon = true
@@ -68,15 +77,16 @@ class DefaultCreationPermissionsProtocolTest {
 
         val port: Int get() = socket.localPort
 
-        fun awaitPacket(messageId: Int, minCount: Int = 1, timeoutMs: Long = 2_000L): List<ByteArray> {
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (System.currentTimeMillis() < deadline) {
-                val matches = packets.filter { it.first == messageId }.map { it.second }
-                if (matches.size >= minCount) return matches
-                Thread.sleep(10)
+        fun awaitPacket(messageId: Int, minCount: Int = 1, timeoutMs: Long = 2_000L): List<ByteArray> =
+            packetLock.withLock {
+                var remainingNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+                var matches = packets.filter { it.first == messageId }.map { it.second }
+                while (matches.size < minCount && remainingNanos > 0L) {
+                    remainingNanos = packetArrived.awaitNanos(remainingNanos)
+                    matches = packets.filter { it.first == messageId }.map { it.second }
+                }
+                matches
             }
-            return packets.filter { it.first == messageId }.map { it.second }
-        }
 
         override fun close() {
             running = false
@@ -435,7 +445,14 @@ class DefaultCreationPermissionsProtocolTest {
             )
             seedSceneObject(session.scene, unrelatedPrim)
             session.onSceneObjectsUpdatedForPostRezPermissions()
-            Thread.sleep(60)
+            // Fence the synchronous handler's enqueued sends with a distinct loopback datagram.
+            // Circuit's FIFO send queue and this sim's single receiver place any permission
+            // datagrams from the expired match before the marker, rather than relying on a delay.
+            val markerId = 0x7A
+            circuit.send(Messages.completePingCheck(markerId))
+            val markers = sim.awaitPacket(Msg.CompletePingCheck)
+            assertEquals(1, markers.size)
+            assertTrue(markers.single().contentEquals(byteArrayOf(markerId.toByte())))
             assertTrue(sim.packets.none { it.first == Msg.ObjectPermissions })
         } finally {
             circuit.close()
