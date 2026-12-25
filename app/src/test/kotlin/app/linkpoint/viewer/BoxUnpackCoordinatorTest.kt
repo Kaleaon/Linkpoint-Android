@@ -441,7 +441,7 @@ class BoxUnpackCoordinatorTest {
                 name = "Group No-Copy Box",
                 ownerId = null,
                 groupId = groupId,
-                groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+                ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
             )
             gateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(noCopyItems)
             Vec3(128f, 128f, 30f)
@@ -2263,7 +2263,7 @@ class BoxUnpackCoordinatorTest {
             name = "Group No-Copy Box",
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
         gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(noCopyItems)
 
@@ -2346,7 +2346,7 @@ class BoxUnpackCoordinatorTest {
             name = "Group Mixed Box",
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
         gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(mixedItems)
         gateway.onCreateFolder = { _, _ -> destFolderId }
