@@ -2,12 +2,14 @@ package app.linkpoint.viewer.audio
 
 import android.app.NotificationManager
 import android.media.AudioManager
+import android.os.Build
 import app.linkpoint.core.audio.SoundAssets
 import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -17,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executor
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SoundControllerLocalPreviewTest {
@@ -814,6 +817,185 @@ class SoundControllerLocalPreviewTest {
             assertEquals(listOf(call.token), previewBridge.stoppedTokens)
             assertEquals(1, focusBridge.tonePreviewAbandonCount)
 
+            controller.release()
+        }
+    }
+
+    @Test
+    fun defersInventoryPreviewWhilePolicyCacheIsColdAndStartsWhenWarmedWithinWindow() = runTest {
+        val firstId = UUID.randomUUID()
+        val secondId = UUID.randomUUID()
+        val pendingRefreshTasks = ArrayList<Runnable>()
+        val policyBridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+            audioModeProvider = { AudioManager.MODE_NORMAL },
+            ringerModeProvider = { AudioManager.RINGER_MODE_NORMAL },
+            interruptionFilterProvider = { NotificationManager.INTERRUPTION_FILTER_ALL },
+            soundEffectsEnabledProvider = { false },
+            clockMs = { testScheduler.currentTime },
+            ttlMs = 2_000L,
+            refreshExecutor = Executor { runnable ->
+                val _ = pendingRefreshTasks.add(runnable)
+            },
+            sdkInt = Build.VERSION_CODES.S,
+        )
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val previewBridge = FakePreviewBridge()
+        val assets = ReadySoundAssets(mutableSetOf(firstId, secondId))
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, soundVolume = 0.8f, soundOn = true))
+        val controller = InventorySoundPreviewController(
+            scope = backgroundScope,
+            assets = assets,
+            settings = settings,
+            policyGate = policyGate,
+            audioFocusCoordinator = coordinator,
+            isAppInForeground = { true },
+            isVoiceOrRingingActive = { false },
+            bridge = previewBridge,
+        )
+
+        assertFalse(policyGate.policyState.value.isCacheWarm)
+        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(firstId))
+        // Replacing with a second request cancels the first deferred preview.
+        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(secondId))
+        runCurrent()
+
+        assertTrue(previewBridge.plays.isEmpty())
+        assertNull(controller.playingSoundId.value)
+        assertEquals(0, focusBridge.tonePreviewRequestCount)
+        assertEquals(1, pendingRefreshTasks.size)
+
+        advanceTimeBy(100L)
+        pendingRefreshTasks.removeAt(0).run()
+        runCurrent()
+
+        assertEquals(1, previewBridge.plays.size)
+        assertEquals(secondId, previewBridge.plays.single().soundId)
+        assertEquals(secondId, controller.playingSoundId.value)
+        assertEquals(1, focusBridge.tonePreviewRequestCount)
+
+        controller.release()
+    }
+
+    @Test
+    fun deferredInventoryPreviewCancelsOnBlockedOsPolicyMuteTimeoutBackgroundStopOrVoiceFocus() = runTest {
+        val readyId = UUID.randomUUID()
+
+        fun createColdController(
+            ringerMode: () -> Int = { AudioManager.RINGER_MODE_NORMAL },
+            interruptionFilter: () -> Int = { NotificationManager.INTERRUPTION_FILTER_ALL },
+            audioMode: () -> Int = { AudioManager.MODE_NORMAL },
+            inForeground: () -> Boolean = { true },
+            settings: MutableStateFlow<AudioSettings> = MutableStateFlow(
+                AudioSettings(masterVolume = 1.0f, soundVolume = 0.8f, soundOn = true),
+            ),
+        ): Triple<ArrayList<Runnable>, FakePreviewBridge, Pair<AppAudioFocusCoordinator, InventorySoundPreviewController>> {
+            val tasks = ArrayList<Runnable>()
+            val policyBridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+                audioModeProvider = audioMode,
+                ringerModeProvider = ringerMode,
+                interruptionFilterProvider = interruptionFilter,
+                soundEffectsEnabledProvider = { true },
+                clockMs = { testScheduler.currentTime },
+                ttlMs = 2_000L,
+                refreshExecutor = Executor { runnable ->
+                    val _ = tasks.add(runnable)
+                },
+                sdkInt = Build.VERSION_CODES.S,
+            )
+            val coordinator = AppAudioFocusCoordinator(FakeFocusBridge())
+            val previewBridge = FakePreviewBridge()
+            val controller = InventorySoundPreviewController(
+                scope = backgroundScope,
+                assets = ReadySoundAssets(mutableSetOf(readyId)),
+                settings = settings,
+                policyGate = SystemAudioPolicyGate(policyBridge),
+                audioFocusCoordinator = coordinator,
+                isAppInForeground = inForeground,
+                isVoiceOrRingingActive = { false },
+                bridge = previewBridge,
+            )
+            return Triple(tasks, previewBridge, coordinator to controller)
+        }
+
+        // 1. OS snapshot warms to Silent, Vibrate, DND, or Call mode -> suppressed.
+        for ((ringer, filter, mode) in listOf(
+            Triple(AudioManager.RINGER_MODE_SILENT, NotificationManager.INTERRUPTION_FILTER_ALL, AudioManager.MODE_NORMAL),
+            Triple(AudioManager.RINGER_MODE_VIBRATE, NotificationManager.INTERRUPTION_FILTER_ALL, AudioManager.MODE_NORMAL),
+            Triple(AudioManager.RINGER_MODE_NORMAL, NotificationManager.INTERRUPTION_FILTER_NONE, AudioManager.MODE_NORMAL),
+            Triple(AudioManager.RINGER_MODE_NORMAL, NotificationManager.INTERRUPTION_FILTER_ALL, AudioManager.MODE_IN_COMMUNICATION),
+        )) {
+            val (tasks, previewBridge, pair) = createColdController(
+                ringerMode = { ringer },
+                interruptionFilter = { filter },
+                audioMode = { mode },
+            )
+            val controller = pair.second
+            assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(readyId))
+            runCurrent()
+            tasks.removeAt(0).run()
+            runCurrent()
+            assertTrue(previewBridge.plays.isEmpty())
+            assertNull(controller.playingSoundId.value)
+            controller.release()
+        }
+
+        // 2. Replay window expires before warmup -> suppressed.
+        run {
+            val (tasks, previewBridge, pair) = createColdController()
+            val controller = pair.second
+            assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(readyId))
+            advanceTimeBy(InventorySoundPreviewController.DEFAULT_COLD_START_REPLAY_WINDOW_MS + 10L)
+            runCurrent()
+            tasks.removeAt(0).run()
+            runCurrent()
+            assertTrue(previewBridge.plays.isEmpty())
+            controller.release()
+        }
+
+        // 3. Muted via settings before warmup -> canceled immediately.
+        run {
+            val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, soundVolume = 0.8f, soundOn = true))
+            val (tasks, previewBridge, pair) = createColdController(settings = settings)
+            val controller = pair.second
+            assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(readyId))
+            runCurrent()
+            settings.value = settings.value.copy(soundOn = false)
+            runCurrent()
+            tasks.removeAt(0).run()
+            runCurrent()
+            assertTrue(previewBridge.plays.isEmpty())
+            controller.release()
+        }
+
+        // 4. App backgrounds before warmup -> suppressed.
+        run {
+            var inForeground = true
+            val (tasks, previewBridge, pair) = createColdController(inForeground = { inForeground })
+            val controller = pair.second
+            assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(readyId))
+            runCurrent()
+            inForeground = false
+            tasks.removeAt(0).run()
+            runCurrent()
+            assertTrue(previewBridge.plays.isEmpty())
+            controller.release()
+        }
+
+        // 5. Voice focus activates (and even abandons) before warmup -> canceled immediately.
+        run {
+            val (tasks, previewBridge, pair) = createColdController()
+            val (coordinator, controller) = pair
+            assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(readyId))
+            runCurrent()
+            val voiceOwner = Any()
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(voiceOwner) {})
+            runCurrent()
+            coordinator.abandonVoiceFocus(voiceOwner)
+            tasks.removeAt(0).run()
+            runCurrent()
+            assertTrue(previewBridge.plays.isEmpty())
             controller.release()
         }
     }

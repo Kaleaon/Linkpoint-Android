@@ -39,6 +39,7 @@ import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -321,8 +322,8 @@ internal class OfflineBuildStudioState(
     var targetParcelBudget: Int? by mutableStateOf(null)
         private set
 
-    private val inspectInfoMap = LinkedHashMap<Long, ObjectInspectInfo>()
-    private val taskInventoryMap = LinkedHashMap<Long, List<TaskInventoryItem>>()
+    private val inspectInfoMap = ConcurrentHashMap<Long, ObjectInspectInfo>()
+    private val taskInventoryMap = ConcurrentHashMap<Long, List<TaskInventoryItem>>()
 
     fun inspectInfoFor(localId: Long): ObjectInspectInfo? {
         val _ = revision

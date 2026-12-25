@@ -65,6 +65,7 @@ object GlesShaderCatalog {
     /** ES 3.0 shader programs whose generated GLSL varies between [GlesShaderProfile.STANDARD] and [GlesShaderProfile.CONSTRAINED]. */
     val PROFILE_SENSITIVE_PROGRAM_IDS: Set<GlesShaderProgramId> =
         setOf(
+            GlesShaderProgramId.TERRAIN,
             GlesShaderProgramId.PRIM_LIT,
             GlesShaderProgramId.PRIM_UNLIT,
             GlesShaderProgramId.RIGGED_MESH,
@@ -4062,7 +4063,7 @@ class GlesShaderLibrary(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     shadowDetail: Int = 1,
     private val compilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
-    private val useEs3TerrainShader: Boolean = preferEs3 && deviceTier != DeviceTier.CONSTRAINED,
+    private val allowTerrainPbrArrays: Boolean = true,
     private val instancedCompilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
     private val programDestroyer: ((GlesProgram) -> Unit)? = null,
 ) {
@@ -4078,6 +4079,14 @@ class GlesShaderLibrary(
     /** Active ES 3.0 shader complexity profile derived from [DeviceTier]. */
     var shaderProfile: GlesShaderProfile = GlesShaderProfile.forDeviceTier(deviceTier)
         private set
+
+    /** True when the ES 3.0 4-array PBR terrain shader should be compiled for the active profile. */
+    internal val useEs3TerrainShader: Boolean
+        get() = shouldUseGlesEs3TerrainShader(
+            isEs3 = preferEs3,
+            allowTerrainPbrArrays = allowTerrainPbrArrays,
+            deviceTier = if (shaderProfile == GlesShaderProfile.CONSTRAINED) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
+        )
 
     /** Current deferred shader warmup eligibility policy for this GL context. */
     var warmupPolicy: GlesShaderWarmupPolicy =
@@ -4144,8 +4153,9 @@ class GlesShaderLibrary(
 
     /**
      * Switch the active ES 3.0 [shaderProfile] to [nextProfile], destroying and evicting any
-     * compiled profile-sensitive programs (`PRIM_LIT`, `PRIM_UNLIT`, `RIGGED_MESH`, `PARTICLE`,
-     * and their instanced variants) so subsequent draws or warmups compile the new profile cleanly.
+     * compiled profile-sensitive programs (`TERRAIN`, `PRIM_LIT`, `PRIM_UNLIT`, `RIGGED_MESH`,
+     * `PARTICLE`, and their instanced variants) so subsequent draws or warmups compile the new
+     * profile cleanly.
      */
     fun updateShaderProfile(nextProfile: GlesShaderProfile): Boolean {
         if (nextProfile == shaderProfile) return false
@@ -4221,7 +4231,7 @@ class GlesShaderLibrary(
     }
 
     /** True when [id] should compile its GLSL ES 3.0 variant rather than the lightweight ES 2.0 variant. */
-    internal fun shouldUseEs3Program(id: GlesShaderProgramId): Boolean = preferEs3 && (id != GlesShaderProgramId.TERRAIN || useEs3TerrainShader)
+    internal fun shouldUseEs3Program(id: GlesShaderProgramId): Boolean = preferEs3 && (id != GlesShaderProgramId.TERRAIN || (useEs3TerrainShader && shaderProfile != GlesShaderProfile.CONSTRAINED))
 
     /** Non-compiling lookup for capability checks or diagnostics. */
     fun peek(id: GlesShaderProgramId): GlesProgram? = programs[id]
