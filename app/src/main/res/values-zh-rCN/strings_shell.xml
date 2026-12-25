@@ -1749,6 +1749,9 @@
     <string name="shell_more_username_id_or_address">用户名、 代号或地址</string>
     <string name="shell_more_visual_game_controller_key_mapping">视觉游戏控制器和密钥映射( SL 默认)</string>
     <string name="shell_more_where_region_slurl">地点(区域/SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="other">附近 %1$s 人</item>
+    </plurals>
     <string name="shell_notification_badge_new">新消息</string>
     <string name="shell_notification_bell_do_not_disturb_cd">勿扰模式已开启</string>
     <string name="shell_notification_bell_security_warning_cd">安全警告待处理</string>

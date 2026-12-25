@@ -547,18 +547,21 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
 
-                else -> GroupsChat(
-                    host = host,
-                    groupTarget = groupTarget,
-                    isConnected = isConnected,
-                    onOpenFullLog = { openLogsSheet() },
-                    onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
-                    onActiveGroupChanged = { activeGroupThreadName = it },
-                    onActiveGroupIdChanged = { dragDropState.openGroupId = it },
-                    onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
-                    onThreadOpenChanged = { isGroupThreadOpen = it },
-                    onSendIm = { id, name -> openDirectImThread(host, id, name) },
-                )
+                else -> {
+                    val residentFallback = stringResource(R.string.notif_fallback_resident)
+                    GroupsChat(
+                        host = host,
+                        groupTarget = groupTarget,
+                        isConnected = isConnected,
+                        onOpenFullLog = { openLogsSheet() },
+                        onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
+                        onActiveGroupChanged = { activeGroupThreadName = it },
+                        onActiveGroupIdChanged = { dragDropState.openGroupId = it },
+                        onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
+                        onThreadOpenChanged = { isGroupThreadOpen = it },
+                        onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback) },
+                    )
+                }
             }
         }
         dragDropState.activeChatDropPreview?.let { preview ->
@@ -1034,6 +1037,7 @@ private fun LocalChat(
             showSearchOlderLogs = chatLogsEnabled,
             onSearchOlderLogs = { onSearchOlderLogs(searchState.query) },
         )
+        val localResidentFallback = stringResource(R.string.notif_fallback_resident)
         TranscriptList(
             messages = transcriptMessages,
             emptyMessage = stringResource(R.string.social_chat_transcript_empty),
@@ -1061,7 +1065,7 @@ private fun LocalChat(
                 }
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
-            onSendIm = { id, name -> openDirectImThread(host, id, name) },
+            onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback = localResidentFallback) },
             onTeleportLandmark = { dest ->
                 host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             },
@@ -1466,15 +1470,18 @@ private fun Messages(
         }
         onActiveImChanged?.invoke(label)
     }
+    val imResidentFallback = stringResource(R.string.notif_fallback_resident)
+    val teleportOfferFallback = stringResource(R.string.social_chat_teleport_offer)
     LaunchedEffect(
         openId,
         openName,
         openConferenceId,
+        imResidentFallback,
         onActiveImRecipientChanged,
         onActiveConferenceIdChanged,
     ) {
         val activeRecipient = if (openConferenceId == null && openId != null) {
-            openId to openName.ifBlank { "Resident" }
+            openId to openName.ifBlank { imResidentFallback }
         } else {
             null
         }
@@ -1529,7 +1536,7 @@ private fun Messages(
     }
 
     val imsBySession = remember(ims) { ims.groupBy { it.sessionId } }
-    val threads = remember(ims, offers, openId, openName, me, dismissedImThreads) {
+    val threads = remember(ims, offers, openId, openName, me, dismissedImThreads, imResidentFallback, teleportOfferFallback) {
         buildImThreadSummaries(
             ims = ims,
             offers = offers,
@@ -1537,6 +1544,8 @@ private fun Messages(
             openPeerName = openName,
             selfId = me,
             dismissedAtMs = dismissedImThreads,
+            residentFallback = imResidentFallback,
+            teleportOfferFallback = teleportOfferFallback,
         )
     }
 

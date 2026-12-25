@@ -2409,6 +2409,7 @@
     <string name="settings_local_region_entity_invite_code">Codice di invito</string>
     <string name="settings_local_region_entity_login_url">URL di accesso</string>
     <string name="shell_more_back_cd">Indietro</string>
+    <string name="shortcut_fallback_favorite_landmark">Segnaposto preferito</string>
     <string name="shortcut_run_routine_long">Esegui routine: %1$s</string>
     <string name="shortcut_switch_account_long">Passa a %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teletrasporta a casa</string>

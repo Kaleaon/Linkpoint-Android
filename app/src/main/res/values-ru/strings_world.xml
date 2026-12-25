@@ -843,6 +843,8 @@
         <item quantity="other">Доставлено от %1$s (%2$d объекта).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Коробка возвращена в инвентарь.</string>
+    <string name="unpack_fallback_item">Распакованный предмет</string>
+    <string name="unpack_fallback_object">Распакованный объект</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d объект</item>
         <item quantity="few">%1$d объекта</item>
@@ -3328,6 +3330,7 @@
     <string name="world_map_enter_valid_destination">Введите корректное имя региона, Region/x/y/z или SLurl</string>
     <string name="world_map_find">Найти</string>
     <string name="world_map_friend_dismiss">Закрыть</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · сетка %4$s, %5$s</string>
     <string name="world_map_friend_locating">Поиск %1$s на карте…</string>
     <string name="world_map_friend_refresh">Обновить</string>
     <string name="world_map_friend_teleport">Телепорт к %1$s</string>

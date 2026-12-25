@@ -831,6 +831,8 @@
         <item quantity="other">Consegnato da %1$s (%2$d elementi).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Scatola restituita all\'inventario.</string>
+    <string name="unpack_fallback_item">Elemento estratto</string>
+    <string name="unpack_fallback_object">Oggetto estratto</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d elemento</item>
         <item quantity="many">%1$d elementi</item>
@@ -3209,6 +3211,7 @@
     <string name="world_map_enter_valid_destination">Inserisci un nome regione valido, Regione/x/y/z o SLurl</string>
     <string name="world_map_find">Trova</string>
     <string name="world_map_friend_dismiss">Chiudi</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · griglia %4$s, %5$s</string>
     <string name="world_map_friend_locating">Localizzazione di %1$s sulla mappa…</string>
     <string name="world_map_friend_refresh">Aggiorna</string>
     <string name="world_map_friend_teleport">Teletrasporta da %1$s</string>

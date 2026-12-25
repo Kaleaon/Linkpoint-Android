@@ -2325,6 +2325,7 @@
     <string name="settings_local_region_entity_invite_code">Invite code</string>
     <string name="settings_local_region_entity_login_url">Login URL</string>
     <string name="shell_more_back_cd">Back</string>
+    <string name="shortcut_fallback_favorite_landmark">Favorite Landmark</string>
     <string name="shortcut_run_routine_long">Run routine: %1$s</string>
     <string name="shortcut_switch_account_long">Switch to %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleport Home</string>

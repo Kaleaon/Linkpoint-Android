@@ -807,6 +807,8 @@
         <item quantity="other">已从 %1$s 送达（%2$d 个项目）。</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s 盒子已退回库存。</string>
+    <string name="unpack_fallback_item">已解包物品</string>
+    <string name="unpack_fallback_object">已解包对象</string>
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
@@ -2971,6 +2973,7 @@
     <string name="world_map_enter_valid_destination">请输入有效的区域名称、Region/x/y/z 或 SLurl</string>
     <string name="world_map_find">查找</string>
     <string name="world_map_friend_dismiss">开除</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · 网格 %4$s, %5$s</string>
     <string name="world_map_friend_locating">将 %1$s 定位在地图上…</string>
     <string name="world_map_friend_refresh">刷新( R)</string>
     <string name="world_map_friend_teleport">传送到 %1$s</string>

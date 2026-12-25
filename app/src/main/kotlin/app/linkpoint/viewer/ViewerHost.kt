@@ -3045,7 +3045,11 @@ class ViewerHost(
                 session.wearFolderOutfitItemsResult(folderId)
             }
         },
-        messages = BoxUnpackMessages(),
+        messages = BoxUnpackMessages(
+            unpackedItemFallback = { app.getString(R.string.unpack_fallback_item) },
+            unpackedObjectFallback = { app.getString(R.string.unpack_fallback_object) },
+            itemFallback = { app.getString(R.string.notecard_asset_type_item) },
+        ),
         onUnpackSucceeded = {
             playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
         },
@@ -9862,6 +9866,9 @@ class ViewerHost(
                 }
             },
             openAltMonitor = { openAltMonitorSheet() },
+            residentFallback = app.getString(R.string.notif_fallback_resident),
+            conferenceFallback = app.getString(R.string.notif_fallback_conference),
+            groupFallback = app.getString(R.string.notif_fallback_group),
         )
         if (deepLink.reconnect) {
             when (session.state.value) {

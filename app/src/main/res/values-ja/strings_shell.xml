@@ -1749,6 +1749,9 @@
     <string name="shell_more_username_id_or_address">ユーザー名、ID、アドレス</string>
     <string name="shell_more_visual_game_controller_key_mapping">ビジュアルゲームコントローラー&amp;キーマッピング(SLデフォルト)</string>
     <string name="shell_more_where_region_slurl">どこ (region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="other">近くに %1$s 人</item>
+    </plurals>
     <string name="shell_notification_badge_new">新着</string>
     <string name="shell_notification_bell_do_not_disturb_cd">おやすみモード有効</string>
     <string name="shell_notification_bell_security_warning_cd">セキュリティ警告が保留中</string>

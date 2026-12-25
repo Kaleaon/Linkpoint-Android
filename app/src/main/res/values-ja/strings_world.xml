@@ -807,6 +807,8 @@
         <item quantity="other">%1$sから配達されました（%2$d件）。</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s ボックスをインベントリへ戻しました。</string>
+    <string name="unpack_fallback_item">展開済みアイテム</string>
+    <string name="unpack_fallback_object">展開済みオブジェクト</string>
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d件のアイテム</item>
     </plurals>
@@ -2971,6 +2973,7 @@
     <string name="world_map_enter_valid_destination">有効なリージョン名、Region/x/y/z、または SLurl を入力してください</string>
     <string name="world_map_find">探す</string>
     <string name="world_map_friend_dismiss">免責事項</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · グリッド %4$s, %5$s</string>
     <string name="world_map_friend_locating">地図上の%1$sを見つける…</string>
     <string name="world_map_friend_refresh">リフレッシュ</string>
     <string name="world_map_friend_teleport">%1$sへの通信</string>

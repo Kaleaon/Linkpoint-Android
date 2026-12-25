@@ -2231,6 +2231,7 @@
     <string name="settings_local_region_entity_invite_code">邀请码</string>
     <string name="settings_local_region_entity_login_url">登录 URL</string>
     <string name="shell_more_back_cd">返回</string>
+    <string name="shortcut_fallback_favorite_landmark">收藏地标</string>
     <string name="shortcut_run_routine_long">运行例程：%1$s</string>
     <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
     <string name="shortcut_teleport_home_long">传送回家</string>

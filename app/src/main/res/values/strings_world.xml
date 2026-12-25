@@ -824,6 +824,8 @@
         <item quantity="other">Delivered from %1$s (%2$d items).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Box returned to Inventory.</string>
+    <string name="unpack_fallback_item">Unpacked Item</string>
+    <string name="unpack_fallback_object">Unpacked Object</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
@@ -3099,6 +3101,7 @@
     <string name="world_map_enter_valid_destination">Enter a valid region name, Region/x/y/z, or SLurl</string>
     <string name="world_map_find">Find</string>
     <string name="world_map_friend_dismiss">Dismiss</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · grid %4$s, %5$s</string>
     <string name="world_map_friend_locating">Locating %1$s on map…</string>
     <string name="world_map_friend_refresh">Refresh</string>
     <string name="world_map_friend_teleport">Teleport to %1$s</string>
