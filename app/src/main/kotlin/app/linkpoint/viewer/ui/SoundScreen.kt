@@ -131,7 +131,7 @@ internal const val SOUND_UI_SOUNDS_PANEL_KEY = "local_ui_sounds"
 internal const val SOUND_NOTIFICATIONS_PANEL_KEY = "sound_notifications_panel"
 
 internal fun resolveSoundTargetIndex(targetKey: String): Int = when (targetKey) {
-    SOUND_VOICE_PANEL_KEY -> 1
+    SOUND_VOICE_PANEL_KEY -> 0
     SOUND_UI_SOUNDS_PANEL_KEY -> 4
     SOUND_NOTIFICATIONS_PANEL_KEY -> 5
     else -> -1
@@ -260,6 +260,10 @@ fun SoundScreen(host: ViewerHost) {
             state = soundListState,
             applyShellOverlayBottomPadding = true,
         ) {
+            item(key = SOUND_VOICE_PANEL_KEY) {
+                VoiceControlsSheet(host = host)
+            }
+
             item(key = "master_mixer") {
                 ThemedToolPanel(
                     title = stringResource(R.string.world_sound_world_audio_master),
@@ -319,10 +323,6 @@ fun SoundScreen(host: ViewerHost) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-
-            item(key = SOUND_VOICE_PANEL_KEY) {
-                VoiceControlsSheet(host = host)
             }
 
             item(key = "parcel_music_stream") {
@@ -446,7 +446,7 @@ fun SoundScreen(host: ViewerHost) {
                 }
             }
 
-            item(key = SOUND_UI_SOUNDS_PANEL_KEY) {
+            item(key = "local_ui_sounds") {
                 val activePack = LocalLinkpointLayout.current
                 val activeProfile = resolveUiAudioProfile(
                     navChrome = activePack.navChrome,
