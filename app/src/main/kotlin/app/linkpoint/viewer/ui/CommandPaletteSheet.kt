@@ -1073,7 +1073,7 @@ private fun CommandPaletteCategoryRow(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(look.chipShape)
                     .linkpointBringIntoViewOnFocus()
                     .audioSelectable(
@@ -1155,7 +1155,7 @@ private fun BestMatchCard(
                         shape = look.badgeShape,
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
-                        border = look.borderStroke(cs.primary.copy(alpha = 0.35f)),
+                        border = look.borderStroke(cs.primary),
                         modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {

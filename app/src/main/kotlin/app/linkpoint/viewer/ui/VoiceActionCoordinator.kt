@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -60,6 +59,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -96,7 +96,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * Independent concurrency groups for network-backed voice actions so overlapping signaling
@@ -769,6 +768,7 @@ fun VoiceLiveCaptionOverlay(
         maxOffsetDp = VOICE_CAPTION_MAX_OFFSET_DP,
     ),
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
+    recessed: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -836,6 +836,7 @@ fun VoiceLiveCaptionOverlay(
         onVerticalOffsetFractionChange = { host.setVoiceLiveCaptionsVerticalOffset(it) },
         onOffsetYPxChanged = onOffsetYPxChanged,
         scale = scale,
+        recessed = recessed,
         modifier = modifier,
     )
 }
@@ -1032,6 +1033,7 @@ internal fun VoiceLiveCaptionOverlayContent(
     ),
     onVerticalOffsetFractionChange: ((Float) -> Unit)? = null,
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
+    recessed: Boolean = false,
 ) {
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val cs = MaterialTheme.colorScheme
@@ -1069,16 +1071,19 @@ internal fun VoiceLiveCaptionOverlayContent(
         state.error != null ||
         lines.isNotEmpty()
 
-    val captionSurfaceColor = cs.hudOverlaySurface(look)
+    val recessedColors = if (recessed) cs.hudRecessedOverlayColors(look) else null
+    val captionSurfaceColor = recessedColors?.surface ?: cs.hudOverlaySurface(look)
+    val captionBorderColor = recessedColors?.border ?: cs.hudOverlayBorderColor(
+        look = look,
+        baseColor = cs.primary,
+        surfaceBackground = captionSurfaceColor,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         containerColor = captionSurfaceColor,
+        contentColor = recessedColors?.content,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.hudOverlayBorderColor(
-            look = look,
-            baseColor = cs.primary,
-            surfaceBackground = captionSurfaceColor,
-        ),
+        borderColor = captionBorderColor,
         modifier = modifier
             .widthIn(max = 420.dp * clampedScale)
             .fillMaxWidth()

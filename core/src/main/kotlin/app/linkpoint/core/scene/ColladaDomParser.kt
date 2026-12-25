@@ -17,6 +17,47 @@ import kotlin.math.sqrt
 internal object ColladaDomParser {
 
     internal const val MAX_SCENE_GRAPH_DEPTH = 64
+    internal const val MAX_SCENE_GRAPH_VISITS = 4_096
+    internal const val MAX_EMITTED_PRIMITIVES = MeshUploadEncoder.MAX_MODEL_SUBMESHES
+    internal const val MAX_TOTAL_VERTICES = MeshUploadEncoder.MAX_MODEL_TOTAL_VERTICES
+
+    internal class SceneGraphBudget(
+        private val maxVisits: Int = MAX_SCENE_GRAPH_VISITS,
+        private val maxPrimitives: Int = MAX_EMITTED_PRIMITIVES,
+        private val maxTotalVertices: Int = MAX_TOTAL_VERTICES,
+    ) {
+        var visits: Int = 0
+            private set
+        var emittedPrimitives: Int = 0
+            private set
+        var totalVertices: Int = 0
+            private set
+
+        fun recordNodeVisit(format: String) {
+            visits++
+            if (visits > maxVisits) {
+                throw IllegalArgumentException(
+                    "$format scene graph exceeds maximum node visit limit ($maxVisits)",
+                )
+            }
+        }
+
+        fun recordPrimitiveEmission(vertexCount: Int, format: String) {
+            emittedPrimitives++
+            if (emittedPrimitives > maxPrimitives) {
+                throw IllegalArgumentException(
+                    "$format model exceeds maximum submesh limit ($maxPrimitives)",
+                )
+            }
+            val safeVertexCount = vertexCount.coerceAtLeast(0)
+            if (safeVertexCount > maxTotalVertices - totalVertices) {
+                throw IllegalArgumentException(
+                    "$format model exceeds maximum total vertex limit ($maxTotalVertices)",
+                )
+            }
+            totalVertices += safeVertexCount
+        }
+    }
 
     internal data class AssetMetadata(
         val upAxis: String = "Y_UP",
@@ -75,10 +116,15 @@ internal object ColladaDomParser {
         val indexed = parseGeometriesIndexed(doc)
         if (indexed.allPrimitives.isEmpty()) return emptyList()
 
-        val activeVisualScene = findActiveVisualScene(doc) ?: return indexed.allPrimitives
+        val activeVisualScene = findActiveVisualScene(doc)
+        if (activeVisualScene == null) {
+            validateRawPrimitivesBudget(indexed.allPrimitives)
+            return indexed.allPrimitives
+        }
         val nodesById = indexNodesById(doc)
         val out = ArrayList<ParsedPrimitive>()
         val activePath = HashSet<String>()
+        val budget = SceneGraphBudget()
         val rootIdentity = identityMat4()
 
         for (nodeEl in XmlSupport.childElementsByTag(activeVisualScene, "node")) {
@@ -88,12 +134,22 @@ internal object ColladaDomParser {
                 geometriesById = indexed.byId,
                 nodesById = nodesById,
                 activePath = activePath,
+                budget = budget,
                 depth = 0,
                 out = out,
             )
         }
 
-        return if (out.isNotEmpty()) out else indexed.allPrimitives
+        if (out.isNotEmpty()) return out
+        validateRawPrimitivesBudget(indexed.allPrimitives)
+        return indexed.allPrimitives
+    }
+
+    private fun validateRawPrimitivesBudget(primitives: List<ParsedPrimitive>) {
+        val budget = SceneGraphBudget()
+        for (prim in primitives) {
+            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada")
+        }
     }
 
     private data class IndexedGeometries(
@@ -197,6 +253,7 @@ internal object ColladaDomParser {
         geometriesById: Map<String, List<ParsedPrimitive>>,
         nodesById: Map<String, Element>,
         activePath: MutableSet<String>,
+        budget: SceneGraphBudget,
         depth: Int,
         out: MutableList<ParsedPrimitive>,
     ) {
@@ -204,6 +261,7 @@ internal object ColladaDomParser {
         val nodeId = nodeEl.getAttribute("id")
         if (nodeId.isNotBlank() && !activePath.add(nodeId)) return
         try {
+            budget.recordNodeVisit("Collada")
             val localMat = composeNodeLocalMatrix(nodeEl)
             val worldMat = when {
                 isIdentityMat4(parentWorld) -> localMat
@@ -220,6 +278,7 @@ internal object ColladaDomParser {
                         val geomPrims = geometriesById[geomId] ?: continue
                         val bindMap = parseBindMaterialMap(child)
                         for (prim in geomPrims) {
+                            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada")
                             val resolvedSymbol = bindMap[prim.materialSymbol] ?: prim.materialSymbol
                             val bakedPositions = if (isIdentity) {
                                 prim.positions.copyOf()
@@ -258,6 +317,7 @@ internal object ColladaDomParser {
                             geometriesById = geometriesById,
                             nodesById = nodesById,
                             activePath = activePath,
+                            budget = budget,
                             depth = depth + 1,
                             out = out,
                         )
@@ -272,6 +332,7 @@ internal object ColladaDomParser {
                             geometriesById = geometriesById,
                             nodesById = nodesById,
                             activePath = activePath,
+                            budget = budget,
                             depth = depth + 1,
                             out = out,
                         )

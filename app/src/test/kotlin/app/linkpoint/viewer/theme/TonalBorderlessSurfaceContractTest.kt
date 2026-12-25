@@ -126,7 +126,7 @@ class TonalBorderlessSurfaceContractTest {
 
             val expectNullBorder = pack.navChrome == NavChrome.WINAMP_CLASSIC ||
                 pack.navChrome == NavChrome.WIN95_CLASSIC ||
-                pack.navChrome == NavChrome.STARGATE_COMMAND ||
+                LookResolver.toolPanelChromeFor(pack).frameOwnsOuterBorder ||
                 LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED ||
                 LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS ||
                 pack.look.card == CardStyle.TONAL
@@ -253,8 +253,14 @@ class TonalBorderlessSurfaceContractTest {
                         toastBorder,
                     )
                 } else if (pack.navChrome == NavChrome.LEFT_RAIL) {
-                    assertNotNull("${pack.key} WorldChatMiniFeed unfocused border must be preserved", unfocusedBorder)
-                    assertNotNull("${pack.key} WorldChatMiniFeed focused border must be preserved", focusedBorder)
+                    assertNull(
+                        "LEFT_RAIL WorldChatMiniFeed unfocused border must be null (framed by artDecoSteppedFrame)",
+                        unfocusedBorder,
+                    )
+                    assertNull(
+                        "LEFT_RAIL WorldChatMiniFeed focused border must be null (framed by artDecoSteppedFrame)",
+                        focusedBorder,
+                    )
                     assertNull(
                         "LEFT_RAIL WorldChatBar surface config unfocused border must be null (framed by artDecoSteppedFrame)",
                         unfocusedSurface.border,

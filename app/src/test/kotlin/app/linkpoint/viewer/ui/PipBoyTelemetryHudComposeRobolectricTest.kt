@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -106,7 +107,7 @@ class PipBoyTelemetryHudComposeRobolectricTest {
         }
         assertEquals(5, pipBoyPalettes.size)
 
-        var activePaletteIndex by mutableStateOf(0)
+        var activePaletteIndex by mutableIntStateOf(0)
         val checkedPalettes = mutableSetOf<String>()
 
         composeRule.setContent {
@@ -130,6 +131,8 @@ class PipBoyTelemetryHudComposeRobolectricTest {
                         )
                         val borderRatio = ColorContrast.contrastRatio(colors.border, bg)
                         val filledRatio = ColorContrast.contrastRatio(colors.segmentFilled, bg)
+                        val emptyOverBg = ColorContrast.compositeOver(colors.segmentEmpty, bg)
+                        val emptyRatio = ColorContrast.contrastRatio(emptyOverBg, bg)
                         assertTrue(
                             "Palette ${palette.key} border contrast $borderRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
                             borderRatio >= ColorContrast.WCAG_AA_CHROME,
@@ -137,6 +140,10 @@ class PipBoyTelemetryHudComposeRobolectricTest {
                         assertTrue(
                             "Palette ${palette.key} filled segment contrast $filledRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
                             filledRatio >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "Palette ${palette.key} empty segment contrast $emptyRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                            emptyRatio >= ColorContrast.WCAG_AA_CHROME,
                         )
                     }
                 }

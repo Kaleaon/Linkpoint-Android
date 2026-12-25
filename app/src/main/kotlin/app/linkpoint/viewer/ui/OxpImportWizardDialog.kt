@@ -1120,6 +1120,13 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
                     tone = StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("oxp_import_outcome_banner"),
                 )
+                if (outcome.warnings.isNotEmpty()) {
+                    ThemedInlineStatusBanner(
+                        message = outcome.warnings.joinToString(separator = "\n"),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("oxp_import_outcome_warnings"),
+                    )
+                }
             }
 
             is OxpImportOutcome.Blocked -> {
@@ -1180,7 +1187,7 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
 }
 
 @Composable
-private fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
+internal fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
     StudioPlanPreflightBlocker.NotConnected ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_disconnected)
 
@@ -1211,6 +1218,13 @@ private fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): Str
             R.string.world_build_rez_studio_plan_blocker_linkset_limit,
             blocker.primCount,
             blocker.maxPrims,
+        )
+
+    is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
+        stringResource(
+            R.string.world_build_rez_studio_plan_blocker_linkset_distance,
+            blocker.maxDistanceMeters,
+            blocker.maxAllowedMeters,
         )
 }
 

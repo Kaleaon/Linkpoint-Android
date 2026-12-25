@@ -370,6 +370,7 @@
     <string name="core_notice_no_copy_permission">Нельзя скопировать «%1$s», так как предмет не подлежит копированию.</string>
     <string name="core_notice_no_modify_object">У вас нет прав на изменение этого объекта.</string>
     <string name="core_notice_no_modify_script">У вас нет прав на изменение этого скрипта.</string>
+    <string name="core_notice_no_transfer_object_drop">Нельзя добавить «%1$s» в чужой объект, так как предмет не подлежит передаче.</string>
     <string name="core_notice_not_connected">Нет подключения к симулятору.</string>
     <string name="core_notice_outfit_folder_load_failed">Не удалось загрузить папку наряда.</string>
     <string name="core_notice_outfit_op_in_progress">Другая смена наряда уже выполняется.</string>
@@ -452,6 +453,7 @@
     <string name="core_notice_save_shape_failed">Не удалось сохранить форму.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Некоторые устаревшие ссылки наряда не удалось удалить.</string>
     <string name="core_notice_stand_up_before_flying">Встаньте перед полётом</string>
+    <string name="core_notice_stand_up_before_moving">Встаньте перед движением</string>
     <string name="core_notice_system_folder_cannot_empty">Нельзя очистить системную папку «%1$s».</string>
     <string name="core_notice_system_folder_protected">Системную папку «%1$s» нельзя изменить.</string>
     <string name="core_notice_teleport_failed">Ошибка телепортации</string>
@@ -498,6 +500,7 @@
     <string name="desktop_taskbar_cam_hud">КАМЕРА</string>
     <string name="desktop_taskbar_cam_hud_cd">Переключить плавающую панель управления камерой</string>
     <string name="diagnostics_active_agents_label">Активные агенты</string>
+    <string name="diagnostics_active_objects_label">Активные объекты / IPS</string>
     <string name="diagnostics_active_scripts_label">Активные скрипты</string>
     <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
     <string name="diagnostics_copy_telemetry">Копировать снимок телеметрии</string>
@@ -523,6 +526,8 @@
     <string name="diagnostics_sim_fps_meter_cd">FPS сима: %1$s из %2$s</string>
     <string name="diagnostics_sim_fps_target">Цель: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Узел симулятора</string>
+    <string name="diagnostics_sim_pps_label">PPS симулятора</string>
+    <string name="diagnostics_spare_time_label">Запас / Ожидание</string>
     <string name="diagnostics_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
     <string name="diagnostics_telemetry_age_days">%1$d д назад</string>
     <string name="diagnostics_telemetry_age_hours">%1$d ч назад</string>
@@ -599,6 +604,28 @@
     <string name="enum_attachment_point_tail_base">Основание хвоста</string>
     <string name="enum_attachment_point_tail_tip">Кончик хвоста</string>
     <string name="enum_attachment_point_tongue">Язык</string>
+    <string name="enum_bom_channel_aux1">Доп. 1</string>
+    <string name="enum_bom_channel_aux2">Доп. 2</string>
+    <string name="enum_bom_channel_aux3">Доп. 3</string>
+    <string name="enum_bom_channel_eyes">Глаза</string>
+    <string name="enum_bom_channel_hair">Волосы</string>
+    <string name="enum_bom_channel_head">Голова</string>
+    <string name="enum_bom_channel_left_arm">Левая рука</string>
+    <string name="enum_bom_channel_left_leg">Левая нога</string>
+    <string name="enum_bom_channel_lower_body">Нижняя часть тела</string>
+    <string name="enum_bom_channel_short_aux1">Доп. 1</string>
+    <string name="enum_bom_channel_short_aux2">Доп. 2</string>
+    <string name="enum_bom_channel_short_aux3">Доп. 3</string>
+    <string name="enum_bom_channel_short_eyes">Глаза</string>
+    <string name="enum_bom_channel_short_hair">Волосы</string>
+    <string name="enum_bom_channel_short_head">Голова</string>
+    <string name="enum_bom_channel_short_left_arm">Л. рука</string>
+    <string name="enum_bom_channel_short_left_leg">Л. нога</string>
+    <string name="enum_bom_channel_short_lower_body">Низ</string>
+    <string name="enum_bom_channel_short_skirt">Юбка</string>
+    <string name="enum_bom_channel_short_upper_body">Верх</string>
+    <string name="enum_bom_channel_skirt">Юбка</string>
+    <string name="enum_bom_channel_upper_body">Верхняя часть тела</string>
     <string name="error_recovery_reconnecting">Сеть отключена. Автоматическое переподключение…</string>
     <string name="error_recovery_reconnecting_attempt">Переподключение (попытка %1$d из %2$d)…</string>
     <string name="error_recovery_retrying">Повторная отправка неудачных запросов…</string>
@@ -1139,8 +1166,10 @@
         <item quantity="many">Переместить %1$d предметов</item>
         <item quantity="other">Переместить %1$d предмета</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Скопировано</string>
     <string name="inventory_bulk_past_deleted">Удалено навсегда</string>
     <string name="inventory_bulk_past_detached">Снято</string>
+    <string name="inventory_bulk_past_linked">Связано</string>
     <string name="inventory_bulk_past_moved">Перемещено</string>
     <string name="inventory_bulk_past_permissions">Обновлено</string>
     <string name="inventory_bulk_past_restored">Восстановлено</string>
@@ -1233,8 +1262,10 @@
         <item quantity="many">Поделиться %1$d предметами</item>
         <item quantity="other">Поделиться %1$d предметами</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Копирование</string>
     <string name="inventory_bulk_verb_deleting">Перемещение в Корзину</string>
     <string name="inventory_bulk_verb_detaching">Снятие</string>
+    <string name="inventory_bulk_verb_linking">Создание ссылок</string>
     <string name="inventory_bulk_verb_moving">Перемещение</string>
     <string name="inventory_bulk_verb_permissions">Обновление прав</string>
     <string name="inventory_bulk_verb_purging">Безвозвратное удаление</string>
@@ -2489,6 +2520,7 @@
     <string name="settings_backup_security_note">Сохранённые пароли, хэши MFA, токены MCP, ID устройства, отметки Условий и параметры безопасности (биометрия, лимиты расходов, доверие RLVa и Lovense, MCP и адреса отправки отчётов об ошибках) хранятся локально на устройстве и никогда не экспортируются, не перезаписываются и не сбрасываются.</string>
     <string name="settings_backup_select_all">Выбрать все</string>
     <string name="settings_backup_select_none">Снять выбор</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Сводка уведомлений групп</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Офлайн-снимки инвентаря</string>
     <string name="settings_graphics_max_texture_res_summary">Ограничивает размер декодированных текстур мира и аватаров (в пределах аппаратных лимитов GPU) для баланса чёткости и памяти</string>
     <string name="settings_graphics_max_texture_res_title">Максимальное разрешение текстур</string>
@@ -2498,6 +2530,7 @@
     <string name="settings_local_region_entity_invite_code">Код приглашения</string>
     <string name="settings_local_region_entity_login_url">URL входа</string>
     <string name="shell_more_back_cd">Назад</string>
+    <string name="shortcut_fallback_favorite_landmark">Избранная закладка</string>
     <string name="shortcut_run_routine_long">Запустить сценарий: %1$s</string>
     <string name="shortcut_switch_account_long">Переключиться на %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Телепорт домой</string>

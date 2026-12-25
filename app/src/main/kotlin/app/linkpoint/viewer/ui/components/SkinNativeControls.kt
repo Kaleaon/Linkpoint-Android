@@ -12,7 +12,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -54,6 +58,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -94,6 +99,8 @@ internal data class XmbSwitchColors(
 )
 
 private fun resolveWinampNativeBevel(look: ResolvedLook): RetroControlBevelTokens = look.retroControlBevel.takeIf { it.enabled } ?: LookResolver.retroControlBevelFor(LayoutPacks.WINAMP)
+
+internal fun resolveWin95NativeBevel(look: ResolvedLook): RetroControlBevelTokens = look.retroControlBevel.takeIf { it.enabled } ?: LookResolver.retroControlBevelFor(LayoutPacks.WIN95)
 
 internal data class XmbCheckboxColors(
     val boxFill: Color,
@@ -375,15 +382,44 @@ fun SkinSwitchIndicator(
     checked: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+) {
+    val resolved = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
+    SkinSwitchIndicatorContent(
+        checked = checked,
+        enabled = enabled,
+        modifier = modifier.themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = resolved.controlTrackShape,
+            enabled = enabled,
+            hovered = hovered,
+            pressed = pressed,
+            dragged = dragged,
+            borderWidth = resolved.controlBorderWidth,
+        ),
+        stateTokens = stateTokens,
+    )
+}
+
+@Composable
+private fun SkinSwitchIndicatorContent(
+    checked: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    stateTokens: ThemedControlStateTokens,
 ) {
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.switchStyle) {
@@ -587,10 +623,15 @@ fun SkinSwitchIndicator(
         }
 
         SwitchControlStyle.WIN95_BEVEL -> {
+            val retroBevel = resolveWin95NativeBevel(resolved)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .bevel3DFrame(raised = !checked, thickness = 1.5.dp)
+                    .bevel3DFrame(
+                        raised = !checked,
+                        thickness = retroBevel.thickness,
+                        doubleBevel = retroBevel.doubleBevel,
+                    )
                     .background(if (checked) cs.primaryContainer else cs.surfaceContainer)
                     .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
                     .testTag("skin_switch_win95"),
@@ -842,7 +883,14 @@ fun SkinSwitchIndicator(
                                 ),
                             ),
                         )
-                        .border(1.dp, resolved.controlBorder.copy(alpha = 0.7f), resolved.controlThumbShape)
+                        .border(
+                            1.dp,
+                            resolveSkeuomorphSwitchThumbBorderColor(
+                                look = resolved,
+                                containerColor = cs.surfaceContainerHigh,
+                            ),
+                            resolved.controlThumbShape,
+                        )
                         .testTag("skin_switch_skeuomorph_thumb"),
                 )
             }
@@ -1390,15 +1438,44 @@ fun SkinCheckboxIndicator(
     checked: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+) {
+    val resolved = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
+    SkinCheckboxIndicatorContent(
+        checked = checked,
+        enabled = enabled,
+        modifier = modifier.themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = resolved.checkboxShape,
+            enabled = enabled,
+            hovered = hovered,
+            pressed = pressed,
+            dragged = dragged,
+            borderWidth = resolved.controlBorderWidth,
+        ),
+        stateTokens = stateTokens,
+    )
+}
+
+@Composable
+private fun SkinCheckboxIndicatorContent(
+    checked: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    stateTokens: ThemedControlStateTokens,
 ) {
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.checkboxStyle) {
@@ -1485,11 +1562,12 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.WIN95_INSET -> {
+            val retroBevel = resolveWin95NativeBevel(resolved)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
-                    .bevel3DFrame(raised = false, thickness = 1.5.dp)
+                    .bevel3DFrame(raised = false, thickness = retroBevel.thickness)
                     .background(cs.surface)
                     .testTag("skin_checkbox_win95"),
                 contentAlignment = Alignment.Center,
@@ -1889,15 +1967,44 @@ fun SkinRadioIndicator(
     selected: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+) {
+    val resolved = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
+    SkinRadioIndicatorContent(
+        selected = selected,
+        enabled = enabled,
+        modifier = modifier.themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = resolved.radioShape,
+            enabled = enabled,
+            hovered = hovered,
+            pressed = pressed,
+            dragged = dragged,
+            borderWidth = resolved.controlBorderWidth,
+        ),
+        stateTokens = stateTokens,
+    )
+}
+
+@Composable
+private fun SkinRadioIndicatorContent(
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    stateTokens: ThemedControlStateTokens,
 ) {
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.radioStyle) {
@@ -1984,11 +2091,7 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.WIN95_INSET -> {
-            val bevelThickness = if (resolved.retroControlBevel.enabled) {
-                resolved.retroControlBevel.thickness
-            } else {
-                2.dp
-            }
+            val bevelThickness = resolveWin95NativeBevel(resolved).thickness
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -2237,7 +2340,11 @@ fun SkinRadioIndicator(
                     .circularSunkenBevel(thickness = 1.5.dp)
                     .border(
                         1.dp,
-                        if (selected) resolved.controlTrackOn else resolved.controlBorder.copy(alpha = 0.65f),
+                        resolveSkeuomorphRadioRingBorderColor(
+                            look = resolved,
+                            selected = selected,
+                            containerColor = cs.surfaceContainerLowest,
+                        ),
                         CircleShape,
                     )
                     .testTag("skin_radio_skeuomorph"),
@@ -2432,6 +2539,10 @@ internal fun resolveChamferedSliderInactiveStrokeColor(
     ColorContrast.WCAG_AA_CHROME,
 )
 
+// Material 3 Slider expands horizontal semantics bounds by 10.dp on each side;
+// inset the Slider horizontally so its thumb, track, and semantics bounds stay inside parent bounds.
+private val SKIN_SLIDER_HORIZONTAL_INSET = 10.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SkinSlider(
@@ -2452,6 +2563,9 @@ fun SkinSlider(
     val stateTokens = remember(resolved, cs, lp.trackFill) {
         ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
     }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
     val chamferPath = remember { Path() }
     val bevelTopLeftPath = remember { Path() }
     val bevelBottomRightPath = remember { Path() }
@@ -2466,9 +2580,24 @@ fun SkinSlider(
             onValueChangeFinished = onValueChangeFinished,
             enabled = enabled,
             interactionSource = interactionSource,
-            modifier = modifier,
+            modifier = modifier
+                .padding(horizontal = SKIN_SLIDER_HORIZONTAL_INSET)
+                .hoverable(interactionSource = interactionSource, enabled = enabled)
+                .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand),
             thumb = {
-                Box(modifier = Modifier.themedEnabledState(enabled)) {
+                Box(
+                    modifier = Modifier
+                        .themedEnabledState(enabled)
+                        .themedInteractiveStateOverlay(
+                            tokens = stateTokens,
+                            shape = resolved.controlThumbShape,
+                            enabled = enabled,
+                            hovered = isHovered,
+                            pressed = isPressed,
+                            dragged = isDragged,
+                            borderWidth = resolved.controlBorderWidth,
+                        ),
+                ) {
                     when (profile.sliderThumbStyle) {
                         SliderThumbStyle.TERMINAL_BLOCK -> {
                             val shape = resolved.controlThumbShape
@@ -2499,7 +2628,7 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
                                     .background(cs.primary)
-                                    .border(1.5.dp, cs.background, shape)
+                                    .border(resolved.controlBorderWidth, cs.background, shape)
                                     .testTag("skin_slider_thumb_lcars"),
                             )
                         }
@@ -2543,11 +2672,12 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.WIN95_BEVEL -> {
+                            val retroBevel = resolveWin95NativeBevel(resolved)
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 22.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
+                                    .bevel3DFrame(raised = true, thickness = retroBevel.thickness)
                                     .background(cs.surfaceContainer),
                             )
                         }
@@ -3434,3 +3564,22 @@ internal fun SkinRetroCircularProgressIndicator(
         }
     }
 }
+
+internal fun resolveSkeuomorphSwitchThumbBorderColor(
+    look: ResolvedLook,
+    containerColor: Color,
+): Color = look.resolveInteractiveBorderColor(
+    color = look.controlBorder,
+    containerColor = containerColor,
+    clampOpaque = true,
+)
+
+internal fun resolveSkeuomorphRadioRingBorderColor(
+    look: ResolvedLook,
+    selected: Boolean,
+    containerColor: Color,
+): Color = look.resolveInteractiveBorderColor(
+    color = if (selected) look.controlTrackOn else look.controlBorder,
+    containerColor = containerColor,
+    clampOpaque = true,
+)

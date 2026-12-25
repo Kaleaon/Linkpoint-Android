@@ -20,6 +20,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.AsyncBroadcastReceiverRunner
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
@@ -110,7 +111,12 @@ object VoiceCallNotifications {
         val channelRevision: Int,
         val toneUri: String? = null,
         val isVipCaller: Boolean = false,
+        val redacted: Boolean = false,
     )
+
+    private val incomingCallLock = Any()
+    private var incomingCallGeneration: Long = 0L
+    private var pendingIncomingCallId: String? = null
 
     @Volatile
     var activeIncomingCall: ActiveVoiceCallNotification? = null
@@ -118,7 +124,11 @@ object VoiceCallNotifications {
     val activeMissedCalls = ConcurrentHashMap<String, ActiveVoiceCallNotification>()
 
     fun clearTrackedNotificationsForTest() {
-        activeIncomingCall = null
+        synchronized(incomingCallLock) {
+            incomingCallGeneration++
+            pendingIncomingCallId = null
+            activeIncomingCall = null
+        }
         activeMissedCalls.clear()
     }
 
@@ -653,8 +663,10 @@ object VoiceCallNotifications {
         channelRevision: Int? = null,
         onlyAlertOnce: Boolean = false,
         isVipCaller: Boolean = false,
+        hideNames: Boolean? = null,
     ): Notification {
         val localized = MediaAudioHostBridge.wrapLocalizedContext(context)
+        val effectiveHideNames = hideNames ?: MediaAudioHostBridge.getNotificationPrivacyPolicy(context).hideNames
         val activeChannelId = incomingCallChannelId(
             revision = channelRevision ?: runCatching { Prefs(context).incomingVoiceCallChannelRevision }
                 .getOrDefault(DEFAULT_INCOMING_CALL_CHANNEL_REVISION),
@@ -664,6 +676,7 @@ object VoiceCallNotifications {
             call = call,
             incomingCallTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.VOICE_INCOMING_CALL_TITLE),
             incomingGroupCallTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.VOICE_INCOMING_GROUP_CALL_TITLE),
+            hideNames = effectiveHideNames,
         )
         val caller = Person.Builder()
             .setName(text.title)
@@ -678,18 +691,20 @@ object VoiceCallNotifications {
             action = ACTION_REJECT_INCOMING_CALL,
             callId = call.callId,
         )
-        val notification = NotificationCompat.Builder(localized, activeChannelId)
+        val builder = NotificationCompat.Builder(localized, activeChannelId)
             .setContentTitle(text.title)
             .setContentText(text.subtitle)
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(onlyAlertOnce)
             .setContentIntent(openVoiceUiPendingIntent(context))
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, rejectPending, acceptPending))
-            .build()
+        PrivacyShieldPolicy.resolveNotificationVisibility(shouldRedact = effectiveHideNames)?.let {
+            val _ = builder.setVisibility(it)
+        }
+        val notification = builder.build()
         if (!onlyAlertOnce) {
             notification.flags = notification.flags or Notification.FLAG_INSISTENT
         }
@@ -702,9 +717,11 @@ object VoiceCallNotifications {
         channelRevision: Int? = null,
         toneUri: String? = null,
         isVipCaller: Boolean = false,
+        hideNames: Boolean? = null,
     ): Boolean {
         if (!canPostNotifications(context)) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        val effectiveHideNames = hideNames ?: MediaAudioHostBridge.getNotificationPrivacyPolicy(context).hideNames
         val resolvedRevision = (
             channelRevision ?: runCatching { Prefs(context).incomingVoiceCallChannelRevision }
                 .getOrDefault(DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
@@ -714,49 +731,101 @@ object VoiceCallNotifications {
         } else {
             toneUri ?: runCatching { Prefs(context).incomingVoiceCallRingtoneUri }.getOrNull()
         }
+        val showGeneration = synchronized(incomingCallLock) {
+            val nextGen = ++incomingCallGeneration
+            pendingIncomingCallId = call.callId
+            nextGen
+        }
         ensureChannels(
             context = context,
             nm = nm,
             incomingRevision = resolvedRevision,
             incomingToneUri = resolvedToneUri,
         )
-        val posted = routeIncomingCallNotification(
-            isServiceAvailable = { MediaAudioHostBridge.isViewerServiceAvailable() },
-            buildCallStyle = {
-                buildIncomingCallNotification(
-                    context = context,
-                    call = call,
-                    channelRevision = resolvedRevision,
-                    isVipCaller = isVipCaller,
-                )
-            },
-            showInService = { notification -> MediaAudioHostBridge.showIncomingCallInViewerService(notification) },
-            buildFallback = {
-                buildIncomingCallFallbackNotification(
-                    context = context,
-                    call = call,
-                    channelRevision = resolvedRevision,
-                    isVipCaller = isVipCaller,
-                )
-            },
-            postFallback = { notification ->
-                nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
-                true
-            },
-        )
-        if (posted) {
-            activeIncomingCall = ActiveVoiceCallNotification(
-                call = call,
-                channelRevision = resolvedRevision,
-                toneUri = resolvedToneUri,
-                isVipCaller = isVipCaller,
+        val stillCurrentBeforePost = synchronized(incomingCallLock) {
+            incomingCallGeneration == showGeneration
+        }
+        if (!stillCurrentBeforePost) {
+            return false
+        }
+        val posted = try {
+            routeIncomingCallNotification(
+                isServiceAvailable = { MediaAudioHostBridge.isViewerServiceAvailable() },
+                buildCallStyle = {
+                    buildIncomingCallNotification(
+                        context = context,
+                        call = call,
+                        channelRevision = resolvedRevision,
+                        isVipCaller = isVipCaller,
+                        hideNames = effectiveHideNames,
+                    )
+                },
+                showInService = { notification -> MediaAudioHostBridge.showIncomingCallInViewerService(notification) },
+                buildFallback = {
+                    buildIncomingCallFallbackNotification(
+                        context = context,
+                        call = call,
+                        channelRevision = resolvedRevision,
+                        isVipCaller = isVipCaller,
+                        hideNames = effectiveHideNames,
+                    )
+                },
+                postFallback = { notification ->
+                    nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
+                    true
+                },
             )
+        } catch (t: Throwable) {
+            synchronized(incomingCallLock) {
+                if (incomingCallGeneration == showGeneration) {
+                    pendingIncomingCallId = null
+                }
+            }
+            throw t
+        }
+        val shouldCleanUpSupersededPost = synchronized(incomingCallLock) {
+            if (incomingCallGeneration == showGeneration) {
+                pendingIncomingCallId = null
+                if (posted) {
+                    activeIncomingCall = ActiveVoiceCallNotification(
+                        call = call,
+                        channelRevision = resolvedRevision,
+                        toneUri = resolvedToneUri,
+                        isVipCaller = isVipCaller,
+                        redacted = effectiveHideNames,
+                    )
+                }
+                false
+            } else {
+                posted && activeIncomingCall == null && pendingIncomingCallId == null
+            }
+        }
+        if (shouldCleanUpSupersededPost) {
+            val _ = MediaAudioHostBridge.dismissIncomingCallInViewerService()
+            val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
+            MediaAudioHostBridge.drainRetiredNotificationChannels(context)
+            return false
         }
         return posted
     }
 
-    fun dismissIncomingCall(context: Context) {
-        activeIncomingCall = null
+    fun dismissIncomingCall(
+        context: Context,
+        expectedCallId: String? = null,
+    ) {
+        val normalizedExpectedCallId = expectedCallId?.trim()?.takeIf { it.isNotEmpty() }
+        val shouldDismiss = synchronized(incomingCallLock) {
+            val currentCallId = pendingIncomingCallId ?: activeIncomingCall?.call?.callId
+            if (normalizedExpectedCallId != null && currentCallId != null && currentCallId != normalizedExpectedCallId) {
+                false
+            } else {
+                incomingCallGeneration++
+                pendingIncomingCallId = null
+                activeIncomingCall = null
+                true
+            }
+        }
+        if (!shouldDismiss) return
         val _ = MediaAudioHostBridge.dismissIncomingCallInViewerService()
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
@@ -805,8 +874,10 @@ object VoiceCallNotifications {
         channelRevision: Int? = null,
         onlyAlertOnce: Boolean = false,
         isVipCaller: Boolean = false,
+        hideNames: Boolean? = null,
     ): Notification {
         val localized = MediaAudioHostBridge.wrapLocalizedContext(context)
+        val effectiveHideNames = hideNames ?: MediaAudioHostBridge.getNotificationPrivacyPolicy(context).hideNames
         val activeChannelId = incomingCallChannelId(
             revision = channelRevision ?: runCatching { Prefs(context).incomingVoiceCallChannelRevision }
                 .getOrDefault(DEFAULT_INCOMING_CALL_CHANNEL_REVISION),
@@ -816,6 +887,7 @@ object VoiceCallNotifications {
             call = call,
             incomingCallTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.VOICE_INCOMING_CALL_TITLE),
             incomingGroupCallTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.VOICE_INCOMING_GROUP_CALL_TITLE),
+            hideNames = effectiveHideNames,
         )
         val acceptPending = acceptIncomingCallPendingIntent(
             context = context,
@@ -826,12 +898,11 @@ object VoiceCallNotifications {
             action = ACTION_REJECT_INCOMING_CALL,
             callId = call.callId,
         )
-        val notification = NotificationCompat.Builder(localized, activeChannelId)
+        val builder = NotificationCompat.Builder(localized, activeChannelId)
             .setContentTitle(text.title)
             .setContentText(text.subtitle)
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(onlyAlertOnce)
@@ -846,7 +917,10 @@ object VoiceCallNotifications {
                 MediaAudioHostBridge.getString(localized, MediaAudioStringKey.SOCIAL_VOICE_CALL_DECLINE),
                 rejectPending,
             )
-            .build()
+        PrivacyShieldPolicy.resolveNotificationVisibility(shouldRedact = effectiveHideNames)?.let {
+            val _ = builder.setVisibility(it)
+        }
+        val notification = builder.build()
         if (!onlyAlertOnce) {
             notification.flags = notification.flags or Notification.FLAG_INSISTENT
         }
@@ -919,8 +993,10 @@ object VoiceCallNotifications {
         channelRevision: Int? = null,
         onlyAlertOnce: Boolean = false,
         isVipCaller: Boolean = false,
+        hideNames: Boolean? = null,
     ): Notification {
         val localized = MediaAudioHostBridge.wrapLocalizedContext(context)
+        val effectiveHideNames = hideNames ?: MediaAudioHostBridge.getNotificationPrivacyPolicy(context).hideNames
         val activeChannelId = missedCallChannelId(
             revision = channelRevision ?: runCatching { Prefs(context).missedVoiceCallChannelRevision }
                 .getOrDefault(DEFAULT_MISSED_CALL_CHANNEL_REVISION),
@@ -930,13 +1006,13 @@ object VoiceCallNotifications {
             call = call,
             missedCallTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.VOICE_MISSED_CALL_TITLE),
             missedGroupCallTitle = MediaAudioHostBridge.getString(localized, MediaAudioStringKey.VOICE_MISSED_GROUP_CALL_TITLE),
+            hideNames = effectiveHideNames,
         )
-        return NotificationCompat.Builder(localized, activeChannelId)
+        val builder = NotificationCompat.Builder(localized, activeChannelId)
             .setContentTitle(text.title)
             .setContentText(text.subtitle)
             .setSmallIcon(android.R.drawable.sym_call_missed)
             .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(false)
             .setAutoCancel(true)
             .setOnlyAlertOnce(onlyAlertOnce)
@@ -946,7 +1022,10 @@ object VoiceCallNotifications {
                 MediaAudioHostBridge.getString(localized, MediaAudioStringKey.VOICE_ACTION_CALL_BACK),
                 callBackMissedCallPendingIntent(context, call),
             )
-            .build()
+        PrivacyShieldPolicy.resolveNotificationVisibility(shouldRedact = effectiveHideNames)?.let {
+            val _ = builder.setVisibility(it)
+        }
+        return builder.build()
     }
 
     data class VoiceCallNotificationText(
@@ -958,7 +1037,12 @@ object VoiceCallNotifications {
         call: IncomingVoiceCall,
         incomingCallTitle: String,
         incomingGroupCallTitle: String,
+        hideNames: Boolean = false,
     ): VoiceCallNotificationText {
+        if (hideNames) {
+            val genericTitle = if (call.isGroupCall) incomingGroupCallTitle else incomingCallTitle
+            return VoiceCallNotificationText(title = genericTitle, subtitle = genericTitle)
+        }
         val displayTitle = when {
             call.isGroupCall && call.sessionName.isNotBlank() -> call.sessionName
             call.callerName.isNotBlank() && call.callerName != "—" -> call.callerName
@@ -982,14 +1066,18 @@ object VoiceCallNotifications {
         call: IncomingVoiceCall,
         missedCallTitle: String,
         missedGroupCallTitle: String,
+        hideNames: Boolean = false,
     ): VoiceCallNotificationText {
+        val title = if (call.isGroupCall) missedGroupCallTitle else missedCallTitle
+        if (hideNames) {
+            return VoiceCallNotificationText(title = title, subtitle = title)
+        }
         val displayTitle = when {
             call.isGroupCall && call.sessionName.isNotBlank() -> call.sessionName
             call.callerName.isNotBlank() && call.callerName != "—" -> call.callerName
             call.sessionName.isNotBlank() -> call.sessionName
             else -> missedCallTitle
         }
-        val title = if (call.isGroupCall) missedGroupCallTitle else missedCallTitle
         val contentText = if (call.isGroupCall) {
             val caller = call.callerName.takeIf { it.isNotBlank() && it != "—" }
             if (caller != null) "$displayTitle · $caller" else displayTitle
@@ -1006,10 +1094,12 @@ object VoiceCallNotifications {
         channelRevision: Int? = null,
         toneUri: String? = null,
         isVipCaller: Boolean = false,
+        hideNames: Boolean? = null,
     ): Boolean {
         if (!canPostNotifications(context)) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
         if (!runCatching { nm.areNotificationsEnabled() }.getOrDefault(true)) return false
+        val effectiveHideNames = hideNames ?: MediaAudioHostBridge.getNotificationPrivacyPolicy(context).hideNames
         val resolvedRevision = (
             channelRevision ?: runCatching { Prefs(context).missedVoiceCallChannelRevision }
                 .getOrDefault(DEFAULT_MISSED_CALL_CHANNEL_REVISION)
@@ -1030,6 +1120,7 @@ object VoiceCallNotifications {
             call = call,
             channelRevision = resolvedRevision,
             isVipCaller = isVipCaller,
+            hideNames = effectiveHideNames,
         )
         val posted = runCatching {
             nm.notify(missedCallNotificationId(call.sessionId.toString()), notification)
@@ -1041,6 +1132,7 @@ object VoiceCallNotifications {
                 channelRevision = resolvedRevision,
                 toneUri = resolvedToneUri,
                 isVipCaller = isVipCaller,
+                redacted = effectiveHideNames,
             )
         }
         return posted
@@ -1057,14 +1149,22 @@ object VoiceCallNotifications {
     /**
      * Silently re-posts any currently active incoming-call or missed-call notifications using
      * [LocalizedContextProvider.wrap] with `onlyAlertOnce = true` so active alerts update to the
-     * new app locale without ringing, vibrating, or popping a second heads-up banner.
+     * new app locale or privacy policy without ringing, vibrating, or popping a second heads-up
+     * banner. Already-redacted missed call notifications remain redacted even after Privacy Shield
+     * turns off.
      */
-    fun refreshActiveNotifications(context: Context) {
-        val trackedIncoming = activeIncomingCall
+    fun refreshActiveNotifications(
+        context: Context,
+        hideNames: Boolean? = null,
+    ) {
+        val (trackedIncoming, trackedIncomingGeneration) = synchronized(incomingCallLock) {
+            activeIncomingCall to incomingCallGeneration
+        }
         val trackedMissed = activeMissedCalls.entries.toList()
         if (trackedIncoming == null && trackedMissed.isEmpty()) return
         if (!canPostNotifications(context)) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val resolvedHideNames = hideNames ?: MediaAudioHostBridge.getNotificationPrivacyPolicy(context).hideNames
         val activeIds = try {
             nm.activeNotifications?.map { it.id }?.toSet()
         } catch (_: Exception) {
@@ -1088,34 +1188,66 @@ object VoiceCallNotifications {
 
         if (trackedIncoming != null) {
             if (NOTIFICATION_ID_INCOMING_CALL !in activeIds) {
-                activeIncomingCall = null
+                synchronized(incomingCallLock) {
+                    if (incomingCallGeneration == trackedIncomingGeneration &&
+                        activeIncomingCall?.call?.callId == trackedIncoming.call.callId
+                    ) {
+                        activeIncomingCall = null
+                    }
+                }
             } else {
-                val _ = routeIncomingCallNotification(
-                    isServiceAvailable = { MediaAudioHostBridge.isViewerServiceAvailable() },
-                    buildCallStyle = {
-                        buildIncomingCallNotification(
-                            context = context,
-                            call = trackedIncoming.call,
-                            channelRevision = trackedIncoming.channelRevision,
-                            onlyAlertOnce = true,
-                            isVipCaller = trackedIncoming.isVipCaller,
-                        )
-                    },
-                    showInService = { notification -> MediaAudioHostBridge.showIncomingCallInViewerService(notification) },
-                    buildFallback = {
-                        buildIncomingCallFallbackNotification(
-                            context = context,
-                            call = trackedIncoming.call,
-                            channelRevision = trackedIncoming.channelRevision,
-                            onlyAlertOnce = true,
-                            isVipCaller = trackedIncoming.isVipCaller,
-                        )
-                    },
-                    postFallback = { notification ->
-                        nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
-                        true
-                    },
-                )
+                val stillActive = synchronized(incomingCallLock) {
+                    incomingCallGeneration == trackedIncomingGeneration &&
+                        activeIncomingCall?.call?.callId == trackedIncoming.call.callId
+                }
+                if (stillActive) {
+                    val posted = routeIncomingCallNotification(
+                        isServiceAvailable = { MediaAudioHostBridge.isViewerServiceAvailable() },
+                        buildCallStyle = {
+                            buildIncomingCallNotification(
+                                context = context,
+                                call = trackedIncoming.call,
+                                channelRevision = trackedIncoming.channelRevision,
+                                onlyAlertOnce = true,
+                                isVipCaller = trackedIncoming.isVipCaller,
+                                hideNames = resolvedHideNames,
+                            )
+                        },
+                        showInService = { notification -> MediaAudioHostBridge.showIncomingCallInViewerService(notification) },
+                        buildFallback = {
+                            buildIncomingCallFallbackNotification(
+                                context = context,
+                                call = trackedIncoming.call,
+                                channelRevision = trackedIncoming.channelRevision,
+                                onlyAlertOnce = true,
+                                isVipCaller = trackedIncoming.isVipCaller,
+                                hideNames = resolvedHideNames,
+                            )
+                        },
+                        postFallback = { notification ->
+                            nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
+                            true
+                        },
+                    )
+                    if (posted) {
+                        val dismissedDuringRefresh = synchronized(incomingCallLock) {
+                            if (incomingCallGeneration == trackedIncomingGeneration &&
+                                activeIncomingCall?.call?.callId == trackedIncoming.call.callId
+                            ) {
+                                activeIncomingCall = trackedIncoming.copy(redacted = resolvedHideNames)
+                                false
+                            } else {
+                                incomingCallGeneration != trackedIncomingGeneration &&
+                                    activeIncomingCall == null &&
+                                    pendingIncomingCallId == null
+                            }
+                        }
+                        if (dismissedDuringRefresh) {
+                            val _ = MediaAudioHostBridge.dismissIncomingCallInViewerService()
+                            val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
+                        }
+                    }
+                }
             }
         }
 
@@ -1124,12 +1256,19 @@ object VoiceCallNotifications {
             if (notifId !in activeIds) {
                 val _ = activeMissedCalls.remove(sessionId)
             } else {
+                // One-way redaction for already-posted missed call cards: once redacted, never
+                // automatically re-expose plaintext when Privacy Shield turns off.
+                val effectiveMissedHideNames = missed.redacted || resolvedHideNames
+                if (effectiveMissedHideNames && !missed.redacted) {
+                    activeMissedCalls[sessionId] = missed.copy(redacted = true)
+                }
                 val notification = buildMissedCallNotification(
                     context = context,
                     call = missed.call,
                     channelRevision = missed.channelRevision,
                     onlyAlertOnce = true,
                     isVipCaller = missed.isVipCaller,
+                    hideNames = effectiveMissedHideNames,
                 )
                 val _ = runCatching { nm.notify(notifId, notification) }
             }

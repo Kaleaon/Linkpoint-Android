@@ -343,6 +343,7 @@
     <string name="core_notice_no_copy_permission">无法复制 %1$s，因为该项目禁止复制。</string>
     <string name="core_notice_no_modify_object">您没有修改此对象的权限。</string>
     <string name="core_notice_no_modify_script">您没有修改此脚本的权限。</string>
+    <string name="core_notice_no_transfer_object_drop">无法将 %1$s 添加到非本人拥有的对象中，因为该项目不可转让。</string>
     <string name="core_notice_not_connected">未连接到模拟器。</string>
     <string name="core_notice_outfit_folder_load_failed">无法加载服装文件夹。</string>
     <string name="core_notice_outfit_op_in_progress">另一项服装更改正在进行中。</string>
@@ -410,6 +411,7 @@
     <string name="core_notice_save_shape_failed">无法保存体型。</string>
     <string name="core_notice_some_stale_outfit_links_failed">部分旧的服装链接无法移除。</string>
     <string name="core_notice_stand_up_before_flying">请先站起来再飞行</string>
+    <string name="core_notice_stand_up_before_moving">请先站起来再移动</string>
     <string name="core_notice_system_folder_cannot_empty">无法清空系统文件夹 %1$s。</string>
     <string name="core_notice_system_folder_protected">系统文件夹 %1$s 无法修改。</string>
     <string name="core_notice_teleport_failed">传送失败</string>
@@ -453,6 +455,7 @@
     <string name="desktop_taskbar_cam_hud">相机</string>
     <string name="desktop_taskbar_cam_hud_cd">切换浮动相机控制 HUD</string>
     <string name="diagnostics_active_agents_label">在线代理</string>
+    <string name="diagnostics_active_objects_label">活动对象 / IPS</string>
     <string name="diagnostics_active_scripts_label">活动脚本</string>
     <string name="diagnostics_copy_system_info">复制系统信息</string>
     <string name="diagnostics_copy_telemetry">复制遥测快照</string>
@@ -478,6 +481,8 @@
     <string name="diagnostics_sim_fps_meter_cd">模拟器 FPS：%1$s / %2$s</string>
     <string name="diagnostics_sim_fps_target">目标：%1$s FPS</string>
     <string name="diagnostics_sim_host_label">模拟器主机</string>
+    <string name="diagnostics_sim_pps_label">模拟器 PPS</string>
+    <string name="diagnostics_spare_time_label">空闲 / 休眠时间</string>
     <string name="diagnostics_system_info_copied">已将系统信息复制到剪贴板。</string>
     <string name="diagnostics_telemetry_age_days">%1$d 天前</string>
     <string name="diagnostics_telemetry_age_hours">%1$d 小时前</string>
@@ -554,6 +559,28 @@
     <string name="enum_attachment_point_tail_base">尾根</string>
     <string name="enum_attachment_point_tail_tip">尾尖</string>
     <string name="enum_attachment_point_tongue">舌头</string>
+    <string name="enum_bom_channel_aux1">辅助 1</string>
+    <string name="enum_bom_channel_aux2">辅助 2</string>
+    <string name="enum_bom_channel_aux3">辅助 3</string>
+    <string name="enum_bom_channel_eyes">眼睛</string>
+    <string name="enum_bom_channel_hair">头发</string>
+    <string name="enum_bom_channel_head">头部</string>
+    <string name="enum_bom_channel_left_arm">左臂</string>
+    <string name="enum_bom_channel_left_leg">左腿</string>
+    <string name="enum_bom_channel_lower_body">下半身</string>
+    <string name="enum_bom_channel_short_aux1">辅助1</string>
+    <string name="enum_bom_channel_short_aux2">辅助2</string>
+    <string name="enum_bom_channel_short_aux3">辅助3</string>
+    <string name="enum_bom_channel_short_eyes">眼睛</string>
+    <string name="enum_bom_channel_short_hair">头发</string>
+    <string name="enum_bom_channel_short_head">头部</string>
+    <string name="enum_bom_channel_short_left_arm">左臂</string>
+    <string name="enum_bom_channel_short_left_leg">左腿</string>
+    <string name="enum_bom_channel_short_lower_body">下身</string>
+    <string name="enum_bom_channel_short_skirt">裙子</string>
+    <string name="enum_bom_channel_short_upper_body">上身</string>
+    <string name="enum_bom_channel_skirt">裙子</string>
+    <string name="enum_bom_channel_upper_body">上半身</string>
     <string name="error_recovery_reconnecting">网络已断开。 正在自动重接…</string>
     <string name="error_recovery_reconnecting_attempt">重接(尝试%2$d的%1$d). .</string>
     <string name="error_recovery_retrying">正在重试失败的请求…</string>
@@ -1052,8 +1079,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">移动 %1$d 项</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">已复制</string>
     <string name="inventory_bulk_past_deleted">已永久删除</string>
     <string name="inventory_bulk_past_detached">已调试</string>
+    <string name="inventory_bulk_past_linked">已链接</string>
     <string name="inventory_bulk_past_moved">已移动</string>
     <string name="inventory_bulk_past_permissions">已更新</string>
     <string name="inventory_bulk_past_restored">已恢复</string>
@@ -1119,8 +1148,10 @@
     <plurals name="inventory_bulk_share_title">
         <item quantity="other">共享 %1$d 项</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">正在复制</string>
     <string name="inventory_bulk_verb_deleting">移动到回收站</string>
     <string name="inventory_bulk_verb_detaching">调试</string>
+    <string name="inventory_bulk_verb_linking">正在链接</string>
     <string name="inventory_bulk_verb_moving">移动</string>
     <string name="inventory_bulk_verb_permissions">正在更新权限</string>
     <string name="inventory_bulk_verb_purging">正在永久删除</string>
@@ -2222,6 +2253,7 @@
     <string name="settings_backup_security_note">已保存的密码、MFA 设备哈希、MCP 令牌、设备 ID、服务条款标记以及安全控制项（生物识别、消费限额、RLVa 与 Lovense 信任设置、MCP 及错误上传端点）仅保留在本机，绝不会被导出、覆盖或重置。</string>
     <string name="settings_backup_select_all">全选</string>
     <string name="settings_backup_select_none">全不选</string>
+    <string name="settings_cache_shared_group_notice_digest_label">群组通知摘要</string>
     <string name="settings_cache_shared_inventory_snapshots_label">离线库存快照</string>
     <string name="settings_graphics_max_texture_res_summary">限制世界与化身纹理的解码尺寸（受 GPU 硬件上限约束），以平衡清晰度与内存占用</string>
     <string name="settings_graphics_max_texture_res_title">最大纹理分辨率</string>
@@ -2231,6 +2263,7 @@
     <string name="settings_local_region_entity_invite_code">邀请码</string>
     <string name="settings_local_region_entity_login_url">登录 URL</string>
     <string name="shell_more_back_cd">返回</string>
+    <string name="shortcut_fallback_favorite_landmark">收藏地标</string>
     <string name="shortcut_run_routine_long">运行例程：%1$s</string>
     <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
     <string name="shortcut_teleport_home_long">传送回家</string>

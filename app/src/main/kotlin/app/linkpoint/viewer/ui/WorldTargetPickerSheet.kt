@@ -425,7 +425,7 @@ private fun TargetPickerRow(
 
     val containerColor = if (highlighted) cs.primaryContainer else Color.Transparent
     val contentColor = if (highlighted) cs.onPrimaryContainer else cs.onSurface
-    val borderColor = if (highlighted) cs.primary.copy(alpha = 0.55f) else Color.Transparent
+    val borderColor = if (highlighted) cs.primary else Color.Transparent
     val iconTint = if (highlighted) cs.onPrimaryContainer else cs.onSurfaceVariant
     val metaColor = if (highlighted) cs.onPrimaryContainer else cs.onSurfaceVariant
 

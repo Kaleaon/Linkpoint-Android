@@ -80,7 +80,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
-import androidx.compose.ui.focus.LocalFocusManager
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -103,6 +102,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -878,11 +878,13 @@ object AccessibleControlsDefaults {
         error: Color,
         outlineVariant: Color,
         tonalFloating: Boolean = false,
+        overlaySurfaceAlpha: Float = HUD_OVERLAY_SURFACE_ALPHA,
     ): MasterAudioMuteColors {
+        val floatingAlpha = overlaySurfaceAlpha.coerceIn(HUD_OVERLAY_SURFACE_ALPHA, 1f)
         val rawContainer = when {
-            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = floatingAlpha)
             !muted -> primaryContainer.copy(alpha = MAX_SUBTLE_CONTAINER_TINT_ALPHA)
-            tonalFloating -> surface.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+            tonalFloating -> surface.copy(alpha = floatingAlpha)
             else -> surfaceContainer
         }
         val effectiveBg = if (rawContainer.alpha < 0.999f) {
@@ -2353,6 +2355,7 @@ fun MasterAudioMuteButton(
     minSize: Dp = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
@@ -2367,8 +2370,16 @@ fun MasterAudioMuteButton(
         error = cs.error,
         outlineVariant = cs.outlineVariant,
         tonalFloating = tonalFloating,
+        overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
     )
-    val shape = LocalLinkpointLook.current.buttonShape
+    val interactionSource = remember { MutableInteractionSource() }
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = interactionSource,
+        selectedOrChecked = muted,
+    )
+    val shape = look.buttonShape
     val masterAudioMuteLabel = stringResource(R.string.shell_master_audio_mute_label)
     val masterAudioMutedLabel = stringResource(R.string.shell_master_audio_mute_state_muted)
     val masterAudioUnmutedLabel = stringResource(R.string.shell_master_audio_mute_state_unmuted)
@@ -2383,9 +2394,20 @@ fun MasterAudioMuteButton(
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(colors.containerColor, shape)
-                .themedBorder(border = LocalLinkpointLook.current.borderStroke(colors.borderColor), shape = shape)
+                .then(
+                    if (isRetroBevel) {
+                        Modifier.retroBevelChrome(
+                            look = look,
+                            polarity = bevelPolarity,
+                        )
+                    } else {
+                        Modifier.themedBorder(border = look.borderStroke(colors.borderColor), shape = shape)
+                    },
+                )
                 .toggleable(
                     value = muted,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     role = Role.Switch,
                     onValueChange = { nextMuted ->
                         LinkpointHaptics.performToggle(view, !nextMuted, hapticsEnabled)
@@ -2641,6 +2663,7 @@ data class OverflowMenuAction(
     val enabled: Boolean = true,
     val destructive: Boolean = false,
     val testTag: String? = null,
+    val playInteractionSound: Boolean = true,
 )
 
 /**
@@ -2733,7 +2756,7 @@ fun ThemedOverflowActionMenu(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier),
-                    playInteractionSound = playInteractionSound,
+                    playInteractionSound = playInteractionSound && action.playInteractionSound,
                 )
             }
         }

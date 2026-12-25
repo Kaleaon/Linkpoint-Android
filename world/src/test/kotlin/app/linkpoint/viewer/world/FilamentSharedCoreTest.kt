@@ -1695,6 +1695,9 @@ class FilamentSharedCoreTest {
         )
 
         val coordinator = SharedAvatarPoseCoordinator()
+        // All-128 visual params decode an active avatar-physics profile; disable physics
+        // detail so this test isolates shape-morph / idle-cadence behaviour.
+        coordinator.avatarPhysicsDetail = 0f
         coordinator.updatePoses(
             scene = scene,
             dt = 0.016f,

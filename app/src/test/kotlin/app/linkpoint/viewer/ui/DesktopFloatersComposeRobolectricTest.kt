@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -27,6 +30,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -50,6 +55,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /**
  * Canonical 1440x900 desktop floater geometry and viewport-bounds tests covering all 20 floaters
@@ -277,6 +283,132 @@ class DesktopFloatersComposeRobolectricTest {
         assertTrue(
             "Undersized cache height must enforce minimum ${LayoutPackStateController.MIN_FLOATER_HEIGHT_DP}dp",
             cacheBounds.height.value >= LayoutPackStateController.MIN_FLOATER_HEIGHT_DP - 0.5f,
+        )
+    }
+
+    @Test
+    fun draggingShadedTallFloaterIntoLowerWorkspaceWorksAndUnshadeReclampsIntoViewport() {
+        closeAllCanonicalFloaters()
+        // Place 440dp tall inventory floater right at the unshaded vertical ceiling (900 - 440 = 460).
+        host.floatLayoutPanel("inventory", LpRect(xDp = 100, yDp = 460, widthDp = 420, heightDp = 440))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Shade the floater so only its title bar is visible.
+        composeRule.onNodeWithTag("floater_shade_inventory").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
+
+        // Drag title bar downward past the unshaded 460dp ceiling into the lower workspace.
+        composeRule.onNodeWithTag("floater_titlebar_inventory").performTouchInput {
+            swipe(
+                start = Offset(left + 32f, centerY),
+                end = Offset(left + 32f, centerY + 260f),
+                durationMillis = 200L,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val shadedRect = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertTrue(
+            "Dragged shaded floater should move past unshaded ceiling 460dp, got ${shadedRect.yDp}",
+            shadedRect.yDp > 460,
+        )
+        assertEquals("Unshaded height must be preserved while shaded", 440, shadedRect.heightDp)
+
+        val shadedBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Rendered shaded floater top (${shadedBounds.top}) should be past 460dp",
+            shadedBounds.top.value > 460f,
+        )
+
+        // Unshade and verify the expanded window shifts upward to stay within the 900dp viewport.
+        composeRule.onNodeWithTag("floater_shade_inventory").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+
+        val unshadedRect = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertEquals(460, unshadedRect.yDp)
+        assertEquals(440, unshadedRect.heightDp)
+
+        val unshadedBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Unshaded floater bottom (${unshadedBounds.bottom}) must fit within ${DESKTOP_HEIGHT_DP}dp",
+            unshadedBounds.bottom.value <= DESKTOP_HEIGHT_DP + 0.5f,
+        )
+    }
+
+    @Test
+    fun rightDockedFloaterRegistersSystemGestureExclusionScopedToResizeHandle() {
+        for (panelId in CANONICAL_FLOATER_IDS) {
+            host.closeLayoutPanel(panelId)
+        }
+        // Dock inventory flush against the right edge of the 1440x900 viewport.
+        host.floatLayoutPanel("inventory", LpRect(xDp = 1094, yDp = 48, widthDp = 346, heightDp = 400))
+
+        var hostView: View? = null
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(hostView)
+        val density = composeRule.density.density
+        val floaterBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
+        val resizeNode = composeRule.onNodeWithTag("floater_resize_inventory")
+        val _ = resizeNode.assertIsDisplayed()
+        val resizeBounds = resizeNode.getUnclippedBoundsInRoot()
+
+        val exclusionRects = view.systemGestureExclusionRects
+        assertEquals("Expected exactly one systemGestureExclusion rect for the resize handle", 1, exclusionRects.size)
+        val rect = exclusionRects.single()
+        val expectedWidthPx = resizeBounds.width.value * density
+        val expectedHeightPx = resizeBounds.height.value * density
+        assertTrue(
+            "Resize exclusion width (${rect.width()}) should match handle width ($expectedWidthPx)",
+            abs(rect.width() - expectedWidthPx) <= 2f,
+        )
+        assertTrue(
+            "Resize exclusion height (${rect.height()}) should match handle height ($expectedHeightPx)",
+            abs(rect.height() - expectedHeightPx) <= 2f,
+        )
+        assertTrue(
+            "Resize exclusion height (${rect.height() / density}dp) must be strictly smaller than full floater height (${floaterBounds.height.value}dp)",
+            rect.height() / density < floaterBounds.height.value / 2f,
+        )
+        assertTrue(
+            "Resize exclusion height (${rect.height() / density}dp) must stay well under Android's 200dp edge cap",
+            rect.height() / density <= 200f,
         )
     }
 

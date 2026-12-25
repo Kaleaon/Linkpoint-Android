@@ -41,11 +41,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
@@ -203,6 +204,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             trailingDrawerClearanceDp = trailingDrawerClearance,
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
+                            resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.snappedPosition,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
                             onCommitPosition = { id, pos ->
                                 host.setHud2dClusterPosition(
@@ -251,6 +253,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             trailingDrawerClearanceDp = trailingDrawerClearance,
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
+                            resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.snappedPosition,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
                             onCommitPosition = { id, pos ->
                                 host.setHud2dClusterPosition(
@@ -445,6 +448,96 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
                     )
                 }
+                val inspectedPin = inspectedSpatialPinId?.let { id ->
+                    activeRegionSpatialPins.firstOrNull { it.id == id }
+                }
+                if (inspectedPin != null) {
+                    val clipboard = LocalClipboard.current
+                    val slurlCopiedMsg = stringResource(R.string.spatial_pin_slurl_copied)
+                    val packCopiedMsg = stringResource(R.string.spatial_pin_pack_copied)
+                    val sharePinTitle = stringResource(R.string.spatial_pin_share_pin)
+                    val exportPackTitle = stringResource(R.string.spatial_pin_export_pack)
+                    SpatialPinDetailSheet(
+                        pin = inspectedPin,
+                        regionPinCount = activeRegionSpatialPins.size,
+                        onSetWaypoint = { pin ->
+                            inspectedSpatialPinId = null
+                            val _ = host.startWalkToWaypoint(pin.x, pin.y, pin.z, label = pin.title)
+                            val snackbar = worldSnackbarHost
+                            if (snackbar != null) {
+                                val msg = ctx.getString(R.string.spatial_pin_waypoint_set, pin.title)
+                                scope.launch { val _ = snackbar.showSnackbar(msg) }
+                            }
+                        },
+                        onSharePin = { pin ->
+                            val slurl = SlurlParser.buildSpatialPinSlurl(pin)
+                            if (slurl.isNotBlank()) {
+                                scope.launch {
+                                    copySpatialPinSlurlToClipboard(clipboard, sharePinTitle, slurl)
+                                    val snackbar = worldSnackbarHost
+                                    if (snackbar != null) {
+                                        val _ = snackbar.showSnackbar(slurlCopiedMsg)
+                                    }
+                                }
+                                shareSpatialPinSlurl(ctx, slurl, sharePinTitle)
+                            }
+                        },
+                        onExportRegionPack = {
+                            val packSlurl = SlurlParser.buildSpatialPinPackSlurl(
+                                regionName = inspectedPin.regionName,
+                                pins = activeRegionSpatialPins,
+                                packTitle = inspectedPin.regionName,
+                            )
+                            if (packSlurl != null) {
+                                scope.launch {
+                                    copySpatialPinSlurlToClipboard(clipboard, exportPackTitle, packSlurl)
+                                    val snackbar = worldSnackbarHost
+                                    if (snackbar != null) {
+                                        val _ = snackbar.showSnackbar(packCopiedMsg)
+                                    }
+                                }
+                                shareSpatialPinSlurl(ctx, packSlurl, exportPackTitle)
+                            }
+                        },
+                        onEdit = { pin ->
+                            inspectedSpatialPinId = null
+                            editorSpatialPinDraft = SpatialPinEditorDraft(
+                                existingPin = pin,
+                                regionName = pin.regionName,
+                                x = pin.x,
+                                y = pin.y,
+                                z = pin.z,
+                                gridKey = pin.gridScope,
+                            )
+                        },
+                        onDelete = { pin ->
+                            inspectedSpatialPinId = null
+                            val accountScope = host.activeSpatialPinAccountScope()
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val _ = host.spatialPinStore.deletePin(accountScope, pin.id)
+                            }
+                        },
+                        onDismiss = { inspectedSpatialPinId = null },
+                    )
+                }
+                editorSpatialPinDraft?.let { draft ->
+                    SpatialPinEditorSheet(
+                        existingPin = draft.existingPin,
+                        regionName = draft.regionName,
+                        x = draft.x,
+                        y = draft.y,
+                        z = draft.z,
+                        gridKey = draft.gridKey,
+                        onSave = { saved ->
+                            editorSpatialPinDraft = null
+                            val accountScope = host.activeSpatialPinAccountScope()
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val _ = host.spatialPinStore.upsertPin(accountScope, saved)
+                            }
+                        },
+                        onDismiss = { editorSpatialPinDraft = null },
+                    )
+                }
                 quickBuyTarget?.let { rawBuyHit ->
                     val objectProperties by host.session.objectProperties.collectAsStateWithLifecycle()
                     val rawBuyTargetId = rawBuyHit.fullId ?: rawBuyHit.obj.fullId
@@ -573,9 +666,9 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         scale = hudOverlayLayout.voiceCaptionsScale,
                         positionedSpeakerIds = positionedSpeakerIds,
                         onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
+                        recessed = hudEditLayoutMode,
                         modifier = Modifier
-                            .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
-                            .alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                            .onSizeChanged { liveCaptionHeightPxState.intValue = it.height },
                     )
                 }
             }
@@ -638,6 +731,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         } else {
                             resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds
                         },
+                        resolvedSnappedPositionOverride = if (overlayMetrics.isConstrained) {
+                            null
+                        } else {
+                            resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.snappedPosition
+                        },
                         suspendCustomPositions = isOneHandedActive || overlayMetrics.isConstrained,
                         onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
                         onCommitPosition = { id, pos ->
@@ -693,6 +791,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                         commandPaletteStartVoice = true
                                         activeTool = ActiveWorldTool.COMMAND_PALETTE
                                     },
+                                    recessed = hudEditLayoutMode,
                                     modifier = Modifier
                                         .then(
                                             if (chatMiniFeedExpanded) {
@@ -703,8 +802,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                             } else {
                                                 Modifier
                                             },
-                                        )
-                                        .alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                                        ),
                                 )
                             }
                         } else {
@@ -1669,6 +1767,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     onOpenWorldMap = {
                                         activeTool = ActiveWorldTool.NONE
                                         onOpenWorldMap()
+                                    },
+                                    onDropSpatialPin = {
+                                        val pos = host.session.agentPosition.value
+                                        openDropSpatialPinAt(pos?.x ?: 128f, pos?.y ?: 128f, pos?.z ?: 25f)
                                     },
                                     onToggleMiniMap = {
                                         val enable = !miniMapState.visible

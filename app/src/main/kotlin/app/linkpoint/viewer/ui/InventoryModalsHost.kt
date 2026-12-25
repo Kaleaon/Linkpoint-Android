@@ -556,6 +556,7 @@ private fun InventoryOrganizeDialogsHost(
 
         // Rename Folder or Item Dialog
         renamingTarget?.let { target ->
+            val itemActionController = rememberInventoryItemActionController(host)
             val isFolder = target is InventoryTarget.Folder
             ThemedDialog(
                 title = stringResource(
@@ -569,6 +570,10 @@ private fun InventoryOrganizeDialogsHost(
                 confirmButton = {
                     ThemedButton(
                         onClick = {
+                            if (target is InventoryTarget.Item && !itemActionController.evaluate(target.item, isBusy = mutationBusy).isRenameEligible) {
+                                renamingTarget = null
+                                return@ThemedButton
+                            }
                             val updatedName = renameText
                             val previousName = target.name
                             renamingTarget = null
@@ -696,7 +701,7 @@ private fun InventoryOrganizeDialogsHost(
                 filterTestTag = "inventory_copy_folder_filter",
                 onSelectFolder = { dest ->
                     copyingTarget = null
-                    val destLabel = dest.name.ifBlank { "My Inventory" }
+                    val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
                     runMutation("copy") {
                         host.session.copyInventoryItemAsync(item.id, dest.id)
                         outfitNotice = ctx.getString(R.string.social_info_notice_copied_item, item.name, destLabel)
@@ -720,7 +725,7 @@ private fun InventoryOrganizeDialogsHost(
                 filterTestTag = "inventory_link_folder_filter",
                 onSelectFolder = { dest ->
                     linkingTarget = null
-                    val destLabel = dest.name.ifBlank { "My Inventory" }
+                    val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
                     runMutation("create link") {
                         host.session.createInventoryLinkAsync(item.id, dest.id)
                         outfitNotice = ctx.getString(R.string.social_info_notice_created_link, item.name, destLabel)

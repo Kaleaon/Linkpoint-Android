@@ -41,6 +41,19 @@ enum class MaturityRating(
     }
 }
 
+/** Typed failure reason for server-synced account maturity updates (pure JVM, localized in `:app`). */
+sealed interface AccountMaturityError {
+    data object Disconnected : AccountMaturityError
+    data object MissingGridLimit : AccountMaturityError
+    data class ExceedsEligibility(
+        val requested: MaturityRating,
+        val maxAllowed: MaturityRating,
+    ) : AccountMaturityError
+    data object UnsupportedCapabilities : AccountMaturityError
+    data class HttpRejected(val statusCode: Int) : AccountMaturityError
+    data class UpdateFailed(val detail: String? = null) : AccountMaturityError
+}
+
 /** Server-synced account maturity state initialized from login and updated via capabilities. */
 data class AccountMaturityState(
     val current: MaturityRating? = null,
@@ -48,7 +61,9 @@ data class AccountMaturityState(
     val serverBacked: Boolean = false,
     val canUpdate: Boolean = false,
     val updating: Boolean = false,
+    /** Non-UI diagnostic error message; UI surfaces must localize [lastErrorReason] instead. */
     val lastError: String? = null,
+    val lastErrorReason: AccountMaturityError? = null,
     val lastConfirmedAtMs: Long = 0L,
 ) {
     val canRaise: Boolean
@@ -600,6 +615,7 @@ sealed interface SessionNoticeReason {
     data class RegionCrossingFailed(val detail: String? = null) : SessionNoticeReason
     data class RegionRestartCancelled(val regionName: String? = null, val serverDetail: String? = null) : SessionNoticeReason
     data object StandUpBeforeFlying : SessionNoticeReason
+    data object StandUpBeforeMoving : SessionNoticeReason
     data object UnableToSitOnObject : SessionNoticeReason
     data object ResidentNotInRegion : SessionNoticeReason
     data object ResidentNotNearbyToFollow : SessionNoticeReason
@@ -654,6 +670,7 @@ sealed interface SessionNoticeReason {
     data class ItemInTrashBeforeAction(val itemName: String, val action: TrashBlockedAction) : SessionNoticeReason
     data class CannotCopyInventoryLink(val itemName: String) : SessionNoticeReason
     data class NoCopyPermission(val itemName: String) : SessionNoticeReason
+    data class NoTransferPermissionForObjectDrop(val itemName: String) : SessionNoticeReason
     data class InventoryMutationFailed(val operation: InventoryMutationOp, val detail: String? = null) : SessionNoticeReason
     data object PersonalInventoryNotReady : SessionNoticeReason
     data object InventoryRootUnavailable : SessionNoticeReason
@@ -5069,6 +5086,22 @@ data class LandStatReportState(
     val hasReceivedReply: Boolean = false,
 )
 
+/** Response status for a teleport lure card in an IM transcript. */
+enum class LureResponseStatus {
+    PENDING,
+    ACCEPTED,
+    DECLINED,
+}
+
+/** Session-scoped record of a teleport lure that the resident has accepted or declined. */
+data class ResolvedLure(
+    val lure: PendingOffer.Lure,
+    val status: LureResponseStatus,
+    val resolvedAtMs: Long,
+) {
+    val id: UUID get() = lure.id
+}
+
 /** Something another resident or scripted object asked of us that needs an explicit answer. */
 sealed class PendingOffer {
     abstract val id: UUID
@@ -6945,8 +6978,15 @@ object SimStatId {
     const val AGENT_TIME = 8
     const val IMAGE_TIME = 9
     const val SCRIPTS_TIME = 10
+    const val SIM_OBJECTS = 11
+    const val SIM_ACTIVE_OBJECTS = 12
     const val AGENTS = 13
     const val ACTIVE_SCRIPTS = 15
+    const val SIM_SCRIPT_IPS = 16
+    const val SIM_IN_PPS = 17
+    const val SIM_OUT_PPS = 18
+    const val SIM_SPARE_MS = 32
+    const val SIM_SLEEP_MS = 33
     const val MIN_TELEMETRY_INTERVAL_MS = 1_000L
 }
 
@@ -6969,6 +7009,13 @@ data class SimTelemetry(
     val scriptsTimeMs: Float? = null,
     val agentTimeMs: Float? = null,
     val imageTimeMs: Float? = null,
+    val simObjects: Int? = null,
+    val activeObjects: Int? = null,
+    val spareTimeMs: Float? = null,
+    val sleepTimeMs: Float? = null,
+    val scriptIps: Float? = null,
+    val inPps: Float? = null,
+    val outPps: Float? = null,
 ) {
     val hasLiveSample: Boolean get() = updatedAtMs > 0L
 
@@ -7476,6 +7523,7 @@ data class ObjectInspectInfo(
     val description: String = "",
     val touchName: String = "",
     val sitName: String = "",
+    val creationDate: Long = 0L,
 ) {
     val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
     val saleTypeLabel: String get() =
