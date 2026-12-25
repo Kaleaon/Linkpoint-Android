@@ -402,6 +402,8 @@
     <string name="more_outfits_subtitle">보기, 첨부 파일 &amp; 모양</string>
     <string name="more_parcel_label">랜드 &amp; 소포 admin</string>
     <string name="more_parcel_subtitle">Parcel 정보, 미디어 및 액세스 도구</string>
+    <string name="more_performance_deck_label">퍼포먼스 데크</string>
+    <string name="more_performance_deck_subtitle">DJ 아나운서, 팁 통, 호스트 큐 및 공연장 스트림</string>
     <string name="more_report_abuse_label">Abuse를 보고하십시오</string>
     <string name="more_report_abuse_subtitle">harassment, griefing &amp; TOS 위반 신고</string>
     <string name="more_section_social_and_grid">소셜 및 그리드</string>

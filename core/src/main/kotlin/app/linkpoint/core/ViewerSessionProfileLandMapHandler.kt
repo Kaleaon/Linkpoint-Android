@@ -2173,7 +2173,7 @@ internal class ViewerSessionProfileLandMapHandler(
             val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
                 ?: names[toId]?.takeIf { it.isNotBlank() }
                 ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
-            val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking)
+            val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
             if (chunks.isEmpty()) return
             val emittedEntryIds = HashSet<Long>(chunks.size)
             val selfFullName = login!!.fullName

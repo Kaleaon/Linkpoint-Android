@@ -100,7 +100,8 @@ internal class WorldRendererSceneSyncDelegate(
                 forceSync = true
             }
             val simDt = freezeFrameClock.advance(dt, frozen)
-            val own = ownLocalId?.let { session.scene.get(it) }
+            val own = resolveLiveSelfAvatar(session.scene, session.selfId)
+            ownLocalId = own?.localId
             val ownTransform = own?.let { session.scene.interpolatedWorldTransform(it, now) }
             val ownPos = ownTransform?.first
             val rp = session.agentPosition.value
@@ -227,14 +228,11 @@ internal class WorldRendererSceneSyncDelegate(
                 forceSync = true
             }
             val isMouselookNow = cameraRig.mode == CameraMode.MOUSELOOK
-            val frameSelfLocalId = ownLocalId ?: session.selfId?.let {
-                session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId
-            }
             mouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.resolve(
                 scene = session.scene,
                 isMouselook = isMouselookNow,
                 visibility = renderDebugFilter.mouselookSelfVisibility,
-                selfLocalId = frameSelfLocalId,
+                selfLocalId = ownLocalId,
                 selfAvatarId = session.selfId,
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
                 previous = mouselookSelfVisibilitySnapshot,
@@ -621,7 +619,7 @@ internal class WorldRendererSceneSyncDelegate(
                     pose = pose,
                     fovDegrees = fovDegrees,
                     nearPlane = CAMERA_NEAR,
-                    farPlane = drawDistanceMeters,
+                    farPlane = effectiveDrawDistanceMeters(),
                     viewportWidth = viewportWidth,
                     viewportHeight = viewportHeight,
                     nowNanos = now,
@@ -795,7 +793,7 @@ internal class WorldRendererSceneSyncDelegate(
             )
             if (cullingParams.bypassBackgroundPrepCache) return
             val me = session.selfId
-            val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId }
+            val selfLocalId = resolveLiveSelfAvatar(session.scene, me)?.localId
             val baseFilter = renderDebugFilter
             val autoIsolateForPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
             val filter = if ((cinematicLook.isolateSelfOnly || autoIsolateForPassthrough) && selfLocalId != null && baseFilter.isolatedLocalId == null) {
@@ -852,7 +850,7 @@ internal class WorldRendererSceneSyncDelegate(
             var flexUploadsThisSync = 0
 
             val me = session.selfId
-            ownLocalId = me?.let { session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId }
+            ownLocalId = resolveLiveSelfAvatar(session.scene, me)?.localId
             val baseFilter = renderDebugFilter
             val autoIsolateForPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
             val filter = if ((cinematicLook.isolateSelfOnly || autoIsolateForPassthrough) && ownLocalId != null && baseFilter.isolatedLocalId == null) {
@@ -1811,7 +1809,7 @@ internal class WorldRendererSceneSyncDelegate(
             pose = lastCameraPose,
             aspect = aspect.toFloat(),
             fovDegrees = fovDegrees,
-            drawDistanceMeters = drawDistanceMeters,
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
             batterySaver = effectiveBatterySaver,
             isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
         )
@@ -1826,7 +1824,7 @@ internal class WorldRendererSceneSyncDelegate(
                 pose = lastCameraPose,
                 aspect = aspect.toFloat(),
                 fovDegrees = fovDegrees,
-                drawDistanceMeters = drawDistanceMeters,
+                drawDistanceMeters = effectiveDrawDistanceMeters(),
                 batterySaver = effectiveBatterySaver,
                 warmReadyPrefetches = { maxItems -> gpuTextures.warmReadyPrefetches(maxItems) },
                 isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },

@@ -2827,6 +2827,13 @@ class WorldRenderer(
             }
         }
 
+    /** `RenderAvatarPhysicsLODFactor` (0f..1f, wired from Settings → Graphics → Mesh & Avatars). */
+    override var avatarPhysicsDetail: Float
+        get() = avatarRenderer.avatarPhysicsDetail
+        set(value) {
+            avatarRenderer.avatarPhysicsDetail = value
+        }
+
     internal fun faceApp(o: SimObject, f: GpuFace): FaceAppearance? = sceneSyncDelegate.faceApp(o, f)
     internal fun avatarFallbackAppearance(faceIndex: Int): FaceAppearance = sceneSyncDelegate.avatarFallbackAppearance(faceIndex)
     internal fun isLitBlendAllowed(): Boolean = sceneSyncDelegate.isLitBlendAllowed()
