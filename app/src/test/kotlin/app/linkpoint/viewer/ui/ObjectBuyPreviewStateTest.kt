@@ -72,6 +72,7 @@ class ObjectBuyPreviewStateTest {
         return field.get(session) as MutableStateFlow<Map<UUID, List<TaskInventoryItem>>>
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test
     fun awaitFreshTaskInventoryStateIgnoresStaleCachedLoadedAndSurfacesFailuresImmediately() = runTest {
         val targetId = UUID.fromString("11111111-1111-4111-8111-111111111111")
@@ -193,7 +194,7 @@ class ObjectBuyPreviewStateTest {
         assertEquals(listOf(rootObj.localId), requestedLocalIds)
         // Stale cached entry must NOT unlock Contents confirmation
         val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithText("Stale Cached Item").assertDoesNotExist()
+        composeRule.onNodeWithText("Stale Cached Item").assertDoesNotExist()
 
         // Fresh Loaded state unlocks confirmation and displays fresh contents
         taskInventoryStatesFlow(session).value = mapOf(rootId to TaskInventoryLoadState.Loaded(listOf(freshItem)))

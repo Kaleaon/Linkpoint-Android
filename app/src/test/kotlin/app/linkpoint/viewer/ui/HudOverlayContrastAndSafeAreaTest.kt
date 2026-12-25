@@ -25,6 +25,7 @@ import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorder
@@ -274,6 +275,38 @@ class HudOverlayContrastAndSafeAreaTest {
             "ViewportOverlayScrimColors failed WCAG 2.1 AA across 128 palette modes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun viewportOverlayCapturingShutterUsesHighContrastDisabledAlpha() {
+        val palette = Palettes.ALL.first()
+        val layout = LayoutPacks.DEFAULT
+        val cs = buildLinkpointColorScheme(palette, layout)
+        val extra = buildLinkpointExtraColors(palette, layout)
+        val look = LookResolver.resolve(layout, cs, extra)
+
+        val standard = resolveViewportOverlayScrimColors(
+            colorScheme = cs,
+            extra = extra,
+            look = look,
+        )
+        assertEquals(
+            ThemedControlStateTokens.DISABLED_ALPHA,
+            standard.shutterPhotoCapturingFill.alpha,
+            0.0001f,
+        )
+
+        val highContrast = resolveViewportOverlayScrimColors(
+            colorScheme = cs,
+            extra = extra,
+            look = look,
+            highContrast = true,
+        )
+        assertEquals(
+            ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA,
+            highContrast.shutterPhotoCapturingFill.alpha,
+            0.0001f,
         )
     }
 
