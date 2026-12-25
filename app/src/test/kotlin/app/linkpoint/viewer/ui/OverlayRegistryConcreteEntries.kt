@@ -671,6 +671,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "LocalTexturePickerSheet.kt",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedLocalTexturePickerFixture(it) },
             content = { host ->
                 LocalTexturePickerSheet(
                     host = host,
@@ -1178,6 +1179,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "ProtectedFoldersSheet.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedProtectedFoldersFixture(it) },
             content = { host ->
                 ProtectedFoldersSheet(
                     inv = host.session.inventory.value,
@@ -1370,6 +1372,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "WardrobeLayerPickerSheet.kt",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedWardrobeLayerPickerFixture(it) },
             content = { host ->
                 WardrobeLayerPickerSheet(
                     host = host,
@@ -1379,6 +1382,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     attachedIds = emptySet(),
                     onWearItem = { _, _ -> },
                     onDismiss = {},
+                    filterDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 )
             },
         ),
@@ -2554,6 +2558,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rootTag = "persona_studio_sheet",
             rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedPersonaStudioFixture(it) },
             content = { host ->
                 PersonaStudioSheet(
                     host = host,
