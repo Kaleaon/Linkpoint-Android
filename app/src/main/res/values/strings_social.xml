@@ -1131,12 +1131,18 @@
     <string name="social_logs_clear_cd">Clear chat logs</string>
     <string name="social_logs_clear_search_cd">Clear log search</string>
     <string name="social_logs_export_open_failed">Unable to open destination file.</string>
+    <string name="social_logs_ic_only_summary">Hide OOC lines wrapped in (( )) or [[ ]] from preview and export</string>
+    <string name="social_logs_ic_only_title">In-Character (IC) only</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Load older entries (%1$d more)</item>
         <item quantity="other">Load older entries (%1$d more)</item>
     </plurals>
     <string name="social_logs_no_matching_entries">No log entries match your current filter.</string>
     <string name="social_logs_no_saved_transcripts">No saved chat transcripts yet for this account.</string>
+    <string name="social_logs_range_1h">Last 1h</string>
+    <string name="social_logs_range_24h">Last 24h</string>
+    <string name="social_logs_range_3h">Last 3h</string>
+    <string name="social_logs_range_all">All time</string>
     <string name="social_logs_record_summary">Saved privately on this device per resident account</string>
     <string name="social_logs_record_title">Record Local Chat, IMs &amp; Group Chat</string>
     <string name="social_logs_save_text_cd">Save logs as text file</string>
