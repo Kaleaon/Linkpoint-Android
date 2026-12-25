@@ -1678,8 +1678,11 @@ internal fun resolveRadialPieSliceColors(
     ),
 ): RadialPieSliceColors {
     val surfaceTreatment = look.surfaceTreatment
-    val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
-    val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+    // Callers may pass pre-resolved high-contrast tokens without repeating the
+    // flag; the tokens carry it so contrast floors cannot silently drop.
+    val effectiveHighContrast = highContrast || stateTokens.highContrast
+    val textFloor = if (effectiveHighContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+    val chromeFloor = if (effectiveHighContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
     if (surfaceTreatment == SurfaceTreatment.GLOSS) {
         val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extra)
         val activeFill = resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled)
