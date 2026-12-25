@@ -3299,6 +3299,7 @@ class ViewerHost(
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
             override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID = session.createInventoryFolderAsync(parentId, name)
             override suspend fun removeInventoryFolderAsync(folderId: UUID) = session.removeInventoryFolderAsync(folderId)
+            override fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID) = session.captureTaskInventoryTransferFence(localId, objectId)
             override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
             override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) = session.fetchInventoryFolder(folderId, force = force)
             override fun takeObject(localId: Long) = session.takeObject(localId)
@@ -19778,19 +19779,17 @@ class ViewerHost(
     }
 
     /** Manual safe recovery invoked when the resident taps Take Box on the unconfirmed banner. */
-    fun takeUnpackedBox(localId: Long) {
-        if (session.state.value == ConnectionState.CONNECTED) {
+    fun takeUnpackedBox(expected: UnpackProgressState.Unconfirmed) {
+        boxUnpackCoordinator.recoverUnconfirmed(expected) { localId ->
             val _ = runCatching { session.takeObject(localId) }
         }
-        boxUnpackCoordinator.dismiss()
     }
 
     /** Manual cleanup invoked only when the resident explicitly confirms box deletion. */
-    fun deleteUnpackedBox(localId: Long) {
-        if (session.state.value == ConnectionState.CONNECTED) {
+    fun deleteUnpackedBox(expected: UnpackProgressState.Unconfirmed) {
+        boxUnpackCoordinator.recoverUnconfirmed(expected) { localId ->
             val _ = runCatching { session.deleteObject(localId) }
         }
-        boxUnpackCoordinator.dismiss()
     }
 
     /**

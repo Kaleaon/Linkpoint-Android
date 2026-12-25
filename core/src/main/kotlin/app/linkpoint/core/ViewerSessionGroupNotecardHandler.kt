@@ -2681,18 +2681,53 @@ internal class ViewerSessionGroupNotecardHandler(
             val expectedCircuit = circuit!!
             val reqAgentId = agentId
             val reqSessionId = sessionId
-            expectedCircuit.send(Messages.moveTaskInventory(reqAgentId, reqSessionId, folderId, localId, itemId))
-            markInventoryFolderStale(folderId)
-            // Refresh the contents list once the simulator has had a chance to process
-            // MoveTaskInventory; an immediate request could race it and cache pre-move
-            // contents, and debouncing coalesces rapid batch copies into one request.
-            scheduleTaskInventoryRefresh(
-                localId = localId,
-                expectedCircuit = expectedCircuit,
-                reqAgentId = reqAgentId,
-                reqSessionId = reqSessionId,
-            )
+            sendTaskInventoryTransfer(expectedCircuit, reqAgentId, reqSessionId, localId, folderId, itemId)
         }
+    }
+
+    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): ViewerSession.TaskInventoryTransferFence? = with(session) {
+        val expectedCircuit = circuit ?: return null
+        val expectedAgent = agentIdBacking ?: return null
+        val expectedSession = sessionIdBacking ?: return null
+        if (expectedAgent == Messages.NULL_UUID || objectId == Messages.NULL_UUID) return null
+        val fence = object : ViewerSession.TaskInventoryTransferFence {
+            override fun isCurrent(): Boolean =
+                _state.value == ConnectionState.CONNECTED &&
+                    circuit === expectedCircuit &&
+                    agentIdBacking == expectedAgent &&
+                    sessionIdBacking == expectedSession &&
+                    scene.findByFullId(objectId)?.localId == localId
+
+            override fun copyToFolder(folderId: UUID, itemId: UUID): Boolean {
+                if (!isCurrent()) return false
+                // Send through the captured circuit with the captured IDs, never whichever
+                // account or simulator happened to replace them during the suspension.
+                sendTaskInventoryTransfer(expectedCircuit, expectedAgent, expectedSession, localId, folderId, itemId)
+                return true
+            }
+        }
+        fence.takeIf { it.isCurrent() }
+    }
+
+    private fun sendTaskInventoryTransfer(
+        expectedCircuit: Circuit,
+        reqAgentId: UUID,
+        reqSessionId: UUID,
+        localId: Long,
+        folderId: UUID,
+        itemId: UUID,
+    ) = with(session) {
+        expectedCircuit.send(Messages.moveTaskInventory(reqAgentId, reqSessionId, folderId, localId, itemId))
+        markInventoryFolderStale(folderId)
+        // Refresh the contents list once the simulator has had a chance to process
+        // MoveTaskInventory; an immediate request could race it and cache pre-move
+        // contents, and debouncing coalesces rapid batch copies into one request.
+        scheduleTaskInventoryRefresh(
+            localId = localId,
+            expectedCircuit = expectedCircuit,
+            reqAgentId = reqAgentId,
+            reqSessionId = reqSessionId,
+        )
     }
 
     fun createGroupAdmin(): GroupAdminController = with(session) {

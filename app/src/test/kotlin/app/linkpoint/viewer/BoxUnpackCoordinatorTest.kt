@@ -82,7 +82,7 @@ class BoxUnpackCoordinatorTest {
     private class FakeBoxUnpackGateway(
         var connected: Boolean = true,
         var canRezAllowed: Boolean = true,
-        val selfUuid: UUID? = UUID.fromString("11111111-1111-4111-8111-111111111111"),
+        var selfUuid: UUID? = UUID.fromString("11111111-1111-4111-8111-111111111111"),
         var activeGroupUuid: UUID? = null,
         val receivedFolder: UUID = UUID.fromString("33333333-3333-4333-8333-333333333333"),
     ) : BoxUnpackGateway {
@@ -111,6 +111,8 @@ class BoxUnpackCoordinatorTest {
         var onIsWritableUnpackParent: (InventoryItem) -> Boolean = { true }
         var onRez: (InventoryItem) -> Vec3 = { Vec3(128f, 128f, 30f) }
         var onRequestTaskInventory: (Long) -> Unit = {}
+        var circuitMarker = Any()
+        var onCopy: () -> Unit = {}
         var onCreateFolder: suspend (UUID, String) -> UUID = { _, _ ->
             UUID.fromString("44444444-4444-4444-8444-444444444444")
         }
@@ -155,8 +157,26 @@ class BoxUnpackCoordinatorTest {
             onRemoveFolder(folderId)
         }
 
+        override fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): app.linkpoint.core.ViewerSession.TaskInventoryTransferFence? {
+            val account = selfUuid ?: return null
+            val expectedCircuit = circuitMarker
+            val fence = object : app.linkpoint.core.ViewerSession.TaskInventoryTransferFence {
+                override fun isCurrent(): Boolean =
+                    connected && selfUuid == account && circuitMarker === expectedCircuit &&
+                        sceneObjects.any { it.localId == localId && it.fullId == objectId }
+
+                override fun copyToFolder(folderId: UUID, itemId: UUID): Boolean {
+                    if (!isCurrent()) return false
+                    copyTaskInventoryToFolder(localId, folderId, itemId)
+                    return true
+                }
+            }
+            return fence.takeIf { it.isCurrent() }
+        }
+
         override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
             copyCalls += Triple(localId, folderId, itemId)
+            onCopy()
         }
 
         override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) {
@@ -314,6 +334,11 @@ class BoxUnpackCoordinatorTest {
         )
 
         coordinator.unpackBoxItem(sampleBoxItem("Rare Outfit Box"))
+        advanceTimeBy(1_000)
+        runCurrent()
+        val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+        assertNotNull("Expected pre-transfer confirmation", pending)
+        pending!!.respond(true)
         advanceUntilIdle()
 
         assertTrue("Must keep box in-world when fewer than expected items arrive", gateway.takeCalls.isEmpty())
@@ -341,6 +366,16 @@ class BoxUnpackCoordinatorTest {
             ),
             unconfirmed.reason,
         )
+        // Structurally equal data copied from an old card must not authorize recovery.
+        var recovered = false
+        coordinator.recoverUnconfirmed(unconfirmed.copy()) { recovered = true }
+        assertFalse(recovered)
+        assertTrue(coordinator.unpackProgress.value === unconfirmed)
+        // Same local/full object IDs in a new simulator session are insufficient.
+        gateway.circuitMarker = Any()
+        coordinator.recoverUnconfirmed(unconfirmed) { recovered = true }
+        assertFalse(recovered)
+        assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Error)
     }
 
     @Test
@@ -388,6 +423,11 @@ class BoxUnpackCoordinatorTest {
         )
 
         coordinator.unpackBoxItem(sampleBoxItem("No-Copy Gacha Box"))
+        advanceTimeBy(1_000)
+        runCurrent()
+        val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+        assertNotNull("Expected pre-transfer confirmation", pending)
+        pending!!.respond(true)
         advanceUntilIdle()
 
         assertEquals(listOf(503L), gateway.takeCalls)
@@ -404,6 +444,66 @@ class BoxUnpackCoordinatorTest {
             UiText.PluralResource(R.plurals.unpack_moved_and_returned, 1, 1, "No-Copy Gacha Box"),
             done.summary,
         )
+    }
+
+    @Test
+    fun unpackBoxItemDeclinedMoveReturnsBoxWithoutCreatingFolderOrSendingTransfer() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val rezzedFullId = UUID.randomUUID()
+        val rezzedObj = SimObject(
+            localId = 503L,
+            fullId = rezzedFullId,
+            ownerId = selfId,
+            position = Vec3(128f, 128f, 30f),
+        )
+        val noCopyItems = listOf(
+            TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = rezzedFullId,
+                assetId = UUID.randomUUID(),
+                name = "No-Copy Script",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+                ownerId = selfId,
+            ),
+        )
+        gateway.onRez = {
+            gateway.sceneObjects += rezzedObj
+            gateway.props[rezzedFullId] = ObjectPropertiesInfo(
+                objectId = rezzedFullId,
+                name = "No-Copy Gacha Box",
+                ownerId = selfId,
+            )
+            gateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(noCopyItems)
+            Vec3(128f, 128f, 30f)
+        }
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            val _ = gateway.addFolderItem(folderId)
+        }
+
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+        )
+
+        coordinator.unpackBoxItem(sampleBoxItem("No-Copy Gacha Box"))
+        advanceTimeBy(1_000)
+        runCurrent()
+        val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+        assertNotNull("Expected pre-transfer confirmation", pending)
+        assertTrue(gateway.createFolderCalls.isEmpty())
+        assertTrue(gateway.copyCalls.isEmpty())
+        pending!!.respond(false)
+        advanceUntilIdle()
+
+        assertEquals(listOf(503L), gateway.takeCalls)
+        assertTrue(gateway.createFolderCalls.isEmpty())
+        assertTrue(gateway.copyCalls.isEmpty())
+        assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Error)
     }
 
     @Test
@@ -518,6 +618,11 @@ class BoxUnpackCoordinatorTest {
 
         val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
         coordinator.unpackBoxItem(sampleBoxItem("Mixed Purchase Box"))
+        advanceTimeBy(1_000)
+        runCurrent()
+        val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+        assertNotNull("Expected pre-transfer confirmation", pending)
+        pending!!.respond(true)
         advanceUntilIdle()
 
         assertEquals(listOf(ownedNoCopy.itemId), gateway.copyCalls.map { it.third })
@@ -629,6 +734,11 @@ class BoxUnpackCoordinatorTest {
         )
 
         coordinator.unpackBoxItem(sampleBoxItem("Mixed Outfit Box"))
+        advanceTimeBy(1_000)
+        runCurrent()
+        val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+        assertNotNull("Expected pre-transfer confirmation", pending)
+        pending!!.respond(true)
         advanceUntilIdle()
 
         assertEquals(1, gateway.createFolderCalls.size)
@@ -658,8 +768,8 @@ class BoxUnpackCoordinatorTest {
     }
 
     @Test
-    fun unpackBoxItemRollsBackEmptyFolderOnZeroDeliveryTimeoutEvenWhenRollbackThrows() = runTest {
-        for (rollbackThrows in listOf(false, true)) {
+    fun unpackBoxItemPreservesNoCopyDestinationButRollsBackCopyOnlyOnZeroDeliveryTimeout() = runTest {
+        for ((hasNoCopy, rollbackThrows) in listOf(false to false, false to true, true to false)) {
             val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
             val rezzedFullId = UUID.randomUUID()
             val rezzedObj = SimObject(
@@ -668,7 +778,7 @@ class BoxUnpackCoordinatorTest {
                 ownerId = selfId,
                 position = Vec3(128f, 128f, 30f),
             )
-            val mixedItems = sampleTaskItems(count = 3, noCopyIndex = 1)
+            val mixedItems = sampleTaskItems(count = 3, noCopyIndex = if (hasNoCopy) 1 else -1)
             gateway.onRez = {
                 gateway.sceneObjects += rezzedObj
                 gateway.props[rezzedFullId] = ObjectPropertiesInfo(
@@ -692,11 +802,18 @@ class BoxUnpackCoordinatorTest {
             )
 
             coordinator.unpackBoxItem(sampleBoxItem("Zero Delivery Box"))
+            advanceTimeBy(1_000)
+            runCurrent()
+            val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+            if (hasNoCopy) {
+                assertNotNull("Expected pre-transfer confirmation", pending)
+                pending!!.respond(true)
+            }
             advanceUntilIdle()
 
             assertEquals(
-                "Zero-delivery timeout must attempt to delete empty destination folder (rollbackThrows=$rollbackThrows)",
-                listOf(destFolderId),
+                "Preserve no-copy destination for late delivery; roll back copy-only folder",
+                if (hasNoCopy) emptyList<UUID>() else listOf(destFolderId),
                 gateway.removeFolderCalls,
             )
             assertTrue("Must keep box in-world on zero-delivery timeout", gateway.takeCalls.isEmpty())
@@ -704,8 +821,9 @@ class BoxUnpackCoordinatorTest {
             assertTrue("Expected Unconfirmed state, got $state", state is UnpackProgressState.Unconfirmed)
             val unconfirmed = state as UnpackProgressState.Unconfirmed
             assertEquals(506L, unconfirmed.boxLocalId)
-            assertTrue(
+            assertEquals(
                 "hasNoCopyContents must still be derived from resolvedContents",
+                hasNoCopy,
                 unconfirmed.hasNoCopyContents,
             )
             assertEquals(
@@ -718,6 +836,54 @@ class BoxUnpackCoordinatorTest {
                 ),
                 unconfirmed.reason,
             )
+        }
+    }
+
+    @Test
+    fun unpackBoxItemDoesNotTakeRecycledObjectOrExposeStaleRecoveryAfterNoCopyTransfer() = runTest {
+        for (cancelAfterSend in listOf(false, true)) {
+            val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+            val rezzedFullId = UUID.randomUUID()
+            val rezzedObj = SimObject(
+                localId = 5061L,
+                fullId = rezzedFullId,
+                ownerId = selfId,
+                position = Vec3(128f, 128f, 30f),
+            )
+            val contents = sampleTaskItems(count = 2, noCopyIndex = 0)
+            gateway.onRez = {
+                gateway.sceneObjects += rezzedObj
+                gateway.props[rezzedFullId] = ObjectPropertiesInfo(
+                    objectId = rezzedFullId,
+                    name = "Fenced Box",
+                    ownerId = selfId,
+                )
+                gateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(contents)
+                Vec3(128f, 128f, 30f)
+            }
+            gateway.onCreateFolder = { _, _ -> destFolderId }
+            val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+            gateway.onCopy = {
+                gateway.sceneObjects[0] = rezzedObj.copy(fullId = UUID.randomUUID())
+                if (cancelAfterSend) coordinator.reset()
+            }
+
+            coordinator.unpackBoxItem(sampleBoxItem("Fenced Box"))
+            advanceTimeBy(1_000)
+            runCurrent()
+            val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+            assertNotNull("Expected pre-transfer confirmation", pending)
+            pending!!.respond(true)
+            advanceUntilIdle()
+
+            assertEquals(1, gateway.copyCalls.size)
+            assertTrue("Never take an object using a recycled simulator local ID", gateway.takeCalls.isEmpty())
+            assertTrue("The no-copy destination must remain", gateway.removeFolderCalls.isEmpty())
+            if (cancelAfterSend) {
+                assertEquals(UnpackProgressState.Idle, coordinator.unpackProgress.value)
+            } else {
+                assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Error)
+            }
         }
     }
 
@@ -2205,6 +2371,7 @@ class BoxUnpackCoordinatorTest {
                 ownerId = selfId,
             ),
         )
+        gateway.sceneObjects += obj
         gateway.props[objFullId] = ObjectPropertiesInfo(objectId = objFullId, name = "No-Copy Box", ownerId = selfId)
         gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(noCopyItems)
         gateway.onCreateFolder = { _, _ -> destFolderId }
@@ -2214,6 +2381,11 @@ class BoxUnpackCoordinatorTest {
 
         val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
         coordinator.unpackRezzedObject(obj, displayName = "No-Copy Box")
+        advanceTimeBy(1_000)
+        runCurrent()
+        val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+        assertNotNull("Expected pre-transfer confirmation", pending)
+        pending!!.respond(true)
         advanceUntilIdle()
 
         assertEquals(
@@ -2233,6 +2405,70 @@ class BoxUnpackCoordinatorTest {
             UiText.PluralResource(R.plurals.unpack_moved_into_folder, 1, 1, "No-Copy Box"),
             done.summary,
         )
+    }
+
+    @Test
+    fun unpackRezzedObjectStopsConfirmedMixedTransfersWhenIdentityChangesAfterApproval() = runTest {
+        for (changeAfterFirstSend in listOf(false, true)) {
+            for (change in listOf("account", "circuit", "object")) {
+                val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+                val objFullId = UUID.randomUUID()
+                val obj = SimObject(localId = 8033L, fullId = objFullId, ownerId = selfId)
+                gateway.sceneObjects += obj
+                gateway.props[objFullId] = ObjectPropertiesInfo(objectId = objFullId, name = "Fenced Box", ownerId = selfId)
+                gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2, noCopyIndex = 1))
+                fun changeIdentity() {
+                    when (change) {
+                        "account" -> gateway.selfUuid = UUID.randomUUID()
+                        "circuit" -> gateway.circuitMarker = Any()
+                        "object" -> gateway.sceneObjects[0] = obj.copy(fullId = UUID.randomUUID())
+                    }
+                }
+                gateway.onCreateFolder = { _, _ ->
+                    if (!changeAfterFirstSend) changeIdentity()
+                    destFolderId
+                }
+                if (changeAfterFirstSend) gateway.onCopy = { changeIdentity() }
+                val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+                coordinator.unpackRezzedObject(obj, displayName = "Fenced Box")
+                advanceTimeBy(1_000)
+                runCurrent()
+                val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+                assertNotNull("Expected pre-transfer confirmation", pending)
+                pending!!.respond(true)
+                advanceUntilIdle()
+
+                assertEquals("$change changed, after first send=$changeAfterFirstSend", if (changeAfterFirstSend) 1 else 0, gateway.copyCalls.size)
+                assertTrue("Retain destination if transfer may have been sent", gateway.removeFolderCalls.isEmpty())
+                assertEquals("Do not verify the former account's destination", 0, gateway.fetchCalls)
+                assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Error)
+            }
+        }
+    }
+
+    @Test
+    fun unpackRezzedObjectPreservesNoCopyDestinationOnZeroDeliveryTimeout() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val objFullId = UUID.randomUUID()
+        val obj = SimObject(localId = 8032L, fullId = objFullId, ownerId = selfId)
+        gateway.sceneObjects += obj
+        gateway.props[objFullId] = ObjectPropertiesInfo(objectId = objFullId, name = "Delayed Box", ownerId = selfId)
+        gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2, noCopyIndex = 1))
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { _, _ -> }
+        val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+
+        coordinator.unpackRezzedObject(obj, displayName = "Delayed Box")
+        advanceTimeBy(1_000)
+        runCurrent()
+        val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+        assertNotNull("Expected pre-transfer confirmation", pending)
+        pending!!.respond(true)
+        advanceUntilIdle()
+
+        assertEquals(2, gateway.copyCalls.size)
+        assertTrue("Preserve the destination for a late no-copy delivery", gateway.removeFolderCalls.isEmpty())
+        assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Error)
     }
 
     @Test
@@ -2288,6 +2524,7 @@ class BoxUnpackCoordinatorTest {
         val objFullId = UUID.randomUUID()
         val obj = SimObject(localId = 804L, fullId = objFullId, ownerId = selfId)
         val mixedItems = sampleTaskItems(count = 3, noCopyIndex = 1)
+        gateway.sceneObjects += obj
         gateway.props[objFullId] = ObjectPropertiesInfo(objectId = objFullId, name = "Mixed Box", ownerId = selfId)
         gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(mixedItems)
         gateway.onCreateFolder = { _, _ -> destFolderId }
@@ -2299,6 +2536,11 @@ class BoxUnpackCoordinatorTest {
 
         val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
         coordinator.unpackRezzedObject(obj, displayName = "Mixed Box")
+        advanceTimeBy(1_000)
+        runCurrent()
+        val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+        assertNotNull("Expected pre-transfer confirmation", pending)
+        pending!!.respond(true)
         advanceUntilIdle()
 
         assertEquals(1, gateway.createFolderCalls.size)

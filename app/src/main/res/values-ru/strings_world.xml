@@ -968,6 +968,10 @@
         <item quantity="many">%1$d объектов</item>
         <item quantity="other">%1$d объекта</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">Некопируемые предметы: %1$d. Они будут удалены из объекта и перемещены в ваш инвентарь.</string>
+    <string name="unpack_move_confirm_cancelled">Распаковка остановлена до передачи предметов.</string>
+    <string name="unpack_move_confirm_cta">Переместить предметы</string>
+    <string name="unpack_move_confirm_title">Переместить некопируемые предметы?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="one">Перемещён %1$d объект в «%2$s», коробка возвращена в инвентарь.</item>
         <item quantity="few">Перемещены %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
