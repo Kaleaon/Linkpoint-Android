@@ -59,7 +59,7 @@ internal class LocalOneShotAnimationCoordinator(
                 old?.job?.cancel()
                 val oldPending = pending.remove(id)
                 if (oldPending == null && autoStopOneShots && start && id != Messages.NULL_UUID && !isBuiltInAnimation(id) &&
-                    (previous == null || old != null && old.sequenceId == previous && !old.stopSent)
+                    (previous == null || (old != null && old.sequenceId == previous && !old.stopSent))
                 ) {
                     candidates[id] = Authorization(previousSequence = previous, stop = stop)
                 }
