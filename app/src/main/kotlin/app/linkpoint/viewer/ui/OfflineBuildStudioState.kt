@@ -234,9 +234,9 @@ internal class OfflineBuildStudioState(
 
     /**
      * Replaces all scene objects with [prims] (for example when restoring an autosaved or imported
-     * `.pfs` project), clearing stale metadata/inventory/overrides, restoring optional metadata
-     * and per-face PBR overrides, advancing [nextLocalId] past any restored IDs, and resetting
-     * selection.
+     * `.pfs` project), clearing stale metadata/inventory/overrides/legacy materials, restoring
+     * optional metadata, per-face PBR overrides, and per-face legacy materials, advancing
+     * [nextLocalId] past any restored IDs, and resetting selection.
      */
     fun replaceSceneObjects(
         prims: List<SimObject>,
@@ -245,6 +245,7 @@ internal class OfflineBuildStudioState(
         inspectInfoByLocalId: Map<Long, ObjectInspectInfo> = emptyMap(),
         taskInventoryByLocalId: Map<Long, List<TaskInventoryItem>> = emptyMap(),
         faceMaterialOverridesByLocalId: Map<Long, Map<Int, MaterialOverride>> = emptyMap(),
+        faceLegacyMaterialsByLocalId: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
     ) {
         scene.clear()
         committedSnapshots.clear()
@@ -259,6 +260,9 @@ internal class OfflineBuildStudioState(
             }
             faceMaterialOverridesByLocalId[prim.localId]?.forEach { (faceIndex, override) ->
                 scene.setLocalFaceOverride(prim.localId, faceIndex, override)
+            }
+            faceLegacyMaterialsByLocalId[prim.localId]?.forEach { (faceIndex, material) ->
+                scene.setLocalLegacyMaterial(prim.localId, faceIndex, material)
             }
         }
         val maxId = prims.maxOfOrNull { it.localId } ?: (FIRST_LOCAL_ID - 1L)
@@ -281,7 +285,8 @@ internal class OfflineBuildStudioState(
 
     /**
      * Captures the current offline scene as sorted [LocalScenePrim] records including live
-     * inspect metadata, staged task inventory, media entries, and per-face PBR overrides.
+     * inspect metadata, staged task inventory, media entries, per-face PBR overrides, and
+     * per-face legacy Blinn-Phong materials.
      */
     fun buildLocalScenePrims(): List<LocalScenePrim> = scene.snapshot()
         .sortedBy { it.localId }
@@ -291,6 +296,7 @@ internal class OfflineBuildStudioState(
                 inspectInfo = inspectInfoMap[obj.localId],
                 taskInventory = taskInventoryMap[obj.localId].orEmpty(),
                 faceMaterialOverrides = scene.overridesFor(obj.localId)?.toMap().orEmpty(),
+                faceLegacyMaterials = scene.localLegacyMaterialsFor(obj.localId)?.toMap().orEmpty(),
             )
         }
 
