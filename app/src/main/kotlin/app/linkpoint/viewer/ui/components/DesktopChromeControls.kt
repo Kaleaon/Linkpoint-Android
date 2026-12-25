@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -83,6 +84,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
+import app.linkpoint.viewer.ui.StargateChevronLockBar
 
 /**
  * Android minimum touch target size (48dp x 48dp) for desktop chrome controls
@@ -1141,6 +1143,8 @@ internal fun DesktopTaskbarWindowPill(
     ),
     frameModifier: Modifier? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    useStargateLockBar: Boolean = false,
+    lockBarTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1262,40 +1266,68 @@ internal fun DesktopTaskbarWindowPill(
         applySurfaceTreatment = applyTreatment,
         bevelRaised = !isFocused,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
-        ) {
-            when {
-                isFocused -> {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(focusIndicatorShape)
-                            .background(pillContentColor),
-                    )
-                }
-
-                isMinimized -> {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Decrease,
-                        contentDescription = null,
-                        tint = pillContentColor,
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontStyle = if (isMinimized) FontStyle.Italic else FontStyle.Normal,
-                ),
-                fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
-                color = pillContentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        if (useStargateLockBar && !isMinimized) {
+            val inactiveLockBarColor = ColorContrast.ensureMinContrast(
+                fg = cs.outlineVariant,
+                bg = basePillColor.copy(alpha = 1f),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
             )
+            Column(
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing, Alignment.CenterVertically),
+            ) {
+                StargateChevronLockBar(
+                    active = isFocused,
+                    activeColor = pillContentColor,
+                    inactiveColor = inactiveLockBarColor,
+                    modifier = if (lockBarTestTag != null) Modifier.testTag(lockBarTestTag) else Modifier,
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                    color = pillContentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
+            ) {
+                when {
+                    isFocused -> {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(focusIndicatorShape)
+                                .background(pillContentColor),
+                        )
+                    }
+
+                    isMinimized -> {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Decrease,
+                            contentDescription = null,
+                            tint = pillContentColor,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontStyle = if (isMinimized) FontStyle.Italic else FontStyle.Normal,
+                    ),
+                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                    color = pillContentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
