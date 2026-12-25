@@ -57,9 +57,10 @@ python3 tools/ci/export_sync_branches.py \
 This writes `/tmp/linkpoint-sync/import-build` and `/tmp/linkpoint-sync/tests-only` (including `SYNC_MANIFEST.json`), prints per-directory file-count breakdowns and verifies all required Gradle build files are present.
 
 ### Consolidated vendored OpenJPEG (`app/src/main/cpp/third_party/openjpeg/`)
-OpenJPEG 2.5.3 is vendored as four files:
+OpenJPEG 2.5.3 is vendored as a deterministic sharded amalgamation:
 
-- `app/src/main/cpp/third_party/openjpeg/openjp2_amalgam.c` (deterministic amalgamation of all 22 OpenJPEG C translation units and internal headers)
+- `app/src/main/cpp/third_party/openjpeg/openjp2_internal.h` (shared internal headers and full upstream input SHA-256 manifest)
+- `app/src/main/cpp/third_party/openjpeg/openjp2_amalgam_01.c` .. `openjp2_amalgam_05.c` (5 balanced parallel C shards covering all 22 OpenJPEG translation units)
 - `app/src/main/cpp/third_party/openjpeg/openjpeg.h` (public OpenJPEG header)
 - `app/src/main/cpp/third_party/openjpeg/opj_config.h` (pinned version configuration header)
 - `app/src/main/cpp/third_party/openjpeg/LICENSE` (OpenJPEG BSD-2-Clause license)
@@ -78,7 +79,7 @@ python3 tools/j2k/amalgamate_openjpeg.py \
 python3 tools/ci/verify_apk_native_alignment.py app/build/outputs/apk/release/app-release.apk
 ```
 
-`tools/j2k/amalgamate_openjpeg.py` lives under `tools/j2k/` (excluded from `import-build`), records the SHA-256 manifest of all upstream input files in the header of `openjp2_amalgam.c`, isolates file-local `static` symbols and macros across translation units, and preserves `LICENSE`.
+`tools/j2k/amalgamate_openjpeg.py` lives under `tools/j2k/` (excluded from `import-build`), records the SHA-256 manifest of all upstream input files in the header of `openjp2_internal.h`, isolates file-local `static` symbols and macros across translation units, and preserves `LICENSE`.
 
 ### Consolidated bundled animations (`core/src/main/resources/avatar/anims.pack`)
 

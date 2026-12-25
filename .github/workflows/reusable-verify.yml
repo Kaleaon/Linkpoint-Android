@@ -1241,10 +1241,7 @@ jobs:
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-
+          profile: release-arm
 
       - name: Run release AAR metadata check and assemble release APK
         id: app-build-gradle
@@ -1343,7 +1340,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
@@ -1415,10 +1412,8 @@ jobs:
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+          profile: debug-x86_64
+          fallback_profiles: benchmark-x86_64
 
       # The step timeout must fire before the 60-minute job timeout: a
       # job-level timeout cancels the whole job, which continue-on-error
@@ -1597,10 +1592,11 @@ jobs:
 
       - name: Save ccache (app-instrumentation)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   app-macrobenchmark:
     name: Android App Macrobenchmarks
@@ -1672,10 +1668,8 @@ jobs:
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+          profile: benchmark-x86_64
+          fallback_profiles: debug-x86_64
 
       # Only needed as a separate step on manual Publish override runs so AAR
       # metadata and APK assembly failures remain blocking even when
@@ -1901,7 +1895,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   wear-test-and-lint:
     name: Wear OS Unit Tests & Lint
@@ -2137,11 +2131,8 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           base_dir: ${{ runner.temp }}/import-build-verify/import-build
-          key: ccache-v2-${{ runner.os }}-import-build-compile-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-import-build-compile-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+          profile: debug-x86_64
+          fallback_profiles: benchmark-x86_64
 
       - name: Assemble exported import-build debug APK
         id: import-build-gradle
@@ -2231,10 +2222,11 @@ jobs:
 
       - name: Save ccache (import-build-compile)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-import-build-compile-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   benchmarks:
     name: JVM Benchmarks

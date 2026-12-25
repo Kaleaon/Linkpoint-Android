@@ -51,7 +51,11 @@ target_link_options(linkpoint_texcomp PRIVATE -Wl,-z,max-page-size=16384)
 add_library(
     openjp2_static
     STATIC
-    third_party/openjpeg/openjp2_amalgam.c
+    third_party/openjpeg/openjp2_amalgam_01.c
+    third_party/openjpeg/openjp2_amalgam_02.c
+    third_party/openjpeg/openjp2_amalgam_03.c
+    third_party/openjpeg/openjp2_amalgam_04.c
+    third_party/openjpeg/openjp2_amalgam_05.c
 )
 
 target_include_directories(openjp2_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/openjpeg)
@@ -110,7 +114,10 @@ target_compile_options(
 add_library(
     vorbis_static
     STATIC
-    third_party/vorbis/vorbis_amalgam.c
+    third_party/vorbis/vorbis_amalgam_01.c
+    third_party/vorbis/vorbis_amalgam_02.c
+    third_party/vorbis/vorbis_amalgam_03.c
+    third_party/vorbis/vorbis_amalgam_04.c
 )
 
 target_include_directories(vorbis_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vorbis)
