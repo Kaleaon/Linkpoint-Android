@@ -74,7 +74,7 @@ _DUPLICATE_TITLE_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _REPLACES_PR_SUFFIX_RE = re.compile(
-    r"(?:\s*[\[(]\s*replaces\s+#(\d+)\s*[\])]|\s*(?:[:\-–—]\s*|\s+)replaces\s+#(\d+)|^replaces\s+#(\d+))\s*$",
+    r"(?:\s*[\[(]\s*(?:replaces|supersedes)\s+#(\d+)\s*[\])]|\s*(?:[:\-–—]\s*|\s+)(?:replaces|supersedes)\s+#(\d+)|^(?:replaces|supersedes)\s+#(\d+))\s*$",
     re.IGNORECASE,
 )
 _CANONICAL_PR_COMMENT_RES: tuple[re.Pattern[str], ...] = (
@@ -597,6 +597,7 @@ class DuplicatePrInfo:
     preserved_without_siblings: bool = False
     matched_by_replaces: bool = False
     replaces_target_number: int | None = None
+    explicitly_superseded: bool = False
 
 
 @dataclass(frozen=True)
@@ -1257,7 +1258,7 @@ def count_first_parent_behind_by_git(
 
 
 def extract_replaces_pr_number(title: str) -> int | None:
-    """Extract target PR number from trailing '(Replaces #N)', '[Replaces #N]', or 'Replaces #N' markers."""
+    """Extract target PR number from trailing '(Replaces #N)', '(Supersedes #N)', '[...]', or bare markers."""
     text = str(title or "").strip()
     if not text:
         return None
@@ -1272,7 +1273,7 @@ def extract_replaces_pr_number(title: str) -> int | None:
 
 
 def normalize_pr_title(title: str) -> str:
-    """Normalize a PR title for duplicate detection (strip draft/WIP prefixes and Replaces #N suffixes, lowercase, collapse whitespace)."""
+    """Normalize a PR title for duplicate detection (strip draft/WIP prefixes and Replaces/Supersedes #N suffixes, lowercase, collapse whitespace)."""
     text = str(title or "").strip()
     while text:
         stripped = _DUPLICATE_TITLE_PREFIX_RE.sub("", text, count=1).strip()
@@ -1443,19 +1444,59 @@ def detect_duplicate_prs(
         for members in components.values():
             if len(members) < 2:
                 continue
-            # Keep queued PRs stable, but never let a known empty or conflicting
-            # older PR indefinitely suppress a viable replacement. Unknown
-            # mergeability is not evidence of a conflict. All normal review and
-            # required-check gates still apply to the selected canonical PR.
-            def canonical_key(item: PullRequestSnapshot | DuplicatePrCandidate) -> tuple[bool, bool, bool, int]:
-                empty = item.files_complete and not item.changed_files
-                conflicting = (
+            members_by_number = {m.number: m for m in members}
+
+            def _is_empty(item: PullRequestSnapshot | DuplicatePrCandidate) -> bool:
+                return item.files_complete and not item.changed_files
+
+            def _is_conflicting(item: PullRequestSnapshot | DuplicatePrCandidate) -> bool:
+                return (
                     item.mergeable.upper() == "CONFLICTING"
                     or item.merge_state_status.upper() == "DIRTY"
                 )
-                return (not item.in_merge_queue, empty, conflicting, item.number)
+
+            def _is_viable(item: PullRequestSnapshot | DuplicatePrCandidate) -> bool:
+                return not _is_empty(item) and not _is_conflicting(item)
+
+            # Identify members explicitly superseded by a viable sibling in this
+            # component so healthy replacement PRs beat non-queued targets while
+            # merge-queue targets stay protected and cycles tie-break by number.
+            superseded_numbers: set[int] = set()
+            for item in members:
+                if not _is_viable(item):
+                    continue
+                target = replaces_targets[item.number]
+                if target is not None and target in members_by_number and target != item.number:
+                    superseded_numbers.add(target)
+
+            # Keep queued PRs stable, never let a known empty or conflicting
+            # older PR indefinitely suppress a viable replacement, and prefer
+            # viable replacement PRs over the non-queued targets they replace.
+            # Unknown mergeability is not evidence of a conflict. All normal
+            # review and required-check gates still apply to the canonical PR.
+            def canonical_key(
+                item: PullRequestSnapshot | DuplicatePrCandidate,
+            ) -> tuple[bool, bool, bool, bool, int]:
+                empty = _is_empty(item)
+                conflicting = _is_conflicting(item)
+                superseded = item.number in superseded_numbers
+                return (not item.in_merge_queue, empty, conflicting, superseded, item.number)
 
             canonical = min(members, key=canonical_key)
+            explicitly_superseded_by_canonical: set[int] = set()
+            if _is_viable(canonical) and canonical.number not in superseded_numbers:
+                cursor = replaces_targets[canonical.number]
+                while (
+                    cursor is not None
+                    and cursor in members_by_number
+                    and cursor != canonical.number
+                    and cursor not in explicitly_superseded_by_canonical
+                ):
+                    explicitly_superseded_by_canonical.add(cursor)
+                    if not _is_viable(members_by_number[cursor]):
+                        break
+                    cursor = replaces_targets[cursor]
+
             member_numbers = tuple(sorted(m.number for m in members))
             for member in members:
                 if member.number == canonical.number:
@@ -1488,6 +1529,7 @@ def detect_duplicate_prs(
                     overlapping_file_count=overlapping_count,
                     matched_by_replaces=matched_by_replaces,
                     replaces_target_number=replaces_target,
+                    explicitly_superseded=member.number in explicitly_superseded_by_canonical,
                 )
 
     return duplicate_map
@@ -2468,10 +2510,23 @@ def plan_actions(
         comment_action = base_comment_action
         comment_body = base_comment_body
 
-    cancel_workflow_runs = bool(pr.head_ref_oid) and pr.files_complete and not pr.changed_files and (
-        decision.should_close
-        or LABEL_DUPLICATE_PR in labels_to_add
-        or (decision.is_duplicate and _has_active_checks(pr.check_contexts))
+    is_explicitly_superseded = (
+        decision.is_duplicate
+        and decision.duplicate_info is not None
+        and decision.duplicate_info.explicitly_superseded
+        and not pr.in_merge_queue
+    )
+    cancel_workflow_runs = bool(pr.head_ref_oid) and (
+        is_explicitly_superseded
+        or (
+            pr.files_complete
+            and not pr.changed_files
+            and (
+                decision.should_close
+                or LABEL_DUPLICATE_PR in labels_to_add
+                or (decision.is_duplicate and _has_active_checks(pr.check_contexts))
+            )
+        )
     )
 
     return AuditActionPlan(

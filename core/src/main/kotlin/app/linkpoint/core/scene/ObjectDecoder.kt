@@ -60,7 +60,7 @@ object ObjectDecoder {
             val fullId = r.uuid()
             val crc = r.u32()
             val pcode = r.u8()
-            r.u8()
+            val physicalMaterial = r.u8() and PhysicalMaterial.MASK
             val clickAction = r.u8()
             val scale = vec(r.vec3())
             val motion = r.bin1()
@@ -117,7 +117,7 @@ object ObjectDecoder {
             val ex = parseExtra(extra)
             out += ObjectChange.Full(
                 SimObject(
-                    localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, treeSpecies = treeSpecies, clickAction = clickAction, scale = scale,
+                    localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, treeSpecies = treeSpecies, physicalMaterial = physicalMaterial, clickAction = clickAction, scale = scale,
                     position = m.position ?: Vec3.ZERO, rotation = m.rotation ?: Quat.IDENTITY,
                     velocity = m.velocity, acceleration = m.acceleration, angularVelocity = m.angularVelocity,
                     collisionPlane = m.collisionPlane,
@@ -209,7 +209,7 @@ object ObjectDecoder {
             val pcode = c.u8()
             val state = c.u8()
             val crc = c.u32()
-            c.u8()
+            val physicalMaterial = c.u8() and PhysicalMaterial.MASK
             val clickAction = c.u8() // material, click action
             val scale = Vec3(c.f32(), c.f32(), c.f32())
             val pos = Vec3(c.f32(), c.f32(), c.f32())
@@ -288,7 +288,7 @@ object ObjectDecoder {
                 }
             }
             return SimObject(
-                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, treeSpecies = treeSpecies, clickAction = clickAction, scale = scale, position = pos, rotation = rot.normalized(),
+                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, treeSpecies = treeSpecies, physicalMaterial = physicalMaterial, clickAction = clickAction, scale = scale, position = pos, rotation = rot.normalized(),
                 angularVelocity = angVel,
                 params = PrimParams(
                     pathCurve, profileCurve, pathBegin * CUT, (50000 - pathEnd) * CUT,
