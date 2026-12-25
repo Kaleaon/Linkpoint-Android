@@ -5048,7 +5048,17 @@ class LookTokenAndControlContractTest {
                 assertEquals(0.dp, da.cameraHud.panelRadius)
                 assertEquals(0.dp, da.cameraHud.buttonRadius)
                 assertEquals(0.dp, da.sweep.titleCapRadius)
+                assertFalse("${palette.key} Swiss windowChrome.shadow must be disabled", da.windowChrome.shadow.enabled)
+                assertFalse("${palette.key} Swiss menuBar.dropdownShadow must be disabled", da.menuBar.dropdownShadow.enabled)
+                assertFalse("${palette.key} Swiss cameraHud.shadow must be disabled", da.cameraHud.shadow.enabled)
                 assertFalse("${palette.key} Swiss sweep.showElbowBar must remain false", da.sweep.showElbowBar)
+
+                val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
+                    desktopAdaptation = da,
+                    flatOverlayChrome = resolvedLook.flatOverlayChrome,
+                )
+                assertEquals("${palette.key} Swiss menuBar dropdownShadow must be NONE", DesktopShadowSpec.NONE, menuBarChrome.dropdownShadow)
+                assertEquals("${palette.key} Swiss menuBar dropdownShadowElevation must be 0.dp", 0.dp, menuBarChrome.dropdownShadowElevation)
 
                 for (isActive in listOf(true, false)) {
                     for (isShaded in listOf(true, false)) {
