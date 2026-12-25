@@ -1546,6 +1546,8 @@ internal class ViewerSessionGroupNotecardHandler(
     fun applyTransitionReconcileOutcome(outcome: AttachmentStateReconciler.TransitionReconcileResult) {
         with(session) {
             if (!outcome.completed) return
+            val completedEpoch = outcome.completedEpoch ?: return
+            if (!attachmentStateReconciler.isCurrentCompletedTransition(completedEpoch)) return
             regionTransitionReconcileJob.getAndSet(null)?.cancel()
             if (outcome.rlvaReleaseIds.isNotEmpty()) {
                 for (id in outcome.rlvaReleaseIds) {
@@ -1556,31 +1558,10 @@ internal class ViewerSessionGroupNotecardHandler(
                     _rlvaVisionSphere.value = rlva.visionSphereState()
                 }
             }
-            if (outcome.cofRemovalItemIds.isNotEmpty() && canMutateCofFromSimulatorLifecycle()) {
-                val cofId = currentOutfitFolderId()
-                if (cofId != null) {
-                    val inv = _inventory.value
-                    val cofLoaded = cofId in inv.loaded
-                    val visited = HashSet<UUID>()
-                    val cofIdsToRemove = LinkedHashSet<UUID>()
-                    for (itemId in outcome.cofRemovalItemIds) {
-                        if (itemId in visited) continue
-                        val expanded = expandAttachmentItemIds(setOf(itemId))
-                        visited.addAll(expanded)
-                        val alreadyRemovedOptimistically = expanded.any {
-                            attachmentStateReconciler.consumeOptimisticCofRemoval(it)
-                        }
-                        if (!alreadyRemovedOptimistically && (!cofLoaded || expanded.any { isItemLinkedInCof(cofId, it) })) {
-                            cofIdsToRemove.addAll(expanded)
-                        }
-                    }
-                    if (cofIdsToRemove.isNotEmpty()) {
-                        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                            val _ = cofCoordinator.removeLinksMatching(cofId, cofIdsToRemove)
-                        }
-                    }
-                }
-            }
+            // Keep deferred COF links intact. A transition result is not an authorization to
+            // delete later: queued mutation, COF fetch, AIS retries and UDP fallback can cross
+            // a reattach or session handoff. Only explicit/current-region detach paths may
+            // mutate COF until an end-to-end guarded deletion lease is available.
         }
     }
 
@@ -1653,6 +1634,7 @@ internal class ViewerSessionGroupNotecardHandler(
                     }
 
                     is SceneStore.AttachmentLifecycleEvent.Detached -> {
+                        if (!canProcessLifecycle || !canProcessSimulatorAttachmentLifecycle()) continue
                         if (event.isTemporary) {
                             val stillWornBySelf = event.fullId?.let { fullId ->
                                 scene.findByFullId(fullId)?.let { it.parentId == ownerLocalId && it.attachmentPoint > 0 }
@@ -1675,7 +1657,6 @@ internal class ViewerSessionGroupNotecardHandler(
                             rlvaChanged = true
                             continue
                         }
-                        if (!canProcessLifecycle) continue
                         val attachItemId = event.attachItemId ?: continue
                         val stillWornBySelf = scene.findByAttachItemId(attachItemId, ownerLocalId = ownerLocalId)?.let {
                             it.parentId == ownerLocalId && it.attachmentPoint > 0

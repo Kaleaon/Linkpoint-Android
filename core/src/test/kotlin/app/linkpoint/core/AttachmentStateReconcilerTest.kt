@@ -25,13 +25,11 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -2590,7 +2588,7 @@ class AttachmentStateReconcilerTest {
     }
 
     @Test
-    fun `scripted detach after confirmation during active region transition prunes worn state releases RLVa locks and deletes COF link at finalization`() = runBlocking {
+    fun `scripted detach after confirmation during active region transition prunes worn state and releases locks but preserves COF links`() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val detachedItemId = UUID.randomUUID()
@@ -2607,7 +2605,6 @@ class AttachmentStateReconcilerTest {
         val detachedChildLocalId = 202L
         val keptRootLocalId = 203L
         val deletedCofItemIds = CopyOnWriteArrayList<UUID>()
-        val deletedDetachedLink = CompletableDeferred<UUID>()
 
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
@@ -2638,9 +2635,6 @@ class AttachmentStateReconcilerTest {
                 method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                     val itemId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
                     deletedCofItemIds += itemId
-                    if (itemId == detachedCofLinkId) {
-                        val _ = deletedDetachedLink.complete(itemId)
-                    }
                     HttpResponse(200, ByteArray(0))
                 }
 
@@ -2801,11 +2795,52 @@ class AttachmentStateReconcilerTest {
                     val _ = session.rlvaRestrictions.awaitState(what = "detached item root and child RLVa locks released at finalization") {
                         session.rlva.canFly() && session.rlva.canTeleportLandmark()
                     }
-                    val deletedId = withTimeout(5_000L) { deletedDetachedLink.await() }
-                    assertEquals(detachedCofLinkId, deletedId)
-                    assertFalse("Kept item COF link must not be deleted", keptCofLinkId in deletedCofItemIds)
+                    // Wait for a later simulator event, then cross the COF mutation lock
+                    // so any earlier queued cleanup would have completed before assertions.
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullObjectUpdate(
+                                localId = sentinelLocalId + 1,
+                                fullId = UUID.randomUUID(),
+                                parentId = 0L,
+                                stateByte = 0,
+                                nameValue = "",
+                                pcode = PCode.PRIM,
+                            ),
+                            true,
+                        ),
+                    )
+                    session.scene.awaitSceneValue(what = "packet after transition finalization") {
+                        if (it.get(sentinelLocalId + 1) != null) Unit else null
+                    }
+                    val _ = session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
+                    assertTrue("Transition must not delete either COF link: $deletedCofItemIds", deletedCofItemIds.isEmpty())
+                    assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == detachedCofLinkId })
+                    assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == keptCofLinkId })
                     assertFalse("Detached item must not remain worn", detachedItemId in session.wornAttachmentIds.value)
                     assertTrue("Kept item must remain worn", keptItemId in session.wornAttachmentIds.value)
+
+                    // A legitimate reattach after finalization must keep its original COF link.
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAttachmentUpdate(
+                                localId = detachedRootLocalId,
+                                fullId = UUID.randomUUID(),
+                                parentId = selfLocalId,
+                                stateByte = encodeAttachmentState(5),
+                                nameValue = "AttachItemID STRING RW SV $detachedItemId",
+                            ),
+                            true,
+                        ),
+                    )
+                    val _ = session.wornAttachmentIds.awaitState(what = "detached item genuinely reattached") {
+                        detachedItemId in it && keptItemId in it
+                    }
+                    val _ = session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
+                    assertTrue(deletedCofItemIds.isEmpty())
+                    assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == detachedCofLinkId })
                 } finally {
                     session.logout()
                     scope.cancel()
@@ -2815,7 +2850,7 @@ class AttachmentStateReconcilerTest {
     }
 
     @Test
-    fun `reconciler deferred transition detach clears on AvatarAppearance re-confirmation and only deletes COF for explicit detaches on timeout`() {
+    fun `reconciler deferred transition detach clears on AvatarAppearance re-confirmation and records only explicit detach candidates`() {
         val reconciler = AttachmentStateReconciler()
         val scene = SceneStore()
         val selfId = UUID.randomUUID()
@@ -2894,21 +2929,31 @@ class AttachmentStateReconcilerTest {
         assertFalse(reconfirmedItemId in result.prunedItemIds)
         assertFalse(reconfirmedRootFullId in result.rlvaReleaseIds)
         assertFalse(reconfirmedChildFullId in result.rlvaReleaseIds)
-        assertFalse(reconfirmedItemId in result.cofRemovalItemIds)
+        assertFalse(reconfirmedItemId in result.deferredCofRemovalCandidates)
 
-        // Explicitly detached item is pruned, releases root + child RLVa locks, and requests COF link removal.
+        // Explicitly detached item is pruned, releases root + child RLVa locks, and records a deferred candidate (not permission to mutate COF).
         assertFalse(detachedItemId in reconciler.wornAttachmentIds.value)
         assertTrue(detachedItemId in result.prunedItemIds)
         assertTrue(detachedItemId in result.rlvaReleaseIds)
         assertTrue(detachedRootFullId in result.rlvaReleaseIds)
         assertTrue(detachedChildFullId in result.rlvaReleaseIds)
-        assertTrue(detachedItemId in result.cofRemovalItemIds)
+        assertTrue(detachedItemId in result.deferredCofRemovalCandidates)
 
-        // Unconfirmed timeout item without explicit Detached event is pruned and releases RLVa locks, but does NOT delete COF link.
+        // Unconfirmed timeout item without explicit Detached event is pruned and releases RLVa locks, but is NOT a deferred COF removal candidate.
         assertFalse(unconfirmedTimeoutItemId in reconciler.wornAttachmentIds.value)
         assertTrue(unconfirmedTimeoutItemId in result.prunedItemIds)
         assertTrue(unconfirmedRootFullId in result.rlvaReleaseIds)
-        assertFalse(unconfirmedTimeoutItemId in result.cofRemovalItemIds)
+        assertFalse(unconfirmedTimeoutItemId in result.deferredCofRemovalCandidates)
+        assertEquals(epoch, result.completedEpoch)
+        assertTrue(reconciler.isCurrentCompletedTransition(epoch))
+
+        val newerEpoch = reconciler.beginRegionTransition(scene, selfId) { it }
+        assertFalse(reconciler.isCurrentCompletedTransition(epoch))
+        val newerResult = reconciler.onTransitionGraceTimeout(newerEpoch, scene, selfId) { it }
+        assertEquals(newerEpoch, newerResult.completedEpoch)
+        assertTrue(reconciler.isCurrentCompletedTransition(newerEpoch))
+        reconciler.clearAll()
+        assertFalse(reconciler.isCurrentCompletedTransition(newerEpoch))
     }
 
     // ---- Test helpers ------------------------------------------------------------------------------
