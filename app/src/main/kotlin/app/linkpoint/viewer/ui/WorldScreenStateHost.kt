@@ -54,6 +54,7 @@ import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryTrimTier
@@ -120,15 +121,26 @@ import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal data class SpatialPinEditorDraft(
+    val existingPin: SpatialPin?,
+    val regionName: String,
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val gridKey: String,
+)
 
 /** Top-level render engine and audio host flows collected by [WorldScreen]. */
 internal data class WorldEngineHostState(
@@ -332,6 +344,31 @@ internal class WorldScreenState(
     var visualLensTarget by mutableStateOf<VisualLensSessionTarget?>(null)
     var inspectAvatarAttachmentsTarget by mutableStateOf<InspectAvatarAttachmentsTarget?>(null)
     var arSpatialInspectorSubject by mutableStateOf<ArSpatialInspectorSubject?>(null)
+    var activeRegionSpatialPins by mutableStateOf<List<SpatialPin>>(emptyList())
+    var inspectedSpatialPinId by mutableStateOf<UUID?>(null)
+    var editorSpatialPinDraft by mutableStateOf<SpatialPinEditorDraft?>(null)
+
+    fun openInspectSpatialPin(pinId: UUID) {
+        selectedPick = null
+        editorSpatialPinDraft = null
+        inspectedSpatialPinId = pinId
+    }
+
+    fun openDropSpatialPinAt(x: Float, y: Float, z: Float) {
+        val regionName = host.session.region.value?.name?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        selectedPick = null
+        inspectedSpatialPinId = null
+        activeTool = ActiveWorldTool.NONE
+        editorSpatialPinDraft = SpatialPinEditorDraft(
+            existingPin = null,
+            regionName = regionName,
+            x = x,
+            y = y,
+            z = z,
+            gridKey = host.activeSpatialPinGridKey(),
+        )
+    }
+
     var quickBuyTarget by mutableStateOf<PickHit?>(null)
     var buildStudioTarget by mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null)
     var selectedScriptDebugObjectId by mutableStateOf<UUID?>(null)
@@ -694,6 +731,8 @@ internal class WorldScreenState(
         visualLensTarget != null ||
         inspectAvatarAttachmentsTarget != null ||
         arSpatialInspectorSubject != null ||
+        inspectedSpatialPinId != null ||
+        editorSpatialPinDraft != null ||
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
@@ -2024,6 +2063,28 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
     LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
+    val spatialPinRevision by host.spatialPinStore.revision.collectAsStateWithLifecycle()
+    val activeRegionName = host.session.region.value?.name?.trim().orEmpty()
+    val activePinAccountScope = host.activeSpatialPinAccountScope()
+    val activePinGridKey = host.activeSpatialPinGridKey()
+    LaunchedEffect(renderer, activePinAccountScope, activePinGridKey, activeRegionName, spatialPinRevision) {
+        val pins = if (activeRegionName.isEmpty()) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.IO) {
+                host.spatialPinStore.loadPinsForRegion(
+                    accountScope = activePinAccountScope,
+                    regionName = activeRegionName,
+                )
+            }
+        }
+        activeRegionSpatialPins = pins
+        renderer.spatialPins = pins
+        host.updateMiniMapRegionPins(pins)
+    }
+    LaunchedEffect(renderer, privacyShield.isActive) {
+        renderer.showSpatialPinLabels = !privacyShield.isActive
+    }
     val griefPanicShield by host.griefPanicShieldState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer) { renderer.setGriefGuard(host.griefGuard) }
     LaunchedEffect(renderer, griefPanicShield.active) { renderer.setGriefPanicShieldActive(griefPanicShield.active) }

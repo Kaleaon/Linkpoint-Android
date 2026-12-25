@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
@@ -444,6 +446,96 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         trimEventFlow = host.buildStudioTrimEvent,
                         registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
                         unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
+                    )
+                }
+                val inspectedPin = inspectedSpatialPinId?.let { id ->
+                    activeRegionSpatialPins.firstOrNull { it.id == id }
+                }
+                if (inspectedPin != null) {
+                    val clipboard = LocalClipboard.current
+                    val slurlCopiedMsg = stringResource(R.string.spatial_pin_slurl_copied)
+                    val packCopiedMsg = stringResource(R.string.spatial_pin_pack_copied)
+                    val sharePinTitle = stringResource(R.string.spatial_pin_share_pin)
+                    val exportPackTitle = stringResource(R.string.spatial_pin_export_pack)
+                    SpatialPinDetailSheet(
+                        pin = inspectedPin,
+                        regionPinCount = activeRegionSpatialPins.size,
+                        onSetWaypoint = { pin ->
+                            inspectedSpatialPinId = null
+                            val _ = host.startWalkToWaypoint(pin.x, pin.y, pin.z, label = pin.title)
+                            val snackbar = worldSnackbarHost
+                            if (snackbar != null) {
+                                val msg = ctx.getString(R.string.spatial_pin_waypoint_set, pin.title)
+                                scope.launch { val _ = snackbar.showSnackbar(msg) }
+                            }
+                        },
+                        onSharePin = { pin ->
+                            val slurl = SlurlParser.buildSpatialPinSlurl(pin)
+                            if (slurl.isNotBlank()) {
+                                scope.launch {
+                                    copySpatialPinSlurlToClipboard(clipboard, sharePinTitle, slurl)
+                                    val snackbar = worldSnackbarHost
+                                    if (snackbar != null) {
+                                        val _ = snackbar.showSnackbar(slurlCopiedMsg)
+                                    }
+                                }
+                                shareSpatialPinSlurl(ctx, slurl, sharePinTitle)
+                            }
+                        },
+                        onExportRegionPack = {
+                            val packSlurl = SlurlParser.buildSpatialPinPackSlurl(
+                                regionName = inspectedPin.regionName,
+                                pins = activeRegionSpatialPins,
+                                packTitle = inspectedPin.regionName,
+                            )
+                            if (packSlurl != null) {
+                                scope.launch {
+                                    copySpatialPinSlurlToClipboard(clipboard, exportPackTitle, packSlurl)
+                                    val snackbar = worldSnackbarHost
+                                    if (snackbar != null) {
+                                        val _ = snackbar.showSnackbar(packCopiedMsg)
+                                    }
+                                }
+                                shareSpatialPinSlurl(ctx, packSlurl, exportPackTitle)
+                            }
+                        },
+                        onEdit = { pin ->
+                            inspectedSpatialPinId = null
+                            editorSpatialPinDraft = SpatialPinEditorDraft(
+                                existingPin = pin,
+                                regionName = pin.regionName,
+                                x = pin.x,
+                                y = pin.y,
+                                z = pin.z,
+                                gridKey = pin.gridScope,
+                            )
+                        },
+                        onDelete = { pin ->
+                            inspectedSpatialPinId = null
+                            val accountScope = host.activeSpatialPinAccountScope()
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val _ = host.spatialPinStore.deletePin(accountScope, pin.id)
+                            }
+                        },
+                        onDismiss = { inspectedSpatialPinId = null },
+                    )
+                }
+                editorSpatialPinDraft?.let { draft ->
+                    SpatialPinEditorSheet(
+                        existingPin = draft.existingPin,
+                        regionName = draft.regionName,
+                        x = draft.x,
+                        y = draft.y,
+                        z = draft.z,
+                        gridKey = draft.gridKey,
+                        onSave = { saved ->
+                            editorSpatialPinDraft = null
+                            val accountScope = host.activeSpatialPinAccountScope()
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val _ = host.spatialPinStore.upsertPin(accountScope, saved)
+                            }
+                        },
+                        onDismiss = { editorSpatialPinDraft = null },
                     )
                 }
                 quickBuyTarget?.let { rawBuyHit ->
@@ -1667,6 +1759,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     onOpenWorldMap = {
                                         activeTool = ActiveWorldTool.NONE
                                         onOpenWorldMap()
+                                    },
+                                    onDropSpatialPin = {
+                                        val pos = host.session.agentPosition.value
+                                        openDropSpatialPinAt(pos?.x ?: 128f, pos?.y ?: 128f, pos?.z ?: 25f)
                                     },
                                     onToggleMiniMap = {
                                         val enable = !miniMapState.visible
