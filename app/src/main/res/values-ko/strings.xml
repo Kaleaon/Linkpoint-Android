@@ -8760,6 +8760,9 @@
     <string name="shell_more_username_id_or_address">사용자 이름, ID 또는 주소</string>
     <string name="shell_more_visual_game_controller_key_mapping">시각적 게임 컨트롤러 및 키 매핑 (SL 기본값)</string>
     <string name="shell_more_where_region_slurl">(반사/SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="other">주변 %1$s명</item>
+    </plurals>
     <string name="shell_notification_badge_new">신규</string>
     <string name="shell_notification_bell_do_not_disturb_cd">방해 금지 켜짐</string>
     <string name="shell_notification_bell_security_warning_cd">보안 경고 대기 중</string>
@@ -9019,6 +9022,7 @@
     <string name="shell_update_up_to_date">최신 버전에 있습니다 — v%1$s</string>
     <string name="shell_wear_snapshot_save_failed">휴대폰에 스냅샷을 저장할 수 없습니다</string>
     <string name="shell_wear_snapshot_viewport_inactive">스냅샷을 캡처하려면 휴대폰에서 3D 보기를 여세요</string>
+    <string name="shortcut_fallback_favorite_landmark">즐겨찾기 랜드마크</string>
     <string name="shortcut_run_routine_long">루틴 실행: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>
@@ -10955,6 +10959,8 @@
         <item quantity="other">%1$s에서 전달됨(항목 %2$d개).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s 상자를 인벤토리로 반환했습니다.</string>
+    <string name="unpack_fallback_item">포장 해제된 항목</string>
+    <string name="unpack_fallback_object">포장 해제된 오브젝트</string>
     <plurals name="unpack_item_count">
         <item quantity="other">항목 %1$d개</item>
     </plurals>
@@ -13548,6 +13554,7 @@
     <string name="world_map_enter_valid_destination">유효한 리전 이름, Region/x/y/z 또는 SLurl을 입력하세요</string>
     <string name="world_map_find">찾기</string>
     <string name="world_map_friend_dismiss">닫기</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · 그리드 %4$s, %5$s</string>
     <string name="world_map_friend_locating">지도에 %1$s 찾기 …</string>
     <string name="world_map_friend_refresh">지원하다</string>
     <string name="world_map_friend_teleport">%1$s에 텔레포트</string>

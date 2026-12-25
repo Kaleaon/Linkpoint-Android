@@ -9271,6 +9271,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_more_username_id_or_address">Nom d\'utilisateur, id ou adresse</string>
     <string name="shell_more_visual_game_controller_key_mapping">Contrôleur de jeu visuel et cartographie des clés (SL par défaut)</string>
     <string name="shell_more_where_region_slurl">Où (région / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s à proximité</item>
+        <item quantity="many">%1$s à proximité</item>
+        <item quantity="other">%1$s à proximité</item>
+    </plurals>
     <string name="shell_notification_badge_new">NOUVEAU</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Ne pas déranger activé</string>
     <string name="shell_notification_bell_security_warning_cd">avertissement de sécurité en attente</string>
@@ -9550,6 +9555,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_update_up_to_date">Vous êtes sur la dernière version — v%1$s</string>
     <string name="shell_wear_snapshot_save_failed">Impossible d’enregistrer la capture sur le téléphone</string>
     <string name="shell_wear_snapshot_viewport_inactive">Ouvrez la vue 3D sur votre téléphone pour capturer une image</string>
+    <string name="shortcut_fallback_favorite_landmark">Repère favori</string>
     <string name="shortcut_run_routine_long">Exécuter la routine : %1$s</string>
     <string name="shortcut_switch_account_long">Passer à %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Téléporter à la maison</string>
@@ -11604,6 +11610,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">Livré par %1$s (%2$d éléments).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Boîte renvoyée dans l\'inventaire.</string>
+    <string name="unpack_fallback_item">Élément déballé</string>
+    <string name="unpack_fallback_object">Objet déballé</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d élément</item>
         <item quantity="many">%1$d éléments</item>
@@ -14441,6 +14449,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_map_enter_valid_destination">Saisissez un nom de région valide, Région/x/y/z ou une SLurl</string>
     <string name="world_map_find">Rechercher</string>
     <string name="world_map_friend_dismiss">Rejeter</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · grille %4$s, %5$s</string>
     <string name="world_map_friend_locating">Localiser %1$s sur la carte…</string>
     <string name="world_map_friend_refresh">Rafraîchir</string>
     <string name="world_map_friend_teleport">Téléporter vers %1$s</string>

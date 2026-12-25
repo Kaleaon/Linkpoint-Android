@@ -9271,6 +9271,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nombre de usuario, id o dirección</string>
     <string name="shell_more_visual_game_controller_key_mapping">Mando visual y asignación de teclas (predeterminados de SL)</string>
     <string name="shell_more_where_region_slurl">Donde (región / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s cerca</item>
+        <item quantity="many">%1$s cerca</item>
+        <item quantity="other">%1$s cerca</item>
+    </plurals>
     <string name="shell_notification_badge_new">NUEVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">No molestar activado</string>
     <string name="shell_notification_bell_security_warning_cd">advertencia de seguridad pendiente</string>
@@ -9550,6 +9555,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_up_to_date">Estás en la última versión - v%1$s</string>
     <string name="shell_wear_snapshot_save_failed">No se pudo guardar la captura en el teléfono</string>
     <string name="shell_wear_snapshot_viewport_inactive">Abre la vista 3D en tu teléfono para capturar una imagen</string>
+    <string name="shortcut_fallback_favorite_landmark">Hito favorito</string>
     <string name="shortcut_run_routine_long">Ejecutar rutina: %1$s</string>
     <string name="shortcut_switch_account_long">Cambiar a %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teletransporte a casa</string>
@@ -11604,6 +11610,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Entregado por %1$s (%2$d objetos).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Caja devuelta al inventario.</string>
+    <string name="unpack_fallback_item">Elemento desempaquetado</string>
+    <string name="unpack_fallback_object">Objeto desempaquetado</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d objeto</item>
         <item quantity="many">%1$d objetos</item>
@@ -14441,6 +14449,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_enter_valid_destination">Introduce un nombre de región válido, Región/x/y/z o SLurl</string>
     <string name="world_map_find">Encontrar</string>
     <string name="world_map_friend_dismiss">Sueldo</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · cuadrícula %4$s, %5$s</string>
     <string name="world_map_friend_locating">Locating %1$s en el mapa…</string>
     <string name="world_map_friend_refresh">Actualizar</string>
     <string name="world_map_friend_teleport">Teleport a %1$s</string>

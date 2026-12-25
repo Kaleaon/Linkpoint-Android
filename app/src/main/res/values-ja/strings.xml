@@ -8760,6 +8760,9 @@
     <string name="shell_more_username_id_or_address">ユーザー名、ID、アドレス</string>
     <string name="shell_more_visual_game_controller_key_mapping">ビジュアルゲームコントローラー&amp;キーマッピング(SLデフォルト)</string>
     <string name="shell_more_where_region_slurl">どこ (region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="other">近くに %1$s 人</item>
+    </plurals>
     <string name="shell_notification_badge_new">新着</string>
     <string name="shell_notification_bell_do_not_disturb_cd">おやすみモード有効</string>
     <string name="shell_notification_bell_security_warning_cd">セキュリティ警告が保留中</string>
@@ -9019,6 +9022,7 @@
     <string name="shell_update_up_to_date">最新バージョン - v%1$s</string>
     <string name="shell_wear_snapshot_save_failed">電話にスナップショットを保存できませんでした</string>
     <string name="shell_wear_snapshot_viewport_inactive">スナップショットを撮影するには電話で3Dビューを開いてください</string>
+    <string name="shortcut_fallback_favorite_landmark">お気に入りのランドマーク</string>
     <string name="shortcut_run_routine_long">ルーチンを実行: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s（%2$s）に切り替え</string>
     <string name="shortcut_teleport_home_long">ホームへテレポート</string>
@@ -10955,6 +10959,8 @@
         <item quantity="other">%1$sから配達されました（%2$d件）。</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s ボックスをインベントリへ戻しました。</string>
+    <string name="unpack_fallback_item">展開済みアイテム</string>
+    <string name="unpack_fallback_object">展開済みオブジェクト</string>
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d件のアイテム</item>
     </plurals>
@@ -13548,6 +13554,7 @@
     <string name="world_map_enter_valid_destination">有効なリージョン名、Region/x/y/z、または SLurl を入力してください</string>
     <string name="world_map_find">探す</string>
     <string name="world_map_friend_dismiss">免責事項</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · グリッド %4$s, %5$s</string>
     <string name="world_map_friend_locating">地図上の%1$sを見つける…</string>
     <string name="world_map_friend_refresh">リフレッシュ</string>
     <string name="world_map_friend_teleport">%1$sへの通信</string>

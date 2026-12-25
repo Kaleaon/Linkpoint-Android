@@ -9054,6 +9054,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Username, id or address</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
     <string name="shell_more_where_region_slurl">Where (region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s nearby</item>
+        <item quantity="other">%1$s nearby</item>
+    </plurals>
     <string name="shell_notification_badge_new">NEW</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Do Not Disturb enabled</string>
     <string name="shell_notification_bell_security_warning_cd">security warning pending</string>
@@ -9328,6 +9332,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
     <string name="shell_wear_snapshot_save_failed">Could not save snapshot on phone</string>
     <string name="shell_wear_snapshot_viewport_inactive">Open the 3D view on your phone to capture a snapshot</string>
+    <string name="shortcut_fallback_favorite_landmark">Favorite Landmark</string>
     <string name="shortcut_run_routine_long">Run routine: %1$s</string>
     <string name="shortcut_switch_account_long">Switch to %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleport Home</string>
@@ -11330,6 +11335,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Delivered from %1$s (%2$d items).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Box returned to Inventory.</string>
+    <string name="unpack_fallback_item">Unpacked Item</string>
+    <string name="unpack_fallback_object">Unpacked Object</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
@@ -14064,6 +14071,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_enter_valid_destination">Enter a valid region name, Region/x/y/z, or SLurl</string>
     <string name="world_map_find">Find</string>
     <string name="world_map_friend_dismiss">Dismiss</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · grid %4$s, %5$s</string>
     <string name="world_map_friend_locating">Locating %1$s on map…</string>
     <string name="world_map_friend_refresh">Refresh</string>
     <string name="world_map_friend_teleport">Teleport to %1$s</string>

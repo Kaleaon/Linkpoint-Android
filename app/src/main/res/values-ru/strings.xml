@@ -9528,6 +9528,12 @@
     <string name="shell_more_username_id_or_address">Имя пользователя, ID или адрес</string>
     <string name="shell_more_visual_game_controller_key_mapping">Визуальная раскладка геймпада и клавиш (по умолчанию SL)</string>
     <string name="shell_more_where_region_slurl">Где (регион / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s рядом</item>
+        <item quantity="few">%1$s рядом</item>
+        <item quantity="many">%1$s рядом</item>
+        <item quantity="other">%1$s рядом</item>
+    </plurals>
     <string name="shell_notification_badge_new">НОВОЕ</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Не беспокоить включён</string>
     <string name="shell_notification_bell_security_warning_cd">ожидает предупреждение безопасности</string>
@@ -9817,6 +9823,7 @@
     <string name="shell_update_up_to_date">У вас последняя версия — v%1$s</string>
     <string name="shell_wear_snapshot_save_failed">Не удалось сохранить снимок на телефоне</string>
     <string name="shell_wear_snapshot_viewport_inactive">Откройте 3D-вид на телефоне, чтобы сделать снимок</string>
+    <string name="shortcut_fallback_favorite_landmark">Избранная закладка</string>
     <string name="shortcut_run_routine_long">Запустить сценарий: %1$s</string>
     <string name="shortcut_switch_account_long">Переключиться на %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Телепорт домой</string>
@@ -11930,6 +11937,8 @@
         <item quantity="other">Доставлено от %1$s (%2$d объекта).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Коробка возвращена в инвентарь.</string>
+    <string name="unpack_fallback_item">Распакованный предмет</string>
+    <string name="unpack_fallback_object">Распакованный объект</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d объект</item>
         <item quantity="few">%1$d объекта</item>
@@ -14889,6 +14898,7 @@
     <string name="world_map_enter_valid_destination">Введите корректное имя региона, Region/x/y/z или SLurl</string>
     <string name="world_map_find">Найти</string>
     <string name="world_map_friend_dismiss">Закрыть</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · сетка %4$s, %5$s</string>
     <string name="world_map_friend_locating">Поиск %1$s на карте…</string>
     <string name="world_map_friend_refresh">Обновить</string>
     <string name="world_map_friend_teleport">Телепорт к %1$s</string>

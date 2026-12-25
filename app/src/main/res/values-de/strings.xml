@@ -9016,6 +9016,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Benutzername, ID oder Adresse</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visuelle Controller- &amp; Tastenbelegung (SL-Standard)</string>
     <string name="shell_more_where_region_slurl">Wo (Region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s in der Nähe</item>
+        <item quantity="other">%1$s in der Nähe</item>
+    </plurals>
     <string name="shell_notification_badge_new">NEU</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Nicht stören aktiviert</string>
     <string name="shell_notification_bell_security_warning_cd">Sicherheitswarnung ausstehend</string>
@@ -9285,6 +9289,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_up_to_date">Sie sind auf der neuesten Version - v%1$s</string>
     <string name="shell_wear_snapshot_save_failed">Snapshot konnte auf dem Telefon nicht gespeichert werden</string>
     <string name="shell_wear_snapshot_viewport_inactive">Öffne die 3D-Ansicht auf deinem Telefon, um einen Snapshot aufzunehmen</string>
+    <string name="shortcut_fallback_favorite_landmark">Favoriten-Landmarke</string>
     <string name="shortcut_run_routine_long">Routine ausführen: %1$s</string>
     <string name="shortcut_switch_account_long">Zu %1$s (%2$s) wechseln</string>
     <string name="shortcut_teleport_home_long">Nach Hause teleportieren</string>
@@ -11280,6 +11285,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Geliefert von %1$s (%2$d Objekte).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Box wurde ins Inventar zurückgegeben.</string>
+    <string name="unpack_fallback_item">Entpacktes Objekt</string>
+    <string name="unpack_fallback_object">Entpackter Gegenstand</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d Objekt</item>
         <item quantity="other">%1$d Objekte</item>
@@ -13995,6 +14002,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_enter_valid_destination">Gültigen Regionsnamen, Region/x/y/z oder SLurl eingeben</string>
     <string name="world_map_find">Finde</string>
     <string name="world_map_friend_dismiss">Entlassung</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · Raster %4$s, %5$s</string>
     <string name="world_map_friend_locating">%1$s auf der Karte finden…</string>
     <string name="world_map_friend_refresh">Erfrischend</string>
     <string name="world_map_friend_teleport">Teleportieren nach %1$s</string>
