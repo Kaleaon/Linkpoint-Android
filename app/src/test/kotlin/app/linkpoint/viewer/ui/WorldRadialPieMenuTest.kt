@@ -465,13 +465,15 @@ class WorldRadialPieMenuTest {
                 val look = LookResolver.resolve(pack, cs, extra, highContrast = true)
                 val colors = resolveRadialPieSliceColors(cs, extra, look, true, highContrast = true)
                 val activeRatio = ColorContrast.contrastRatio(
-                    colors.activeText, colors.activeFill.copy(alpha = 1f),
+                    colors.activeText,
+                    colors.activeFill.copy(alpha = 1f),
                 )
                 if (activeRatio < 7.0 - 0.01) {
                     failures += "${pack.key}/${palette.key} gloss activeText=${"%.2f".format(activeRatio)}:1 < 7.0:1"
                 }
                 val inactiveRatio = ColorContrast.contrastRatio(
-                    colors.inactiveText, colors.inactiveFill.copy(alpha = 1f),
+                    colors.inactiveText,
+                    colors.inactiveFill.copy(alpha = 1f),
                 )
                 if (inactiveRatio < 7.0 - 0.01) {
                     failures += "${pack.key}/${palette.key} gloss inactiveText=${"%.2f".format(inactiveRatio)}:1 < 7.0:1"
@@ -479,7 +481,11 @@ class WorldRadialPieMenuTest {
             }
         }
         for (paletteKey in listOf(
-            "pipboy_green", "pipboy_amber", "pipboy_blue", "pipboy_white", "pipboy_manual",
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
         )) {
             val palette = Palettes.byKey(paletteKey)
             val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
