@@ -48,7 +48,8 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                         effectiveShowAvatarNameplates ||
                         effectiveShowChatBubbles ||
                         effectiveShowVoiceCaptionBubbles ||
-                        complexityXRayEnabled
+                        complexityXRayEnabled ||
+                        (!privacyShield.isActive && activeRegionSpatialPins.isNotEmpty())
                     ),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
@@ -58,6 +59,9 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             onSelectXRayAvatar = { label ->
                 resolveXRayAvatarPickHit(host.session.scene, label)?.let { openPick(it, preferRadial = false) }
             },
+            showSpatialPins = !privacyShield.isActive,
+            selectedSpatialPinId = inspectedSpatialPinId,
+            onSelectSpatialPin = { pinId -> openInspectSpatialPin(pinId) },
         )
 
         ProjectedLookAtCrosshairOverlay(
