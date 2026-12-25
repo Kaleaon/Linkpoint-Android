@@ -288,15 +288,7 @@ internal class ViewerSessionInventoryMutationHandler(
                     effective.personalSystemFolderId(48)
                 }
                 val cofItems = cofId?.let { effective.items[it] }.orEmpty()
-                var activeBaseOutfitId: UUID? = null
-                for (item in cofItems) {
-                    if (item.assetType != AT_LINK_FOLDER) continue
-                    val resolvedFolderId = effective.resolveLinkedFolderId(item)
-                    if (resolvedFolderId != null) {
-                        activeBaseOutfitId = resolvedFolderId
-                        break
-                    }
-                }
+                val activeBaseOutfitId = effective.activeBaseOutfitFolderId(cofId)
                 val activeOutfitTitle =
                     activeBaseOutfitId?.let { effective.folders[it]?.name?.trim() }?.takeIf { it.isNotEmpty() }
                 val savedOutfitFolders = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
