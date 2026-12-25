@@ -11,20 +11,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 
+@Immutable
 internal data class ThemedInlineStatusBannerColors(
     val containerColor: Color,
     val borderColor: Color,
@@ -67,6 +72,43 @@ internal fun resolveThemedInlineStatusBannerColors(
     )
 }
 
+@Immutable
+internal data class ThemedInlineStatusBannerStyle(
+    val role: ThemedSurfaceRole,
+    val shape: Shape,
+    val containerColor: Color,
+    val borderColor: Color,
+    val contentColor: Color,
+    val iconTint: Color,
+)
+
+internal fun resolveThemedInlineStatusBannerStyle(
+    tone: StatusBadgeTone,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    linkpointColors: LinkpointColors,
+): ThemedInlineStatusBannerStyle {
+    val colors = resolveThemedInlineStatusBannerColors(
+        tone = tone,
+        cs = colorScheme,
+        lp = linkpointColors,
+    )
+    val iconTint = when (tone) {
+        StatusBadgeTone.WARNING -> linkpointColors.warn
+        StatusBadgeTone.POSITIVE -> linkpointColors.ok
+        else -> colors.contentColor
+    }
+    val isRuleCard = look.look.card == CardStyle.RULE
+    return ThemedInlineStatusBannerStyle(
+        role = if (isRuleCard) ThemedSurfaceRole.CARD else ThemedSurfaceRole.TILE,
+        shape = if (isRuleCard) look.cardShape else look.tileShape,
+        containerColor = colors.containerColor,
+        borderColor = colors.borderColor,
+        contentColor = colors.contentColor,
+        iconTint = iconTint,
+    )
+}
+
 /**
  * Shared theme-aware inline status banner applying [Modifier.linkpointAssertiveAlert]
  * (`LiveRegionMode.Assertive`, default when [tone] is [StatusBadgeTone.ERROR]) or
@@ -92,16 +134,12 @@ fun ThemedInlineStatusBanner(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
-    val (containerColor, borderColor, contentColor) = resolveThemedInlineStatusBannerColors(
+    val bannerStyle = resolveThemedInlineStatusBannerStyle(
         tone = tone,
-        cs = cs,
-        lp = lp,
+        look = look,
+        colorScheme = cs,
+        linkpointColors = lp,
     )
-    val iconTint = when (tone) {
-        StatusBadgeTone.WARNING -> lp.warn
-        StatusBadgeTone.POSITIVE -> lp.ok
-        else -> contentColor
-    }
     val verticalPad = if (trailingAction != null && bottomAction == null) 6.dp else 10.dp
     val liveRegionModifier = when (liveRegionMode) {
         LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(mergeDescendants = true)
@@ -109,10 +147,10 @@ fun ThemedInlineStatusBanner(
     }
 
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.tileShape,
-        containerColor = containerColor,
-        borderColor = borderColor,
+        role = bannerStyle.role,
+        shape = bannerStyle.shape,
+        containerColor = bannerStyle.containerColor,
+        borderColor = bannerStyle.borderColor,
         modifier = modifier
             .fillMaxWidth()
             .then(liveRegionModifier),
@@ -132,14 +170,14 @@ fun ThemedInlineStatusBanner(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = iconTint,
+                        tint = bannerStyle.iconTint,
                         modifier = Modifier.size(18.dp),
                     )
                 }
                 Text(
                     text = message,
                     style = textStyle,
-                    color = contentColor,
+                    color = bannerStyle.contentColor,
                     modifier = Modifier.weight(1f),
                 )
                 trailingAction?.invoke()

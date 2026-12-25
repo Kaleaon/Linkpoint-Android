@@ -643,4 +643,33 @@ class TryOnSandboxControllerTest {
         controller.clear()
         assertNull(controller.handoff.value)
     }
+
+    @Test
+    fun showHandoffErrorKeepsActiveHandoffOpenAndSurfacesMessage() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val controller = TryOnSandboxController(gateway)
+        val folderA = UUID.randomUUID()
+
+        val _ = controller.tryOnFolder(folderA, "Cyber Jacket Demo") { OutfitActionResult.Success(itemCount = 1) }
+        controller.keepAndFile()
+
+        val error = UiText.DynamicString("Protected folder cannot be moved")
+        controller.showHandoffError(error)
+
+        val keepHandoff = controller.handoff.value as? TryOnPostSessionHandoff.KeepAndFile
+        assertNotNull("KeepAndFile handoff must stay open on error", keepHandoff)
+        assertEquals(error, keepHandoff!!.errorMessage)
+
+        controller.showHandoffResult(
+            demoName = "Cyber Jacket Demo",
+            folderIds = listOf(folderA),
+            summary = UiText.DynamicString("Moved 1 folder"),
+            canUndo = true,
+            errorMessage = error,
+        )
+        val completed = controller.handoff.value as? TryOnPostSessionHandoff.ActionCompleted
+        assertNotNull(completed)
+        assertTrue(completed!!.canUndo)
+        assertEquals(error, completed.errorMessage)
+    }
 }

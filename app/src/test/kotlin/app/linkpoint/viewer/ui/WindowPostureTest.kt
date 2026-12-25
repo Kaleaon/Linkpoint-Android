@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Rect
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
@@ -170,7 +171,7 @@ class WindowPostureTest {
     }
 
     @Test
-    fun shouldUseWideNavChrome_defersBookPostureBelow840dpAndPreservesFlatAndWideTablets() {
+    fun shouldUseWideNavChrome_suppressesTabletopDefersBookBelow840dpAndPreservesFlatTablets() {
         val bookPosture =
             WindowPostureState(
                 kind = DevicePostureKind.BOOK,
@@ -187,6 +188,22 @@ class WindowPostureTest {
                 occlusionType = FoldingFeature.OcclusionType.NONE,
                 foldState = FoldingFeature.State.HALF_OPENED,
             )
+        val opaqueTabletopPosture =
+            WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(0, 440, 1024, 460),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+        val nonSeparatingTabletopPosture =
+            WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(0, 440, 720, 460),
+                isSeparating = false,
+                occlusionType = FoldingFeature.OcclusionType.NONE,
+                foldState = FoldingFeature.State.FLAT,
+            )
 
         // Flat viewports use the unified 720dp wide rail threshold.
         assertFalse(shouldUseWideNavChrome(599.9f, WindowPostureState.FLAT))
@@ -195,10 +212,19 @@ class WindowPostureTest {
         assertTrue(shouldUseWideNavChrome(720f, WindowPostureState.FLAT))
         assertTrue(shouldUseWideNavChrome(840f, WindowPostureState.FLAT))
 
-        // Tabletop foldables use the unified 720dp wide rail threshold.
-        assertFalse(shouldUseWideNavChrome(599.9f, tabletopPosture))
-        assertFalse(shouldUseWideNavChrome(719.9f, tabletopPosture))
-        assertTrue(shouldUseWideNavChrome(720f, tabletopPosture))
+        // Separating tabletop foldables always suppress the wide rail regardless of viewport width.
+        for (posture in listOf(tabletopPosture, opaqueTabletopPosture)) {
+            assertFalse(shouldUseWideNavChrome(599.9f, posture))
+            assertFalse(shouldUseWideNavChrome(719.9f, posture))
+            assertFalse(shouldUseWideNavChrome(720f, posture))
+            assertFalse(shouldUseWideNavChrome(840f, posture))
+            assertFalse(shouldUseWideNavChrome(1024f, posture))
+            assertFalse(shouldUseWideNavChrome(1440f, posture))
+        }
+
+        // Non-separating tabletop features are not active tabletop postures and keep flat thresholds.
+        assertFalse(nonSeparatingTabletopPosture.isTabletop)
+        assertTrue(shouldUseWideNavChrome(720f, nonSeparatingTabletopPosture))
 
         // Book-posture foldables below 840dp defer the wide rail to compact bottom navigation.
         assertFalse(shouldUseWideNavChrome(600f, bookPosture))
@@ -207,9 +233,12 @@ class WindowPostureTest {
         assertTrue(shouldUseWideNavChrome(840f, bookPosture))
         assertTrue(shouldUseWideNavChrome(1024f, bookPosture))
 
-        // classifyLinkpointWindowClass.useWideRail delegates to the same book deferral rule.
+        // classifyLinkpointWindowClass.useWideRail delegates to the same book and tabletop rules.
         assertFalse(classifyLinkpointWindowClass(widthDp = 720f, heightDp = 900f, posture = bookPosture).useWideRail)
         assertTrue(classifyLinkpointWindowClass(widthDp = 840f, heightDp = 900f, posture = bookPosture).useWideRail)
+        val wideTabletopClass = classifyLinkpointWindowClass(widthDp = 1024f, heightDp = 800f, posture = tabletopPosture)
+        assertFalse(wideTabletopClass.useWideRail)
+        assertEquals(SplitCockpitMode.TABLETOP, wideTabletopClass.splitMode)
     }
 
     @Test
@@ -1374,5 +1403,103 @@ class WindowPostureTest {
         )
         assertNull(noHingeLayout.structuralGeometry)
         assertNull(noHingeLayout.effectiveLeadingSizePx)
+    }
+
+    @Test
+    fun resolveBookLeadingPaneWidthDp_computesDirectionalLeadingPaneAndFallsBackCleanly() {
+        val density = Density(density = 2f)
+        val book640 = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+            hingeBoundsPx = HingeBoundsPx(left = 624, top = 0, right = 656, bottom = 1200),
+        )
+        val ltr640 = resolveBookLeadingPaneWidthDp(
+            posture = book640,
+            viewportWidthDp = 640.dp,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        val rtl640 = resolveBookLeadingPaneWidthDp(
+            posture = book640,
+            viewportWidthDp = 640.dp,
+            density = density,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+        assertNotNull(ltr640)
+        assertNotNull(rtl640)
+        assertEquals(312f, ltr640!!.value, 0.01f)
+        assertEquals(312f, rtl640!!.value, 0.01f)
+
+        // Asymmetric hinge on 720dp book foldable: physical left = 300dp, hinge = 16dp, physical right = 404dp.
+        val asymmetric720 = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+            hingeBoundsPx = HingeBoundsPx(left = 600, top = 0, right = 632, bottom = 1200),
+        )
+        val ltrAsym = resolveBookLeadingPaneWidthDp(
+            posture = asymmetric720,
+            viewportWidthDp = 720.dp,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        val rtlAsym = resolveBookLeadingPaneWidthDp(
+            posture = asymmetric720,
+            viewportWidthDp = 720.dp,
+            density = density,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+        assertEquals(300f, ltrAsym!!.value, 0.01f)
+        assertEquals(404f, rtlAsym!!.value, 0.01f)
+
+        // Non-book postures, null viewport, null hinge bounds, or out-of-bounds hinges return null.
+        assertNull(
+            resolveBookLeadingPaneWidthDp(
+                posture = WindowPostureState.FLAT,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+        )
+        val tabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            isSeparating = true,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 592, right = 1280, bottom = 608),
+        )
+        assertNull(
+            resolveBookLeadingPaneWidthDp(
+                posture = tabletop,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+        )
+        assertNull(
+            resolveBookLeadingPaneWidthDp(
+                posture = book640,
+                viewportWidthDp = null,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+        )
+        assertNull(
+            resolveBookLeadingPaneWidthDp(
+                posture = book640.copy(hingeBoundsPx = null),
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+        )
+        assertNull(
+            resolveBookLeadingPaneWidthDp(
+                posture = book640.copy(hingeBoundsPx = HingeBoundsPx(left = 100, top = 0, right = 116, bottom = 1200)),
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+        )
     }
 }
