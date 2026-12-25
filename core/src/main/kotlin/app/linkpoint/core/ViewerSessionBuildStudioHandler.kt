@@ -1554,14 +1554,15 @@ internal class ViewerSessionBuildStudioHandler(
                 item = current,
                 nextOwnerMask = sanitizedMask,
             )
-            require(_state.value == ConnectionState.CONNECTED &&
-                circuit === expectedCircuit && reqAgentId == agentId && reqSessionId == sessionId &&
-                TaskPermissionUpdatePolicy.currentItem(
-                    actualObjectId = scene.get(localId)?.fullId,
-                    expectedObjectId = objectId,
-                    inventoryState = taskInventoryStatesBacking[objectId] ?: _taskInventoryStates.value[objectId],
-                    requestedItem = current,
-                ) != null
+            require(
+                _state.value == ConnectionState.CONNECTED &&
+                    circuit === expectedCircuit && reqAgentId == agentId && reqSessionId == sessionId &&
+                    TaskPermissionUpdatePolicy.currentItem(
+                        actualObjectId = scene.get(localId)?.fullId,
+                        expectedObjectId = objectId,
+                        inventoryState = taskInventoryStatesBacking[objectId] ?: _taskInventoryStates.value[objectId],
+                        requestedItem = current,
+                    ) != null,
             ) { "Object or task inventory changed; refresh contents before editing permissions." }
             expectedCircuit.send(packet)
             scheduleTaskInventoryRefresh(

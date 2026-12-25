@@ -53,7 +53,10 @@ class TaskPermissionUpdatePolicyTest {
         assertFalse(TaskPermissionUpdatePolicy.canEdit(inspect, item.copy(groupOwned = true), owner, null))
         assertFalse(
             TaskPermissionUpdatePolicy.canEdit(
-                inspect, item.copy(ownerId = UUID.randomUUID(), everyoneMask = ObjectPermissionsLogic.PERM_MODIFY), owner, null,
+                inspect,
+                item.copy(ownerId = UUID.randomUUID(), everyoneMask = ObjectPermissionsLogic.PERM_MODIFY),
+                owner,
+                null,
             ),
         )
     }
