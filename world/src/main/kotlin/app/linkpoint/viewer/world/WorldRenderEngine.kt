@@ -31,7 +31,6 @@ import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import com.google.android.filament.Engine
-import com.google.android.filament.filamat.MaterialBuilder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,9 +85,9 @@ enum class FilamentBackendApi(
         OPENGL_ES -> Engine.Backend.OPENGL
     }
 
-    fun toMaterialTargetApi(): MaterialBuilder.TargetApi = when (this) {
-        VULKAN -> MaterialBuilder.TargetApi.VULKAN
-        OPENGL_ES -> MaterialBuilder.TargetApi.OPENGL
+    fun toMaterialTargetApi(): MaterialTargetApi = when (this) {
+        VULKAN -> MaterialTargetApi.VULKAN
+        OPENGL_ES -> MaterialTargetApi.OPENGL
     }
 }
 

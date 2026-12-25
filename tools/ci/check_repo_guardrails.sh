@@ -1020,8 +1020,7 @@ if updates.is_a?(Array)
       "org.jetbrains.kotlin.jvm" => "kotlin-plugins",
       "org.jetbrains.kotlin.plugin.compose" => "kotlin-plugins",
       "org.jetbrains.kotlin.plugin.serialization" => "kotlin-plugins",
-      "com.google.android.filament:filament-android" => "filament-runtime",
-      "com.google.android.filament:filamat-android" => "filament-runtime"
+      "com.google.android.filament:filament-android" => "filament-runtime"
     }
     expected_lockstep.each do |dep, expected_group|
       matched = matching_groups.call(dep)

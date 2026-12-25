@@ -18,7 +18,6 @@ import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
-import com.google.android.filament.filamat.MaterialBuilder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Collections
@@ -1963,7 +1962,7 @@ class Materials(
     private val context: Context,
     private val preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
-    private val targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
+    private val targetApi: MaterialTargetApi = MaterialTargetApi.OPENGL,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     private val isTexturePendingDestroy: (Texture) -> Boolean = { false },
 ) {

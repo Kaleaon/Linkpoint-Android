@@ -6,10 +6,8 @@ import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.ParsedMatFile
-import app.linkpoint.core.scene.ParsedMatParameter
 import com.google.android.filament.Engine
 import com.google.android.filament.Material
-import com.google.android.filament.filamat.MaterialBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -25,11 +23,19 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 
 /**
- * Result of off-main-thread material payload preparation (asset `.filamat` read, disk cache hit,
- * or on-device `filamat-android` compilation from `.mat` source).
+ * Graphics backend API tag used for precompiled material loading and legacy `filamat_cache`
+ * filename isolation.
+ */
+enum class MaterialTargetApi {
+    OPENGL,
+    VULKAN,
+}
+
+/**
+ * Result of off-main-thread material payload preparation (precompiled asset `.filamat` read).
  *
  * Passed to [MobileMaterialCompiler.buildPreparedMaterial] or [Materials.attachOptionalMaterial]
- * on the Filament main thread so zero asset I/O or shader compilation occurs on the UI thread.
+ * on the Filament main thread so zero asset I/O occurs on the UI thread.
  */
 data class PreparedMaterialPayload(
     val name: String,
@@ -65,15 +71,10 @@ data class PreparedMaterialPayload(
 }
 
 /**
- * Compiles Filament `.mat` material definitions into mobile `.filamat` binary packages directly
- * on Android devices using `com.google.android.filament:filamat-android` (`libfilamat-jni.so`),
- * with SHA-256 content-addressed disk caching so each shader compiles once per install/update.
- *
- * Loading order for [prepareMaterialPayload] / [loadOrCompile]:
- *  1. Precompiled `assets/materials/<name>.filamat` (if bundled by CI/matc)
- *  2. On-device cached mobile `.filamat` (`noBackupFilesDir/filamat_cache/<name>_v<ver>_<hash>.filamat`)
- *  3. Runtime mobile compilation of `assets/materials/<name>.mat` via `MaterialBuilder`
- *     targeting `Platform.MOBILE` + `TargetApi.OPENGL` + `Optimization.SIZE`
+ * Loads precompiled Filament `.filamat` material bundles from `assets/materials/<name>.filamat`
+ * (compiled at build time by `matc`), records load metrics in [records], and retains legacy
+ * `noBackupFilesDir/filamat_cache` inspection and cleanup helpers for Diagnostics and storage
+ * reclamation.
  */
 object MobileMaterialCompiler {
     private const val TAG = "MobileFilamat"
@@ -85,10 +86,6 @@ object MobileMaterialCompiler {
     const val SOURCE_MOBILE_COMPILED = "Mobile Compiled (filamat-android)"
     internal const val SOURCE_MISSING = "Missing"
     internal const val SOURCE_FALLBACK = "Fallback"
-
-    private val initLock = Any()
-
-    @Volatile private var initialized = false
 
     @Volatile private var effectiveMaxCacheBytes: Long = DEFAULT_MAX_CACHE_BYTES
 
@@ -115,17 +112,6 @@ object MobileMaterialCompiler {
 
     @Volatile var onCompileFailure: ((name: String, error: Throwable) -> Unit)? = null
 
-    fun ensureInitialized() {
-        if (initialized) return
-        synchronized(initLock) {
-            if (!initialized) {
-                MaterialBuilder.init()
-                initialized = true
-                Log.i(TAG, "Initialized filamat-android mobile material compiler ($FILAMENT_VERSION)")
-            }
-        }
-    }
-
     /** Record a precompiled asset material so Diagnostics shows the full material table. */
     fun recordAssetLoad(name: String, sizeBytes: Int, elapsedMs: Long) {
         upsertRecord(
@@ -139,33 +125,37 @@ object MobileMaterialCompiler {
     }
 
     /**
-     * Background-safe material payload loader. Performs asset `.filamat` reads, persistent disk
-     * cache lookups, `.mat` parsing, `MaterialBuilder` compilation, and atomic disk cache writes
+     * Background-safe material payload loader that reads precompiled `assets/materials/<name>.filamat`
      * without touching Filament's main-thread `Engine`.
      */
     fun prepareMaterialPayload(
         context: Context,
         name: String,
-        targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
-        preferSourceOverAsset: Boolean = false,
-        skipDiskCache: Boolean = false,
-    ): PreparedMaterialPayload = prepareMaterialPayloadWithProvider(
-        name = name,
-        targetApiName = targetApi.name,
-        preferSourceOverAsset = preferSourceOverAsset,
-        skipDiskCache = skipDiskCache,
-        cacheDir = cacheDirectory(context),
-        readAssetBytes = { path ->
-            runCatching { context.assets.open(path).use { it.readBytes() } }.getOrNull()
-        },
-        readAssetText = { path ->
-            runCatching { context.assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() } }.getOrNull()
-        },
-        compileSource = { parsed ->
-            ensureInitialized()
-            compileParsedMaterial(parsed, targetApi)
-        },
-    )
+        targetApi: MaterialTargetApi = MaterialTargetApi.OPENGL,
+    ): PreparedMaterialPayload {
+        val startNs = System.nanoTime()
+        val assetBytes = runCatching {
+            context.assets.open("materials/$name.filamat").use { it.readBytes() }
+        }.getOrNull()
+        if (assetBytes != null && assetBytes.isNotEmpty()) {
+            val ms = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(0L)
+            return PreparedMaterialPayload(
+                name = name,
+                bytes = assetBytes,
+                source = SOURCE_ASSET,
+                elapsedMs = ms,
+                targetApiName = targetApi.name,
+            )
+        }
+        return PreparedMaterialPayload(
+            name = name,
+            bytes = null,
+            source = SOURCE_MISSING,
+            elapsedMs = 0L,
+            error = "Precompiled materials/$name.filamat not found in assets",
+            targetApiName = targetApi.name,
+        )
+    }
 
     /**
      * Suspend helper that reads all core `.filamat` asset payloads on [Dispatchers.IO].
@@ -174,7 +164,7 @@ object MobileMaterialCompiler {
     suspend fun prepareCoreMaterialPayloads(
         context: Context,
         names: List<String> = Materials.CORE_MATERIAL_NAMES,
-        targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
+        targetApi: MaterialTargetApi = MaterialTargetApi.OPENGL,
     ): Map<String, PreparedMaterialPayload> = withContext(Dispatchers.IO) {
         val _ = pruneStaleCache(context, targetApi)
         val result = LinkedHashMap<String, PreparedMaterialPayload>(names.size)
@@ -186,150 +176,17 @@ object MobileMaterialCompiler {
     }
 
     /**
-     * Suspend helper that prepares an optional material payload off the main thread:
-     * asset/cache I/O runs on [Dispatchers.IO] and CPU-bound `MaterialBuilder` compilation
-     * runs on [Dispatchers.Default].
+     * Suspend helper that loads an optional precompiled `.filamat` material payload on [Dispatchers.IO].
      */
     suspend fun prepareOptionalMaterialPayload(
         context: Context,
         name: String,
-        targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
-        preferSourceOverAsset: Boolean = false,
-        skipDiskCache: Boolean = false,
+        targetApi: MaterialTargetApi = MaterialTargetApi.OPENGL,
     ): PreparedMaterialPayload {
-        val startNs = System.nanoTime()
         currentCoroutineContext().ensureActive()
-
-        val ioResult = withContext(Dispatchers.IO) {
-            // 1. Prefer precompiled asset .filamat if bundled.
-            if (!preferSourceOverAsset) {
-                val assetBytes = runCatching {
-                    context.assets.open("materials/$name.filamat").use { it.readBytes() }
-                }.getOrNull()
-                if (assetBytes != null && assetBytes.isNotEmpty()) {
-                    val ms = (System.nanoTime() - startNs) / 1_000_000L
-                    return@withContext PreparedOrSource.Ready(
-                        PreparedMaterialPayload(
-                            name = name,
-                            bytes = assetBytes,
-                            source = SOURCE_ASSET,
-                            elapsedMs = ms,
-                            targetApiName = targetApi.name,
-                        ),
-                    )
-                }
-            }
-
-            // 2. Load .mat source from assets (expanding //!include directives) for on-device mobile compilation.
-            val rawMatSource = runCatching {
-                context.assets.open("materials/$name.mat").bufferedReader(Charsets.UTF_8).use { it.readText() }
-            }.getOrNull()
-            if (rawMatSource == null) {
-                return@withContext PreparedOrSource.Ready(
-                    PreparedMaterialPayload(
-                        name = name,
-                        bytes = null,
-                        source = SOURCE_MISSING,
-                        elapsedMs = 0L,
-                        error = "Neither materials/$name.filamat nor materials/$name.mat found in assets",
-                        targetApiName = targetApi.name,
-                    ),
-                )
-            }
-            val matSource = try {
-                MatFileParser.expandIncludes(rawMatSource) { incName ->
-                    runCatching {
-                        context.assets.open("materials/include/$incName").bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    }.getOrNull()
-                }
-            } catch (t: Throwable) {
-                val ms = (System.nanoTime() - startNs) / 1_000_000L
-                return@withContext PreparedOrSource.Ready(
-                    PreparedMaterialPayload(
-                        name = name,
-                        bytes = null,
-                        source = SOURCE_FALLBACK,
-                        elapsedMs = ms,
-                        error = "${t::class.simpleName}: ${t.message}",
-                        targetApiName = targetApi.name,
-                    ),
-                )
-            }
-
-            val cacheDir = cacheDirectory(context)
-            val cacheFile = File(cacheDir, cacheFileName(name, targetApi.name, matSource))
-
-            // 3. Check persistent mobile .filamat disk cache.
-            if (!skipDiskCache && cacheFile.isFile && cacheFile.length() > 32L) {
-                val cachedBytes = runCatching { cacheFile.readBytes() }.getOrNull()
-                if (cachedBytes != null && cachedBytes.isNotEmpty()) {
-                    val _ = runCatching { cacheFile.setLastModified(System.currentTimeMillis()) }
-                    val ms = (System.nanoTime() - startNs) / 1_000_000L
-                    return@withContext PreparedOrSource.Ready(
-                        PreparedMaterialPayload(
-                            name = name,
-                            bytes = cachedBytes,
-                            source = SOURCE_MOBILE_CACHE,
-                            elapsedMs = ms,
-                            cacheFilePath = cacheFile.absolutePath,
-                            targetApiName = targetApi.name,
-                        ),
-                    )
-                }
-            }
-
-            PreparedOrSource.NeedsCompile(matSource, cacheDir, cacheFile)
+        return withContext(Dispatchers.IO) {
+            prepareMaterialPayload(context = context, name = name, targetApi = targetApi)
         }
-
-        if (ioResult is PreparedOrSource.Ready) {
-            return ioResult.payload
-        }
-
-        val pending = ioResult as PreparedOrSource.NeedsCompile
-        currentCoroutineContext().ensureActive()
-
-        // 4. Compile .mat -> mobile .filamat on Dispatchers.Default.
-        val compiledBytes = try {
-            withContext(Dispatchers.Default) {
-                ensureInitialized()
-                val parsed = MatFileParser.parse(pending.matSource)
-                compileParsedMaterial(parsed, targetApi)
-            }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            val ms = (System.nanoTime() - startNs) / 1_000_000L
-            Log.e(TAG, "Mobile .filamat compilation failed for '$name'", t)
-            onCompileFailure?.invoke(name, t)
-            return PreparedMaterialPayload(
-                name = name,
-                bytes = null,
-                source = SOURCE_FALLBACK,
-                elapsedMs = ms,
-                error = "${t::class.simpleName}: ${t.message}",
-                targetApiName = targetApi.name,
-            )
-        }
-
-        // 5. Persist atomically on Dispatchers.IO so future runs skip compilation.
-        withContext(Dispatchers.IO) {
-            writeCacheAtomically(pending.cacheDir, pending.cacheFile, name, targetApi.name, compiledBytes)
-        }
-        val ms = (System.nanoTime() - startNs) / 1_000_000L
-        Log.i(TAG, "Compiled mobile .filamat '$name' (${targetApi.name}, ${compiledBytes.size} bytes) in ${ms}ms")
-        return PreparedMaterialPayload(
-            name = name,
-            bytes = compiledBytes,
-            source = SOURCE_MOBILE_COMPILED,
-            elapsedMs = ms,
-            cacheFilePath = pending.cacheFile.absolutePath,
-            targetApiName = targetApi.name,
-        )
-    }
-
-    private sealed interface PreparedOrSource {
-        data class Ready(val payload: PreparedMaterialPayload) : PreparedOrSource
-        data class NeedsCompile(val matSource: String, val cacheDir: File, val cacheFile: File) : PreparedOrSource
     }
 
     /**
@@ -498,39 +355,24 @@ object MobileMaterialCompiler {
     }
 
     /**
-     * Load `<name>.filamat` from assets if present, or compile `<name>.mat` natively on mobile
-     * (using the persistent disk cache when up-to-date). Returns null if neither exists or
-     * compilation fails, allowing callers to fall back gracefully without crashing.
+     * Load precompiled `assets/materials/<name>.filamat` and build a Filament [Material].
+     * Returns null if missing or invalid, allowing callers to fall back gracefully without crashing.
      */
     fun loadOrCompile(
         engine: Engine,
         context: Context,
         name: String,
-        targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
-        preferSourceOverAsset: Boolean = false,
+        targetApi: MaterialTargetApi = MaterialTargetApi.OPENGL,
     ): Material? {
         val payload = prepareMaterialPayload(
             context = context,
             name = name,
             targetApi = targetApi,
-            preferSourceOverAsset = preferSourceOverAsset,
         )
-        val built = buildPreparedMaterial(engine, payload)
-        if (built != null || payload.source != SOURCE_MOBILE_CACHE) {
-            return built
-        }
-        // Corrupted or incompatible cache file was removed by buildPreparedMaterial — recompile cleanly.
-        val recompiled = prepareMaterialPayload(
-            context = context,
-            name = name,
-            targetApi = targetApi,
-            preferSourceOverAsset = preferSourceOverAsset,
-            skipDiskCache = true,
-        )
-        return buildPreparedMaterial(engine, recompiled)
+        return buildPreparedMaterial(engine, payload)
     }
 
-    /** Delete all cached on-device `.filamat` binaries so they recompile fresh on next renderer init. */
+    /** Delete all legacy cached on-device `.filamat` binaries from `noBackupFilesDir/filamat_cache`. */
     fun clearCache(context: Context): Int {
         val dir = cacheDirectory(context)
         val files = dir.listFiles() ?: return 0
@@ -542,12 +384,12 @@ object MobileMaterialCompiler {
     }
 
     /**
-     * Prunes cached `.filamat` binaries that do not match [FILAMENT_VERSION] or [activeTargetApi],
+     * Prunes legacy cached `.filamat` binaries that do not match [FILAMENT_VERSION] or [activeTargetApi],
      * removes leftover `.tmp` files, and enforces the LRU byte budget.
      */
     fun pruneStaleCache(
         context: Context,
-        activeTargetApi: MaterialBuilder.TargetApi,
+        activeTargetApi: MaterialTargetApi,
         maxCacheBytes: Long = effectiveMaxCacheBytes,
     ): Int = pruneStaleCache(cacheDirectory(context), activeTargetApi.name, maxCacheBytes)
 
@@ -699,129 +541,6 @@ object MobileMaterialCompiler {
         return Material.Builder().payload(buf, buf.remaining()).build(engine)
     }
 
-    private fun compileParsedMaterial(
-        parsed: ParsedMatFile,
-        targetApi: MaterialBuilder.TargetApi,
-    ): ByteArray {
-        val builder = MaterialBuilder()
-            .platform(MaterialBuilder.Platform.MOBILE)
-            .targetApi(targetApi)
-            .optimization(MaterialBuilder.Optimization.SIZE)
-            .name(parsed.name)
-            .shading(mapShading(parsed.shadingModel))
-            .reflectionMode(mapReflectionMode(parsed.reflections))
-            .refractionMode(mapRefractionMode(parsed.refractionMode))
-            .refractionType(mapRefractionType(parsed.refractionType))
-            .blending(mapBlending(parsed.blending))
-            .transparencyMode(mapTransparencyMode(parsed.transparency))
-            .vertexDomain(mapVertexDomain(parsed.vertexDomain))
-            .culling(mapCulling(parsed.culling))
-            .doubleSided(parsed.doubleSided)
-            .depthCulling(parsed.depthCulling)
-            .colorWrite(parsed.colorWrite)
-            .flipUV(parsed.flipUV)
-            .linearFog(parsed.linearFog)
-            .specularAntiAliasing(parsed.specularAntiAliasing)
-            .multiBounceAmbientOcclusion(parsed.multiBounceAmbientOcclusion)
-
-        parsed.postLightingBlending?.let { builder.postLightingBlending(mapBlending(it)) }
-        parsed.depthWrite?.let { builder.depthWrite(it) }
-        parsed.maskThreshold?.let { builder.maskThreshold(it) }
-        forwardAlphaToCoverage(parsed) { enabled ->
-            val _ = builder.alphaToCoverage(enabled)
-        }
-        parsed.specularAntiAliasingVariance?.let { builder.specularAntiAliasingVariance(it) }
-        parsed.specularAntiAliasingThreshold?.let { builder.specularAntiAliasingThreshold(it) }
-        parsed.specularAmbientOcclusion?.let {
-            builder.specularAmbientOcclusion(mapSpecularAmbientOcclusion(it))
-        }
-        val variantFilterMask = mapVariantFilterMask(parsed.variantFilter)
-        if (variantFilterMask != 0) {
-            builder.variantFilter(variantFilterMask)
-        }
-
-        for (attr in parsed.requires) {
-            mapVertexAttribute(attr)?.let { builder.require(it) }
-        }
-        val varSlots = arrayOf(
-            MaterialBuilder.Variable.CUSTOM0,
-            MaterialBuilder.Variable.CUSTOM1,
-            MaterialBuilder.Variable.CUSTOM2,
-            MaterialBuilder.Variable.CUSTOM3,
-            MaterialBuilder.Variable.CUSTOM4,
-        )
-        parsed.variables.forEachIndexed { idx, varName ->
-            if (idx < varSlots.size) {
-                builder.variable(varSlots[idx], varName)
-            }
-        }
-        for (param in parsed.parameters) {
-            applyParameter(builder, param)
-        }
-
-        parsed.vertexCode?.let { builder.materialVertex(it) }
-        builder.material(parsed.fragmentCode)
-
-        val pkg = builder.build()
-        check(pkg.isValid) { "filamat-android produced an invalid MaterialPackage for '${parsed.name}'" }
-        val buf = pkg.buffer
-        val out = ByteArray(buf.remaining())
-        buf.get(out)
-        return out
-    }
-
-    private fun applyParameter(builder: MaterialBuilder, p: ParsedMatParameter) {
-        val precision = when (p.precision?.lowercase()) {
-            "low" -> MaterialBuilder.ParameterPrecision.LOW
-            "medium" -> MaterialBuilder.ParameterPrecision.MEDIUM
-            "high" -> MaterialBuilder.ParameterPrecision.HIGH
-            else -> MaterialBuilder.ParameterPrecision.DEFAULT
-        }
-        val samplerType = mapSamplerType(p.type)
-        if (samplerType != null) {
-            val fmt = when (p.format?.lowercase()) {
-                "int" -> MaterialBuilder.SamplerFormat.INT
-                "uint" -> MaterialBuilder.SamplerFormat.UINT
-                "shadow" -> MaterialBuilder.SamplerFormat.SHADOW
-                else -> MaterialBuilder.SamplerFormat.FLOAT
-            }
-            builder.samplerParameter(samplerType, fmt, precision, p.name)
-            return
-        }
-        val uniformType = mapUniformType(p.type)
-            ?: throw IllegalArgumentException("Unsupported .mat parameter type '${p.type}' for '${p.name}'")
-        val arr = p.arraySize
-        if (arr != null && arr > 0) {
-            builder.uniformParameterArray(uniformType, arr, precision, p.name)
-        } else {
-            builder.uniformParameter(uniformType, precision, p.name)
-        }
-    }
-
-    private fun mapShading(raw: String): MaterialBuilder.Shading = when (raw.lowercase()) {
-        "unlit" -> MaterialBuilder.Shading.UNLIT
-        "subsurface" -> MaterialBuilder.Shading.SUBSURFACE
-        "cloth" -> MaterialBuilder.Shading.CLOTH
-        "specularglossiness", "specular_glossiness" -> MaterialBuilder.Shading.SPECULAR_GLOSSINESS
-        else -> MaterialBuilder.Shading.LIT
-    }
-
-    fun mapReflectionMode(raw: String): MaterialBuilder.ReflectionMode = when (raw.trim().lowercase()) {
-        "screenspace", "screen_space" -> MaterialBuilder.ReflectionMode.SCREEN_SPACE
-        else -> MaterialBuilder.ReflectionMode.DEFAULT
-    }
-
-    fun mapRefractionMode(raw: String): MaterialBuilder.RefractionMode = when (raw.trim().lowercase()) {
-        "screenspace", "screen_space" -> MaterialBuilder.RefractionMode.SCREEN_SPACE
-        "cubemap", "cube_map" -> MaterialBuilder.RefractionMode.CUBEMAP
-        else -> MaterialBuilder.RefractionMode.NONE
-    }
-
-    fun mapRefractionType(raw: String): MaterialBuilder.RefractionType = when (raw.trim().lowercase()) {
-        "thin" -> MaterialBuilder.RefractionType.THIN
-        else -> MaterialBuilder.RefractionType.SOLID
-    }
-
     fun mapVariantFilterMask(variantFilter: List<String>): Int {
         var mask = 0
         for (raw in variantFilter) {
@@ -840,94 +559,6 @@ object MobileMaterialCompiler {
             }
         }
         return mask
-    }
-
-    internal fun forwardAlphaToCoverage(
-        parsed: ParsedMatFile,
-        setAlphaToCoverage: (Boolean) -> Unit,
-    ) {
-        setAlphaToCoverage(parsed.alphaToCoverage)
-    }
-
-    internal fun mapBlending(raw: String): MaterialBuilder.BlendingMode = when (raw.lowercase()) {
-        "transparent" -> MaterialBuilder.BlendingMode.TRANSPARENT
-        "add" -> MaterialBuilder.BlendingMode.ADD
-        "masked" -> MaterialBuilder.BlendingMode.MASKED
-        "fade" -> MaterialBuilder.BlendingMode.FADE
-        "multiply" -> MaterialBuilder.BlendingMode.MULTIPLY
-        "screen" -> MaterialBuilder.BlendingMode.SCREEN
-        else -> MaterialBuilder.BlendingMode.OPAQUE
-    }
-
-    internal fun mapSpecularAmbientOcclusion(raw: String): MaterialBuilder.SpecularAmbientOcclusion = when (raw.trim().lowercase()) {
-        "simple" -> MaterialBuilder.SpecularAmbientOcclusion.SIMPLE
-        "bentnormals", "bent_normals" -> MaterialBuilder.SpecularAmbientOcclusion.BENT_NORMALS
-        else -> MaterialBuilder.SpecularAmbientOcclusion.NONE
-    }
-
-    internal fun mapTransparencyMode(raw: String): MaterialBuilder.TransparencyMode = when (raw.lowercase()) {
-        "twopassesoneside", "two_passes_one_side" -> MaterialBuilder.TransparencyMode.TWO_PASSES_ONE_SIDE
-        "twopassestwosides", "two_passes_two_sides" -> MaterialBuilder.TransparencyMode.TWO_PASSES_TWO_SIDES
-        else -> MaterialBuilder.TransparencyMode.DEFAULT
-    }
-
-    private fun mapVertexDomain(raw: String): MaterialBuilder.VertexDomain = when (raw.lowercase()) {
-        "world" -> MaterialBuilder.VertexDomain.WORLD
-        "view" -> MaterialBuilder.VertexDomain.VIEW
-        "device" -> MaterialBuilder.VertexDomain.DEVICE
-        else -> MaterialBuilder.VertexDomain.OBJECT
-    }
-
-    private fun mapCulling(raw: String): MaterialBuilder.CullingMode = when (raw.lowercase()) {
-        "none" -> MaterialBuilder.CullingMode.NONE
-        "front" -> MaterialBuilder.CullingMode.FRONT
-        "frontandback", "front_and_back" -> MaterialBuilder.CullingMode.FRONT_AND_BACK
-        else -> MaterialBuilder.CullingMode.BACK
-    }
-
-    private fun mapVertexAttribute(raw: String): MaterialBuilder.VertexAttribute? = when (raw.lowercase()) {
-        "position" -> MaterialBuilder.VertexAttribute.POSITION
-        "tangents" -> MaterialBuilder.VertexAttribute.TANGENTS
-        "color" -> MaterialBuilder.VertexAttribute.COLOR
-        "uv0" -> MaterialBuilder.VertexAttribute.UV0
-        "uv1" -> MaterialBuilder.VertexAttribute.UV1
-        "boneindices", "bone_indices" -> MaterialBuilder.VertexAttribute.BONE_INDICES
-        "boneweights", "bone_weights" -> MaterialBuilder.VertexAttribute.BONE_WEIGHTS
-        "custom0" -> MaterialBuilder.VertexAttribute.CUSTOM0
-        "custom1" -> MaterialBuilder.VertexAttribute.CUSTOM1
-        else -> null
-    }
-
-    private fun mapSamplerType(raw: String): MaterialBuilder.SamplerType? = when (raw.lowercase()) {
-        "sampler2d" -> MaterialBuilder.SamplerType.SAMPLER_2D
-        "sampler2darray" -> MaterialBuilder.SamplerType.SAMPLER_2D_ARRAY
-        "samplercubemap" -> MaterialBuilder.SamplerType.SAMPLER_CUBEMAP
-        "samplerexternal" -> MaterialBuilder.SamplerType.SAMPLER_EXTERNAL
-        "sampler3d" -> MaterialBuilder.SamplerType.SAMPLER_3D
-        "samplercubemaparray" -> MaterialBuilder.SamplerType.SAMPLER_CUBEMAP_ARRAY
-        else -> null
-    }
-
-    private fun mapUniformType(raw: String): MaterialBuilder.UniformType? = when (raw.lowercase()) {
-        "bool" -> MaterialBuilder.UniformType.BOOL
-        "bool2" -> MaterialBuilder.UniformType.BOOL2
-        "bool3" -> MaterialBuilder.UniformType.BOOL3
-        "bool4" -> MaterialBuilder.UniformType.BOOL4
-        "float" -> MaterialBuilder.UniformType.FLOAT
-        "float2" -> MaterialBuilder.UniformType.FLOAT2
-        "float3" -> MaterialBuilder.UniformType.FLOAT3
-        "float4" -> MaterialBuilder.UniformType.FLOAT4
-        "int" -> MaterialBuilder.UniformType.INT
-        "int2" -> MaterialBuilder.UniformType.INT2
-        "int3" -> MaterialBuilder.UniformType.INT3
-        "int4" -> MaterialBuilder.UniformType.INT4
-        "uint" -> MaterialBuilder.UniformType.UINT
-        "uint2" -> MaterialBuilder.UniformType.UINT2
-        "uint3" -> MaterialBuilder.UniformType.UINT3
-        "uint4" -> MaterialBuilder.UniformType.UINT4
-        "mat3" -> MaterialBuilder.UniformType.MAT3
-        "mat4" -> MaterialBuilder.UniformType.MAT4
-        else -> null
     }
 
     private fun upsertRecord(record: MaterialCompileRecord) {
