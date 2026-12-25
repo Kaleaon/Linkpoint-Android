@@ -469,7 +469,7 @@
     <string name="hud_layout_padding_top_label">Oberer Abstand</string>
     <string name="hud_layout_panel_subtitle">Skalierung %1$d%% · Abstand H %2$d%% · O %3$d%% · U %4$d%%</string>
     <string name="hud_layout_panel_summary">Skaliere getragene HUDs global und passe den Randabstand des Ansichtsfensters an, damit Overlays frei von Aussparungen, abgerundeten Kanten und unteren Steuerelementen bleiben.</string>
-    <string name="hud_layout_preview_cd">Vorschau des HUD-Overlay-Layouts (%1$s, %2$d/%7$d sichtbar) mit Skalierung %3$d%% und Abstand horizontal %4$d%%, oben %5$d%%, unten %6$d%%</string>
+    <string name="hud_layout_preview_cd">Vorschau des HUD-Overlay-Layouts (%1$s, sichtbar: %2$d/%7$d) mit Skalierung %3$d%% und Abstand horizontal %4$d%%, oben %5$d%%, unten %6$d%%</string>
     <string name="hud_layout_reset_button">Alle Skalierungen, Abstände &amp; Positionen zurücksetzen</string>
     <string name="hud_layout_reset_undo">Alle HUD-Skalierungen, Abstände sowie Hoch- und Querformatpositionen auf Standard zurückgesetzt</string>
     <string name="hud_layout_section_title">HUD-Overlays &amp; Randabstand</string>
