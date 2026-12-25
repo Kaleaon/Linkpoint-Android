@@ -458,6 +458,14 @@ class OarBuilderMainTest {
                 assertEquals("${tier.id} sculptCount", tier.sculptCount, observedSculptParts)
                 assertEquals("${tier.id} animeshCount", tier.animeshCount, countAnimeshParts(entries))
                 assertEquals("${tier.id} particleEmitterCount", tier.particleEmitterCount, observedParticles)
+                if (tier.id == CanonicalWorkloads.SPARSE_BASELINE_ID) {
+                    assertEquals("${tier.id} must keep particleEmitterCount at 0", 0, observedParticles)
+                } else {
+                    assertTrue(
+                        "${tier.id} stress tier must emit non-zero <ParticleSystem> blocks (got $observedParticles)",
+                        observedParticles > 0,
+                    )
+                }
 
                 val pbrMaterials = entries.keys.count { it.startsWith("assets/") && it.endsWith("_prmat.dat") }
                 assertEquals("${tier.id} pbrMaterialCount", tier.pbrMaterialCount, pbrMaterials)
