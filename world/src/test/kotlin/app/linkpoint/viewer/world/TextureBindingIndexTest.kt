@@ -347,6 +347,44 @@ class TextureBindingIndexTest {
     }
 
     @Test
+    fun `static duplicate retains inherited samplers through template reclamation and texture replacement`() {
+        val tb = IdentityHashMap<FakeTexture, ArrayList<FakeSlot>>()
+        val it = IdentityHashMap<FakeMaterialInstance, ArrayList<FakeTexture>>()
+        val preview = FakeTexture("preview")
+        val full = FakeTexture("full")
+        val template = FakeMaterialInstance(1)
+        val duplicate = FakeMaterialInstance(2)
+        for (param in listOf("uTexture", "uNormalMap")) {
+            TextureBindingIndexLogic.addBinding(tb, it, preview, template, FakeSlot(template, "template", param, null))
+            duplicate.boundParams[param] = preview
+        }
+        TextureBindingIndexLogic.copyInstanceBindings(tb, it, template, duplicate, { slot -> slot.instance }) { slot, mi ->
+            slot.copy(instance = mi)
+        }
+        assertEquals(4, tb[preview]?.size)
+        assertEquals(1, it[duplicate]?.size)
+        TextureBindingIndexLogic.removeInstances(tb, it, identitySetOf(template)) { slot -> slot.instance }
+        val slots = TextureBindingIndexLogic.removeTexture(tb, it, preview) { slot -> slot.instance }
+        assertEquals(2, slots?.size)
+        val rebound = TextureRebindLogic.rebindSlots(
+            slots = slots,
+            hasReplacement = true,
+            instanceOf = { slot -> slot.instance },
+            isInstanceAlive = { mi -> mi.nativeHandle != 0L },
+            rebindSlot = { slot -> slot.instance.boundParams[slot.textureParam] = full },
+            trackReplacement = { slot -> TextureBindingIndexLogic.addBinding(tb, it, full, slot.instance, slot) },
+            retireSlot = {},
+        )
+        assertEquals(2, rebound)
+        assertSame(full, duplicate.boundParams["uTexture"])
+        assertSame(full, duplicate.boundParams["uNormalMap"])
+        assertSame(full, it[duplicate]?.single())
+        TextureBindingIndexLogic.removeInstances(tb, it, identitySetOf(duplicate)) { slot -> slot.instance }
+        assertTrue(tb.isEmpty())
+        assertTrue(it.isEmpty())
+    }
+
+    @Test
     fun `clear empties both textureBindings and instanceTextures`() {
         val textureBindings = IdentityHashMap<FakeTexture, ArrayList<FakeSlot>>()
         val instanceTextures = IdentityHashMap<FakeMaterialInstance, ArrayList<FakeTexture>>()

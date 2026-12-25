@@ -1653,6 +1653,26 @@ internal object TextureBindingIndexLogic {
         }
     }
 
+    /** Copy every sampler slot inherited by a native MaterialInstance duplicate. */
+    fun <TEX, MI, SLOT> copyInstanceBindings(
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        source: MI,
+        duplicate: MI,
+        instanceOf: (SLOT) -> MI,
+        copySlot: (SLOT, MI) -> SLOT,
+    ) {
+        if (source === duplicate) return
+        val textures = instanceTextures[source] ?: return
+        for (texture in textures) {
+            // Snapshot the source slots before appending the duplicate to the same list.
+            val slots = textureBindings[texture]?.filter { instanceOf(it) === source } ?: continue
+            for (slot in slots) {
+                addBinding(textureBindings, instanceTextures, texture, duplicate, copySlot(slot, duplicate))
+            }
+        }
+    }
+
     fun <TEX, MI, SLOT> removeInstances(
         textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
         instanceTextures: MutableMap<MI, ArrayList<TEX>>,
@@ -3168,6 +3188,8 @@ class Materials(
             allKnownInstances.addAll(avatarSkinSssMaskInstances.values)
             allKnownInstances.addAll(mirrorInstances.values)
             allKnownInstances.addAll(retiredInstances)
+            allKnownInstances.addAll(staticBatchLitInstances)
+            allKnownInstances.addAll(staticBatchUnlitInstances)
             terrainInstance?.let { allKnownInstances.add(it) }
             unlitTerrainInstance?.let { allKnownInstances.add(it) }
             val _ = MaterialRetirementLogic.reclaimUnusedMaterials(
@@ -3445,7 +3467,8 @@ class Materials(
      * Register a batch-owned lit [MaterialInstance] duplicated for static hardware instancing so
      * global fog, aerial fog, amblit, local probe, diffuse SH, and projector updates stay in sync.
      */
-    fun registerStaticBatchLitInstance(mi: MaterialInstance) {
+    fun registerStaticBatchLitInstance(template: MaterialInstance, mi: MaterialInstance) {
+        trackStaticBatchDuplicate(template, mi)
         val _ = staticBatchLitInstances.add(mi)
         applyCachedLitGlobals(mi, includeFog = true)
     }
@@ -3454,7 +3477,8 @@ class Materials(
      * Register a batch-owned unlit [MaterialInstance] duplicated for static hardware instancing so
      * [relight] and (for blended faces) [refog] keep it in sync.
      */
-    fun registerStaticBatchUnlitInstance(mi: MaterialInstance, hasWaterFog: Boolean) {
+    fun registerStaticBatchUnlitInstance(template: MaterialInstance, mi: MaterialInstance, hasWaterFog: Boolean) {
+        trackStaticBatchDuplicate(template, mi)
         val _ = staticBatchUnlitInstances.add(mi)
         applyLight(mi, lastLighting)
         if (hasWaterFog) {
@@ -3465,12 +3489,25 @@ class Materials(
         }
     }
 
-    /** Unregister a batch-owned static instancing [MaterialInstance] prior to destroying it. */
+    private fun trackStaticBatchDuplicate(template: MaterialInstance, mi: MaterialInstance) {
+        TextureBindingIndexLogic.copyInstanceBindings(
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            source = template,
+            duplicate = mi,
+            instanceOf = { it.instance },
+            copySlot = { slot, duplicate -> slot.copy(instance = duplicate) },
+        )
+    }
+
+    /** Unregister a batch-owned static instancing [MaterialInstance] after its native destruction. */
     fun unregisterStaticBatchInstance(mi: MaterialInstance) {
         val _ = staticBatchLitInstances.remove(mi)
         val _ = staticBatchUnlitInstances.remove(mi)
         val _ = staticBatchUnlitBlendInstances.remove(mi)
         projectorShadowScope.onInstanceRetired(mi)
+        val _ = localBoxProbeBuckets.onInstanceRetired(mi)
+        TextureBindingIndexLogic.removeInstances(textureBindings, instanceTextures, setOf(mi)) { it.instance }
     }
 
     private inline fun forEachActiveLitPrimInstance(action: (MaterialInstance) -> Unit) {
