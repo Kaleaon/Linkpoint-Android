@@ -53,7 +53,8 @@ dependencies {
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
-    implementation(libs.stream.webrtc.android)
+    // LinkpointAudioProcessingFactory publicly implements org.webrtc.AudioProcessingFactory.
+    api(libs.stream.webrtc.android)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
