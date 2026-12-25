@@ -441,6 +441,7 @@ class GlesPlanetRenderer internal constructor(
                 appliedSwapInterval = 1
                 attachedHolder = null
                 glContext.detachWindowSurface()
+                trimDispatcher.onStopped()
             },
             onAttachSurface = { nextSurfaceView ->
                 attachedSurface = nextSurfaceView

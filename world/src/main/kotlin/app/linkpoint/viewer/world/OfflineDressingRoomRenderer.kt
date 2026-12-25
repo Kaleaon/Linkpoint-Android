@@ -1952,6 +1952,10 @@ class OfflineDressingRoomRenderer(
                 )
                 frameScheduler.onSurfaceDestroyed()
                 swapChainCoordinator.onSurfaceDestroyed()
+                trimDispatcher.onStopped()
+                if (pendingGpuCacheFlush.isPending && !frameScheduler.isFrameCallbackScheduled) {
+                    scheduleStoppedGpuCacheFlushDrain()
+                }
             },
             onAttachSurface = { nextSurfaceView ->
                 attachedSurface = nextSurfaceView
