@@ -445,9 +445,9 @@
     <string name="hud_layout_edit_2d_nudge_left">Move %1$s left one grid cell</string>
     <string name="hud_layout_edit_2d_nudge_right">Move %1$s right one grid cell</string>
     <string name="hud_layout_edit_2d_nudge_up">Move %1$s up one grid cell</string>
-    <string name="hud_layout_edit_2d_reset_button">Reset Layout</string>
+    <string name="hud_layout_edit_2d_reset_button">Reset %1$s Positions</string>
     <string name="hud_layout_edit_2d_reset_cluster">Reset %1$s to default position</string>
-    <string name="hud_layout_edit_2d_reset_undo">Reset 2D HUD cluster positions to defaults</string>
+    <string name="hud_layout_edit_2d_reset_undo">Reset %1$s 2D HUD positions to defaults</string>
     <string name="hud_layout_global_scale_label">Global HUD Scale</string>
     <string name="hud_layout_global_scale_summary">Applies across all worn HUD overlays alongside any per-HUD pinch scaling.</string>
     <string name="hud_layout_one_handed_label">One-Handed Thumb Arc</string>
@@ -455,6 +455,8 @@
     <string name="hud_layout_one_handed_off">Off</string>
     <string name="hud_layout_one_handed_right">Right Thumb</string>
     <string name="hud_layout_one_handed_summary">Dock movement, actions, utilities, and banners into one lower corner on portrait phones</string>
+    <string name="hud_layout_orientation_landscape">Landscape</string>
+    <string name="hud_layout_orientation_portrait">Portrait</string>
     <string name="hud_layout_padding_bottom_label">Bottom Padding</string>
     <string name="hud_layout_padding_custom_badge">Custom</string>
     <string name="hud_layout_padding_horizontal_label">Horizontal Padding</string>
@@ -466,9 +468,9 @@
     <string name="hud_layout_padding_top_label">Top Padding</string>
     <string name="hud_layout_panel_subtitle">Scale %1$d%% · Padding H %2$d%% · T %3$d%% · B %4$d%%</string>
     <string name="hud_layout_panel_summary">Resize worn HUDs globally and adjust viewport edge padding so overlays stay clear of notches, curved bezels, and bottom controls.</string>
-    <string name="hud_layout_preview_cd">HUD overlay layout preview showing scale %1$d%% and padding horizontal %2$d%%, top %3$d%%, bottom %4$d%%</string>
-    <string name="hud_layout_reset_button">Reset HUD Layout</string>
-    <string name="hud_layout_reset_undo">Reset HUD layout to defaults</string>
+    <string name="hud_layout_preview_cd">%1$s HUD overlay layout preview (%2$d/6 visible), scale %3$d%%, padding horizontal %4$d%%, top %5$d%%, bottom %6$d%%</string>
+    <string name="hud_layout_reset_button">Reset All Scales, Padding &amp; Positions</string>
+    <string name="hud_layout_reset_undo">Reset all HUD scales, padding, and portrait &amp; landscape positions to defaults</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
     <string name="hud_visibility_action_cluster_summary">Fly, Camera, and worn HUD controls</string>
     <string name="hud_visibility_action_cluster_title">Action Cluster</string>
@@ -489,7 +491,7 @@
     <string name="hud_visibility_performance_summary">Render stats, FPS monitor, and lag meter</string>
     <string name="hud_visibility_performance_title">Performance Overlays</string>
     <string name="hud_visibility_section_title">2D HUD Visibility</string>
-    <string name="hud_visibility_show_all_button">Show All HUD</string>
+    <string name="hud_visibility_show_all_button">Show Primary HUD</string>
     <string name="hud_visibility_sound_radar_summary">Full-viewport directional sound radar ring and edge captions</string>
     <string name="hud_visibility_sound_radar_title">Sound Radar Overlay</string>
     <string name="hud_visibility_top_bar_summary">Audio, Voice, Quick Prefs, and Tools pills</string>
@@ -970,12 +972,14 @@
     <string name="world_action_drop_desc">Drop onto land in world</string>
     <string name="world_action_error_request_failed">Request failed</string>
     <string name="world_action_inspect_attachments">Inspect Attachments</string>
+    <string name="world_action_inspect_picked_attachment">Inspect Attachment</string>
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
     <string name="world_action_owner_fallback">Owner</string>
     <string name="world_action_render_override_always_render">Always Render</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Resident Actions</string>
     <string name="world_action_resident_blocked">Resident blocked</string>
     <string name="world_action_resident_unblocked">Resident unblocked</string>
     <string name="world_action_scan_sign">Scan Sign</string>
@@ -1445,6 +1449,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">This parcel does not allow you to create objects here.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnect to a region before rezzing a studio plan.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">This studio plan contains no prims to rez.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">Linkset span (%1$.1f m) exceeds the maximum allowed (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Linkset prim count (%1$d) exceeds the maximum allowed (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
@@ -4084,8 +4089,10 @@
     <string name="world_radial_pie_cancel">Cancel</string>
     <string name="world_radial_pie_cancel_cd">Cancel actions for %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Dismiss radial menu</string>
+    <string name="world_radial_pie_inspect_attachment">Inspect Attachment</string>
     <string name="world_radial_pie_menu_cd">Object actions for %1$s</string>
     <string name="world_radial_pie_more_actions">More Actions</string>
+    <string name="world_radial_pie_resident">Resident</string>
     <string name="world_radial_pie_slice_inspect">INSPECT</string>
     <string name="world_radial_pie_slice_mute">MUTE</string>
     <string name="world_radial_pie_slice_pay">PAY</string>

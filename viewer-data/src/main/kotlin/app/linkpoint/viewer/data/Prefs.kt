@@ -208,6 +208,11 @@ class Prefs(
         get() = sp.getBoolean("large_type_enabled", false)
         set(v) = editSentinelKey { putBoolean("large_type_enabled", v) }
 
+    /** Compact Density Mode override applying tighter margins and list spacing across all layout packs while keeping 48dp touch targets. */
+    var compactDensityEnabled: Boolean
+        get() = sp.getBoolean(KEY_COMPACT_DENSITY_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_COMPACT_DENSITY_ENABLED, v) }
+
     /**
      * Multi-window Desktop Floaters workspace on flat `>= 1440dp` displays. Defaults to enabled on
      * ChromeOS and desktop freeform environments, and opt-in on standard Android tablets.
@@ -906,6 +911,8 @@ class Prefs(
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
         const val KEY_DESKTOP_FLOATERS_ENABLED = "desktop_floaters_enabled"
+        const val KEY_COMPACT_DENSITY_ENABLED = "compact_density_enabled"
+        const val KEY_MAX_BANDWIDTH_KBPS = "max_bandwidth_kbps"
         const val KEY_GESTURES_ENABLED = "gestures_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
@@ -2111,6 +2118,23 @@ class Prefs(
     var autoReconnect: Boolean
         get() = sp.getBoolean("auto_reconnect", true)
         set(v) = sp.edit { putBoolean("auto_reconnect", v) }
+
+    /** Foreground simulator UDP bandwidth cap in kbps (`500..10000`, default `1500`). */
+    var maxBandwidthKbps: Int
+        get() = sp.getInt(KEY_MAX_BANDWIDTH_KBPS, app.linkpoint.core.net.Messages.DEFAULT_MAX_BANDWIDTH_KBPS)
+            .coerceIn(
+                app.linkpoint.core.net.Messages.MIN_MAX_BANDWIDTH_KBPS,
+                app.linkpoint.core.net.Messages.MAX_MAX_BANDWIDTH_KBPS,
+            )
+        set(v) = sp.edit {
+            putInt(
+                KEY_MAX_BANDWIDTH_KBPS,
+                v.coerceIn(
+                    app.linkpoint.core.net.Messages.MIN_MAX_BANDWIDTH_KBPS,
+                    app.linkpoint.core.net.Messages.MAX_MAX_BANDWIDTH_KBPS,
+                ),
+            )
+        }
 
     /** Adaptive cellular data saver mode key (`off`, `auto_on_metered`, `always_on`). */
     var cellularDataSaverModeKey: String
