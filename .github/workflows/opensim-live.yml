@@ -75,6 +75,7 @@ jobs:
     timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}
     outputs:
       run_opensim: ${{ steps.decision.outputs.run_opensim }}
+      live_tests_passed: ${{ steps.run-opensim-live.outcome == 'success' }}
     steps:
       - name: Fail closed on duplicate-pr label
         if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'duplicate-pr')
@@ -314,10 +315,18 @@ jobs:
     name: OpenSim Workload (${{ matrix.profile }})
     needs: [opensim-live-gate]
     if: >-
-      github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none') ||
-      (github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true') ||
-      (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && (needs.opensim-live-gate.outputs.run_opensim == 'true' || contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')))
+      always() &&
+      !cancelled() &&
+      (
+        (github.event_name == 'schedule' && needs.opensim-live-gate.outputs.live_tests_passed == 'true') ||
+        (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none' && needs.opensim-live-gate.outputs.live_tests_passed == 'true') ||
+        (
+          needs.opensim-live-gate.result == 'success' && (
+            (github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true') ||
+            (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && (needs.opensim-live-gate.outputs.run_opensim == 'true' || contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')))
+          )
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
