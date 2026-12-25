@@ -8851,7 +8851,7 @@ class GlesWorldRenderer(
 
     override fun updateDeviceTier(tier: DeviceTier) {
         if (destroyed) return
-        if (tier == deviceTier && !pendingDeviceTier.isPending) return
+        // A transition may have been consumed but not yet applied; a same-tier request can supersede it.
         pendingDeviceTier.request(tier)
     }
 
@@ -9119,9 +9119,7 @@ class GlesWorldRenderer(
             },
             onContextLost = ::handleContextLost,
             requeueTier = { tier ->
-                if (!pendingDeviceTier.isPending) {
-                    pendingDeviceTier.request(tier)
-                }
+                val _ = pendingDeviceTier.requestIfAbsent(tier)
             },
         )
     }

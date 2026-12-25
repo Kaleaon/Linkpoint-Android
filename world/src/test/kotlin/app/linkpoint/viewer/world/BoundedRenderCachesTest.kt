@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,6 +24,19 @@ import java.util.concurrent.CopyOnWriteArrayList
  *    and `WorldScreen`.
  */
 class BoundedRenderCachesTest {
+
+    @Test
+    fun deferredTierRequeueDoesNotOverwriteNewerRequest() {
+        val signal = PendingDeviceTierSignal()
+        signal.request(DeviceTier.CONSTRAINED)
+        assertEquals(DeviceTier.CONSTRAINED, signal.consume())
+        signal.request(DeviceTier.STANDARD)
+        assertFalse(signal.requestIfAbsent(DeviceTier.CONSTRAINED))
+        assertEquals(DeviceTier.STANDARD, signal.consume())
+        assertTrue(signal.requestIfAbsent(DeviceTier.CONSTRAINED))
+        assertEquals(DeviceTier.CONSTRAINED, signal.consume())
+        assertNull(signal.consume())
+    }
 
     private class FakeGpuFace(
         val id: String,
