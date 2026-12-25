@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -81,6 +82,7 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         override val gizmoState: StateFlow<ProjectedGizmoState> = MutableStateFlow(ProjectedGizmoState())
         val appliedTiers = ArrayList<DeviceTier>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
+        val attachedSurfaces = ArrayList<SurfaceView>()
         val appliedCameras = ArrayList<BuildStudioCameraState>()
         val appliedLightingPresets = ArrayList<DressingRoomLightingPreset>()
         val configuredGizmos = ArrayList<ViewportGizmoConfig>()
@@ -89,7 +91,9 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         var destroyCount: Int = 0
         var lastCallbacks: ViewportGizmoCallbacks? = null
 
-        override fun attach(surfaceView: SurfaceView) = Unit
+        override fun attach(surfaceView: SurfaceView) {
+            val _ = attachedSurfaces.add(surfaceView)
+        }
 
         override fun setPaused(paused: Boolean) = Unit
 
@@ -693,5 +697,72 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(geoBeforeDelete + 1, renderer.geometryDirtyCalls)
         assertEquals(transformBeforeDelete, renderer.transformDirtyCalls)
+    }
+
+    @Test
+    fun togglingFilamentApiPreferenceAttachesDistinctSurfaceView() {
+        val state = OfflineBuildStudioState()
+        val createdRenderers = ArrayList<RecordingBuildStudioRenderer>()
+        val previousApi = host.filamentGraphicsApi.value
+        val previousBackend = host.renderEngineBackend.value
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+        host.filamentGraphicsApi.value = FilamentGraphicsApi.VULKAN
+
+        val apiAwarePreFlight: (Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision =
+            { _, backend, apiPref ->
+                BuildStudioPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = if (apiPref == FilamentGraphicsApi.VULKAN) {
+                        FilamentBackendApi.VULKAN
+                    } else {
+                        FilamentBackendApi.OPENGL_ES
+                    },
+                    fallbackReason = null,
+                )
+            }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(
+                        state = state,
+                        host = host,
+                        preFlightEvaluator = apiAwarePreFlight,
+                        rendererFactory = { _, _ ->
+                            RecordingBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            assertEquals(1, createdRenderers.size)
+            assertTrue(
+                "Initial renderer must attach to a SurfaceView",
+                createdRenderers[0].attachedSurfaces.isNotEmpty(),
+            )
+            val firstSurface = createdRenderers[0].attachedSurfaces.last()
+
+            composeRule.runOnUiThread {
+                host.filamentGraphicsApi.value = FilamentGraphicsApi.OPENGL_ES
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(2, createdRenderers.size)
+            assertEquals(1, createdRenderers[0].destroyCount)
+            assertTrue(
+                "Recreated renderer must attach to a SurfaceView",
+                createdRenderers[1].attachedSurfaces.isNotEmpty(),
+            )
+            val secondSurface = createdRenderers[1].attachedSurfaces.last()
+            assertNotSame(
+                "Toggling filamentApiPreference must allocate a fresh SurfaceView for the recreated renderer",
+                firstSurface,
+                secondSurface,
+            )
+        } finally {
+            host.filamentGraphicsApi.value = previousApi
+            host.renderEngineBackend.value = previousBackend
+        }
     }
 }
