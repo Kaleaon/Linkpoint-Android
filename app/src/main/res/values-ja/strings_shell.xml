@@ -1643,7 +1643,7 @@
     <string name="shell_login_mode_offline">オフライン</string>
     <string name="shell_login_need_help_logging_in">ログインヘルプが必要ですか?</string>
     <string name="shell_login_offline_build_studio">オフラインビルドスタジオ</string>
-    <string name="shell_login_orbital_cockpit_link">オリジナル・コクピットリンク</string>
+    <string name="shell_login_orbital_cockpit_link">オービタル・コックピットリンク</string>
     <string name="shell_login_overlay_controls">操作とキー割り当て</string>
     <string name="shell_login_overlay_developer_settings">開発者向け設定</string>
     <string name="shell_login_overlay_diagnostics">診断とバグ報告</string>

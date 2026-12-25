@@ -1643,7 +1643,7 @@
     <string name="shell_login_mode_offline">오프라인</string>
     <string name="shell_login_need_help_logging_in">로그인이 필요합니까?</string>
     <string name="shell_login_offline_build_studio">오프라인 빌드 스튜디오</string>
-    <string name="shell_login_orbital_cockpit_link">ORBITAL 주식 링크</string>
+    <string name="shell_login_orbital_cockpit_link">오비탈 콕핏 링크</string>
     <string name="shell_login_overlay_controls">컨트롤 및 키 바인딩</string>
     <string name="shell_login_overlay_developer_settings">개발자 설정</string>
     <string name="shell_login_overlay_diagnostics">진단 및 버그 신고</string>
