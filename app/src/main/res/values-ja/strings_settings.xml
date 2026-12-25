@@ -480,8 +480,6 @@
     <string name="settings_audio_voice_3d_ambient_title">3D環境音</string>
     <string name="settings_audio_voice_head_tracked_summary_off">ヘッドトラッキングなしの固定ステレオ空間オーディオ</string>
     <string name="settings_audio_voice_head_tracked_summary_on">対応ヘッドセットでヘッドトラッキング空間オーディオを有効化</string>
-    <string name="settings_audio_voice_listen_only_summary">マイクを送信せずにボイスチャンネルを聴取します</string>
-    <string name="settings_audio_voice_listen_only_title">聴取専用モード</string>
     <string name="settings_audio_voice_master_note">ワールド音声、音楽、土地メディアの音量を調整します。</string>
     <string name="settings_audio_voice_master_volume_label">マスター音量</string>
     <string name="settings_audio_voice_open_mixer_button">ライブサウンドミキサーを開く</string>
@@ -681,6 +679,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">ビルドスタジオプロジェクト</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">一括アップロード一時領域</string>
     <string name="settings_cache_shared_chat_logs_label">レガシーチャット履歴</string>
+    <string name="settings_cache_shared_collada_export_stage_label">COLLADA エクスポート一時ファイル</string>
     <string name="settings_cache_shared_exports_label">共有エクスポート</string>
     <string name="settings_cache_shared_filamat_cache_label">コンパイル済みシェーダーマテリアル</string>
     <string name="settings_cache_shared_hop_itineraries_label">ホップ旅程</string>
@@ -2563,6 +2562,7 @@
     <string name="sound_notif_vip_dnd_open_settings">オーバーライドを許可</string>
     <string name="sound_notif_vip_dnd_status_off">サイレントモードのオーバーライド: オフ — Androidのチャンネル設定で有効にしてください</string>
     <string name="sound_notif_vip_dnd_status_on">サイレントモードのオーバーライド: 有効</string>
+    <string name="sound_notif_vip_dnd_status_unknown">サイレントモードのオーバーライド: —</string>
     <string name="sound_ui_categories_section">サウンドカテゴリ</string>
     <string name="sound_ui_category_camera_summary">2Dおよび360°スナップショットのシャッター音</string>
     <string name="sound_ui_category_camera_title">カメラとUI</string>

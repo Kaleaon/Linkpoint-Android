@@ -496,8 +496,6 @@
     <string name="settings_audio_voice_3d_ambient_title">Sons ambiants 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Spatialisation stéréo fixe sans suivi de la tête</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Audio spatial avec suivi de la tête activé pour les casques compatibles</string>
-    <string name="settings_audio_voice_listen_only_summary">Écouter les canaux vocaux sans transmettre votre microphone</string>
-    <string name="settings_audio_voice_listen_only_title">Mode écoute seule</string>
     <string name="settings_audio_voice_master_note">Contrôle l\'audio du monde, la musique et les médias de parcelle.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principal</string>
     <string name="settings_audio_voice_open_mixer_button">Ouvrir le mixeur audio en direct</string>
@@ -719,6 +717,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Projets Build Studio</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Stockage temporaire des envois groupés</string>
     <string name="settings_cache_shared_chat_logs_label">Transcriptions de chat héritées</string>
+    <string name="settings_cache_shared_collada_export_stage_label">Zone de préparation d\'export COLLADA</string>
     <string name="settings_cache_shared_exports_label">Exports partagés</string>
     <string name="settings_cache_shared_filamat_cache_label">Matériaux de shader compilés</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinéraires de saut</string>
@@ -2677,6 +2676,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Autoriser en mode NPD</string>
     <string name="sound_notif_vip_dnd_status_off">Ignorer Ne pas déranger : Désactivé — activer dans les paramètres de canal Android</string>
     <string name="sound_notif_vip_dnd_status_on">Ignorer Ne pas déranger : Activé</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Ignorer Ne pas déranger : —</string>
     <string name="sound_ui_categories_section">Catégories sonores</string>
     <string name="sound_ui_category_camera_summary">Déclencheurs des captures 2D et 360°</string>
     <string name="sound_ui_category_camera_title">Caméra et interface</string>

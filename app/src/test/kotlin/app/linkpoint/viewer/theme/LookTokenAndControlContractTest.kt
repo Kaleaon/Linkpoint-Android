@@ -4139,6 +4139,16 @@ class LookTokenAndControlContractTest {
                 } else {
                     assertEquals("$tag non-SWISS_HAIRLINE preview must have 0dp top rule", 0.dp, previewTopRule)
                 }
+                if (look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS) {
+                    assertNull(
+                        "$tag FRUTIGER_AERO_GLOSS preview must suppress duplicate surface border with glass enabled",
+                        previewCardBorder(look, scheme, pack, glassEnabled = true),
+                    )
+                    assertNull(
+                        "$tag FRUTIGER_AERO_GLOSS preview must suppress duplicate surface border with glass disabled",
+                        previewCardBorder(look, scheme, pack, glassEnabled = false),
+                    )
+                }
             }
         }
     }

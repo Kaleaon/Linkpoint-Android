@@ -583,4 +583,62 @@ class GlesStaticInstancingTest {
         assertEquals(1, instanced.size)
         assertEquals(listOf(1L, 2L), instanced.single().items.map { it.localId })
     }
+
+    @Test
+    fun frameAndInstanceUboRingsAlignOffsetsWrapCleanlyAndResetOnContextLoss() {
+        val ubos = GlesUniformBuffers()
+
+        // Default alignment (256 B): frame block (960 B) rounds up to 1,024 B; instance block (4,096 B) stays 4,096 B.
+        assertEquals(256, ubos.uboOffsetAlignment)
+        assertEquals(960, GlesUniformBuffers.FRAME_UBO_BYTES)
+        assertEquals(1024, ubos.frameRing.slotStrideBytes)
+        assertEquals(1024 * GlesUniformBuffers.FRAME_RING_SLOTS, ubos.frameRing.capacityBytes)
+        assertEquals(4096, ubos.instanceRing.slotStrideBytes)
+        assertEquals(4096 * GlesUniformBuffers.INSTANCE_RING_SLOTS, ubos.instanceRing.capacityBytes)
+
+        // Driver reporting 0 or invalid alignment falls back to 256 B; small alignment clamps to 16 B.
+        ubos.configureRings(0)
+        assertEquals(256, ubos.uboOffsetAlignment)
+        assertEquals(1024, ubos.frameRing.slotStrideBytes)
+
+        ubos.configureRings(4)
+        assertEquals(16, ubos.uboOffsetAlignment)
+        assertEquals(960, ubos.frameRing.slotStrideBytes)
+        assertEquals(4096, ubos.instanceRing.slotStrideBytes)
+
+        // 7+ frame passes advance without wrapping or orphaning mid-frame.
+        for (pass in 0 until 7) {
+            assertFalse("Frame pass $pass must not orphan on initial frame", ubos.frameRing.advance())
+            assertEquals(pass * 960, ubos.frameRing.lastOffsetBytes)
+        }
+
+        // Advance through all instance ring slots and verify wraparound orphans at offset 0.
+        for (slot in 0 until GlesUniformBuffers.INSTANCE_RING_SLOTS) {
+            assertFalse("Instance slot $slot must not orphan before wrap", ubos.instanceRing.advance())
+            assertEquals(slot * 4096, ubos.instanceRing.lastOffsetBytes)
+        }
+        assertTrue("Instance ring wraparound must orphan at offset 0", ubos.instanceRing.advance())
+        assertEquals(0, ubos.instanceRing.lastOffsetBytes)
+        assertFalse(ubos.instanceRing.advance())
+        assertEquals(4096, ubos.instanceRing.lastOffsetBytes)
+
+        // beginFrame() resets both frame and instance cursors to 0 while keeping writtenSinceOrphan = true.
+        ubos.beginFrame()
+        assertEquals(0, ubos.frameRing.nextOffsetBytes)
+        assertEquals(0, ubos.instanceRing.nextOffsetBytes)
+        assertTrue(ubos.frameRing.advance())
+        assertEquals(0, ubos.frameRing.lastOffsetBytes)
+        assertTrue(ubos.instanceRing.advance())
+        assertEquals(0, ubos.instanceRing.lastOffsetBytes)
+
+        // Context loss resets alignment back to 256 B and clears ring cursors.
+        ubos.resetAfterContextLoss()
+        assertEquals(256, ubos.uboOffsetAlignment)
+        assertEquals(1024, ubos.frameRing.slotStrideBytes)
+        assertEquals(4096, ubos.instanceRing.slotStrideBytes)
+        assertEquals(0, ubos.frameRing.nextOffsetBytes)
+        assertEquals(0, ubos.instanceRing.nextOffsetBytes)
+        assertFalse(ubos.frameRing.writtenSinceOrphan)
+        assertFalse(ubos.instanceRing.writtenSinceOrphan)
+    }
 }

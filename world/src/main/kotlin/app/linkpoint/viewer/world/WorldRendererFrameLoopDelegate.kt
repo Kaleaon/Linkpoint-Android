@@ -1136,13 +1136,22 @@ internal class WorldRendererFrameLoopDelegate(
                         } else {
                             planarMirrorFramesSinceRedraw++
                             val cachedMatrix = planarMirrorLastMatrix
-                            if (cachedMatrix != null) {
+                            if (cachedMatrix != null &&
+                                canReuseDeferredPlanarMirror(
+                                    hasValidTarget = planarMirrorTargetValid && planarMirrorPass.isReady,
+                                    renderedMirrorLocalId = planarMirrorLastLocalId,
+                                    visibleMirrorLocalId = visibleMirror.localId,
+                                )
+                            ) {
                                 materials.bindPlanarMirrorMap(
                                     texture = planarMirrorPass.texture,
                                     mirrorMatrix = cachedMatrix,
                                     activeMirrorLocalId = visibleMirror.localId,
                                     maxLod = planarMirrorPass.maxLod,
                                 )
+                            } else {
+                                // Do not relabel another mirror's cached reflection while budget defers redraw.
+                                materials.bindPlanarMirrorMap(null, null)
                             }
                         }
                         planarMirrorWasActive = true
