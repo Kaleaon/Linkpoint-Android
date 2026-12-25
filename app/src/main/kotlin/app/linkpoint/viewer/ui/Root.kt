@@ -2159,6 +2159,7 @@ private fun RootModalDialogs(
     UriExperienceInspectorSheetHost(host)
     UriClassifiedInspectorSheetHost(host)
     UriEventInspectorSheetHost(host)
+    UriSpatialPinImportSheetHost(host)
 }
 
 @Composable
@@ -3329,7 +3330,11 @@ internal fun HeaderActionIcons(
                             .size(9.dp)
                             .clip(presenceDotShape)
                             .background(presenceDotColor)
-                            .themedBorder(color = cs.surface, width = 1.5.dp, shape = presenceDotShape),
+                            .themedBorder(
+                                color = cs.surface,
+                                width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
+                                shape = presenceDotShape,
+                            ),
                     )
                 }
             }
@@ -3382,7 +3387,11 @@ internal fun HeaderActionIcons(
                                 .size(11.dp)
                                 .clip(sheetDotShape)
                                 .background(presenceDotColor)
-                                .themedBorder(color = cs.surfaceContainerLow, width = 1.5.dp, shape = sheetDotShape),
+                                .themedBorder(
+                                    color = cs.surfaceContainerLow,
+                                    width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
+                                    shape = sheetDotShape,
+                                ),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {

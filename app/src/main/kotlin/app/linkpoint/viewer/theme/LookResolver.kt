@@ -255,6 +255,25 @@ enum class SurfaceCornerFrame {
     STARGATE_TACTICAL_FRAME,
     CYBERPUNK_CORNER_TICKS,
     ART_DECO_STEPPED_FRAME,
+    ;
+
+    /**
+     * Whether this corner frame owns the outer perimeter stroke for shared chrome surfaces
+     * (`ThemedHudSurface`, `ThemedToolPanel`, `ThemedDialog`, `ThemedBottomSheet`, and
+     * `DecoratedChromeSurface`), so default flat `Surface` borders are suppressed to avoid
+     * double-border collisions.
+     */
+    val ownsOuterBorder: Boolean
+        get() = when (this) {
+            STARGATE_TACTICAL_FRAME,
+            ART_DECO_STEPPED_FRAME,
+            -> true
+
+            NONE,
+            PIP_BOY_BRACKETS,
+            CYBERPUNK_CORNER_TICKS,
+            -> false
+        }
 }
 
 /**
@@ -416,7 +435,14 @@ data class ToolPanelChromeTokens(
     val leadingBadge: ToolPanelLeadingBadge,
     val topStripHeight: Dp,
     val surfaceCornerFrame: SurfaceCornerFrame,
-)
+) {
+    /**
+     * Whether [surfaceCornerFrame] owns the outer perimeter stroke for shared chrome surfaces,
+     * suppressing default flat `Surface` borders so the decorative frame renders without collision.
+     */
+    val frameOwnsOuterBorder: Boolean
+        get() = surfaceCornerFrame.ownsOuterBorder
+}
 
 /**
  * Exhaustive semantic inactive foreground/background color pairing for `ThemedHudChip`,
