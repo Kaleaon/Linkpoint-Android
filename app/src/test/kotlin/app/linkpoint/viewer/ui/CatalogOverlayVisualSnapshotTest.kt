@@ -81,6 +81,8 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "my_environments_picker_sheet",
         "teleport_rally_detail_sheet",
         "estate_top_objects_sheet",
+        "teleport_rally_detail_sheet",
+        "world_target_picker_sheet",
     )
 
     /**
