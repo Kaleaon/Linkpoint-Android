@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -430,7 +429,6 @@ internal fun WorldMapTileStatusPill(
     }
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
-        shape = CircleShape,
         containerColor = cs.hudOverlaySurface(look),
         borderColor = borderColor,
         modifier = modifier
@@ -457,7 +455,7 @@ internal fun WorldMapTileStatusPill(
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(look.hudStatusIndicatorShape)
                         .background(cs.primary),
                 )
             }

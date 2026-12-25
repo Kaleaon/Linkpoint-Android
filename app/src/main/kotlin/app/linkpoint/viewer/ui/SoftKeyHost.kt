@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
 import android.view.View
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -121,8 +124,48 @@ class SoftKeyHost(
             } else {
                 stack.addLast(entry)
             }
-            _activeEntry.value = stack.lastOrNull()
+            publishActiveEntryLocked()
         }
+    }
+
+    /**
+     * Publishes the top entry to [activeEntry] only when its visible state changed.
+     *
+     * [RegisterSoftKeys] rebuilds its entry (with fresh lambdas, so never equal) on every
+     * recomposition; republishing an identical-looking top entry would recompose
+     * [SoftKeyBar] for no visible reason. The stack itself is always updated first, so
+     * [dispatchKeyEvent] still invokes the latest action even when nothing is republished.
+     * Caller must hold [lock].
+     */
+    private fun publishActiveEntryLocked() {
+        val top = stack.lastOrNull()
+        if (!hasSameVisibleState(_activeEntry.value, top)) {
+            _activeEntry.value = top
+        }
+    }
+
+    private fun hasSameVisibleState(
+        current: SoftKeyEntry?,
+        next: SoftKeyEntry?,
+    ): Boolean {
+        if (current === next) return true
+        if (current == null || next == null) return false
+        if (current.id != next.id) return false
+        return hasSameVisibleState(current.left, next.left) &&
+            hasSameVisibleState(current.center, next.center) &&
+            hasSameVisibleState(current.right, next.right)
+    }
+
+    private fun hasSameVisibleState(
+        current: SoftKeyAction?,
+        next: SoftKeyAction?,
+    ): Boolean {
+        if (current === next) return true
+        if (current == null || next == null) return false
+        return current.label == next.label &&
+            current.enabled == next.enabled &&
+            current.legendOnly == next.legendOnly &&
+            current.sound == next.sound
     }
 
     /** Removes the entry with [id] from the stack and restores the previous top entry. */
@@ -131,7 +174,7 @@ class SoftKeyHost(
             val existingIndex = stack.indexOfFirst { it.id == id }
             if (existingIndex >= 0) {
                 stack.removeAt(existingIndex)
-                _activeEntry.value = stack.lastOrNull()
+                publishActiveEntryLocked()
             }
         }
     }
@@ -140,7 +183,7 @@ class SoftKeyHost(
     fun clear() {
         synchronized(lock) {
             stack.clear()
-            _activeEntry.value = null
+            publishActiveEntryLocked()
         }
     }
 
@@ -303,6 +346,39 @@ fun RegisterSoftKeys(
             registry.pushOrUpdate(buildEntry())
         }
     }
+}
+
+/**
+ * Combines [BackHandler] with [RegisterSoftKeys] so hardware right-soft-key presses on keypad
+ * devices follow the same LIFO interception lifecycle as system back presses.
+ */
+@Composable
+fun BackHandlerWithSoftKey(
+    enabled: Boolean = true,
+    registerSoftKeys: Boolean = true,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRightLabel: String? = null,
+    onBack: () -> Unit,
+) {
+    val currentOnBack by rememberUpdatedState(onBack)
+    BackHandler(enabled = enabled) {
+        currentOnBack()
+    }
+    val defaultCenterSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val defaultBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    RegisterSoftKeys(
+        left = softKeyLeft,
+        center = softKeyCenter ?: SoftKeyAction(
+            label = defaultCenterSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
+            onInvoke = { currentOnBack() },
+        ),
+        enabled = enabled && registerSoftKeys,
+    )
 }
 
 internal fun softKeySlotColor(

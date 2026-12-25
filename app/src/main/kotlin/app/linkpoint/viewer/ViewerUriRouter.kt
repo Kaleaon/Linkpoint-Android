@@ -7,6 +7,7 @@ import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
+import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlDestination
@@ -145,6 +146,13 @@ sealed class UriEventInspectorState {
     ) : UriEventInspectorState()
 }
 
+/** Pending `secondlife:///app/pin/...` or `pinpack/...` import awaiting explicit user confirmation. */
+data class PendingSpatialPinImport(
+    val pins: List<SharedSpatialPinEntry>,
+    val packTitle: String? = null,
+    val sourceLabel: String? = null,
+)
+
 /** Side-effect sink invoked by [ViewerUriRouter] so routing logic stays unit-testable on the JVM. */
 interface ViewerUriRouteTarget {
     val isConnected: Boolean
@@ -209,6 +217,11 @@ interface ViewerUriRouteTarget {
     ) = Unit
 
     fun onImportHopTour(payload: PairingPayload.HopTour) = Unit
+
+    fun onImportSpatialPins(
+        action: ViewerUriAction.SpatialPinPack,
+        sourceLabel: String? = null,
+    ) = Unit
 
     fun onOpenResidentPass(payload: PairingPayload.ResidentPass) {
         onOpenProfile(payload.agentId)
@@ -446,6 +459,15 @@ class ViewerUriRouter(
                 if (!target.isConnected) return false
                 target.onRecordBreadcrumb("uri", "Event URI: ${action.eventId}")
                 target.onOpenEvent(action.eventId)
+                true
+            }
+
+            is ViewerUriAction.SpatialPinPack -> {
+                target.onRecordBreadcrumb(
+                    "uri",
+                    "Spatial pin URI received (${action.pins.size} pins)",
+                )
+                target.onImportSpatialPins(action, sourceLabel)
                 true
             }
 

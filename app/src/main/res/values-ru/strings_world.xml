@@ -921,6 +921,9 @@
     <string name="unpack_banner_working_label">Распаковка коробки…</string>
     <string name="unpack_banner_working_title">Распаковка %1$s</string>
     <string name="unpack_box_did_not_rez">Коробка не появилась здесь. Убедитесь, что участок разрешает строительство/размещение, или перейдите в песочницу.</string>
+    <string name="unpack_copied_and_moved_into_folder">Скопировано %1$s и перемещено %2$s в «%3$s».</string>
+    <string name="unpack_copied_and_moved_returned">Скопировано %1$s и перемещено %2$s в «%3$s», коробка возвращена в инвентарь.</string>
+    <string name="unpack_copied_and_moved_wearing">Скопировано %1$s и перемещено %2$s в «%3$s», надето %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">Скопирован %1$d объект в «%2$s», коробка возвращена в инвентарь.</item>
         <item quantity="few">Скопированы %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
@@ -965,6 +968,19 @@
         <item quantity="many">%1$d объектов</item>
         <item quantity="other">%1$d объекта</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">Перемещён %1$d объект в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="few">Перемещены %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="many">Перемещено %1$d объектов в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="other">Перемещено %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">Перемещено %1$s в «%2$s», надето %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">Перемещён %1$d объект в «%2$s».</item>
+        <item quantity="few">Перемещены %1$d объекта в «%2$s».</item>
+        <item quantity="many">Перемещено %1$d объектов в «%2$s».</item>
+        <item quantity="other">Перемещено %1$d объекта в «%2$s».</item>
+    </plurals>
     <string name="unpack_no_copyable">В «%1$s» не найдено копируемых объектов (возможно, нужен скрипт распаковки по касанию — попробуйте коснуться в мире).</string>
     <string name="unpack_no_copyable_returned">В «%1$s» не найдено копируемых объектов (возможно, нужен скрипт распаковки по касанию — попробуйте надеть или коснуться в мире). Коробка возвращена в инвентарь.</string>
     <plurals name="unpack_no_items_arrived">
@@ -985,6 +1001,13 @@
     <string name="unpack_reading_named_box_contents">Чтение содержимого «%1$s»…</string>
     <string name="unpack_returning_box">Возврат коробки в инвентарь…</string>
     <string name="unpack_rezzing_box">Размещение коробки перед аватаром…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">пропущен %1$d объект</item>
+        <item quantity="few">пропущено %1$d объекта</item>
+        <item quantity="many">пропущено %1$d объектов</item>
+        <item quantity="other">пропущено %1$d объекта</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Тайм-аут чтения содержимого «%1$s».</string>
     <string name="unpack_timeout_reading_returned">Тайм-аут чтения содержимого «%1$s». Коробка возвращена в инвентарь.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1940,12 +1963,14 @@
     <string name="world_build_studio_copy_rotation_cd">Копировать вращение</string>
     <string name="world_build_studio_copy_size_cd">Копировать размер</string>
     <string name="world_build_studio_copy_to_inventory_failed">Не удалось скопировать %1$s в инвентарь.</string>
+    <string name="world_build_studio_copying_and_moving_items">Копирование %1$s и перемещение %2$s в инвентарь…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">Копирование %1$d объекта в инвентарь…</item>
         <item quantity="few">Копирование %1$d объектов в инвентарь…</item>
         <item quantity="many">Копирование %1$d объектов в инвентарь…</item>
         <item quantity="other">Копирование %1$d объекта в инвентарь…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">Копирование %1$s, перемещение %2$s и надевание…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">Копирование и надевание %1$d объекта…</item>
         <item quantity="few">Копирование и надевание %1$d объектов…</item>
@@ -2198,6 +2223,18 @@
     <string name="world_build_studio_move_no_copy_body">«%1$s» нельзя копировать. Перемещение в этот объект удалит его из вашего Инвентаря.</string>
     <string name="world_build_studio_move_no_copy_confirm">Переместить в объект</string>
     <string name="world_build_studio_move_no_copy_title">Переместить некопируемый предмет?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">Перемещение %1$d объекта в инвентарь…</item>
+        <item quantity="few">Перемещение %1$d объектов в инвентарь…</item>
+        <item quantity="many">Перемещение %1$d объектов в инвентарь…</item>
+        <item quantity="other">Перемещение %1$d объектов в инвентарь…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">Перемещение и надевание %1$d объекта…</item>
+        <item quantity="few">Перемещение и надевание %1$d объектов…</item>
+        <item quantity="many">Перемещение и надевание %1$d объектов…</item>
+        <item quantity="other">Перемещение и надевание %1$d объектов…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Мультивыбор</string>
     <string name="world_build_studio_name">Имя</string>
     <string name="world_build_studio_new_script">Новый скрипт</string>
