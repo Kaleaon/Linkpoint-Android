@@ -512,6 +512,14 @@ private fun VisualLensActionChip(
                     cs.primary,
                 )
 
+                is ViewerUriAction.SpatialPinPack -> Triple(
+                    action.packTitle?.takeIf { it.isNotBlank() }
+                        ?: action.pins.firstOrNull()?.title?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.uri_label_spatial_pin),
+                    LinkpointIcons.World.LandmarkPin,
+                    cs.primary,
+                )
+
                 is ViewerUriAction.UnsupportedAppCommand -> Triple(
                     stringResource(R.string.uri_unsupported_command_title),
                     LinkpointIcons.Status.Info,
