@@ -44,6 +44,11 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -95,6 +100,7 @@ import app.linkpoint.viewer.ui.components.ThemedNavigationBarItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -500,6 +506,28 @@ internal fun PipBoyConsoleShell(
                             shadowElevation = chromeElevation,
                             modifier = Modifier
                                 .semantics { isTraversalGroup = true }
+                                .linkpointFocusable()
+                                .onKeyEvent { event ->
+                                    if (event.type != KeyEventType.KeyDown) {
+                                        false
+                                    } else {
+                                        val step = when (event.key) {
+                                            Key.DirectionRight -> if (isRtl) -1 else 1
+                                            Key.DirectionLeft -> if (isRtl) 1 else -1
+                                            else -> 0
+                                        }
+                                        if (step != 0) {
+                                            val compact = currentDestination.compactSelection()
+                                            val target = stepCompactDestination(compact, step)
+                                            if (target != compact) {
+                                                currentOnSelect(target)
+                                            }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                }
                                 .testTag("shell_pipboy_bottom_dock")
                                 .then(
                                     if (isCompactDockScrollable) {
@@ -2182,7 +2210,7 @@ internal fun LiquidGlassShell(
                         // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = if (state.isUltraCompactWidth) 2.dp else 4.dp,
+                            vertical = if (state.isUltraCompactWidth) 1.dp else 4.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),

@@ -5,6 +5,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.MemoryBudgetProfile
@@ -991,11 +992,17 @@ class SplitSpecularPackerTest {
             UUID(0L, 0L),
             AvatarTextureSlots.BOM_HEAD,
             AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.IMG_TRANSPARENT,
         )
         for (sentinel in sentinels) {
             assertTrue(isDisallowedSplitSpecularTextureId(sentinel))
         }
         assertFalse(isDisallowedSplitSpecularTextureId(ordinary))
+        // Blank and default-avatar are real fetchable textures: packing a
+        // split-specular source from them stays allowed, matching the
+        // luminance-bump caches' disallowed set.
+        assertFalse(isDisallowedSplitSpecularTextureId(FaceAppearance.BLANK_ID))
+        assertFalse(isDisallowedSplitSpecularTextureId(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
 
         val packed = checkNotNull(
             packSplitSpecularRgba(

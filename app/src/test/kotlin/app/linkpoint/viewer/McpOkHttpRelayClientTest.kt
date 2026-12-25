@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpLocalServer
 import app.linkpoint.core.mcp.McpPolicyController
@@ -1250,6 +1251,131 @@ class McpOkHttpRelayClientTest {
                         0,
                         ownedClient.connectionPool.idleConnectionCount(),
                     )
+                }
+            }
+        } finally {
+            httpServer.stop(0)
+        }
+    }
+
+    @Test
+    fun `worker pool scales by DeviceTier enables core thread timeout and expires idle workers`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            val constrainedFactory = RecordingWebSocketFactory()
+            McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                onStateChanged = {},
+                webSocketFactory = constrainedFactory,
+                deviceTier = DeviceTier.CONSTRAINED,
+                workerKeepAliveMs = 50L,
+            ).use { constrained ->
+                assertEquals(2, constrained.workerPool.corePoolSize)
+                assertEquals(2, constrained.workerPool.maximumPoolSize)
+                assertEquals(8, constrained.workerPool.queue.remainingCapacity())
+                assertTrue(constrained.workerPool.allowsCoreThreadTimeOut())
+                assertEquals(50L, constrained.workerPool.getKeepAliveTime(TimeUnit.MILLISECONDS))
+
+                val workerThread = java.util.concurrent.atomic.AtomicReference<Thread>()
+                val taskDone = CountDownLatch(1)
+                constrained.workerPool.execute {
+                    workerThread.set(Thread.currentThread())
+                    taskDone.countDown()
+                }
+                assertTrue(taskDone.await(5, TimeUnit.SECONDS))
+                val thread = requireNotNull(workerThread.get())
+                thread.join(5_000L)
+                assertFalse("Expected idle relay worker thread to terminate after keepalive", thread.isAlive)
+                assertEquals("Expected idle relay workers to expire", 0, constrained.workerPool.poolSize)
+            }
+
+            for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+                McpOkHttpRelayClient(
+                    rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                    relayRegistrationToken = relayRegistrationToken,
+                    mcpServer = server,
+                    onStateChanged = {},
+                    webSocketFactory = RecordingWebSocketFactory(),
+                    deviceTier = tier,
+                ).use { relay ->
+                    assertEquals(4, relay.workerPool.corePoolSize)
+                    assertEquals(4, relay.workerPool.maximumPoolSize)
+                    assertEquals(16, relay.workerPool.queue.remainingCapacity())
+                    assertTrue(relay.workerPool.allowsCoreThreadTimeOut())
+                    assertEquals(
+                        McpOkHttpRelayClient.WORKER_KEEP_ALIVE_MS,
+                        relay.workerPool.getKeepAliveTime(TimeUnit.MILLISECONDS),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `defaultClient scales WebSocket pingInterval by DeviceTier while preserving security invariants`() {
+        val constrained = McpOkHttpRelayClient.defaultClient(deviceTier = DeviceTier.CONSTRAINED)
+        val standard = McpOkHttpRelayClient.defaultClient(deviceTier = DeviceTier.STANDARD)
+        val highEnd = McpOkHttpRelayClient.defaultClient(deviceTier = DeviceTier.HIGH_END)
+
+        assertEquals(60_000, constrained.pingIntervalMillis)
+        assertEquals(25_000, standard.pingIntervalMillis)
+        assertEquals(25_000, highEnd.pingIntervalMillis)
+
+        for (client in listOf(constrained, standard, highEnd)) {
+            assertFalse(client.followRedirects)
+            assertFalse(client.followSslRedirects)
+            assertTrue(client.networkInterceptors.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun `trimMemory evicts idle connections from ownedHttpClient`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val scheduler = FakeScheduledExecutorService()
+
+        val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        httpServer.createContext("/keepalive") { ex ->
+            val body = "ok".toByteArray()
+            ex.responseHeaders.add("Connection", "keep-alive")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        httpServer.start()
+        try {
+            McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { mcpServer ->
+                McpOkHttpRelayClient(
+                    rawRelayUrl = "ws://127.0.0.1:${httpServer.address.port}/relay",
+                    relayRegistrationToken = relayRegistrationToken,
+                    mcpServer = mcpServer,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    onStateChanged = {},
+                    reconnectScheduler = scheduler,
+                    isOnlineProvider = { false },
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ).use { relayClient ->
+                    val ownedClient = requireNotNull(relayClient.ownedHttpClient)
+                    assertEquals(60_000, ownedClient.pingIntervalMillis)
+                    val req = Request.Builder()
+                        .url("http://127.0.0.1:${httpServer.address.port}/keepalive")
+                        .build()
+                    ownedClient.newCall(req).execute().use { resp ->
+                        assertEquals(200, resp.code)
+                        assertEquals("ok", resp.body.string())
+                    }
+                    assertTrue(ownedClient.connectionPool.idleConnectionCount() >= 1)
+
+                    relayClient.trimMemory(MemoryTrimTier.NORMAL)
+
+                    assertEquals(0, ownedClient.connectionPool.idleConnectionCount())
                 }
             }
         } finally {

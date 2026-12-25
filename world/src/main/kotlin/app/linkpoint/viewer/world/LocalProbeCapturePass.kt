@@ -696,6 +696,34 @@ class LocalProbeCapturePass(
     }
 
     /**
+     * Read-only probe indicating what GPU work [stepAndRender] will execute on this frame
+     * ([LocalProbeCaptureScheduler.PendingWork.CAPTURE_FACE] for a 1-unit scene face capture,
+     * [LocalProbeCaptureScheduler.PendingWork.PREFILTER_MIP] for a 2-unit 6-face GGX prefilter
+     * pass, or [LocalProbeCaptureScheduler.PendingWork.NONE]), without mutating scheduler state.
+     */
+    fun peekPendingWork(
+        probeLocalId: Long?,
+        probeCenter: Vec3?,
+        probe: ReflectionProbeParams?,
+        structuralVersion: Long,
+        moderateLoad: Boolean,
+        allowCapture: Boolean,
+        allowDynamicRecapture: Boolean,
+    ): LocalProbeCaptureScheduler.PendingWork = scheduler.peekPendingWork(
+        probeLocalId = if (probeCenter != null && probe != null) probeLocalId else null,
+        isDynamic = probe?.isDynamic == true,
+        structuralVersion = structuralVersion,
+        moderateLoad = moderateLoad,
+        allowCapture = allowCapture,
+        allowDynamicRecapture = allowDynamicRecapture,
+    )
+
+    /**
+     * Read-only check indicating whether a ready cubemap is already cached for [probeLocalId].
+     */
+    fun hasReadyTextureFor(probeLocalId: Long?): Boolean = probeLocalId != null && scheduler.readyTextureFor(probeLocalId) != null
+
+    /**
      * Read-only check indicating whether [stepAndRender] will render a 3D scene cubemap face on
      * this frame, without mutating scheduler state.
      */
@@ -722,6 +750,10 @@ class LocalProbeCapturePass(
      * frame, and return the currently ready local cubemap texture + optional 3-band SH irradiance
      * for [probeLocalId] (or `null` when outdoors or before the initial capture + prefilter completes).
      *
+     * When [deferStep] is `true`, pauses capture/prefilter advancement for this frame without
+     * discarding any in-flight staging cubemap or prefilter session and returns the currently
+     * cached ready cubemap (if any).
+     *
      * Callers MUST invoke [destroyRetired] AFTER rebinding [IndirectLightManager] so no still-bound
      * cubemap texture is destroyed while referenced by `scene.indirectLight`.
      */
@@ -736,10 +768,15 @@ class LocalProbeCapturePass(
         moderateLoad: Boolean,
         allowCapture: Boolean,
         allowDynamicRecapture: Boolean,
+        deferStep: Boolean = false,
     ): LocalProbeReady? {
         drainCompletedSh()
+        val effectiveProbeId = if (probeCenter != null && probe != null) probeLocalId else null
+        if (deferStep) {
+            return readyResultFor(effectiveProbeId?.let { scheduler.readyTextureFor(it) })
+        }
         val action = scheduler.step(
-            probeLocalId = if (probeCenter != null && probe != null) probeLocalId else null,
+            probeLocalId = effectiveProbeId,
             isDynamic = probe?.isDynamic == true,
             structuralVersion = structuralVersion,
             moderateLoad = moderateLoad,

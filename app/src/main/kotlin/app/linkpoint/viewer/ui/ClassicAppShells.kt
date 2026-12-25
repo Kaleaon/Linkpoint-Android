@@ -1545,7 +1545,7 @@ internal fun FrutigerAeroShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .safeBottomBarPadding()
-                        .padding(horizontal = panelGap, vertical = 2.dp)
+                        .padding(horizontal = panelGap, vertical = 1.dp)
                         .heightIn(min = dockBarHeight)
                         .shadow(chromeElevation, railContainerShape)
                         .clip(railContainerShape)
@@ -1565,7 +1565,7 @@ internal fun FrutigerAeroShell(
                         // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = 2.dp,
+                            vertical = 1.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
@@ -2054,8 +2054,8 @@ internal fun resolveMacAquaTabGelStyle(
     primary: Color,
     specularHighlight: Color,
     onPrimaryContainer: Color,
-    onPrimary: Color = Color.White,
-    scrim: Color = Color.Black,
+    onPrimary: Color = ColorContrast.WHITE,
+    scrim: Color = ColorContrast.BLACK,
     baseAlpha: Float = 1f,
 ): MacAquaTabGelStyle {
     val containerWithAlpha = if (baseAlpha < 1f) {

@@ -12,9 +12,10 @@ material {
     specularAntiAliasing : true,
     specularAmbientOcclusion : bentNormals,
     multiBounceAmbientOcclusion : true,
-    variantFilter : [ stereo ],
+    variantFilter : [ stereo, fog ],
     parameters : [
 //!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
 //!include pbr_lit_ext_params.glsl
     ],
     requires : [ uv0, tangents ]
@@ -38,7 +39,8 @@ fragment {
         vec3 fragPos = getWorldPosition();
         float exposure = getExposure();
         if (fragPos.z > materialParams.uWaterHeight) {
-            material.postLightingColor = vec4(postAdd * exposure, 0.0);
+//!include pbr_aerial_fog.glsl
+            material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);
         } else {
 //!include pbr_water_fog.glsl
             material.postLightingColor = vec4(

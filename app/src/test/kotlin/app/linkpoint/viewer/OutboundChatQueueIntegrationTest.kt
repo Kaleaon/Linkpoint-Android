@@ -84,9 +84,25 @@ class OutboundChatQueueIntegrationTest {
             "ViewerHost.enterWorld must clear outboundChatQueue and session notifications",
             hostSrc.contains("require(grid.kind == DestinationKind.LINKPOINT_WORLD) { \"not a world destination\" }\n        val disconnectJob = abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)\n        val transitionEpoch = worldTransitionEpoch.incrementAndGet()\n        retainedGrid = null\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
         )
-        assertTrue(
-            "ViewerHost.switchActiveGridCacheLocked must clear outboundChatQueue and session notifications on grid change",
-            hostSrc.contains("if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
+        // Scope this structural contract to the grid-switch method; unrelated
+        // transition preparations (e.g. cancelling pending Lookbook writes) may
+        // legitimately appear between the same-grid guard and the queue clear.
+        val switchBody = Regex(
+            pattern = """private suspend fun switchActiveGridCacheLocked\(.*?(?=\n    private fun clearInMemoryAssetCaches\()""",
+            option = RegexOption.DOT_MATCHES_ALL,
+        ).find(hostSrc)?.value
+        assertNotNull("ViewerHost must expose the grid-switch body", switchBody)
+        val gridSwitchOrderingRegex = Regex(
+            pattern = listOf(
+                "if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }",
+                "\n        outboundChatQueue.clear()",
+                "\n        clearSessionNotifications()",
+                "\n        withStreamingCacheResetLocked(",
+            ).joinToString(separator = """[\s\S]*?""") { Regex.escape(it) },
+        )
+        assertNotNull(
+            "ViewerHost must preserve the same-grid queue and clear outbound chat and session notifications before switching cache",
+            gridSwitchOrderingRegex.find(switchBody!!),
         )
         assertTrue(
             "ViewerHost must wire sessionScopeProvider into BackgroundNotificationManager",

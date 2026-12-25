@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.OutputStream
 import java.util.UUID
 import java.util.zip.CRC32
 import java.util.zip.Deflater
@@ -38,6 +39,23 @@ interface LocalTextureStore {
     fun resolveTextureData(id: UUID): TextureData?
 
     fun readPngBytes(id: UUID): ByteArray?
+
+    /**
+     * Returns true when a valid, readable PNG payload exists for [id] within store limits.
+     * Disk-backed stores override this to inspect file metadata without buffering PNG bytes in heap.
+     */
+    fun hasPng(id: UUID): Boolean = readPngBytes(id)?.isNotEmpty() == true
+
+    /**
+     * Streams the stored PNG bytes for [id] directly to [output] without closing [output].
+     * Returns true if at least one byte was written, or false if the texture is unavailable or
+     * exceeds store limits.
+     */
+    fun streamPngTo(id: UUID, output: OutputStream): Boolean {
+        val bytes = readPngBytes(id)?.takeIf { it.isNotEmpty() } ?: return false
+        output.write(bytes)
+        return true
+    }
 
     fun removeTexture(localTextureId: UUID): List<LocalTextureFaceRestore>
 

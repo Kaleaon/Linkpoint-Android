@@ -530,20 +530,31 @@ class LocalProbeCaptureScheduler<T : Any>(
     /** Ready cubemap for [localId] if cached, updating LRU recency. */
     fun readyTextureFor(localId: Long): T? = cache[localId]?.texture
 
+    /** Read-only classification of the GPU work [step] would execute on the current frame. */
+    enum class PendingWork {
+        /** No cubemap render or prefilter pass needed this frame. */
+        NONE,
+
+        /** Single-face 3D scene capture (1-unit offscreen cost). */
+        CAPTURE_FACE,
+
+        /** Six-face GGX prefilter mip pass (2-unit offscreen cost). */
+        PREFILTER_MIP,
+    }
+
     /**
-     * Read-only predicate reporting whether calling [step] with the same arguments will return
-     * [StepAction.CaptureFace] (rendering the 3D scene into a cubemap face) without mutating
-     * scheduler state or LRU cache access order.
+     * Read-only probe reporting what GPU work [step] will execute on the current frame without
+     * mutating scheduler state or LRU cache access order.
      */
-    fun willCaptureFace(
+    fun peekPendingWork(
         probeLocalId: Long?,
         isDynamic: Boolean,
         structuralVersion: Long,
         moderateLoad: Boolean,
         allowCapture: Boolean,
         allowDynamicRecapture: Boolean,
-    ): Boolean {
-        if (probeLocalId == null || !allowCapture) return false
+    ): PendingWork {
+        if (probeLocalId == null || !allowCapture) return PendingWork.NONE
         var cached: CachedEntry<T>? = null
         for (entry in cache.entries) {
             if (entry.key == probeLocalId) {
@@ -559,14 +570,18 @@ class LocalProbeCaptureScheduler<T : Any>(
             isDynamic && allowDynamicRecapture -> true
             else -> false
         }
-        if (!needWork) return false
+        if (!needWork) return PendingWork.NONE
         val isRefreshOfReadyDynamic = !isInitialOrStale && isDynamic
         if (isRefreshOfReadyDynamic) {
             val cadence = FilamentRenderPolicy.localProbeDynamicFaceCadenceFrames(moderateLoad)
-            if (framesSinceLastFace < cadence) return false
+            if (framesSinceLastFace < cadence) return PendingWork.NONE
         }
         val effectivePhase = if (!inProgress) StagingPhase.CAPTURING else stagingPhase
-        return effectivePhase == StagingPhase.CAPTURING
+        return when (effectivePhase) {
+            StagingPhase.CAPTURING -> PendingWork.CAPTURE_FACE
+            StagingPhase.PREFILTERING -> PendingWork.PREFILTER_MIP
+            StagingPhase.IDLE -> PendingWork.NONE
+        }
     }
 
     /** Candidate probe descriptor for multi-probe amortized capture selection. */
@@ -630,6 +645,27 @@ class LocalProbeCaptureScheduler<T : Any>(
         }
         return null
     }
+
+    /**
+     * Read-only predicate reporting whether calling [step] with the same arguments will return
+     * [StepAction.CaptureFace] (rendering the 3D scene into a cubemap face) without mutating
+     * scheduler state or LRU cache access order.
+     */
+    fun willCaptureFace(
+        probeLocalId: Long?,
+        isDynamic: Boolean,
+        structuralVersion: Long,
+        moderateLoad: Boolean,
+        allowCapture: Boolean,
+        allowDynamicRecapture: Boolean,
+    ): Boolean = peekPendingWork(
+        probeLocalId = probeLocalId,
+        isDynamic = isDynamic,
+        structuralVersion = structuralVersion,
+        moderateLoad = moderateLoad,
+        allowCapture = allowCapture,
+        allowDynamicRecapture = allowDynamicRecapture,
+    ) == PendingWork.CAPTURE_FACE
 
     /**
      * Advance the amortized capture/prefilter scheduler by one frame for the active non-mirror

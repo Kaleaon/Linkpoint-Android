@@ -77,6 +77,11 @@
     <string name="commerce_grid_search_creator_profile">Profil du créateur</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Coordonnées de destination indisponibles pour %1$s</string>
     <string name="commerce_grid_search_duration_minutes">%1$s minutes</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">Par date</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">À venir</string>
+    <string name="commerce_grid_search_event_day_today">Aujourd\'hui</string>
+    <string name="commerce_grid_search_event_day_tomorrow">Demain</string>
+    <string name="commerce_grid_search_event_day_yesterday">Hier</string>
     <string name="commerce_grid_search_event_details_unavailable">Détails de l\'événement indisponibles pour %1$s</string>
     <string name="commerce_grid_search_fallback_classified">Petite annonce</string>
     <string name="commerce_grid_search_fallback_event">Événement n° %1$s</string>
@@ -264,7 +269,6 @@
     <string name="commerce_linden_payment_modal_confirm_upload_l">Confirmer le téléchargement (L$ %1$s)</string>
     <string name="commerce_linden_payment_modal_current_balance">Solde actuel</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">Montant personnalisé L$</string>
-    <string name="commerce_linden_payment_modal_enter_positive_l_integer">Entrez un entier L$ positif</string>
     <string name="commerce_linden_payment_modal_exact_amount">Montant exact</string>
     <string name="commerce_linden_payment_modal_note">Remarque</string>
     <string name="commerce_linden_payment_modal_object">Objet</string>
@@ -470,7 +474,6 @@
     <string name="commerce_upload_mesh_tab_lod">Détails</string>
     <string name="commerce_upload_mesh_tab_options">Paramètres</string>
     <string name="commerce_upload_mesh_tab_physics">Physique</string>
-    <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSIQUE HULL</string>
     <string name="commerce_upload_notecard_preflight_title">Vérification préalable de la note</string>
     <string name="commerce_upload_notice_cancelled">Envoi annulé — aucun L$ débité.</string>
     <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + Multi-LOD LLMesh (%2$s) converti en %3$d ms.</string>
@@ -479,7 +482,6 @@
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s copié dans le presse-papiers.</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH encodé → SL .anim v1.0 (%1$s, priorité %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">Encodé en JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
-    <string name="commerce_upload_notice_memory_trimmed">La ressource préparée a été effacée pour libérer de la mémoire. Sélectionnez à nouveau le fichier pour continuer.</string>
     <string name="commerce_upload_notice_ogg_ready">Audio Ogg Vorbis prêt (%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="one">LLMesh Multi-LOD empaqueté (%1$d triangle élevé, %2$d sommets d\'enveloppe).</item>
@@ -519,15 +521,10 @@
     <string name="commerce_upload_stat_geometry">Géométrie</string>
     <string name="commerce_upload_stat_gltf_binary">Binaire glTF 2.0 (.glb)</string>
     <string name="commerce_upload_stat_grid_llmesh_payload">Charge LLMesh grille</string>
-    <string name="commerce_upload_stat_high_lod">LOD élevé</string>
     <string name="commerce_upload_stat_lines_characters">Lignes / Caractères</string>
-    <string name="commerce_upload_stat_low_lod">LOD faible</string>
-    <string name="commerce_upload_stat_lowest_lod">LOD minimal</string>
-    <string name="commerce_upload_stat_medium_lod">LOD moyen</string>
     <string name="commerce_upload_stat_metallic_roughness">Métallique / Rugosité</string>
     <string name="commerce_upload_stat_ogg_vorbis_output">Sortie Ogg Vorbis</string>
     <string name="commerce_upload_stat_payload_size">Taille de charge</string>
-    <string name="commerce_upload_stat_physics_hull">Enveloppe physique</string>
     <string name="commerce_upload_stat_priority">Priorité</string>
     <string name="commerce_upload_stat_skeleton_joints">Articulations du squelette</string>
     <string name="commerce_upload_stat_source_axis_unit">Axe / Unité source</string>
