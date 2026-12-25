@@ -386,10 +386,15 @@ internal fun panelChromeStyle(
         // explicitly, not only via HeadStyle.EDITORIAL fall-through.
         pack.navChrome == NavChrome.BOTTOM_EDITORIAL ||
             look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+
         look.head == HeadStyle.RULE -> PanelDividerStyle.ART_DECO_RULE
+
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
+
         look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
+
         look.card == CardStyle.FLAT || look.card == CardStyle.TONAL -> PanelDividerStyle.NONE
+
         else -> PanelDividerStyle.SINGLE
     }
     val subtitlePlacement = when {
@@ -1873,34 +1878,6 @@ fun TextStyle.withTelemetryTabularMono(): TextStyle = copy(
     fontFamily = LocalLinkpointLook.current.monoFontFamily,
     fontFeatureSettings = "tnum",
 )
-
-/**
- * Shared telemetry text helper applying [withTelemetryTabularMono] to live numeric values.
- */
-@Composable
-fun ThemedTelemetryText(
-    text: String,
-    modifier: Modifier = Modifier,
-    style: TextStyle = MaterialTheme.typography.labelSmall,
-    color: Color = Color.Unspecified,
-    fontWeight: FontWeight? = null,
-    textAlign: TextAlign? = null,
-    maxLines: Int = Int.MAX_VALUE,
-    softWrap: Boolean = true,
-    overflow: TextOverflow = TextOverflow.Clip,
-) {
-    val telemetryStyle = style.withTelemetryTabularMono()
-    Text(
-        text = text,
-        modifier = modifier,
-        style = if (fontWeight != null) telemetryStyle.copy(fontWeight = fontWeight) else telemetryStyle,
-        color = color,
-        textAlign = textAlign,
-        maxLines = maxLines,
-        softWrap = softWrap,
-        overflow = overflow,
-    )
-}
 
 internal data class HudSurfaceBorderPolicy(
     val surfaceBorder: BorderStroke?,
