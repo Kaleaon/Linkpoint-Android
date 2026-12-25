@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import android.graphics.BlurMaskFilter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -35,16 +36,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.withSave
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -299,33 +302,40 @@ internal fun resolveDesktopBarForegroundColors(
 
 /**
  * Applies a [DesktopShadowSpec] to desktop chrome surfaces (floaters, dropdowns, and camera HUD).
- * Renders hard-offset shadows (`blurRadius <= 0.dp`) directly via [drawBehind] and soft shadows
- * via [Modifier.shadow].
+ * Caches the shape outline per size change via [drawWithCache] and renders both hard-offset
+ * (`blurRadius <= 0.dp`) and blurred soft shadows (`blurRadius > 0.dp`) translated by
+ * [DesktopShadowSpec.offsetX] and [DesktopShadowSpec.offsetY].
  */
 internal fun Modifier.desktopShadow(
     spec: DesktopShadowSpec,
     shape: Shape,
 ): Modifier {
     if (!spec.enabled || spec.color.alpha <= 0f) return this
-    return if (spec.blurRadius <= 0.dp) {
-        this.drawBehind {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            translate(left = spec.offsetX.toPx(), top = spec.offsetY.toPx()) {
-                drawOutline(outline = outline, color = spec.color)
+    return this.drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val offsetXPx = spec.offsetX.toPx()
+        val offsetYPx = spec.offsetY.toPx()
+        val blurPx = spec.blurRadius.toPx()
+        if (!blurPx.isFinite() || blurPx <= 0f) {
+            onDrawBehind {
+                translate(left = offsetXPx, top = offsetYPx) {
+                    drawOutline(outline = outline, color = spec.color)
+                }
             }
-        }
-    } else {
-        val elevation = LookResolver.resolveDesktopShadowElevation(spec)
-        if (elevation <= 0.dp) {
-            this
         } else {
-            this.shadow(
-                elevation = elevation,
-                shape = shape,
-                clip = false,
-                ambientColor = spec.color,
-                spotColor = spec.color,
-            )
+            val paint = Paint().apply {
+                isAntiAlias = true
+                color = spec.color
+                asFrameworkPaint().maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+            }
+            onDrawBehind {
+                drawIntoCanvas { canvas ->
+                    canvas.withSave {
+                        canvas.translate(offsetXPx, offsetYPx)
+                        canvas.drawOutline(outline, paint)
+                    }
+                }
+            }
         }
     }
 }
