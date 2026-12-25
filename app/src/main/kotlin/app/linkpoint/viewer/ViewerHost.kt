@@ -19484,13 +19484,20 @@ class ViewerHost(
         folderIds: List<UUID>,
         summary: UiText,
         canUndo: Boolean = true,
+        errorMessage: UiText? = null,
     ) {
         tryOnSandboxController.showHandoffResult(
             demoName = demoName,
             folderIds = folderIds,
             summary = summary,
             canUndo = canUndo,
+            errorMessage = errorMessage,
         )
+    }
+
+    /** Keep the active try-on handoff open and surface an error notice. */
+    fun reportTryOnHandoffError(errorMessage: UiText) {
+        tryOnSandboxController.showHandoffError(errorMessage)
     }
 
     /** Dismiss any post-session filing or trash-demo handoff prompt. */
