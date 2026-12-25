@@ -469,28 +469,33 @@ class LitShaderContractTest {
     }
 
     @Test
-    fun allFiveLitMaterialsDeclareScreenspaceReflectionsInHeader() {
+    fun ssrMaterialHeadersMatchExplicitReflectionContract() {
         val dir = materialsDir()
         val reflectionsPattern = Regex("""\breflections\s*:\s*screenspace\b""")
-        for (name in ssrLitMaterials) {
-            val matFile = File(dir, "$name.mat")
-            assertTrue("$name.mat missing under $dir", matFile.isFile)
+        val matFiles = dir.listFiles { file -> file.isFile && file.extension == "mat" }.orEmpty()
+        val seenSsr = mutableSetOf<String>()
+        for (matFile in matFiles) {
+            val name = matFile.nameWithoutExtension
+            val expectsSsr = name in ssrLitMaterials
             val header = extractMaterialHeaderBlock(matFile.readText())
-            assertTrue(
-                "$name.mat: material { ... } header must declare 'reflections : screenspace'",
+            assertEquals(
+                "$name.mat: material header must match the explicit SSR classification",
+                expectsSsr,
                 reflectionsPattern.containsMatchIn(header),
             )
-            val parsed = MatFileParser.parse(mat("$name.mat"))
+            val parsed = MatFileParser.parse(mat(matFile.name))
             assertEquals(
-                "$name.mat: MatFileParser must parse reflections as screenspace",
-                "screenspace",
+                "$name.mat: MatFileParser must match the explicit SSR classification",
+                if (expectsSsr) "screenspace" else "default",
                 parsed.reflections,
             )
+            if (expectsSsr) seenSsr += name
         }
+        assertEquals("All SSR material sources must exist", ssrLitMaterials, seenSsr)
     }
 
     @Test
-    fun litFilamatBinariesEncodeScreenSpaceReflectionsAndUnlitRemainDefault() {
+    fun filamatBinariesEncodeExplicitScreenSpaceReflectionContract() {
         val assetDir = assetsMaterialsDir()
         val filamatFiles = assetDir.listFiles { file -> file.isFile && file.extension == "filamat" }
             ?.sortedBy { it.name }
@@ -498,7 +503,7 @@ class LitShaderContractTest {
         assertTrue("Expected compiled .filamat assets under $assetDir", filamatFiles.isNotEmpty())
 
         val seenLit = mutableSetOf<String>()
-        var unlitCount = 0
+        var defaultReflectionCount = 0
         for (filamat in filamatFiles) {
             val name = filamat.nameWithoutExtension
             val chunks = parseFilamatChunks(filamat.readBytes())
@@ -513,16 +518,16 @@ class LitShaderContractTest {
                     refl[0],
                 )
             } else {
-                unlitCount++
+                defaultReflectionCount++
                 assertEquals(
-                    "$name.filamat (non-lit) must preserve MAT_REFL=0x00 (ReflectionMode::DEFAULT)",
+                    "$name.filamat (non-SSR) must preserve MAT_REFL=0x00 (ReflectionMode::DEFAULT)",
                     0x00.toByte(),
                     refl[0],
                 )
             }
         }
-        assertEquals("All five SSR lit .filamat bundles must exist", ssrLitMaterials, seenLit)
-        assertTrue("Expected non-lit .filamat assets to be verified", unlitCount >= 15)
+        assertEquals("All SSR lit .filamat bundles must exist", ssrLitMaterials, seenLit)
+        assertTrue("Expected non-SSR .filamat assets to be verified", defaultReflectionCount >= 15)
     }
 
     @Test
@@ -1051,7 +1056,7 @@ class LitShaderContractTest {
                 )
             } else {
                 assertFalse(
-                    "${spec.fileName}: transparent prim shader must omit reflections : screenspace",
+                    "${spec.fileName}: non-SSR prim shader must omit reflections : screenspace",
                     Regex("""reflections\s*:\s*screenspace\b""").containsMatchIn(src),
                 )
             }

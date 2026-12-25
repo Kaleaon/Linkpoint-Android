@@ -2025,9 +2025,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 11)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 12)
 
-        # Verify against the real repository: all 11 exact baseline/allowlist files and all
+        # Verify against the real repository: all 12 exact baseline/allowlist files and all
         # raw_material_icons_allowlist shards export into tests-only, while orphaned
         # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result

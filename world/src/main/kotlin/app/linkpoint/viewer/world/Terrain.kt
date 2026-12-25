@@ -3378,10 +3378,10 @@ class TerrainPbrLayerState {
     val appliedBaseColorFactors = Array(4) { floatArrayOf(1f, 1f, 1f) }
     val appliedEmissiveFactors = Array(4) { floatArrayOf(0f, 0f, 0f) }
     val appliedRoughness = FloatArray(4) { TERRAIN_LEGACY_ROUGHNESS }
-    val appliedMetallic = FloatArray(4) { TERRAIN_LEGACY_METALLIC }
+    val appliedMetallic = FloatArray(4)
     val appliedNormalScale = FloatArray(4) { 1f }
-    val appliedOcclusionStrength = FloatArray(4) { 0f }
-    val appliedOcclusionUse = FloatArray(4) { 0f }
+    val appliedOcclusionStrength = FloatArray(4)
+    val appliedOcclusionUse = FloatArray(4)
     val appliedBaseTransforms = Array(4) { TerrainAffineTransform.IDENTITY }
     val appliedNormalTransforms = Array(4) { TerrainAffineTransform.IDENTITY }
     val appliedMrTransforms = Array(4) { TerrainAffineTransform.IDENTITY }

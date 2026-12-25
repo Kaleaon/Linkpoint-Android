@@ -184,7 +184,10 @@ class ChatScreenIncrementalIngestBenchmarkTest {
             }
             incrementalNanos[i] = System.nanoTime() - t1
             val incrementalOut = incrementalCoalescer.flush(nowMs = nowMs)
-            assertTrue("Expected incremental coalescer to emit announcement", !incrementalOut.isNullOrEmpty())
+            assertTrue(
+                "Expected incremental coalescer to emit announcement",
+                incrementalOut != null && incrementalOut.isNotEmpty(),
+            )
         }
 
         // Phase 2: Time legacy flatten+sort separately for speedup assertion.
