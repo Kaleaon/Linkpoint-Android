@@ -1369,6 +1369,54 @@ class AutoPilotStepTest {
     }
 
     @Test
+    fun queuedAutoPilotAndFollowCannotReportSuccessAfterGroundSit() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L)
+            try {
+                s.setAgentPositionForTest(Vec3(128f, 128f, 25f))
+                val targetId = UUID.randomUUID()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 801L,
+                        fullId = targetId,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(140f, 128f, 25f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                val requests = listOf<() -> Boolean>(
+                    { s.startAutoPilotTo(145f, 128f, z = 25f, label = "Plaza") },
+                    { s.startFollowAvatar(targetId, "Nearby Friend") },
+                )
+                for (request in requests) {
+                    val result = java.util.concurrent.atomic.AtomicReference<Boolean?>()
+                    val worker = synchronized(s.sitStateLock) {
+                        val waiting = kotlin.concurrent.thread(isDaemon = true) { result.set(request()) }
+                        val deadline = System.nanoTime() + 5_000_000_000L
+                        while (waiting.state != Thread.State.BLOCKED && waiting.isAlive && System.nanoTime() < deadline) {
+                            Thread.yield()
+                        }
+                        assertEquals(Thread.State.BLOCKED, waiting.state)
+                        assertTrue(s.sitOnGround())
+                        assertTrue(s.isSeated.value)
+                        waiting
+                    }
+                    worker.join(5_000L)
+                    assertFalse(worker.isAlive)
+                    assertEquals(false, result.get())
+                    assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                    assertFalse(s.chat.value.any { it.text.contains("Following Nearby Friend") || it.text.contains("Auto-Pilot walking to Plaza") })
+                    assertTrue(s.standUp())
+                }
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
     fun seatedAutoPilotAndFollowRejectUpFrontWithStandUpNotice() = runBlocking {
         FakeSim().use { sim ->
             val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L)
