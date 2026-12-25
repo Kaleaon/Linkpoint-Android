@@ -233,6 +233,9 @@ open class ViewerService : Service() {
     internal var lastCompanionCount: Int = 0
 
     @Volatile
+    internal var lastPerformanceDeckStatus: String? = null
+
+    @Volatile
     internal var lastTeleportState: TeleportLiveUpdateState? = null
 
     @Volatile
@@ -734,6 +737,7 @@ open class ViewerService : Service() {
         eventCountdownState = lastEventCountdownState,
         teleportRallyState = lastTeleportRallyState,
         companionCount = lastCompanionCount,
+        performanceDeckStatus = lastPerformanceDeckStatus,
         nowMs = currentTimeMillis(),
         canPostPromoted = canPostPromotedNotifications(),
     )
@@ -1217,6 +1221,11 @@ open class ViewerService : Service() {
         } else {
             host?.companionSessionManager?.activeSessionCount() ?: lastCompanionCount
         }
+        val performanceDeckStatus = if (safeIntent.hasExtra(EXTRA_PERFORMANCE_DECK_STATUS)) {
+            safeIntent.getStringExtra(EXTRA_PERFORMANCE_DECK_STATUS)?.takeIf { it.isNotBlank() }
+        } else {
+            host?.performanceDeckNotificationSummary() ?: lastPerformanceDeckStatus
+        }
 
         lastConnectionState = connectionState
         lastGridName = gridName
@@ -1233,6 +1242,7 @@ open class ViewerService : Service() {
         lastSpokenReadoutActive = spokenReadoutActive
         lastSpokenReadoutMuted = spokenReadoutMuted
         lastCompanionCount = companionCount
+        lastPerformanceDeckStatus = performanceDeckStatus
         host?.let { h ->
             lastOnlineFriendsCount = h.session.friends.value.count { it.online == true }
             lastUnreadImCount = h.session.chatUnreadState.value.messagesTotal
@@ -1309,6 +1319,7 @@ open class ViewerService : Service() {
         const val EXTRA_SPOKEN_READOUT_ACTIVE = "spoken_readout_active"
         const val EXTRA_SPOKEN_READOUT_MUTED = "spoken_readout_muted"
         const val EXTRA_COMPANION_COUNT = "companion_count"
+        const val EXTRA_PERFORMANCE_DECK_STATUS = "performance_deck_status"
         internal const val DEFAULT_STATUS = "Connected"
         internal const val DISCONNECTING_STATUS = "Disconnecting…"
         internal const val DISCONNECT_FALLBACK_TIMEOUT_MS = 5_000L
@@ -1520,6 +1531,7 @@ open class ViewerService : Service() {
             speakerActionLabel: String = "Speaker",
             earpieceActionLabel: String = "Earpiece",
             companionStatusText: String? = null,
+            performanceDeckStatusText: String? = null,
         ): ViewerForegroundState {
             val fgsType = resolveForegroundServiceType(
                 sdkInt = sdkInt,
@@ -1530,6 +1542,7 @@ open class ViewerService : Service() {
             val micPromoted = sdkInt >= Build.VERSION_CODES.R &&
                 (fgsType and FGS_TYPE_MICROPHONE) != 0
             val cleanCompanionStatus = companionStatusText?.takeIf { it.isNotBlank() }
+            val cleanDeckStatus = performanceDeckStatusText?.takeIf { it.isNotBlank() }
             if (voiceActive) {
                 val title = voiceCallLabel?.takeIf { it.isNotBlank() } ?: defaultVoiceTitle
                 val parts = buildList {
@@ -1540,6 +1553,7 @@ open class ViewerService : Service() {
                         add(mutedText)
                     }
                     if (mediaActive) add(nowPlaying ?: musicPlayingText)
+                    if (cleanDeckStatus != null) add(cleanDeckStatus)
                     if (cleanCompanionStatus != null) add(cleanCompanionStatus)
                 }
                 return ViewerForegroundState(
@@ -1555,6 +1569,7 @@ open class ViewerService : Service() {
             val statusParts = buildList {
                 add(statusText ?: connectedText)
                 if (mediaActive) add(nowPlaying ?: musicPlayingText)
+                if (cleanDeckStatus != null) add(cleanDeckStatus)
                 if (cleanCompanionStatus != null) add(cleanCompanionStatus)
             }
             return ViewerForegroundState(
@@ -1738,6 +1753,7 @@ open class ViewerService : Service() {
             canPostPromoted: Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(context, sdkInt),
             teleportRallyState: TeleportRallyLiveUpdateState? = null,
             companionCount: Int = 0,
+            performanceDeckStatus: String? = null,
         ): Notification {
             val localized = LocalizedContextProvider.wrap(context)
             ensureNotificationChannel(localized)
@@ -1789,6 +1805,7 @@ open class ViewerService : Service() {
                     speakerActionLabel = localized.getString(R.string.voice_action_speaker),
                     earpieceActionLabel = localized.getString(R.string.voice_action_earpiece),
                     companionStatusText = companionStatusText,
+                    performanceDeckStatusText = performanceDeckStatus,
                 )
                 val hangUpPending = VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP)
                 val builder = NotificationCompat.Builder(localized, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
@@ -1881,7 +1898,12 @@ open class ViewerService : Service() {
                 is LiveUpdatePayload.Voice, null -> {
                     val base = teleportState?.formatContentText(localized)
                         ?: info.formatContentText(connStrings)
-                    if (companionStatusText != null) "$base • $companionStatusText" else base
+                    val withDeck = if (!performanceDeckStatus.isNullOrBlank()) {
+                        "$base • $performanceDeckStatus"
+                    } else {
+                        base
+                    }
+                    if (companionStatusText != null) "$withDeck • $companionStatusText" else withDeck
                 }
             }
             val builder = NotificationCompat.Builder(localized, CHANNEL)
@@ -2025,6 +2047,8 @@ open class ViewerService : Service() {
             clearNowPlaying: Boolean = false,
             clearVoiceCallLabel: Boolean = false,
             companionCount: Int? = null,
+            performanceDeckStatus: String? = null,
+            clearPerformanceDeckStatus: Boolean = false,
         ): Boolean {
             if (!isRunning) return false
             val instance = activeInstance
@@ -2053,6 +2077,11 @@ open class ViewerService : Service() {
             val resolvedRegion = regionName?.takeIf { it.isNotBlank() } ?: instance?.lastRegionName
             val resolvedMasterMuted = masterMuted ?: instance?.lastMasterMuted ?: false
             val resolvedCompanionCount = (companionCount ?: instance?.lastCompanionCount ?: 0).coerceAtLeast(0)
+            val resolvedPerformanceDeckStatus = when {
+                clearPerformanceDeckStatus -> null
+                performanceDeckStatus != null -> performanceDeckStatus.takeIf { it.isNotBlank() }
+                else -> instance?.lastPerformanceDeckStatus
+            }
 
             if (instance != null) {
                 val micBlocked = instance.isMicrophoneTimedOut()
@@ -2090,6 +2119,7 @@ open class ViewerService : Service() {
                 instance.lastNowPlaying = effectiveNowPlaying
                 instance.lastMasterMuted = resolvedMasterMuted
                 instance.lastCompanionCount = resolvedCompanionCount
+                instance.lastPerformanceDeckStatus = resolvedPerformanceDeckStatus
                 instance.syncWifiLock()
                 if (instance.incomingCallRinging) {
                     instance.publishCurrentPresenceSnapshot()

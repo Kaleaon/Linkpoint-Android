@@ -3,7 +3,8 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.core.util.LocaleCollation
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import java.util.Locale
 import java.util.UUID
 
 /** Deterministic triage category for items unpacked from a Second Life box. */
@@ -142,6 +143,7 @@ internal object PostUnpackTriageLogic {
         inv: InventoryState,
         folderId: UUID,
         sourceBoxItemId: UUID? = null,
+        locale: Locale = Locale.getDefault(),
     ): PostUnpackTriagePlan? {
         val folder = inv.folders[folderId] ?: return null
         val rawItems = inv.items[folderId].orEmpty()
@@ -157,8 +159,12 @@ internal object PostUnpackTriageLogic {
                 suggestedForTrash = suggestedForTrash,
             )
         }
+        val nameComparator = LocaleFormatters.stringComparator(locale = locale)
+        val itemComparator = Comparator<PostUnpackClassifiedItem> { a, b ->
+            val cmp = nameComparator.compare(a.item.name, b.item.name)
+            if (cmp != 0) cmp else a.item.id.compareTo(b.item.id)
+        }
         val byCategory = classified.groupBy { it.category }
-        val nameComparator = LocaleCollation.stringComparator()
         val groups = GROUP_DISPLAY_ORDER.mapNotNull { category ->
             val entries = byCategory[category].orEmpty()
             if (entries.isEmpty()) {
@@ -166,7 +172,7 @@ internal object PostUnpackTriageLogic {
             } else {
                 PostUnpackTriageGroup(
                     category = category,
-                    items = entries.sortedWith(compareBy(nameComparator) { it.item.name }),
+                    items = entries.sortedWith(itemComparator),
                 )
             }
         }
@@ -220,11 +226,12 @@ internal object PostUnpackTriageLogic {
     fun eligibleWardrobeMoveTargets(
         inv: InventoryState,
         movingFolderIds: Collection<UUID>,
+        locale: Locale = Locale.getDefault(),
     ): List<InventoryFolder> {
         val movingSet = movingFolderIds.toSet()
         val suggestedIds = resolveSuggestedWardrobeFolders(inv, movingSet).map { it.id }
         val suggestedRank = suggestedIds.withIndex().associate { (index, id) -> id to index }
-        val breadcrumbComparator = LocaleCollation.stringComparator()
+        val breadcrumbComparator = LocaleFormatters.stringComparator(locale = locale)
         return inv.folders.values
             .filter { candidate ->
                 movingSet.all { movingId ->
@@ -237,7 +244,8 @@ internal object PostUnpackTriageLogic {
             }.sortedWith(
                 compareBy<InventoryFolder> { suggestedRank[it.id] ?: Int.MAX_VALUE }
                     .thenBy { if (it.id == inv.rootId) 0 else 1 }
-                    .thenBy(breadcrumbComparator) { inv.folderBreadcrumb(it.id) },
+                    .thenBy(breadcrumbComparator) { inv.folderBreadcrumb(it.id) }
+                    .thenBy { it.id },
             )
     }
 
