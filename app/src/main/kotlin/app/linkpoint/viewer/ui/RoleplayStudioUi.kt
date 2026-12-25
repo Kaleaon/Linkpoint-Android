@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,10 +52,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersonaChatRange
 import app.linkpoint.viewer.data.RoleplayPersona
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.toLocalChatRange
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -149,7 +150,7 @@ internal fun RoleplayChatStrip(
                 // Segmented IC | OOC pill toggle
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    shape = CircleShape,
+                    shape = look.chipShape,
                     containerColor = cs.surfaceContainerLowest,
                     border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
                     modifier = Modifier.testTag("roleplay_ic_ooc_toggle"),
@@ -162,7 +163,7 @@ internal fun RoleplayChatStrip(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(CircleShape)
+                                .clip(look.chipShape)
                                 .background(if (!oocMode) cs.primaryContainer else cs.surfaceContainerLowest)
                                 .audioClickable(role = Role.RadioButton) {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -184,7 +185,7 @@ internal fun RoleplayChatStrip(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(CircleShape)
+                                .clip(look.chipShape)
                                 .background(if (oocMode) cs.secondaryContainer else cs.surfaceContainerLowest)
                                 .audioClickable(role = Role.RadioButton) {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -208,7 +209,7 @@ internal fun RoleplayChatStrip(
                 // Active Persona Pill (opens Persona Studio bottom sheet)
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    shape = CircleShape,
+                    shape = look.chipShape,
                     containerColor = cs.surfaceContainerHigh,
                     border = look.borderStroke(
                         if (activePersona != null) cs.primary else cs.outlineVariant,
@@ -216,7 +217,7 @@ internal fun RoleplayChatStrip(
                     ),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(CircleShape)
+                        .clip(look.chipShape)
                         .audioClickable(role = Role.Button) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onOpenPersonaStudio()
@@ -232,7 +233,7 @@ internal fun RoleplayChatStrip(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .clip(CircleShape)
+                                .clip(look.statusDotShape)
                                 .background(if (activePersona != null) cs.primary else cs.onSurfaceVariant),
                         )
                         Text(
@@ -247,16 +248,18 @@ internal fun RoleplayChatStrip(
                 }
 
                 // Quick Dice preset chips (d20, 2d6, d100)
+                val diceColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
                 for ((label, spec) in QUICK_DICE_PRESETS) {
                     val rollCd = stringResource(R.string.roleplay_dice_quick_cd, label)
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        shape = CircleShape,
-                        containerColor = cs.secondaryContainer.copy(alpha = 0.25f),
+                        shape = look.chipShape,
+                        containerColor = diceColors.container,
+                        contentColor = diceColors.content,
                         border = look.borderStroke(cs.secondary, width = layout.borderWidth),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(CircleShape)
+                            .clip(look.chipShape)
                             .audioClickable(role = Role.Button) {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 onRollDice(spec, privateRoll)
@@ -272,7 +275,7 @@ internal fun RoleplayChatStrip(
                                 text = label,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.secondary,
+                                color = diceColors.content,
                                 maxLines = 1,
                             )
                         }
@@ -613,7 +616,7 @@ private fun PersonaCard(
                 if (isActive) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        shape = CircleShape,
+                        shape = look.badgeShape,
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
                         modifier = Modifier.testTag("persona_active_badge_${persona.id}"),
@@ -702,11 +705,12 @@ private fun PersonaMetadataChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val highlightedColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
-        shape = CircleShape,
-        containerColor = if (highlighted) cs.primaryContainer.copy(alpha = 0.25f) else cs.surfaceContainerLowest,
-        contentColor = if (highlighted) cs.primary else cs.onSurfaceVariant,
+        shape = look.badgeShape,
+        containerColor = if (highlighted) highlightedColors.container else cs.surfaceContainerLowest,
+        contentColor = if (highlighted) highlightedColors.content else cs.onSurfaceVariant,
         border = look.borderStroke(if (highlighted) cs.primary else cs.outlineVariant),
     ) {
         Text(

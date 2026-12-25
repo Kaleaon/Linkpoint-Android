@@ -7,6 +7,8 @@ import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MaterialOverride
@@ -23,6 +25,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import kotlinx.serialization.Serializable
@@ -145,7 +148,7 @@ interface PfsSchemaMigration {
  * - `assets/<uuid>.<ext>`: embedded textures, sculpts, meshes, and glTF 2.0 PBR materials.
  */
 object PrimforgeProjectCodec {
-    const val CURRENT_SCHEMA_VERSION = 2
+    const val CURRENT_SCHEMA_VERSION = 3
     const val DEFAULT_GENERATOR_VERSION = "Linkpoint-Android/1.0"
     const val MANIFEST_ENTRY = "manifest.json"
     const val SCENE_ENTRY = "scene.json"
@@ -168,7 +171,22 @@ object PrimforgeProjectCodec {
         override fun migrate(manifest: JsonObject, scene: JsonObject): Pair<JsonObject, JsonObject> = manifest to scene
     }
 
-    val DEFAULT_MIGRATIONS: List<PfsSchemaMigration> = listOf(V1ToV2SchemaMigration)
+    /**
+     * Built-in forward migration from schema v2 to v3.
+     *
+     * Schema v3 adds optional per-prim `faceLegacyMaterials` maps that default to empty on v2
+     * scene documents.
+     */
+    private object V2ToV3SchemaMigration : PfsSchemaMigration {
+        override val fromVersion: Int = 2
+        override val toVersion: Int = 3
+        override fun migrate(manifest: JsonObject, scene: JsonObject): Pair<JsonObject, JsonObject> = manifest to scene
+    }
+
+    val DEFAULT_MIGRATIONS: List<PfsSchemaMigration> = listOf(
+        V1ToV2SchemaMigration,
+        V2ToV3SchemaMigration,
+    )
 
     internal val json: Json = Json {
         ignoreUnknownKeys = true
@@ -540,6 +558,10 @@ object PrimforgeProjectCodec {
                     addIfExternal(texId)
                 }
             }
+            for (legacyMaterial in prim.faceLegacyMaterials.values) {
+                addIfExternal(legacyMaterial.normMap)
+                addIfExternal(legacyMaterial.specMap)
+            }
             addIfExternal(prim.sculpt?.assetId)
             addIfExternal(prim.lightImage?.texture)
             addIfExternal(prim.particles?.textureId)
@@ -701,6 +723,9 @@ object PrimforgeProjectCodec {
         faceMaterialOverrides = prim.faceMaterialOverrides.entries
             .sortedBy { it.key }
             .associate { (faceIdx, override) -> faceIdx.toString() to materialOverrideToDto(override) },
+        faceLegacyMaterials = prim.faceLegacyMaterials.entries
+            .sortedBy { it.key }
+            .associate { (faceIdx, material) -> faceIdx.toString() to legacyMaterialToDto(material) },
     )
 
     private fun dtoToPrim(dto: PfsPrimDto): LocalScenePrim = LocalScenePrim(
@@ -849,6 +874,9 @@ object PrimforgeProjectCodec {
         taskInventory = dto.taskInventory.map(::dtoToTaskInventoryItem),
         faceMaterialOverrides = dto.faceMaterialOverrides.entries.mapNotNull { (k, v) ->
             k.toIntOrNull()?.let { faceIdx -> faceIdx to dtoToMaterialOverride(v) }
+        }.toMap(),
+        faceLegacyMaterials = dto.faceLegacyMaterials.entries.mapNotNull { (k, v) ->
+            k.toIntOrNull()?.let { faceIdx -> faceIdx to dtoToLegacyMaterial(v) }
         }.toMap(),
     )
 
@@ -1011,6 +1039,52 @@ object PrimforgeProjectCodec {
         ior = dto.ior,
         specularFactor = dto.specularFactor,
         specularColorFactor = dto.specularColorFactor?.let { floatArrayOfSize(it, 3, 1f) },
+    )
+
+    private fun textureTransformToDto(transform: TextureTransform): PfsTextureTransformDto = PfsTextureTransformDto(
+        offsetU = transform.offsetU,
+        offsetV = transform.offsetV,
+        scaleU = transform.scaleU,
+        scaleV = transform.scaleV,
+        rotation = transform.rotation,
+    )
+
+    private fun dtoToTextureTransform(dto: PfsTextureTransformDto): TextureTransform = TextureTransform(
+        offsetU = dto.offsetU,
+        offsetV = dto.offsetV,
+        scaleU = dto.scaleU,
+        scaleV = dto.scaleV,
+        rotation = dto.rotation,
+    )
+
+    private fun legacyMaterialToDto(material: LegacyMaterial): PfsLegacyMaterialDto = PfsLegacyMaterialDto(
+        diffuseAlphaMode = material.diffuseAlphaMode.name,
+        alphaMaskCutoff = material.alphaMaskCutoff,
+        normMap = material.normMap?.toString(),
+        normTransform = textureTransformToDto(material.normTransform),
+        specMap = material.specMap?.toString(),
+        specTransform = textureTransformToDto(material.specTransform),
+        specColorR = material.specColorR,
+        specColorG = material.specColorG,
+        specColorB = material.specColorB,
+        specColorA = material.specColorA,
+        specExp = material.specExp,
+        envIntensity = material.envIntensity,
+    )
+
+    private fun dtoToLegacyMaterial(dto: PfsLegacyMaterialDto): LegacyMaterial = LegacyMaterial(
+        diffuseAlphaMode = LegacyAlphaMode.fromLlsd(dto.diffuseAlphaMode) ?: LegacyAlphaMode.BLEND,
+        alphaMaskCutoff = dto.alphaMaskCutoff.coerceIn(0, 255),
+        normMap = dto.normMap?.let { parseUuidOrThrow(it, "prim.faceLegacyMaterials.normMap") },
+        normTransform = dtoToTextureTransform(dto.normTransform),
+        specMap = dto.specMap?.let { parseUuidOrThrow(it, "prim.faceLegacyMaterials.specMap") },
+        specTransform = dtoToTextureTransform(dto.specTransform),
+        specColorR = if (dto.specColorR.isFinite()) dto.specColorR.coerceIn(0f, 1f) else 1f,
+        specColorG = if (dto.specColorG.isFinite()) dto.specColorG.coerceIn(0f, 1f) else 1f,
+        specColorB = if (dto.specColorB.isFinite()) dto.specColorB.coerceIn(0f, 1f) else 1f,
+        specColorA = if (dto.specColorA.isFinite()) dto.specColorA.coerceIn(0f, 1f) else 1f,
+        specExp = dto.specExp.coerceIn(0, 255),
+        envIntensity = dto.envIntensity.coerceIn(0, 255),
     )
 
     private fun faceToDto(face: FaceAppearance): PfsFaceAppearanceDto = PfsFaceAppearanceDto(
@@ -1313,6 +1387,31 @@ internal data class PfsMaterialOverrideDto(
 )
 
 @Serializable
+internal data class PfsTextureTransformDto(
+    val offsetU: Float = 0f,
+    val offsetV: Float = 0f,
+    val scaleU: Float = 1f,
+    val scaleV: Float = 1f,
+    val rotation: Float = 0f,
+)
+
+@Serializable
+internal data class PfsLegacyMaterialDto(
+    val diffuseAlphaMode: String = LegacyAlphaMode.BLEND.name,
+    val alphaMaskCutoff: Int = 0,
+    val normMap: String? = null,
+    val normTransform: PfsTextureTransformDto = PfsTextureTransformDto(),
+    val specMap: String? = null,
+    val specTransform: PfsTextureTransformDto = PfsTextureTransformDto(),
+    val specColorR: Float = 1f,
+    val specColorG: Float = 1f,
+    val specColorB: Float = 1f,
+    val specColorA: Float = 1f,
+    val specExp: Int = LegacyMaterial.DEFAULT_SPEC_EXP,
+    val envIntensity: Int = LegacyMaterial.DEFAULT_ENV_INTENSITY,
+)
+
+@Serializable
 internal data class PfsPrimDto(
     val localId: Long,
     val fullId: String? = null,
@@ -1343,4 +1442,5 @@ internal data class PfsPrimDto(
     val inspectInfo: PfsObjectInspectInfoDto? = null,
     val taskInventory: List<PfsTaskInventoryItemDto> = emptyList(),
     val faceMaterialOverrides: Map<String, PfsMaterialOverrideDto> = emptyMap(),
+    val faceLegacyMaterials: Map<String, PfsLegacyMaterialDto> = emptyMap(),
 )
