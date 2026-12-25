@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -216,36 +217,138 @@ class LcarsWorldFrameAndPillsRobolectricTest {
     @Test
     fun compactLcarsPillColors_meetWcagAaContrastAcrossAllPalettes() {
         val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        assertEquals(64, Palettes.ALL.size)
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, lcarsLayout)
-            val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
-            val blockOnColors =
-                listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
+            val lcars = resolveLcarsChromeColors(cs)
 
-            val activeFg = ColorContrast.bestOnColor(
-                container = cs.onBackground,
-                preferred = cs.background,
-                alternate = cs.scrim,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
             assertTrue(
                 "Active LCARS pill contrast failed for palette ${palette.key}",
-                ColorContrast.contrastRatio(activeFg, cs.onBackground) >= ColorContrast.WCAG_AA_TEXT,
+                ColorContrast.contrastRatio(lcars.activePrimaryBlock.foreground, lcars.activePrimaryBlock.background) >=
+                    ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "Active LCARS pill background vs rail backdrop failed 3.0:1 for palette ${palette.key}",
+                ColorContrast.contrastRatio(lcars.activePrimaryBlock.background, cs.background) >=
+                    ColorContrast.WCAG_AA_CHROME,
             )
 
-            blockColors.forEachIndexed { idx, bg ->
-                val fg = ColorContrast.bestOnColor(
-                    container = bg,
-                    preferred = blockOnColors[idx],
-                    alternate = cs.scrim,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+            lcars.inactivePrimaryBlocks.forEachIndexed { idx, block ->
+                assertTrue(
+                    "Inactive LCARS pill #$idx background must be opaque for palette ${palette.key}",
+                    block.background.alpha == 1f,
                 )
                 assertTrue(
-                    "Inactive LCARS pill #$idx contrast failed for palette ${palette.key}",
-                    ColorContrast.contrastRatio(fg, bg) >= ColorContrast.WCAG_AA_TEXT,
+                    "Inactive LCARS pill #$idx vs background failed 3.0:1 for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.background, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Inactive LCARS pill #$idx vs surface failed 3.0:1 for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.background, cs.surface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Inactive LCARS pill #$idx fg contrast failed for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.foreground, block.background) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Inactive LCARS pill #$idx code contrast failed for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.codeColor, block.background) >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
+            assertTrue(
+                "Active LCARS sub-view pill vs background failed 3.0:1 for palette ${palette.key}",
+                ColorContrast.contrastRatio(lcars.activeSubViewBlock.background, cs.background) >=
+                    ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Active LCARS sub-view pill vs inactive sub-view pill failed 3.0:1 for palette ${palette.key}",
+                ColorContrast.contrastRatio(lcars.activeSubViewBlock.background, lcars.inactiveSubViewBlock.background) >=
+                    ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Inactive LCARS sub-view border vs background failed 3.0:1 for palette ${palette.key}",
+                lcars.inactiveSubViewBlock.borderColor.alpha == 1f &&
+                    ColorContrast.contrastRatio(lcars.inactiveSubViewBlock.borderColor, cs.background) >=
+                    ColorContrast.WCAG_AA_CHROME,
+            )
+            for (block in listOf(lcars.activeSubViewBlock, lcars.inactiveSubViewBlock)) {
+                assertTrue(
+                    "LCARS sub-view fg contrast failed for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.foreground, block.background) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "LCARS sub-view code contrast failed for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.codeColor, block.background) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "LCARS sub-view badge fg contrast failed for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.badgeForeground, block.badgeBackground) >=
+                        ColorContrast.WCAG_AA_TEXT,
                 )
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideLcarsSubViewPills_showNonColorActiveIndicatorAndPreserveTouchTargets() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+
+        fun labelFontWeight(subId: String): FontWeight? {
+            val node = composeRule.onNodeWithTag("lcars_subview_chat_$subId").fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertNotNull("Expected GetTextLayoutResult on lcars_subview_chat_$subId", action)
+            val _ = action!!.invoke(results)
+            assertTrue("Expected at least one text layout on lcars_subview_chat_$subId", results.isNotEmpty())
+            return results.first().layoutInput.style.fontWeight
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Initially "local" is selected: leading accent bar and Bold label appear only on "local".
+        val _ = composeRule.onNodeWithTag("lcars_subview_chat_local_active_indicator", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("lcars_subview_chat_im_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("lcars_subview_chat_group_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(FontWeight.Bold, labelFontWeight("local"))
+        assertEquals(FontWeight.Medium, labelFontWeight("im"))
+        assertEquals(FontWeight.Medium, labelFontWeight("group"))
+
+        for (subId in listOf("local", "im", "group")) {
+            val subBounds = composeRule.onNodeWithTag("lcars_subview_chat_$subId").getUnclippedBoundsInRoot()
+            assertTrue("Sub-view $subId width (${subBounds.width}) must be >= 48.dp", subBounds.width >= 48.dp)
+            assertTrue("Sub-view $subId height (${subBounds.height}) must be >= 48.dp", subBounds.height >= 48.dp)
+        }
+
+        // Switching to "im" moves the leading accent bar and Bold label weight to "im".
+        val _ = composeRule.onNodeWithTag("lcars_subview_chat_im").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("lcars_subview_chat_local_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("lcars_subview_chat_im_active_indicator", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("lcars_subview_chat_group_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(FontWeight.Medium, labelFontWeight("local"))
+        assertEquals(FontWeight.Bold, labelFontWeight("im"))
+        assertEquals(FontWeight.Medium, labelFontWeight("group"))
     }
 
     @Test
