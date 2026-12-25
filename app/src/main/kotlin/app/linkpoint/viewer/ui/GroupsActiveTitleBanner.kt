@@ -43,16 +43,14 @@ import java.util.UUID
  * across every nil-id group and identify nothing (the Android
  * analogue of iOS omitting the identifier for a blank group id).
  */
-internal fun groupIdTestTag(prefix: String, id: UUID): String? =
-    if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
-        null
-    } else {
-        "${prefix}_$id"
-    }
+internal fun groupIdTestTag(prefix: String, id: UUID): String? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
+    null
+} else {
+    "${prefix}_$id"
+}
 
 /** Applies [groupIdTestTag] as a test tag, or no tag for a nil-UUID group. */
-internal fun Modifier.testTagForGroupId(prefix: String, id: UUID): Modifier =
-    groupIdTestTag(prefix, id)?.let { testTag(it) } ?: this
+internal fun Modifier.testTagForGroupId(prefix: String, id: UUID): Modifier = groupIdTestTag(prefix, id)?.let { testTag(it) } ?: this
 
 @Composable
 internal fun GroupsActiveTitleBanner(
