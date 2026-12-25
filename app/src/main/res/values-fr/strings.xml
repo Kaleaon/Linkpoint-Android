@@ -361,6 +361,7 @@
     <string name="core_notice_no_copy_permission">Impossible de copier %1$s car il n\'est pas copiable.</string>
     <string name="core_notice_no_modify_object">Vous n\'avez pas l\'autorisation de modifier cet objet.</string>
     <string name="core_notice_no_modify_script">Vous n\'avez pas l\'autorisation de modifier ce script.</string>
+    <string name="core_notice_no_transfer_object_drop">Impossible d\'ajouter %1$s à un objet qui ne vous appartient pas car il n\'est pas transférable.</string>
     <string name="core_notice_not_connected">Non connecté à un simulateur.</string>
     <string name="core_notice_outfit_folder_load_failed">Impossible de charger le dossier de tenue.</string>
     <string name="core_notice_outfit_op_in_progress">Un autre changement de tenue est déjà en cours.</string>
@@ -484,6 +485,7 @@
     <string name="desktop_taskbar_cam_hud">CAMÉRA</string>
     <string name="desktop_taskbar_cam_hud_cd">Afficher ou masquer le HUD flottant de la caméra</string>
     <string name="diagnostics_active_agents_label">Agents actifs</string>
+    <string name="diagnostics_active_objects_label">Objets actifs / IPS</string>
     <string name="diagnostics_active_scripts_label">Scripts actifs</string>
     <string name="diagnostics_copy_system_info">Copier les infos système</string>
     <string name="diagnostics_copy_telemetry">Copier l\'instantané de télémétrie</string>
@@ -509,6 +511,8 @@
     <string name="diagnostics_sim_fps_meter_cd">IPS du sim : %1$s sur %2$s</string>
     <string name="diagnostics_sim_fps_target">Cible : %1$s IPS</string>
     <string name="diagnostics_sim_host_label">Hôte du simulateur</string>
+    <string name="diagnostics_sim_pps_label">PPS du simulateur</string>
+    <string name="diagnostics_spare_time_label">Temps libre / veille</string>
     <string name="diagnostics_system_info_copied">Infos système copiées dans le presse-papiers.</string>
     <string name="diagnostics_telemetry_age_days">il y a %1$d j</string>
     <string name="diagnostics_telemetry_age_hours">il y a %1$d h</string>
@@ -1133,8 +1137,10 @@
         <item quantity="many">Déplacer les éléments %1$d</item>
         <item quantity="other">Déplacer les éléments %1$d</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copié</string>
     <string name="inventory_bulk_past_deleted">Supprimés définitivement</string>
     <string name="inventory_bulk_past_detached">Détachement</string>
+    <string name="inventory_bulk_past_linked">Lié</string>
     <string name="inventory_bulk_past_moved">Déplacé</string>
     <string name="inventory_bulk_past_permissions">Mis à jour</string>
     <string name="inventory_bulk_past_restored">Restaurés</string>
@@ -1218,8 +1224,10 @@
         <item quantity="many">Partager les éléments %1$d</item>
         <item quantity="other">Partager les éléments %1$d</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copie</string>
     <string name="inventory_bulk_verb_deleting">Passage à la corbeille</string>
     <string name="inventory_bulk_verb_detaching">Détachement</string>
+    <string name="inventory_bulk_verb_linking">Création de liens</string>
     <string name="inventory_bulk_verb_moving">Déplacement</string>
     <string name="inventory_bulk_verb_permissions">Mise à jour des autorisations</string>
     <string name="inventory_bulk_verb_purging">Suppression définitive</string>
@@ -2423,6 +2431,7 @@
     <string name="settings_backup_security_note">Les mots de passe enregistrés, empreintes d\'appareils MFA, jetons MCP, identifiants d\'appareil, indicateurs de CGU et contrôles de sécurité (biométrie, garde-fous de dépenses, confiance RLVa et Lovense, MCP et points de terminaison d\'envoi de bugs) restent locaux à l\'appareil et ne sont jamais exportés, écrasés ou réinitialisés.</string>
     <string name="settings_backup_select_all">Tout sélectionner</string>
     <string name="settings_backup_select_none">Tout désélectionner</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Résumé des avis de groupe</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Instantanés d\'inventaire hors ligne</string>
     <string name="settings_graphics_max_texture_res_summary">Limite la taille décodée des textures du monde et des avatars (selon les limites du GPU) pour équilibrer netteté et mémoire</string>
     <string name="settings_graphics_max_texture_res_title">Résolution maximale des textures</string>

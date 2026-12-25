@@ -32,7 +32,7 @@ THERMAL_STABILITY_BASELINE_REFRESH_YML = (
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
-CANONICAL_SETUP_GRADLE_WRITERS = {"app-checks", "app-build"}
+CANONICAL_SETUP_GRADLE_WRITERS = {"app-compile-debug", "app-checks", "app-build"}
 
 CANONICAL_BUILD_CACHE_WRITERS = {
     "core-and-mockgrid": (
@@ -1269,6 +1269,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn(":app:testDebugUnitTest", unit_run)
         self.assertIn("-Plinkpoint.testShardIndex=${{ matrix.shard_index }}", unit_run)
         self.assertIn("-Plinkpoint.testShardCount=3", unit_run)
+        self.assertIn("-Plinkpoint.excludeRoborazzi=true", unit_run)
+        self.assertNotIn("-Plinkpoint.roborazziOnly=true", unit_run)
         self.assertNotIn(":app:verifyRoborazziDebug", unit_run)
         self.assertIn("--dependency-verification=strict", unit_run)
         self.assertIn("--continue", unit_run)
@@ -1293,6 +1295,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         roborazzi_run = str(roborazzi_step.get("run") or "")
         self.assertIn(":app:verifyRoborazziDebug", roborazzi_run)
         self.assertIn("-Plinkpoint.roborazziOnly=true", roborazzi_run)
+        self.assertNotIn("-Plinkpoint.excludeRoborazzi=true", roborazzi_run)
         self.assertIn("--dependency-verification=strict", roborazzi_run)
         self.assertIn("--continue", roborazzi_run)
         self.assertNotIn(":app:lintDebug", roborazzi_run)
@@ -3504,6 +3507,11 @@ fi
 
         # Negative regression: fail if every canonical writer depends on another Gradle job.
         mutated_all_gated = copy.deepcopy(self._jobs)
+        mutated_all_gated["app-compile-debug"]["needs"] = [
+            "detect-changes",
+            "repo-guardrails",
+            "core-and-mockgrid",
+        ]
         mutated_all_gated["app-checks"]["needs"] = [
             "detect-changes",
             "repo-guardrails",
@@ -3604,6 +3612,55 @@ fi
                     [],
                     f"publish.yml signing job {job_id} must not restore or save Gradle configuration caches",
                 )
+
+    def test_non_spotless_jobs_disable_spotless_while_core_and_mockgrid_enforces_spotless(self) -> None:
+        non_spotless_jobs = (
+            "app-compile-debug",
+            "app-checks",
+            "app-unit-tests",
+            "app-roborazzi",
+            "app-lint-debug",
+            "app-lint-release",
+            "app-build",
+            "app-instrumentation",
+            "app-macrobenchmark",
+            "wear-test-and-lint",
+            "benchmarks",
+        )
+        for job_id in non_spotless_jobs:
+            with self.subTest(job=job_id):
+                gradle_steps = [
+                    step
+                    for step in self._jobs[job_id]["steps"]
+                    if isinstance(step, dict) and "./gradlew" in str(step.get("run") or "")
+                ]
+                self.assertTrue(gradle_steps, f"{job_id}: expected at least one ./gradlew step")
+                for step in gradle_steps:
+                    run_script = str(step.get("run") or "")
+                    unfolded = re.sub(r"\\\r?\n", " ", run_script)
+                    invocations = [
+                        line.strip()
+                        for line in unfolded.splitlines()
+                        if "./gradlew" in line
+                        and "./gradlew --stop" not in line
+                        and not line.strip().startswith("#")
+                    ]
+                    self.assertTrue(invocations, f"{job_id}: expected ./gradlew invocation")
+                    for invocation in invocations:
+                        self.assertIn(
+                            "-Plinkpoint.enableSpotless=false",
+                            invocation,
+                            f"{job_id}: non-Spotless Gradle invocation must pass -Plinkpoint.enableSpotless=false: {invocation}",
+                        )
+
+        core_step = next(
+            step
+            for step in self._jobs["core-and-mockgrid"]["steps"]
+            if isinstance(step, dict) and step.get("id") == "core-mockgrid-tests"
+        )
+        core_run = str(core_step.get("run") or "")
+        self.assertIn('GRADLE_ARGS+=(spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")', core_run)
+        self.assertIn("GRADLE_ARGS+=(-Plinkpoint.enableSpotless=false)", core_run)
 
 
 if __name__ == "__main__":

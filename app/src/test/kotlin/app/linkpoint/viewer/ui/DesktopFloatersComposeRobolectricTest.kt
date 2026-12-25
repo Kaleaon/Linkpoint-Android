@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -29,6 +30,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -280,6 +283,74 @@ class DesktopFloatersComposeRobolectricTest {
         assertTrue(
             "Undersized cache height must enforce minimum ${LayoutPackStateController.MIN_FLOATER_HEIGHT_DP}dp",
             cacheBounds.height.value >= LayoutPackStateController.MIN_FLOATER_HEIGHT_DP - 0.5f,
+        )
+    }
+
+    @Test
+    fun draggingShadedTallFloaterIntoLowerWorkspaceWorksAndUnshadeReclampsIntoViewport() {
+        closeAllCanonicalFloaters()
+        // Place 440dp tall inventory floater right at the unshaded vertical ceiling (900 - 440 = 460).
+        host.floatLayoutPanel("inventory", LpRect(xDp = 100, yDp = 460, widthDp = 420, heightDp = 440))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Shade the floater so only its title bar is visible.
+        composeRule.onNodeWithTag("floater_shade_inventory").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
+
+        // Drag title bar downward past the unshaded 460dp ceiling into the lower workspace.
+        composeRule.onNodeWithTag("floater_titlebar_inventory").performTouchInput {
+            swipe(
+                start = Offset(left + 32f, centerY),
+                end = Offset(left + 32f, centerY + 260f),
+                durationMillis = 200L,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val shadedRect = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertTrue(
+            "Dragged shaded floater should move past unshaded ceiling 460dp, got ${shadedRect.yDp}",
+            shadedRect.yDp > 460,
+        )
+        assertEquals("Unshaded height must be preserved while shaded", 440, shadedRect.heightDp)
+
+        val shadedBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Rendered shaded floater top (${shadedBounds.top}) should be past 460dp",
+            shadedBounds.top.value > 460f,
+        )
+
+        // Unshade and verify the expanded window shifts upward to stay within the 900dp viewport.
+        composeRule.onNodeWithTag("floater_shade_inventory").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+
+        val unshadedRect = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertEquals(460, unshadedRect.yDp)
+        assertEquals(440, unshadedRect.heightDp)
+
+        val unshadedBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Unshaded floater bottom (${unshadedBounds.bottom}) must fit within ${DESKTOP_HEIGHT_DP}dp",
+            unshadedBounds.bottom.value <= DESKTOP_HEIGHT_DP + 0.5f,
         )
     }
 

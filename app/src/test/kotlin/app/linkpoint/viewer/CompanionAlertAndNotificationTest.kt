@@ -641,6 +641,259 @@ class CompanionAlertAndNotificationTest {
     }
 
     @Test
+    fun primarySessionTeardownPreservesCompanionCardsDeduplicationCooldownsAndSummary() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        var nowMs = 1_700_000_000_000L
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            alertCooldownMs = 30_000L,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        val primaryPeerId = UUID.randomUUID()
+        val primaryGroupId = UUID.randomUUID()
+        val companionPeerId = UUID.randomUUID()
+        val companionGroupId = UUID.randomUUID()
+        val scopeAria = "secondlife|aria.trader"
+
+        // Post primary notifications (IM, group notice, world alert)
+        manager.onIncomingChatEntry(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.IM,
+                fromId = primaryPeerId,
+                fromName = "Primary.Peer",
+                text = "Primary IM",
+                sessionId = primaryPeerId,
+                timestampMs = nowMs,
+            ),
+        )
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = primaryGroupId,
+                groupName = "Primary Guild",
+                senderName = "Officer",
+                subject = "Meeting",
+                body = "Starts now",
+                timestampMs = nowMs + 1_000L,
+            ),
+        )
+        manager.onNewWorldAlert("offer:primary-1", "Primary teleport lure", nowMs + 2_000L)
+
+        // Post companion notifications (IM, group notice, inventory offer, payment notice)
+        val companionOffer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Sora.K",
+            text = "Mesh Jacket Demo",
+            fromId = UUID.randomUUID(),
+            assetType = 6,
+        )
+        val companionPayment = PaymentNotice(
+            id = 501L,
+            direction = PaymentDirection.INCOMING,
+            status = PaymentStatus.RECEIVED,
+            targetId = UUID.randomUUID(),
+            targetName = "Marcus.Vane",
+            isResident = true,
+            amount = 1500,
+            description = "Wing Pack",
+            timestampMs = nowMs + 3_000L,
+        )
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 2L,
+                fromId = companionPeerId,
+                fromName = "Luna.Sterling",
+                text = "Companion IM",
+                kind = ChatKind.IM,
+                timestampMs = nowMs + 4_000L,
+            ),
+        )
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = companionGroupId,
+                groupName = "Builders Guild",
+                senderName = "Mod.Elena",
+                subject = "Restart soon",
+                body = "Save work.",
+                timestampMs = nowMs + 5_000L,
+            ),
+        )
+        manager.onCompanionInventoryOffer(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            offer = companionOffer,
+            timestampMs = nowMs + 6_000L,
+        )
+        manager.onCompanionPaymentNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = companionPayment,
+        )
+
+        val companionIdsBefore = poster.postedConversations.values
+            .filter { it.conversationKey.startsWith(BackgroundNotificationManager.COMPANION_KEY_PREFIX) }
+            .map { it.notificationId }
+            .toSet()
+        val primaryIdsBefore = poster.postedConversations.values
+            .filterNot { it.conversationKey.startsWith(BackgroundNotificationManager.COMPANION_KEY_PREFIX) }
+            .map { it.notificationId }
+            .toSet()
+        assertEquals(4, companionIdsBefore.size)
+        assertEquals(3, primaryIdsBefore.size)
+
+        // Primary session teardown must clear only primary cards and preserve all companion state.
+        manager.cancelPrimaryBackgroundNotifications()
+
+        assertEquals(4, poster.postedConversations.size)
+        assertEquals(companionIdsBefore, poster.postedConversations.keys)
+        assertTrue(poster.cancelledIds.containsAll(primaryIdsBefore))
+        assertTrue(companionIdsBefore.none { it in poster.cancelledIds })
+        assertFalse(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID in poster.cancelledIds)
+        assertFalse(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID in poster.cancelledIds)
+
+        val summaryAfterPrimaryClear = poster.latestSummary
+        assertEquals(4, summaryAfterPrimaryClear?.conversationCount)
+        assertEquals(4, summaryAfterPrimaryClear?.totalUnreadCount)
+
+        // Re-delivering already-seen companion offer and payment must remain deduplicated.
+        val postCountAfterClear = poster.postEvents.size
+        manager.onCompanionInventoryOffer(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            offer = companionOffer,
+            timestampMs = nowMs + 7_000L,
+        )
+        manager.onCompanionPaymentNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = companionPayment,
+        )
+        assertEquals(postCountAfterClear, poster.postEvents.size)
+
+        // Re-delivering primary world alert must succeed because primary seenWorldAlertKeys were cleared.
+        manager.onNewWorldAlert("offer:primary-1", "Primary teleport lure", nowMs + 8_000L)
+        assertEquals(postCountAfterClear + 1, poster.postEvents.size)
+
+        // Within the 30s cooldown window:
+        // - Companion IM stays silenced (onlyAlertOnce == true) because companion cooldown survived.
+        // - Primary IM re-alerts (onlyAlertOnce == false) because primary cooldown was cleared.
+        nowMs += 10_000L
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 3L,
+                fromId = companionPeerId,
+                fromName = "Luna.Sterling",
+                text = "Second companion IM within cooldown",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertTrue(poster.postEvents.last().second)
+
+        manager.onIncomingChatEntry(
+            ChatEntry(
+                id = 4L,
+                kind = ChatKind.IM,
+                fromId = primaryPeerId,
+                fromName = "Primary.Peer",
+                text = "Primary IM after teardown",
+                sessionId = primaryPeerId,
+                timestampMs = nowMs,
+            ),
+        )
+        assertFalse(poster.postEvents.last().second)
+    }
+
+    @Test
+    fun clearCompanionNotificationsResetsCooldownOnlyForClearedAccountAndCancelsEmptySummary() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        var nowMs = 1_700_000_000_000L
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            alertCooldownMs = 30_000L,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        val scopeAria = "secondlife|aria.trader"
+        val scopeKai = "secondlife|kai.builder"
+        val peerId = UUID.randomUUID()
+
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(1L, ChatKind.IM, peerId, "Luna", "First Aria IM", timestampMs = nowMs),
+        )
+        manager.onCompanionIncomingIm(
+            accountScope = scopeKai,
+            companionResidentName = "Kai.Builder",
+            entry = ChatEntry(2L, ChatKind.IM, peerId, "Luna", "First Kai IM", timestampMs = nowMs),
+        )
+        assertEquals(2, poster.latestSummary?.conversationCount)
+
+        // Clear Aria only; Kai's card and cooldown must survive while Aria's cooldown resets.
+        manager.clearCompanionNotifications(scopeAria)
+        assertEquals(1, poster.postedConversations.size)
+        assertEquals(1, poster.latestSummary?.conversationCount)
+
+        nowMs += 5_000L
+        manager.onCompanionIncomingIm(
+            accountScope = scopeKai,
+            companionResidentName = "Kai.Builder",
+            entry = ChatEntry(3L, ChatKind.IM, peerId, "Luna", "Second Kai IM within cooldown", timestampMs = nowMs),
+        )
+        assertTrue(poster.postEvents.last().second)
+
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(4L, ChatKind.IM, peerId, "Luna", "Aria IM after clear", timestampMs = nowMs),
+        )
+        assertFalse(poster.postEvents.last().second)
+
+        // Clearing both companion scopes cancels the grouped summary when no unread items remain.
+        manager.clearCompanionNotifications(scopeAria)
+        manager.clearCompanionNotifications(scopeKai)
+        assertTrue(poster.postedConversations.isEmpty())
+        assertEquals(null, poster.latestSummary)
+        assertTrue(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID in poster.cancelledIds)
+    }
+
+    @Test
     fun filterPolicyResolvesLiveCompanionStateCachesPrefsAndFailsSafelyOnDetach() = runTest(UnconfinedTestDispatcher()) {
         val primarySession = ViewerSession(
             http = UrlConnectionHttp(),

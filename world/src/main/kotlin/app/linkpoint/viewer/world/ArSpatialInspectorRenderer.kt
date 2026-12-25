@@ -47,7 +47,6 @@ import com.google.android.filament.ToneMapper
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
-import com.google.android.filament.filamat.MaterialBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +59,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 
 /**
@@ -67,7 +67,9 @@ import kotlin.math.max
  * can verify live [applyDeviceTier] propagation and lifecycle stability without requiring a
  * native Filament engine.
  */
-interface ArSpatialInspectorViewportRenderer : RenderMemoryTrimmable {
+interface ArSpatialInspectorViewportRenderer :
+    RenderMemoryTrimmable,
+    GpuCacheInvalidatable {
     fun attach(surfaceView: SurfaceView)
 
     fun setPaused(paused: Boolean)
@@ -323,6 +325,14 @@ class ArSpatialInspectorRenderer(
     private var cameraState: BuildStudioCameraState = defaultOrbitCameraFor(subject)
 
     private val pendingTrim = PendingTrimSignal()
+    private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
+    private val pendingGpuCacheFlushDrainScheduled = AtomicBoolean(false)
+    private val pendingGpuCacheFlushDrainRunnable: Runnable = Runnable {
+        pendingGpuCacheFlushDrainScheduled.set(false)
+        if (!destroyed) {
+            drainPendingGpuCacheFlush(fromStoppedHandler = true)
+        }
+    }
     private val pendingDeviceTier = PendingDeviceTierSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
@@ -437,11 +447,7 @@ class ArSpatialInspectorRenderer(
     )
 
     init {
-        val targetApi = if (activeFilamentApi == FilamentBackendApi.VULKAN) {
-            MaterialBuilder.TargetApi.VULKAN
-        } else {
-            MaterialBuilder.TargetApi.OPENGL
-        }
+        val targetApi = activeFilamentApi.toMaterialTargetApi()
         renderer = engine.createRenderer()
         scene = engine.createScene()
         view = engine.createView()
@@ -580,6 +586,28 @@ class ArSpatialInspectorRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    override fun invalidateGpuCaches(
+        flushTextures: Boolean,
+        flushGeometry: Boolean,
+        flushMedia: Boolean,
+    ) {
+        if (destroyed) return
+        pendingGpuCacheFlush.request(
+            flushTextures = flushTextures,
+            flushGeometry = flushGeometry,
+            flushMedia = flushMedia,
+        )
+        if (pendingGpuCacheFlush.isPending && !(started && !paused && frameScheduled)) {
+            scheduleStoppedGpuCacheFlushDrain()
+        }
+    }
+
+    private fun scheduleStoppedGpuCacheFlushDrain() {
+        if (!destroyed && pendingGpuCacheFlushDrainScheduled.compareAndSet(false, true)) {
+            val _ = mainHandler.post(pendingGpuCacheFlushDrainRunnable)
+        }
+    }
+
     override fun applyDeviceTier(tier: DeviceTier) {
         if (destroyed) return
         pendingDeviceTier.request(tier)
@@ -620,6 +648,9 @@ class ArSpatialInspectorRenderer(
         displayPowerMonitor.stop()
         swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
+        if (pendingGpuCacheFlush.isPending && !(started && !paused && frameScheduled)) {
+            scheduleStoppedGpuCacheFlushDrain()
+        }
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -628,6 +659,9 @@ class ArSpatialInspectorRenderer(
 
         drainPendingTrim(fromStoppedHandler = false)
         if (destroyed) return
+        if (pendingGpuCacheFlush.isPending) {
+            drainPendingGpuCacheFlush(fromStoppedHandler = false)
+        }
         val _ = swapChainCoordinator.drainPending()
         drainPendingDeviceTier()
 
@@ -705,6 +739,9 @@ class ArSpatialInspectorRenderer(
         displayPowerMonitor.stop()
         cancelScheduledFrame()
         trimDispatcher.cancel()
+        mainHandler.removeCallbacks(pendingGpuCacheFlushDrainRunnable)
+        pendingGpuCacheFlushDrainScheduled.set(false)
+        pendingGpuCacheFlush.clear()
         textureLoadQueue.clear()
         textureLoadJob?.cancel()
         textureLoadJob = null
@@ -1939,6 +1976,66 @@ class ArSpatialInspectorRenderer(
             },
             requestActiveFrame = ::scheduleNextFrame,
         )
+    }
+
+    private fun drainPendingGpuCacheFlush(fromStoppedHandler: Boolean = false) {
+        if (destroyed) return
+        val request = pendingGpuCacheFlush.consume() ?: return
+        val result = trimCoordinator.executeGpuCacheFlush(
+            flushTextures = request.flushTextures,
+            flushGeometry = request.flushGeometry,
+            cancelTextureLoad = {
+                textureLoadQueue.clearPendingAndInFlight()
+                textureLoadJob?.cancel()
+                textureLoadJob = null
+            },
+            clearPrimScene = ::clearSubjectGeometry,
+            flushAndWait = {
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(TAG, "Filament flushAndWait($waitedNanos ns) timed out during AR inspector GPU cache flush; deferring teardown")
+                    },
+                )
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
+                engine.destroyTexture(tex)
+            },
+            trimMaterials = {
+                materials?.trimCaches(aggressive = false)
+            },
+            reclaimRetiredMaterials = {
+                val _ = materials?.reclaimUnusedRetired(emptySet())
+            },
+            clearStagingPool = {
+                stagingBufferPool.clear()
+            },
+            clearSessionCaches = {},
+            releaseScratchBuffers = {
+                Geometry.releaseScratchBuffers()
+            },
+            markSceneGeometryDirty = {
+                subjectGeometryDirty = true
+            },
+            requestActiveFrameIfVisible = {
+                val hasVisibleSurface = started && !paused && swapChainCoordinator.windowSwapChain != null
+                if (!fromStoppedHandler && hasVisibleSurface) {
+                    scheduleNextFrame()
+                }
+            },
+        )
+        textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
+        if (!result.completed) {
+            pendingGpuCacheFlush.request(
+                flushTextures = request.flushTextures,
+                flushGeometry = request.flushGeometry,
+                flushMedia = request.flushMedia,
+            )
+        }
     }
 
     private fun currentLighting(): Lighting {

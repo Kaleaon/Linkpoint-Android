@@ -30,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -61,13 +60,13 @@ import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
-import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
@@ -496,6 +495,14 @@ fun ParcelAudioBarContent(
             borderColor = frostedBarSpec.surface.rimBorderColor,
         )
 
+        LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME ->
+            Modifier.stargateChromeSurfaceFrame(
+                pack = layout,
+                colorScheme = cs,
+                containerColor = baseContainerColor,
+                chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+            )
+
         else -> Modifier
     }
 
@@ -511,8 +518,12 @@ fun ParcelAudioBarContent(
         shadowElevation = barElevation,
         applySurfaceTreatment = false,
     ) {
-        CompositionLocalProvider(
-            LocalFrostedBackdropHost provides (frostedBarSpec != null || LocalFrostedBackdropHost.current),
+        FrostedBackdropScope(
+            active = frostedBarSpec != null,
+            containerTint = baseContainerColor,
+            rawContentColor = frostedBarSpec?.titleColor ?: cs.onSurface,
+            glassAlpha = PARCEL_AUDIO_BAR_FROSTED_ALPHA,
+            refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -751,7 +762,7 @@ private fun ParcelAudioBarActionButton(
                     minHeight = minTouchTarget,
                 )
                 .minimumInteractiveComponentSize()
-                .alpha(if (enabled) 1f else 0.5f)
+                .themedEnabledState(enabled)
                 .clip(shape)
                 .background(containerColor, shape)
                 .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = borderColor, width = borderWidth), shape = shape)

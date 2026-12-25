@@ -121,6 +121,15 @@ class CompanionSessionManagerTest {
         isAltActivelyViewed: (String) -> Boolean = { false },
         maxCompanionSessionsProvider: () -> Int = { CompanionSessionManager.MAX_COMPANION_SESSIONS },
         deviceTierProvider: () -> DeviceTier = { DeviceTier.STANDARD },
+        heartbeatAction: suspend (ViewerSession, Long) -> Unit = { session, timeoutMs ->
+            session.onBackgroundHeartbeatAndFlush(timeoutMs = timeoutMs)
+        },
+        completePendingPauseAction: (ViewerSession) -> Unit = { session ->
+            session.completePendingBackgroundPause()
+        },
+        probeAfterHandoverAction: suspend (ViewerSession) -> Unit = { session ->
+            session.probeOrReconnectAfterHandover()
+        },
         loginAction: suspend (
             grid: Grid,
             profile: SavedAccountProfile,
@@ -150,6 +159,9 @@ class CompanionSessionManagerTest {
         isAltActivelyViewed = isAltActivelyViewed,
         maxCompanionSessionsProvider = maxCompanionSessionsProvider,
         deviceTierProvider = deviceTierProvider,
+        heartbeatAction = heartbeatAction,
+        completePendingPauseAction = completePendingPauseAction,
+        probeAfterHandoverAction = probeAfterHandoverAction,
     )
 
     @Test
@@ -796,6 +808,129 @@ class CompanionSessionManagerTest {
         )
 
         manager.disconnectAll()
+    }
+
+    @Test
+    fun aggregateConnectionStatePrioritizesConnectedOverReconnectingAndConnecting() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+
+        assertEquals(ConnectionState.DISCONNECTED, manager.effectiveConnectionState())
+        assertFalse(manager.hasReconnectingOrConnectingSessions())
+        assertTrue(manager.areAllConnectedSessionsPaused())
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val kaiSession = requireNotNull(sessions[kaiScope])
+
+        assertEquals(ConnectionState.CONNECTING, manager.effectiveConnectionState())
+        assertTrue(manager.hasReconnectingOrConnectingSessions())
+
+        // RECONNECTING takes precedence over CONNECTING.
+        setSessionFlow(ariaSession, "_state", ConnectionState.RECONNECTING)
+        assertEquals(ConnectionState.RECONNECTING, manager.effectiveConnectionState())
+        assertTrue(manager.hasReconnectingOrConnectingSessions())
+
+        // CONNECTED takes precedence over RECONNECTING.
+        setSessionFlow(kaiSession, "_state", ConnectionState.CONNECTED)
+        assertEquals(ConnectionState.CONNECTED, manager.effectiveConnectionState())
+        assertTrue(manager.hasReconnectingOrConnectingSessions())
+
+        // areAllConnectedSessionsPaused reflects isAgentPaused on connected companions.
+        setSessionFlow(kaiSession, "_agentPaused", false)
+        assertFalse(manager.areAllConnectedSessionsPaused())
+        setSessionFlow(kaiSession, "_agentPaused", true)
+        assertTrue(manager.areAllConnectedSessionsPaused())
+
+        // Both CONNECTED -> no longer reconnecting/connecting.
+        setSessionFlow(ariaSession, "_state", ConnectionState.CONNECTED)
+        assertFalse(manager.hasReconnectingOrConnectingSessions())
+
+        manager.disconnectAll()
+        assertEquals(ConnectionState.DISCONNECTED, manager.effectiveConnectionState())
+        assertFalse(manager.hasReconnectingOrConnectingSessions())
+    }
+
+    @Test
+    fun fanOutHelpersDispatchToActiveCompanionsAndIsolateFailures() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val heartbeatCalls = mutableListOf<Pair<ViewerSession, Long>>()
+        val pauseCalls = mutableListOf<ViewerSession>()
+        val probeCalls = mutableListOf<ViewerSession>()
+        var failAria = false
+
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            heartbeatAction = { session, timeoutMs ->
+                if (failAria && session === sessions[profileAria.normalizedIdentity()]) {
+                    throw IllegalStateException("simulated heartbeat failure")
+                }
+                val _ = heartbeatCalls.add(session to timeoutMs)
+            },
+            completePendingPauseAction = { session ->
+                val _ = pauseCalls.add(session)
+            },
+            probeAfterHandoverAction = { session ->
+                if (failAria && session === sessions[profileAria.normalizedIdentity()]) {
+                    throw IllegalStateException("simulated probe failure")
+                }
+                val _ = probeCalls.add(session)
+            },
+        )
+
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val kaiSession = requireNotNull(sessions[kaiScope])
+
+        // Aria is CONNECTED, Kai is RECONNECTING.
+        setSessionFlow(ariaSession, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(kaiSession, "_state", ConnectionState.RECONNECTING)
+
+        // completePendingBackgroundPauseForAll targets only CONNECTED companions.
+        manager.completePendingBackgroundPauseForAll()
+        assertEquals(listOf(ariaSession), pauseCalls)
+
+        // Heartbeat and handover probe fan out to both CONNECTED and RECONNECTING companions.
+        manager.onBackgroundHeartbeatAndFlush(timeoutMs = 2_500L)
+        assertEquals(setOf(ariaSession, kaiSession), heartbeatCalls.map { it.first }.toSet())
+        assertTrue(heartbeatCalls.all { it.second == 2_500L })
+
+        manager.probeOrReconnectAfterHandover()
+        assertEquals(setOf(ariaSession, kaiSession), probeCalls.toSet())
+
+        // Per-companion failures do not abort sibling sessions.
+        heartbeatCalls.clear()
+        probeCalls.clear()
+        failAria = true
+        manager.onBackgroundHeartbeatAndFlush(timeoutMs = 3_500L)
+        assertEquals(listOf(kaiSession to 3_500L), heartbeatCalls)
+
+        manager.probeOrReconnectAfterHandover()
+        assertEquals(listOf(kaiSession), probeCalls)
+
+        // Disconnected companions are skipped.
+        heartbeatCalls.clear()
+        probeCalls.clear()
+        failAria = false
+        manager.disconnectCompanion(ariaScope)
+        setSessionFlow(kaiSession, "_state", ConnectionState.DISCONNECTED)
+        // Simulate connect job finished so DISCONNECTED is accepted.
+        manager.disconnectCompanion(kaiScope)
+        manager.onBackgroundHeartbeatAndFlush(timeoutMs = 3_500L)
+        manager.probeOrReconnectAfterHandover()
+        assertTrue(heartbeatCalls.isEmpty())
+        assertTrue(probeCalls.isEmpty())
     }
 
     @Test
