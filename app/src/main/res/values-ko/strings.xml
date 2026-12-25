@@ -1034,6 +1034,11 @@
     <string name="commerce_grid_search_creator_profile">Creator 프로필</string>
     <string name="commerce_grid_search_destination_coords_unavailable">%1$s의 목적지 좌표를 사용할 수 없습니다</string>
     <string name="commerce_grid_search_duration_minutes">%1$s분</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">날짜별</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">예정됨</string>
+    <string name="commerce_grid_search_event_day_today">오늘</string>
+    <string name="commerce_grid_search_event_day_tomorrow">내일</string>
+    <string name="commerce_grid_search_event_day_yesterday">어제</string>
     <string name="commerce_grid_search_event_details_unavailable">%1$s의 이벤트 세부 정보를 불러올 수 없습니다</string>
     <string name="commerce_grid_search_fallback_classified">분류 광고</string>
     <string name="commerce_grid_search_fallback_event">이벤트 #%1$s</string>
@@ -4323,6 +4328,7 @@
     <string name="offline_build_collada_format_single_dae">단일 .dae</string>
     <string name="offline_build_collada_format_title">형식</string>
     <string name="offline_build_collada_inspecting_faces">프림 면 수 제한 확인 중…</string>
+    <string name="offline_build_collada_insufficient_storage_error">COLLADA를 내보낼 저장 공간이 부족합니다(최소 %1$s 필요, 현재 %2$s 사용 가능). 기기 저장 공간을 확보하거나 앱 캐시를 정리한 후 다시 시도하세요.</string>
     <string name="offline_build_collada_policy_fail">실패 (8면 초과)</string>
     <string name="offline_build_collada_policy_remap">초과 면 재매핑</string>
     <string name="offline_build_collada_policy_split">메시 분할</string>
@@ -4471,6 +4477,8 @@
     <string name="offline_grid_iar_limit_entries">아카이브 항목 수 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">아카이브 개별 크기 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">아카이브 폴더 수 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">로컬 에셋 저장소 용량 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">로컬 에셋 수 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
     <string name="offline_grid_iar_limit_items">아카이브 아이템 수 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">압축 해제 전체 크기 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">아카이브에 안전하지 않거나 잘못된 경로가 포함되어 있습니다.</string>
@@ -5647,20 +5655,29 @@
     <string name="settings_audio_voice_3d_ambient_title">3D 환경음</string>
     <string name="settings_audio_voice_head_tracked_summary_off">머리 추적 없는 고정 스테레오 공간 음향</string>
     <string name="settings_audio_voice_head_tracked_summary_on">지원 헤드셋에서 머리 추적 공간 음향 사용</string>
+    <string name="settings_audio_voice_listen_only_summary">마이크를 전송하지 않고 음성 채널만 듣습니다</string>
+    <string name="settings_audio_voice_listen_only_title">듣기 전용 모드</string>
     <string name="settings_audio_voice_master_note">월드 오디오, 음악 및 구획 미디어를 제어합니다.</string>
     <string name="settings_audio_voice_master_volume_label">마스터 볼륨</string>
     <string name="settings_audio_voice_open_mixer_button">라이브 사운드 믹서 열기</string>
+    <string name="settings_audio_voice_open_ui_sounds_button">UI 사운드 및 미리듣기 열기</string>
+    <string name="settings_audio_voice_open_voice_button">음성 믹서 및 라우팅 열기</string>
     <string name="settings_audio_voice_panel_title">오디오 및 음성</string>
     <string name="settings_audio_voice_parcel_media_summary">공유 구획 동영상 및 웹 미디어 재생</string>
     <string name="settings_audio_voice_parcel_media_title">구획 미디어 자동 재생 (MOAP)</string>
     <string name="settings_audio_voice_parcel_music_summary">구획 입장 시 음악 URL 자동 재생</string>
     <string name="settings_audio_voice_parcel_music_title">구획 음악 스트림</string>
+    <string name="settings_audio_voice_ptt_summary">눌러서 말하기를 활성화할 때까지 마이크를 음소거 상태로 유지합니다</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_off">누르고 있는 동안 전송하고 떼면 음소거합니다</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_on">한 번 탭하여 전송을 시작하고 다시 탭하여 음소거합니다</string>
+    <string name="settings_audio_voice_ptt_toggle_title">눌러서 말하기 토글</string>
     <string name="settings_audio_voice_spatial_avatar_summary">카메라 대신 아바타 위치 기준으로 청취</string>
     <string name="settings_audio_voice_spatial_camera_summary">아바타 대신 카메라 위치 기준으로 청취</string>
     <string name="settings_audio_voice_spatial_camera_title">카메라 기준 공간 음향</string>
     <string name="settings_audio_voice_subtitle_active">마스터 %1$d%% · 공간 음향 켜짐</string>
     <string name="settings_audio_voice_subtitle_muted" formatted="false">마스터 0% · 음소거됨</string>
     <string name="settings_audio_voice_subtitle_spatial_off">마스터 %1$d%% · 공간 음향 꺼짐</string>
+    <string name="settings_audio_voice_voice_section">음성 기본 설정</string>
     <string name="settings_auto_replace_add_entry">항목 추가</string>
     <string name="settings_auto_replace_add_entry_dialog_title">자동 치환 항목 추가</string>
     <string name="settings_auto_replace_back_cd">뒤로</string>
@@ -5897,6 +5914,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">빌드 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">대량 업로드 임시 저장소</string>
     <string name="settings_cache_shared_chat_logs_label">레거시 채팅 기록</string>
+    <string name="settings_cache_shared_collada_export_stage_label">COLLADA 내보내기 임시 저장소</string>
     <string name="settings_cache_shared_exports_label">공유 내보내기</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>

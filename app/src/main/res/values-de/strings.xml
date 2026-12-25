@@ -1061,6 +1061,11 @@
     <string name="commerce_grid_search_creator_profile">Erstellungsprofil</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Zielkoordinaten für %1$s nicht verfügbar</string>
     <string name="commerce_grid_search_duration_minutes">%1$s Minuten</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">Nach Datum</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">Bevorstehend</string>
+    <string name="commerce_grid_search_event_day_today">Heute</string>
+    <string name="commerce_grid_search_event_day_tomorrow">Morgen</string>
+    <string name="commerce_grid_search_event_day_yesterday">Gestern</string>
     <string name="commerce_grid_search_event_details_unavailable">Ereignisdetails für %1$s nicht verfügbar</string>
     <string name="commerce_grid_search_fallback_classified">Kleinanzeige</string>
     <string name="commerce_grid_search_fallback_event">Ereignis #%1$s</string>
@@ -4451,6 +4456,7 @@
     <string name="offline_build_collada_format_single_dae">Einzelne .dae</string>
     <string name="offline_build_collada_format_title">Format</string>
     <string name="offline_build_collada_inspecting_faces">Prim-Flächenlimits werden geprüft…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Nicht genügend freier Speicherplatz für den COLLADA-Export (mindestens %1$s frei erforderlich, %2$s verfügbar). Geben Sie Speicherplatz frei oder leeren Sie den App-Cache und versuchen Sie es erneut.</string>
     <string name="offline_build_collada_policy_fail">Abbrechen (&gt;8 Flächen)</string>
     <string name="offline_build_collada_policy_remap">Überschuss neu zuordnen</string>
     <string name="offline_build_collada_policy_split">Meshes teilen</string>
@@ -4606,6 +4612,8 @@
     <string name="offline_grid_iar_limit_entries">Archiv überschreitet Eintragslimit (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Archiveintrag überschreitet Größenlimit (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">Archiv überschreitet Ordnerlimit (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Kapazität des lokalen Asset-Speichers erreicht (%1$s); vorhandene Assets bleiben erhalten</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Maximale Anzahl lokaler Assets erreicht (%1$s); vorhandene Assets bleiben erhalten</string>
     <string name="offline_grid_iar_limit_items">Archiv überschreitet Objektlimit (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">Archiv überschreitet entpacktes Gesamtlimit (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">Archiv enthält einen unsicheren oder ungültigen Pfad.</string>
@@ -5819,20 +5827,29 @@
     <string name="settings_audio_voice_3d_ambient_title">3D-Umgebungsgeräusche</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Festes Stereo-Raumklangprofil ohne Kopfverfolgung</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Kopfverfolgtes Raumklang-Audio für unterstützte Kopfhörer aktiviert</string>
+    <string name="settings_audio_voice_listen_only_summary">Sprachkanäle anhören, ohne das eigene Mikrofon zu übertragen</string>
+    <string name="settings_audio_voice_listen_only_title">Nur-Hören-Modus</string>
     <string name="settings_audio_voice_master_note">Steuert Weltaudio, Musik und Parzellenmedien.</string>
     <string name="settings_audio_voice_master_volume_label">Gesamtlautstärke</string>
     <string name="settings_audio_voice_open_mixer_button">Live-Audiomixer öffnen</string>
+    <string name="settings_audio_voice_open_ui_sounds_button">UI-Klänge &amp; Vorschauen öffnen</string>
+    <string name="settings_audio_voice_open_voice_button">Sprachmixer &amp; Routing öffnen</string>
     <string name="settings_audio_voice_panel_title">Audio &amp; Sprache</string>
     <string name="settings_audio_voice_parcel_media_summary">Gemeinsame Parzellen-Videos und Webmedien abspielen</string>
     <string name="settings_audio_voice_parcel_media_title">Parzellenmedien automatisch abspielen (MOAP)</string>
     <string name="settings_audio_voice_parcel_music_summary">Parzellen-Musik-URLs beim Betreten automatisch abspielen</string>
     <string name="settings_audio_voice_parcel_music_title">Parzellen-Musikstream</string>
+    <string name="settings_audio_voice_ptt_summary">Mikrofon stummgeschaltet lassen, bis Push-to-Talk aktiviert wird</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_off">Push-to-Talk zum Sprechen gedrückt halten und zum Stummschalten loslassen</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_on">Push-to-Talk einmal antippen zum Sprechen und erneut zum Stummschalten</string>
+    <string name="settings_audio_voice_ptt_toggle_title">Push-to-Talk umschalten</string>
     <string name="settings_audio_voice_spatial_avatar_summary">Hörposition folgt dem Avatar statt der Kamera</string>
     <string name="settings_audio_voice_spatial_camera_summary">Hörposition folgt der Kamera statt dem Avatar</string>
     <string name="settings_audio_voice_spatial_camera_title">Raumklang ab Kamera</string>
     <string name="settings_audio_voice_subtitle_active">Master %1$d%% · Raumklang an</string>
     <string name="settings_audio_voice_subtitle_muted" formatted="false">Master 0% · Stummgeschaltet</string>
     <string name="settings_audio_voice_subtitle_spatial_off">Master %1$d%% · Raumklang aus</string>
+    <string name="settings_audio_voice_voice_section">Spracheinstellungen</string>
     <string name="settings_auto_replace_add_entry">Eintrag hinzufügen</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Auto-Ersetzungseintrag hinzufügen</string>
     <string name="settings_auto_replace_back_cd">Zurück</string>
@@ -6083,6 +6100,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Build-Studio-Projekte</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Zwischenspeicher für Massen-Uploads</string>
     <string name="settings_cache_shared_chat_logs_label">Ältere Chat-Protokolle</string>
+    <string name="settings_cache_shared_collada_export_stage_label">COLLADA-Export-Zwischenspeicher</string>
     <string name="settings_cache_shared_exports_label">Freigegebene Exporte</string>
     <string name="settings_cache_shared_filamat_cache_label">Kompilierte Shader-Materialien</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop-Routen</string>

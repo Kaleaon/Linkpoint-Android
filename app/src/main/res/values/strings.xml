@@ -1063,6 +1063,12 @@
     <string name="commerce_grid_search_creator_profile">Creator Profile</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Destination coordinates unavailable for %1$s</string>
     <string name="commerce_grid_search_duration_minutes">%1$s min</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">By Date</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">Upcoming</string>
+    <string name="commerce_grid_search_event_date_slt" translatable="false">%1$s (SLT)</string>
+    <string name="commerce_grid_search_event_day_today">Today</string>
+    <string name="commerce_grid_search_event_day_tomorrow">Tomorrow</string>
+    <string name="commerce_grid_search_event_day_yesterday">Yesterday</string>
     <string name="commerce_grid_search_event_details_unavailable">Event details unavailable for %1$s</string>
     <string name="commerce_grid_search_fallback_classified">Classified</string>
     <string name="commerce_grid_search_fallback_event">Event #%1$s</string>
@@ -4466,6 +4472,7 @@
     <string name="offline_build_collada_format_single_dae">Single .dae</string>
     <string name="offline_build_collada_format_title">Format</string>
     <string name="offline_build_collada_inspecting_faces">Checking prim face limits…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Not enough free storage to export COLLADA (needs at least %1$s free, %2$s available). Free up device space or clear app caches and try again.</string>
     <string name="offline_build_collada_policy_fail">Fail (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Remap excess</string>
     <string name="offline_build_collada_policy_split">Split meshes</string>
@@ -4574,7 +4581,7 @@
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>
     <string name="offline_grid_active_resident_label">Active resident: %1$s</string>
     <string name="offline_grid_asset_add_btn">ADD</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee" tools:ignore="PluralsCandidate">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee" tools:ignore="PluralsCandidate">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via the inventory upload service.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Uploading %1$s (%2$s) to Second Life is free on this grid (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirm Second Life Upload</string>
     <string name="offline_grid_asset_quoting">Requesting Second Life upload fee quote…</string>
@@ -4589,7 +4596,7 @@
     <string name="offline_grid_asset_type_sound">Sound</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">UPLOAD TO SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">Current region does not advertise the NewFileAgentInventory upload capability.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Current region does not advertise the inventory upload capability.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Stage local assets and upload to an active Second Life session</string>
     <string name="offline_grid_asset_upload_center_title">Local Asset &amp; SL Upload Center</string>
     <string name="offline_grid_asset_upload_failed">Asset upload failed: %1$s</string>
@@ -4623,6 +4630,8 @@
     <string name="offline_grid_iar_limit_entries">Archive exceeds entry limit (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Archive entry exceeds size limit (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">Archive exceeds folder limit (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Local asset store byte capacity reached (%1$s); existing assets preserved</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Local asset store entry capacity reached (%1$s); existing assets preserved</string>
     <string name="offline_grid_iar_limit_items">Archive exceeds item limit (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">Archive exceeds total decompressed size limit (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">Archive contains an unsafe or malformed path.</string>
@@ -5841,20 +5850,29 @@
     <string name="settings_audio_voice_3d_ambient_title">3D Ambient Sounds</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Fixed stereo spatialization without head tracking</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Head-tracked spatial audio enabled for supported headsets</string>
+    <string name="settings_audio_voice_listen_only_summary">Hear voice channels without transmitting your microphone</string>
+    <string name="settings_audio_voice_listen_only_title">Listen-Only Mode</string>
     <string name="settings_audio_voice_master_note">Controls world audio, music, and parcel media.</string>
     <string name="settings_audio_voice_master_volume_label">Master Volume</string>
     <string name="settings_audio_voice_open_mixer_button">Open Live Sound Mixer</string>
+    <string name="settings_audio_voice_open_ui_sounds_button">Open UI Sounds &amp; Previews</string>
+    <string name="settings_audio_voice_open_voice_button">Open Voice Mixer &amp; Routing</string>
     <string name="settings_audio_voice_panel_title">Audio &amp; Voice</string>
     <string name="settings_audio_voice_parcel_media_summary">Play shared parcel video and web media</string>
     <string name="settings_audio_voice_parcel_media_title">Autoplay Parcel Media (MOAP)</string>
     <string name="settings_audio_voice_parcel_music_summary">Auto-play parcel music URLs on entry</string>
     <string name="settings_audio_voice_parcel_music_title">Parcel Music Stream</string>
+    <string name="settings_audio_voice_ptt_summary">Keep your microphone muted until you activate Push-to-Talk</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_off">Hold Push-to-Talk to transmit and release to mute</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_on">Tap Push-to-Talk once to start transmitting and again to mute</string>
+    <string name="settings_audio_voice_ptt_toggle_title">Toggle Push-to-Talk</string>
     <string name="settings_audio_voice_spatial_avatar_summary">Ears follow avatar body position instead of camera</string>
     <string name="settings_audio_voice_spatial_camera_summary">Ears follow camera position instead of avatar</string>
     <string name="settings_audio_voice_spatial_camera_title">Spatialize from Camera</string>
     <string name="settings_audio_voice_subtitle_active">Master %1$d%% · Spatial audio on</string>
     <string name="settings_audio_voice_subtitle_muted" formatted="false">Master 0% · Muted</string>
     <string name="settings_audio_voice_subtitle_spatial_off">Master %1$d%% · Spatial audio off</string>
+    <string name="settings_audio_voice_voice_section">Voice Preferences</string>
     <string name="settings_auto_replace_add_entry">Add Entry</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Add Auto-Replace Entry</string>
     <string name="settings_auto_replace_back_cd">Back</string>
@@ -6105,6 +6123,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Build Studio Projects</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Bulk Upload Staging</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
+    <string name="settings_cache_shared_collada_export_stage_label">COLLADA Export Staging</string>
     <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
@@ -10430,6 +10449,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_notif_preview_cd">Preview %1$s</string>
     <string name="sound_notif_tone_default">System Default</string>
     <string name="sound_notif_tone_silent">Silent</string>
+    <string name="sound_notif_tone_unreadable_body">Linkpoint could not read the selected audio file. Your previous notification tone was kept.</string>
+    <string name="sound_notif_tone_unreadable_title">Unable to use selected tone</string>
     <string name="sound_notif_vip_dnd_open_settings">Allow DND Override</string>
     <string name="sound_notif_vip_dnd_status_off">Do Not Disturb override: Off — enable in Android channel settings</string>
     <string name="sound_notif_vip_dnd_status_on">Do Not Disturb override: Enabled</string>

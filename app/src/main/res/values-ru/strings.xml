@@ -1115,6 +1115,11 @@
     <string name="commerce_grid_search_creator_profile">Профиль создателя</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Координаты назначения недоступны для %1$s</string>
     <string name="commerce_grid_search_duration_minutes">%1$s мин</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">По дате</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">Предстоящие</string>
+    <string name="commerce_grid_search_event_day_today">Сегодня</string>
+    <string name="commerce_grid_search_event_day_tomorrow">Завтра</string>
+    <string name="commerce_grid_search_event_day_yesterday">Вчера</string>
     <string name="commerce_grid_search_event_details_unavailable">Сведения о событии недоступны для %1$s</string>
     <string name="commerce_grid_search_fallback_classified">Объявление</string>
     <string name="commerce_grid_search_fallback_event">Событие №%1$s</string>
@@ -4707,6 +4712,7 @@
     <string name="offline_build_collada_format_single_dae">Один файл .dae</string>
     <string name="offline_build_collada_format_title">Формат</string>
     <string name="offline_build_collada_inspecting_faces">Проверка лимитов граней примов…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Недостаточно свободного места для экспорта COLLADA (требуется не менее %1$s, доступно %2$s). Освободите место на устройстве или очистите кеш приложения и повторите попытку.</string>
     <string name="offline_build_collada_policy_fail">Ошибка (&gt;8 граней)</string>
     <string name="offline_build_collada_policy_remap">Переназначить избыток</string>
     <string name="offline_build_collada_policy_split">Разделить меши</string>
@@ -4876,6 +4882,8 @@
     <string name="offline_grid_iar_limit_entries">Архив превышает лимит записей (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Запись архива превышает лимит размера (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">Архив превышает лимит папок (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Достигнут предел объёма локального хранилища ресурсов (%1$s); существующие ресурсы сохранены</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Достигнут предел количества локальных ресурсов (%1$s); существующие ресурсы сохранены</string>
     <string name="offline_grid_iar_limit_items">Архив превышает лимит предметов (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">Архив превышает лимит распакованного объёма (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">Архив содержит небезопасный или некорректный путь.</string>
@@ -6163,20 +6171,29 @@
     <string name="settings_audio_voice_3d_ambient_title">Объёмные звуки окружения 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Фиксированное стерео без отслеживания положения головы</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Пространственный звук с отслеживанием головы для совместимых наушников</string>
+    <string name="settings_audio_voice_listen_only_summary">Слушать голосовые каналы без передачи с вашего микрофона</string>
+    <string name="settings_audio_voice_listen_only_title">Режим только прослушивания</string>
     <string name="settings_audio_voice_master_note">Управляет звуком мира, музыкой и медиа участка.</string>
     <string name="settings_audio_voice_master_volume_label">Общая громкость</string>
     <string name="settings_audio_voice_open_mixer_button">Открыть аудиомикшер</string>
+    <string name="settings_audio_voice_open_ui_sounds_button">Открыть звуки интерфейса и предпросмотр</string>
+    <string name="settings_audio_voice_open_voice_button">Открыть голосовой микшер и маршрутизацию</string>
     <string name="settings_audio_voice_panel_title">Звук и голос</string>
     <string name="settings_audio_voice_parcel_media_summary">Воспроизводить общее видео и веб-медиа участка</string>
     <string name="settings_audio_voice_parcel_media_title">Автовоспроизведение медиа участка (MOAP)</string>
     <string name="settings_audio_voice_parcel_music_summary">Автоматически включать музыкальный поток участка при входе</string>
     <string name="settings_audio_voice_parcel_music_title">Музыкальный поток участка</string>
+    <string name="settings_audio_voice_ptt_summary">Держать микрофон выключенным до активации режима Нажми и говори</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_off">Удерживайте для передачи и отпустите для выключения микрофона</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_on">Нажмите один раз для начала передачи и повторно для выключения</string>
+    <string name="settings_audio_voice_ptt_toggle_title">Переключение Нажми и говори</string>
     <string name="settings_audio_voice_spatial_avatar_summary">Позиция слушателя следует за аватаром, а не за камерой</string>
     <string name="settings_audio_voice_spatial_camera_summary">Позиция слушателя следует за камерой, а не за аватаром</string>
     <string name="settings_audio_voice_spatial_camera_title">Пространственный звук от камеры</string>
     <string name="settings_audio_voice_subtitle_active">Общий %1$d%% · Пространственный звук вкл.</string>
     <string name="settings_audio_voice_subtitle_muted" formatted="false">Общий 0% · Без звука</string>
     <string name="settings_audio_voice_subtitle_spatial_off">Общий %1$d%% · Пространственный звук выкл.</string>
+    <string name="settings_audio_voice_voice_section">Настройки голоса</string>
     <string name="settings_auto_replace_add_entry">Добавить запись</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Добавить запись автозамены</string>
     <string name="settings_auto_replace_back_cd">Назад</string>
@@ -6455,6 +6472,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Проекты Build Studio</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Буфер пакетной загрузки</string>
     <string name="settings_cache_shared_chat_logs_label">Устаревшие журналы чата</string>
+    <string name="settings_cache_shared_collada_export_stage_label">Временные файлы экспорта COLLADA</string>
     <string name="settings_cache_shared_exports_label">Общие экспорты</string>
     <string name="settings_cache_shared_filamat_cache_label">Скомпилированные материалы шейдеров</string>
     <string name="settings_cache_shared_hop_itineraries_label">Маршруты переходов</string>

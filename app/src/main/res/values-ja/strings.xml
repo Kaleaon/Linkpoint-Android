@@ -1034,6 +1034,11 @@
     <string name="commerce_grid_search_creator_profile">クリエイタープロフィール</string>
     <string name="commerce_grid_search_destination_coords_unavailable">%1$s の目的地座標が利用できません</string>
     <string name="commerce_grid_search_duration_minutes">%1$s分</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">日付指定</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">開催予定</string>
+    <string name="commerce_grid_search_event_day_today">今日</string>
+    <string name="commerce_grid_search_event_day_tomorrow">明日</string>
+    <string name="commerce_grid_search_event_day_yesterday">昨日</string>
     <string name="commerce_grid_search_event_details_unavailable">%1$s のイベント詳細を取得できません</string>
     <string name="commerce_grid_search_fallback_classified">クラシファイド</string>
     <string name="commerce_grid_search_fallback_event">イベント #%1$s</string>
@@ -4323,6 +4328,7 @@
     <string name="offline_build_collada_format_single_dae">単一 .dae</string>
     <string name="offline_build_collada_format_title">形式</string>
     <string name="offline_build_collada_inspecting_faces">プリムの面数制限を確認中…</string>
+    <string name="offline_build_collada_insufficient_storage_error">COLLADA をエクスポートするための空き容量が不足しています（最低 %1$s 必要、利用可能 %2$s）。端末の空き容量を確保するかアプリのキャッシュを削除して再試行してください。</string>
     <string name="offline_build_collada_policy_fail">失敗（8 面超）</string>
     <string name="offline_build_collada_policy_remap">超過面を再割り当て</string>
     <string name="offline_build_collada_policy_split">メッシュを分割</string>
@@ -4471,6 +4477,8 @@
     <string name="offline_grid_iar_limit_entries">アーカイブのエントリ数上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">エントリサイズが上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">フォルダ数の上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">ローカルアセットストアの容量上限に達しました（%1$s）。既存のアセットは保持されます</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">ローカルアセット数の上限に達しました（%1$s）。既存のアセットは保持されます</string>
     <string name="offline_grid_iar_limit_items">アイテム数の上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">展開後の合計サイズが上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">アーカイブに安全でない、または不正なパスが含まれています。</string>
@@ -5647,20 +5655,29 @@
     <string name="settings_audio_voice_3d_ambient_title">3D環境音</string>
     <string name="settings_audio_voice_head_tracked_summary_off">ヘッドトラッキングなしの固定ステレオ空間オーディオ</string>
     <string name="settings_audio_voice_head_tracked_summary_on">対応ヘッドセットでヘッドトラッキング空間オーディオを有効化</string>
+    <string name="settings_audio_voice_listen_only_summary">マイクを送信せずにボイスチャンネルを聴取します</string>
+    <string name="settings_audio_voice_listen_only_title">聴取専用モード</string>
     <string name="settings_audio_voice_master_note">ワールド音声、音楽、土地メディアの音量を調整します。</string>
     <string name="settings_audio_voice_master_volume_label">マスター音量</string>
     <string name="settings_audio_voice_open_mixer_button">ライブサウンドミキサーを開く</string>
+    <string name="settings_audio_voice_open_ui_sounds_button">UIサウンドとプレビューを開く</string>
+    <string name="settings_audio_voice_open_voice_button">ボイスミキサーとルーティングを開く</string>
     <string name="settings_audio_voice_panel_title">オーディオとボイス</string>
     <string name="settings_audio_voice_parcel_media_summary">共有された土地の動画やWebメディアを再生</string>
     <string name="settings_audio_voice_parcel_media_title">土地メディアの自動再生 (MOAP)</string>
     <string name="settings_audio_voice_parcel_music_summary">土地に入ったときに音楽URLを自動再生</string>
     <string name="settings_audio_voice_parcel_music_title">土地の音楽ストリーム</string>
+    <string name="settings_audio_voice_ptt_summary">プッシュトゥトークを有効にするまでマイクをミュートにします</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_off">押し続けている間だけ送信し、離すとミュートします</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_on">1回タップで送信開始、もう一度タップでミュートします</string>
+    <string name="settings_audio_voice_ptt_toggle_title">トグル式プッシュトゥトーク</string>
     <string name="settings_audio_voice_spatial_avatar_summary">カメラではなくアバターの位置を基準に聴こえます</string>
     <string name="settings_audio_voice_spatial_camera_summary">アバターではなくカメラの位置を基準に聴こえます</string>
     <string name="settings_audio_voice_spatial_camera_title">カメラ基準の空間オーディオ</string>
     <string name="settings_audio_voice_subtitle_active">マスター %1$d%% · 空間オーディオ オン</string>
     <string name="settings_audio_voice_subtitle_muted" formatted="false">マスター 0% · ミュート</string>
     <string name="settings_audio_voice_subtitle_spatial_off">マスター %1$d%% · 空間オーディオ オフ</string>
+    <string name="settings_audio_voice_voice_section">ボイス設定</string>
     <string name="settings_auto_replace_add_entry">項目を追加</string>
     <string name="settings_auto_replace_add_entry_dialog_title">自動置換項目を追加</string>
     <string name="settings_auto_replace_back_cd">戻る</string>
@@ -5897,6 +5914,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">ビルドスタジオプロジェクト</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">一括アップロード一時領域</string>
     <string name="settings_cache_shared_chat_logs_label">レガシーチャット履歴</string>
+    <string name="settings_cache_shared_collada_export_stage_label">COLLADA エクスポート一時ファイル</string>
     <string name="settings_cache_shared_exports_label">共有エクスポート</string>
     <string name="settings_cache_shared_filamat_cache_label">コンパイル済みシェーダーマテリアル</string>
     <string name="settings_cache_shared_hop_itineraries_label">ホップ旅程</string>

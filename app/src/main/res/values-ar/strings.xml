@@ -1169,6 +1169,11 @@
     <string name="commerce_grid_search_creator_profile">موجز للمبتكرين</string>
     <string name="commerce_grid_search_destination_coords_unavailable">إحداثيات الوجهة غير متوفرة لـ %1$s</string>
     <string name="commerce_grid_search_duration_minutes">%1$s دقيقة</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">حسب التاريخ</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">القادمة</string>
+    <string name="commerce_grid_search_event_day_today">اليوم</string>
+    <string name="commerce_grid_search_event_day_tomorrow">غدًا</string>
+    <string name="commerce_grid_search_event_day_yesterday">أمس</string>
     <string name="commerce_grid_search_event_details_unavailable">تفاصيل الفعالية غير متوفرة لـ %1$s</string>
     <string name="commerce_grid_search_fallback_classified">إعلان مبوّب</string>
     <string name="commerce_grid_search_fallback_event">الفعالية #%1$s</string>
@@ -4963,6 +4968,7 @@
     <string name="offline_build_collada_format_single_dae">ملف ‎.dae واحد</string>
     <string name="offline_build_collada_format_title">التنسيق</string>
     <string name="offline_build_collada_inspecting_faces">جارٍ فحص حدود وجوه العناصر…</string>
+    <string name="offline_build_collada_insufficient_storage_error">لا توجد مساحة تخزين حرة كافية لتصدير COLLADA (يلزم توفر %1$s على الأقل، والمتاح %2$s). حرّر مساحة على الجهاز أو امسح ذاكرة التخزين المؤقت للتطبيق ثم أعد المحاولة.</string>
     <string name="offline_build_collada_policy_fail">فشل (&gt;8 وجوه)</string>
     <string name="offline_build_collada_policy_remap">إعادة تعيين الفائض</string>
     <string name="offline_build_collada_policy_split">تقسيم الشبكات</string>
@@ -5146,6 +5152,8 @@
     <string name="offline_grid_iar_limit_entries">يتجاوز الأرشيف حد الإدخالات (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">يتجاوز عنصر الأرشيف حد الحجم (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">يتجاوز الأرشيف حد المجلدات (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">تم بلوغ سعة مخزن الأصول المحلي (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">تم بلوغ الحد الأقصى لعدد الأصول المحلية (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
     <string name="offline_grid_iar_limit_items">يتجاوز الأرشيف حد العناصر (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">يتجاوز الأرشيف الحد الأقصى للحجم بعد فك الضغط (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">يحتوي الأرشيف على مسار غير آمن أو غير صالح.</string>
@@ -6507,20 +6515,29 @@
     <string name="settings_audio_voice_3d_ambient_title">أصوات محيطية ثلاثية الأبعاد</string>
     <string name="settings_audio_voice_head_tracked_summary_off">توزيع ستيريو ثابت بدون تتبع الرأس</string>
     <string name="settings_audio_voice_head_tracked_summary_on">الصوت المكاني بتتبع الرأس مفعل لسماعات الرأس المدعومة</string>
+    <string name="settings_audio_voice_listen_only_summary">الاستماع إلى القنوات الصوتية دون إرسال صوت الميكروفون</string>
+    <string name="settings_audio_voice_listen_only_title">وضع الاستماع فقط</string>
     <string name="settings_audio_voice_master_note">يتحكم في صوت العالم والموسيقى ووسائط القطعة.</string>
     <string name="settings_audio_voice_master_volume_label">مستوى الصوت الرئيسي</string>
     <string name="settings_audio_voice_open_mixer_button">فتح مازج الصوت المباشر</string>
+    <string name="settings_audio_voice_open_ui_sounds_button">فتح أصوات الواجهة والمعاينات</string>
+    <string name="settings_audio_voice_open_voice_button">فتح مازج الصوت والتوجيه</string>
     <string name="settings_audio_voice_panel_title">الصوت والمحادثة الصوتية</string>
     <string name="settings_audio_voice_parcel_media_summary">تشغيل فيديو ووسائط الويب المشتركة للقطعة</string>
     <string name="settings_audio_voice_parcel_media_title">تشغيل وسائط القطعة تلقائيا (MOAP)</string>
     <string name="settings_audio_voice_parcel_music_summary">تشغيل روابط موسيقى القطعة تلقائيا عند الدخول</string>
     <string name="settings_audio_voice_parcel_music_title">بث موسيقى القطعة</string>
+    <string name="settings_audio_voice_ptt_summary">إبقاء الميكروفون مكتومًا حتى تفعيل الضغط للتحدث</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_off">اضغط مع الاستمرار للتحدث ثم ارفع إصبعك للكتم</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_on">انقر مرة واحدة لبدء التحدث ومرة أخرى للكتم</string>
+    <string name="settings_audio_voice_ptt_toggle_title">تبديل الضغط للتحدث</string>
     <string name="settings_audio_voice_spatial_avatar_summary">تتبع الأذنان موضع جسم الأفاتار بدلا من الكاميرا</string>
     <string name="settings_audio_voice_spatial_camera_summary">تتبع الأذنان موضع الكاميرا بدلا من الأفاتار</string>
     <string name="settings_audio_voice_spatial_camera_title">الصوت المكاني من الكاميرا</string>
     <string name="settings_audio_voice_subtitle_active">الرئيسي %1$d%% · الصوت المكاني مفعل</string>
     <string name="settings_audio_voice_subtitle_muted" formatted="false">الرئيسي 0% · مكتوم</string>
     <string name="settings_audio_voice_subtitle_spatial_off">الرئيسي %1$d%% · الصوت المكاني متوقف</string>
+    <string name="settings_audio_voice_voice_section">تفضيلات الصوت</string>
     <string name="settings_auto_replace_add_entry">إضافة إدخال</string>
     <string name="settings_auto_replace_add_entry_dialog_title">إضافة إدخال استبدال تلقائي</string>
     <string name="settings_auto_replace_back_cd">رجوع</string>
@@ -6827,6 +6844,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">مشاريع استوديو البناء</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">ملفات الرفع الجماعي المؤقتة</string>
     <string name="settings_cache_shared_chat_logs_label">سجلات الدردشة القديمة</string>
+    <string name="settings_cache_shared_collada_export_stage_label">ملفات التجهيز المؤقتة لتصدير COLLADA</string>
     <string name="settings_cache_shared_exports_label">عمليات التصدير المشتركة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
