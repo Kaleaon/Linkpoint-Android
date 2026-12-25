@@ -466,6 +466,100 @@ class ViewportVideoSwapChainTeardownTest {
     }
 
     @Test
+    fun destroyReturnsFalseOnPreOrPostDestroyFlushTimeoutAndTrueWhenHealthyOrIdle() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        for (preFlushOk in listOf(false, true)) {
+            val tempFile = File.createTempFile("linkpoint_world_destroy_timeout_", ".mp4")
+            val eosSignaled = AtomicBoolean(false)
+            val step = AtomicInteger(0)
+            val surface = FakeSurfaceHandle()
+            val nativeDestroyCalls = AtomicInteger(0)
+            val flushAttempt = AtomicInteger(0)
+            val swapChain = FakeSwapChainHandle(
+                onDestroy = { flushAfter ->
+                    destroyVideoSwapChainBounded(
+                        timeoutNanos = 800_000_000L,
+                        flushAfter = flushAfter,
+                        flushAndWait = {
+                            val idx = flushAttempt.incrementAndGet()
+                            if (preFlushOk) idx == 1 else false
+                        },
+                        destroySwapChain = {
+                            val _ = nativeDestroyCalls.incrementAndGet()
+                        },
+                    )
+                },
+            )
+            val muxer = FakeMuxerHandle()
+            val codec = FakeCodecHandle(
+                onSignalEos = { eosSignaled.set(true) },
+                onDequeue = { info ->
+                    when (step.getAndIncrement()) {
+                        0 -> MediaCodec.INFO_OUTPUT_FORMAT_CHANGED
+
+                        else -> {
+                            if (eosSignaled.get()) {
+                                info.set(0, 0, 1_000L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                0
+                            } else {
+                                MediaCodec.INFO_TRY_AGAIN_LATER
+                            }
+                        }
+                    }
+                },
+            )
+            val worker = newTestWorker()
+            val recorder = ViewportVideoRecorder(
+                context = context,
+                backend = object : VideoRecordingBackend {
+                    override fun createSession(
+                        resolution: VideoResolution,
+                        targetFps: Int,
+                        cacheDir: File,
+                        bitrateBps: Int,
+                    ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
+                },
+                worker = worker,
+                freeDiskBytesProvider = { 1024L * 1024L * 1024L },
+            )
+            try {
+                assertTrue(recorder.start(VideoResolution.HD_720P))
+                assertFalse(
+                    "destroy() must return false when ${if (preFlushOk) "post-destroy" else "pre-destroy"} flush times out",
+                    recorder.destroy(),
+                )
+                assertEquals(1, swapChain.destroyCalls.get())
+                assertEquals(if (preFlushOk) 1 else 0, nativeDestroyCalls.get())
+                assertEquals(0, surface.releaseCalls.get())
+                assertTrue(worker.isShutdown)
+
+                // Subsequent abandon-mode destroy from abandonResourcesCpuOnly must stay idempotent and never release surfaces.
+                assertFalse(recorder.destroy(abandonSwapChain = true))
+                assertEquals(1, swapChain.destroyCalls.get())
+                assertEquals(0, surface.releaseCalls.get())
+            } finally {
+                val _ = tempFile.delete()
+            }
+        }
+
+        // Idle recorder with no active swapchain must return true from destroy().
+        val idleRecorder = ViewportVideoRecorder(
+            context = context,
+            backend = object : VideoRecordingBackend {
+                override fun createSession(
+                    resolution: VideoResolution,
+                    targetFps: Int,
+                    cacheDir: File,
+                    bitrateBps: Int,
+                ): VideoEncoderSession = throw UnsupportedOperationException()
+            },
+            worker = newTestWorker(),
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
+        )
+        assertTrue("Idle recorder destroy() must return true", idleRecorder.destroy())
+    }
+
+    @Test
     fun renderVideoSwapChainFrameReducesVerticalFovWhenVideoAspectExceedsDisplayAspect() {
         val displayWidth = 1080
         val displayHeight = 1920

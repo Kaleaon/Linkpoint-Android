@@ -94,7 +94,7 @@ class WorldObjectSheetLogicTest {
         assertTrue(
             "WorldInputHandlerEffects SIT_OR_STAND must pass local sit offset derived from hit",
             inputEffectsSrc.contains("WorldAction.SIT_OR_STAND ->") &&
-                inputEffectsSrc.contains("WorldPicker.localSitOffset(hit, host.session.scene)"),
+                "WorldPicker.localSitOffset(hit, host.session.scene)" in inputEffectsSrc,
         )
     }
 }
