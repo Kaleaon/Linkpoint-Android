@@ -1067,6 +1067,13 @@ private fun ParcelMusicStreamPanel(
                     ?: ""
                 onRequestBookmarkAdd(suggested, url)
             },
+            onOpenPerformanceDeck = {
+                host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "PERFORMANCE_DECK",
+                    pushMoreScreen = true,
+                )
+            },
         )
         Text(
             text =
@@ -1244,10 +1251,10 @@ private fun ActiveTrackQuickActions(
     onShare: (String, String?) -> Unit,
     onSearch: (String) -> Unit,
     onBookmarkStream: (String) -> Unit,
+    onOpenPerformanceDeck: () -> Unit,
 ) {
     val cleanTrack = nowPlaying?.trim()?.takeIf { it.isNotEmpty() }
     val playableUrl = activeUrl?.trim()?.takeIf { StreamUrlResolver.isPlayableHttpUrl(it) }
-    if (cleanTrack == null && playableUrl == null) return
 
     ThemedFlowActionRow {
         if (cleanTrack != null) {
@@ -1278,6 +1285,12 @@ private fun ActiveTrackQuickActions(
                 modifier = Modifier.testTag("sound_track_bookmark_stream"),
             )
         }
+        ThemedHudChip(
+            label = stringResource(R.string.world_sound_open_performance_deck),
+            icon = LinkpointIcons.Media.AudioStream,
+            onClick = onOpenPerformanceDeck,
+            modifier = Modifier.testTag("sound_open_performance_deck"),
+        )
     }
 }
 
