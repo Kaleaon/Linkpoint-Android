@@ -926,6 +926,10 @@
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d件のアイテム</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">コピー不可のアイテム: %1$d。オブジェクトから取り除かれ、インベントリに移動します。</string>
+    <string name="unpack_move_confirm_cancelled">アイテムが転送される前に開封を中止しました。</string>
+    <string name="unpack_move_confirm_cta">アイテムを移動</string>
+    <string name="unpack_move_confirm_title">コピー不可のアイテムを移動しますか？</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="other">「%2$s」に%1$d件のアイテムを移動し、ボックスをインベントリに戻しました。</item>
     </plurals>

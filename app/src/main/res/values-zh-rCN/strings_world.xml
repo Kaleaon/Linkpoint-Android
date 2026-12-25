@@ -926,6 +926,10 @@
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">不可复制物品：%1$d。它们将从物体中移除并移入您的物品栏。</string>
+    <string name="unpack_move_confirm_cancelled">已在转移任何物品之前停止拆包。</string>
+    <string name="unpack_move_confirm_cta">移动物品</string>
+    <string name="unpack_move_confirm_title">移动不可复制物品？</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="other">已将 %1$d 个项目移动到“%2$s”，并将盒子退回库存。</item>
     </plurals>
