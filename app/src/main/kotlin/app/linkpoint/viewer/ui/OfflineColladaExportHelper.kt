@@ -1,6 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.annotation.SuppressLint
+import android.os.StatFs
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kImage
@@ -1009,20 +1009,23 @@ internal object OfflineColladaExportHelper {
 
     private fun isLegacyLodTempDir(file: File): Boolean = isDirectoryNoFollow(file) && file.name.startsWith(LOD_TEMP_DIR_PREFIX)
 
-    // Production callers pass an allocatable-bytes provider
-    // (OfflineBuildStudioScreen.queryColladaExportAllocatableSpaceBytes,
-    // StorageManager.getAllocatableBytes); this default is the pure-JVM
-    // fallback for tests/callers without a Context, mirroring
-    // BulkUploadSpooler. Lint cannot see the provider across files.
-    @SuppressLint("UsableSpace")
-    private fun defaultUsableSpaceBytes(dir: File): Long {
+    // Production callers can supply allocatable bytes; this fallback only queries free storage.
+    private fun defaultUsableSpaceBytes(dir: File): Long = queryAvailableStagingSpace(dir)
+
+    internal fun queryAvailableStagingSpace(
+        dir: File,
+        fileStoreSpace: (File) -> Long = { Files.getFileStore(it.toPath()).usableSpace },
+        statFsSpace: (File) -> Long = { StatFs(it.absolutePath).availableBytes },
+    ): Long {
         var candidate: File? = dir
         while (candidate != null && !candidate.exists()) {
             candidate = candidate.parentFile
         }
         val existing = candidate ?: return 0L
-        val fileStoreUsable = runCatching { Files.getFileStore(existing.toPath()).usableSpace }.getOrDefault(0L)
-        return if (fileStoreUsable > 0L) fileStoreUsable else existing.usableSpace.coerceAtLeast(0L)
+        // Query already-free storage only; do not request allocation or cache eviction here.
+        return runCatching { fileStoreSpace(existing) }
+            .getOrElse { runCatching { statFsSpace(existing) }.getOrDefault(0L) }
+            .coerceAtLeast(0L)
     }
 
     private fun canonicalPathOrAbsolute(file: File): String = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
