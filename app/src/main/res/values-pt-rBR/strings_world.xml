@@ -954,6 +954,10 @@
         <item quantity="many">%1$d itens</item>
         <item quantity="other">%1$d itens</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">Itens não copiáveis: %1$d. Eles serão removidos do objeto e movidos para seu inventário.</string>
+    <string name="unpack_move_confirm_cancelled">A abertura foi interrompida antes de transferir itens.</string>
+    <string name="unpack_move_confirm_cta">Mover itens</string>
+    <string name="unpack_move_confirm_title">Mover itens não copiáveis?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="one">%1$d item movido para \"%2$s\" e a caixa foi devolvida ao inventário.</item>
         <item quantity="many">%1$d itens movidos para \"%2$s\" e a caixa foi devolvida ao inventário.</item>

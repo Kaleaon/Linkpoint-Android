@@ -954,6 +954,10 @@
         <item quantity="many">%1$d éléments</item>
         <item quantity="other">%1$d éléments</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">Éléments non copiables : %1$d. Ils seront retirés de l’objet et déplacés dans votre inventaire.</string>
+    <string name="unpack_move_confirm_cancelled">Le déballage a été arrêté avant tout transfert.</string>
+    <string name="unpack_move_confirm_cta">Déplacer les éléments</string>
+    <string name="unpack_move_confirm_title">Déplacer les éléments non copiables ?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="one">%1$d élément déplacé dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
         <item quantity="many">%1$d éléments déplacés dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
