@@ -1576,7 +1576,7 @@ internal fun resolveRadialPieSliceColors(
             colorScheme.onSurface
         },
         disabledFill = if (isFrostedSurface && !glassEnabled) {
-            stateTokens.hudDisabledContainerColor.copy(alpha = 1f)
+            colorScheme.surfaceContainerLowest.copy(alpha = 1f)
         } else {
             stateTokens.hudDisabledContainerColor
         },

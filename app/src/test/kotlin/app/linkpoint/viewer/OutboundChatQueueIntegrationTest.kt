@@ -87,17 +87,22 @@ class OutboundChatQueueIntegrationTest {
         // Scope this structural contract to the grid-switch method; unrelated
         // transition preparations (e.g. cancelling pending Lookbook writes) may
         // legitimately appear between the same-grid guard and the queue clear.
-        val switchGridOrderRegex = Regex(
-            """private suspend fun switchActiveGridCacheLocked\([\s\S]*?""" +
-                """if \(targetKey == caches\.activeGridKey\(\)\) \{\n            activeGridCacheKey\.value = targetKey\n            return\n        \}[\s\S]*?""" +
-                """\n        outboundChatQueue\.clear\(\)[\s\S]*?""" +
-                """\n        clearSessionNotifications\(\)[\s\S]*?""" +
-                """\n        withStreamingCacheResetLocked\([\s\S]*?""" +
-                """\n    private fun clearInMemoryAssetCaches\(""",
+        val switchBody = Regex(
+            pattern = """private suspend fun switchActiveGridCacheLocked\(.*?(?=\n    private fun clearInMemoryAssetCaches\()""",
+            option = RegexOption.DOT_MATCHES_ALL,
+        ).find(hostSrc)?.value
+        assertNotNull("ViewerHost must expose the grid-switch body", switchBody)
+        val gridSwitchOrderingRegex = Regex(
+            pattern = listOf(
+                "if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }",
+                "\n        outboundChatQueue.clear()",
+                "\n        clearSessionNotifications()",
+                "\n        withStreamingCacheResetLocked(",
+            ).joinToString(separator = """[\s\S]*?""") { Regex.escape(it) },
         )
-        assertTrue(
+        assertNotNull(
             "ViewerHost must preserve the same-grid queue and clear outbound chat and session notifications before switching cache",
-            switchGridOrderRegex.containsMatchIn(hostSrc),
+            gridSwitchOrderingRegex.find(switchBody!!),
         )
         assertTrue(
             "ViewerHost must wire sessionScopeProvider into BackgroundNotificationManager",

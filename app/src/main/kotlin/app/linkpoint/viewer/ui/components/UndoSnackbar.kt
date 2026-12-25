@@ -487,7 +487,8 @@ fun LinkpointSnackbarHost(
                 shadowElevation = style.elevation,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(LocalLinkpointDensity.current.cardPadding)
+                    // guardrail-allow-literal-padding: snackbar surface clearance invariant across IME and nav bar insets
+                    .padding(12.dp)
                     .testTag("linkpoint_snackbar_surface"),
             ) {
                 Row(

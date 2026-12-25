@@ -690,6 +690,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP ->
         stringResource(R.string.settings_cache_shared_video_clip_temp_label)
 
+    AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE ->
+        stringResource(R.string.settings_cache_shared_collada_export_stage_label)
+
     else ->
         contributorId
             .split('_', '-')
