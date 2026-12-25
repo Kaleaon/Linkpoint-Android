@@ -8,8 +8,8 @@ Prunes superseded caches so active repository cache usage stays well below the
    entry per canonical scope (``core``, ``app-debug``, ``app-build``,
    ``wear-test``) and delete all legacy/non-canonical scopes.
 2. ``gradle-home-v2`` on ``refs/heads/main``: retain only the single newest
-   snapshot across the canonical ``setup-gradle`` writers (``app-checks`` and
-   ``app-build``) and delete older canonical snapshots plus all
+   snapshot across the canonical ``setup-gradle`` writers (``app-compile-debug``,
+   ``app-checks``, and ``app-build``) and delete older canonical snapshots plus all
    non-canonical/legacy pre-PR #2513 job scopes (such as ``app-test-and-lint``,
    ``app-lint-debug``, ``app-macrobenchmark``, ``core-and-mockgrid``,
    ``wear-test-and-lint``, and ``opensim-live-gate``).
@@ -23,7 +23,7 @@ Prunes superseded caches so active repository cache usage stays well below the
      window;
    - post-anchor orphan entries created more than ``save_window_minutes`` after
      ``latest_canonical_home.created_at`` (respecting an in-flight safety buffer
-     so active canonical ``app-checks`` / ``app-build`` runs are not
+     so active canonical compile/check/build runs are not
      interrupted);
    - older-accessed duplicate entries sharing a sub-cache prefix when created
      outside the canonical save window (retaining the entry with the newest
@@ -80,7 +80,7 @@ CANONICAL_BUILD_CACHE_PREFIXES: dict[str, str] = {
     "gradle-build-cache-v2-Linux-wear-test-": "wear-test",
 }
 
-CANONICAL_SETUP_GRADLE_JOBS: tuple[str, ...] = ("app-checks", "app-build")
+CANONICAL_SETUP_GRADLE_JOBS: tuple[str, ...] = ("app-compile-debug", "app-checks", "app-build")
 CANONICAL_SETUP_GRADLE_JOB = "app-build"
 
 SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (

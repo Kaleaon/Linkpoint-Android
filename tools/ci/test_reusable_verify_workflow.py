@@ -32,7 +32,7 @@ THERMAL_STABILITY_BASELINE_REFRESH_YML = (
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
-CANONICAL_SETUP_GRADLE_WRITERS = {"app-checks", "app-build"}
+CANONICAL_SETUP_GRADLE_WRITERS = {"app-compile-debug", "app-checks", "app-build"}
 
 CANONICAL_BUILD_CACHE_WRITERS = {
     "core-and-mockgrid": (
@@ -3461,7 +3461,7 @@ fi
 
         # Negative regression: fail if every canonical writer depends on another Gradle job.
         mutated_all_gated = copy.deepcopy(self._jobs)
-        mutated_all_gated["app-checks"]["needs"] = [
+        mutated_all_gated["app-compile-debug"]["needs"] = [
             "detect-changes",
             "repo-guardrails",
             "core-and-mockgrid",

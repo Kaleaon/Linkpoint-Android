@@ -181,6 +181,17 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(reasons[10], "superseded-gradle-home-v2:app-build")
         self.assertEqual(reasons[22], "superseded-setup-gradle-subcache")
 
+    def test_compile_warmup_anchor_survives_when_checks_and_build_skip(self) -> None:
+        now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
+        caches = [
+            _cache(10, "gradle-home-v2|Linux-X64|app-build-old1111", created_at="2026-12-22T02:00:00Z"),
+            _cache(11, "gradle-home-v2|Linux-X64|app-compile-debug-new2222", created_at="2026-12-23T02:00:00Z"),
+            _cache(20, "gradle-transforms-v2-app-compile-debug", created_at="2026-12-23T01:58:00Z"),
+            _cache(22, "gradle-transforms-v2-stale", created_at="2026-12-22T01:59:00Z"),
+        ]
+        candidates = select_caches_to_delete(caches, save_window_minutes=60, now=now)
+        self.assertEqual({c.cache_id for c in candidates}, {10, 22})
+
     def test_prunes_refresh_opensim_baseline_orphan_subcaches_and_preserves_canonical(self) -> None:
         self.assertIn("gradle-generated-gradle-jars-v2-", SETUP_GRADLE_SUBCACHE_PREFIXES)
         now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
