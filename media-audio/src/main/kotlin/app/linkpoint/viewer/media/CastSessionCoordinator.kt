@@ -583,6 +583,9 @@ class CastSessionCoordinator(
      * requiring Google Play Services or a real Chromecast device.
      */
     fun setRouteStateForTesting(state: CastRouteState) {
+        synchronized(lock) {
+            initialized = true
+        }
         _routeState.value = state
         audioFocusCoordinator?.setRemoteCastingActive(state.isConnected)
     }

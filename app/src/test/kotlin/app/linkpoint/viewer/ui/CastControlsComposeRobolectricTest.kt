@@ -43,7 +43,7 @@ class CastControlsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("test_cast_hidden").assertDoesNotExist()
+        composeRule.onNodeWithTag("test_cast_hidden").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("test_cast_visible").assertIsDisplayed().performClick()
         assertTrue(clicked)
     }
