@@ -7022,16 +7022,19 @@ private fun OrbitalHudShell(
     )
     val adaptiveRailWidth = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
     val canopyVerticalMargin = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (panelGap * 0.6f).coerceAtLeast(4.dp)
+    val mergedBannerActive = if (floatOverWorld && compactPolicy.mergeHeaderIntoRail) {
+        rememberErrorRecoveryBannerActive(state.host)
+    } else {
+        false
+    }
     var canopyHeightPx by remember { mutableIntStateOf(0) }
-    var mergedBannerContentHeightPx by remember { mutableIntStateOf(0) }
-    var mergedBannerTotalHeightPx by remember { mutableIntStateOf(0) }
+    var mergedBannerHeightPx by remember(mergedBannerActive) { mutableIntStateOf(0) }
     var dockHeightPx by remember { mutableIntStateOf(0) }
     var startRailWidthPx by remember { mutableIntStateOf(0) }
-    val mergedBannerHeightPx = if (mergedBannerContentHeightPx > 0) mergedBannerTotalHeightPx else 0
 
     val topOverlayInsetDp = when {
         !floatOverWorld -> 0.dp
-        compactPolicy.mergeHeaderIntoRail -> with(density) { mergedBannerHeightPx.toDp() }
+        compactPolicy.mergeHeaderIntoRail -> if (mergedBannerActive) with(density) { mergedBannerHeightPx.toDp() } else 0.dp
         canopyHeightPx > 0 -> with(density) { canopyHeightPx.toDp() }
         else -> packGeometry.toolbarHeightDp.dp + canopyVerticalMargin * 2
     }
@@ -7346,18 +7349,16 @@ private fun OrbitalHudShell(
                         .onSizeChanged { startRailWidthPx = it.width },
                 )
                 if (compactPolicy.mergeHeaderIntoRail) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = startInset)
-                            .onSizeChanged { mergedBannerTotalHeightPx = it.height }
-                            .safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End),
-                    ) {
-                        ShellTopBarFrame(
-                            host = state.host,
-                            modifier = Modifier.onSizeChanged { mergedBannerContentHeightPx = it.height },
-                            applyStatusBarsPadding = false,
-                        ) {}
+                    if (mergedBannerActive) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = startInset)
+                                .onSizeChanged { mergedBannerHeightPx = it.height }
+                                .safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End),
+                        ) {
+                            ErrorRecoveryBanner(state.host)
+                        }
                     }
                 } else {
                     val wideCanopyMaxWidth = resolveOrbitalWideCanopyMaxWidth(
