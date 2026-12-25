@@ -1736,6 +1736,11 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` and cache clears so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
 
+    private val _assetCacheClearGeneration = MutableStateFlow(0L)
+
+    /** Monotonic counter incremented on active-grid asset cache clears and texture/mesh/glTF bucket clears. */
+    internal val assetCacheClearGeneration: StateFlow<Long> = _assetCacheClearGeneration.asStateFlow()
+
     private val _meshScanTrimSignal = MutableStateFlow(0L)
 
     /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
@@ -9473,6 +9478,7 @@ class ViewerHost(
         streamingCache.clearMemoryCache()
         mapTileLoader.clearMemoryCache()
         _mapTileCacheTrimSignal.value += 1L
+        _assetCacheClearGeneration.update { it + 1L }
         if (clearStagedSoundFiles) {
             inventorySoundPreview.stop()
         }
@@ -9644,6 +9650,7 @@ class ViewerHost(
                                     flushGeometry = false,
                                     flushMedia = true,
                                 )
+                                _assetCacheClearGeneration.update { it + 1L }
                             }
 
                             CacheBucket.MESHES_ASSETS -> {
@@ -9654,13 +9661,16 @@ class ViewerHost(
                                 session.clearLandmarkAssetCache()
                                 sharedRenderPool.clear()
                                 activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
+                                _assetCacheClearGeneration.update { it + 1L }
                             }
 
                             CacheBucket.GLTF_ASSETS -> {
                                 materials.clear()
                                 legacyMaterials.clear()
                                 sharedRenderPool.splitSpecularPackCache.clear()
+                                sharedRenderPool.splitTransmissionThicknessPackCache.clear()
                                 activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
+                                _assetCacheClearGeneration.update { it + 1L }
                             }
 
                             CacheBucket.DOWNLOADS -> {
