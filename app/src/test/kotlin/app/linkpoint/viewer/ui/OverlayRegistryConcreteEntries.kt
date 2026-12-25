@@ -2546,7 +2546,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "Persona Studio Sheet",
             relativeFilePath = "RoleplayStudioUi.kt",
             composableSymbol = "PersonaStudioSheet",
-            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rootTag = "persona_studio_sheet",
             rendersAsDialog = true,
             content = { host ->
