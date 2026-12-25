@@ -39,6 +39,7 @@ import app.linkpoint.core.tools.LslBridgeConnectionState
 import app.linkpoint.core.tools.LslBridgeStatusSnapshot
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SyncedGroupDanceState
+import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.BeatClockSnapshot
 import app.linkpoint.viewer.theme.CustomThemeCodec
@@ -306,7 +307,7 @@ class Compact320dpLayoutInvariantsRobolectricTest {
                         canUndo = false,
                         dictationController = null,
                         onExecuteTool = { _, _ -> McpExecutionResult(isError = true, text = "noop") },
-                        onStartRoutine = {},
+                        onStartRoutine = { QuickRoutineStartResult.Started },
                         onDispatchShortcut = {},
                         onRecordRecent = {},
                         onResolveApproval = { _, _ -> },

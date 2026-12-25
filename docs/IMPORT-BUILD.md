@@ -114,7 +114,7 @@ python3 tools/avatar/pack_bundled_anims.py \
 
 `main` continues to contain all production and test code and runs the full CI verification suite (`.github/workflows/ci.yml` and `.github/workflows/opensim-live.yml`) on every pull request, merge queue entry, and push to `main`.
 
-`tests-only` exports the runnable overlay test suites for modules present in `import-build` (`:app`, `:core`, `:viewer-contracts`, `:world`, `:viewer-data`, `:media-audio`), plus `:mockgrid`, `:macrobenchmark`, `test-vectors/`, `tools/opensim/`, `tools/j2k/`, and test baselines/allowlists. Full-repository CI/workflow/git-hook checks, `:wear` unit/instrumentation tests, and `tools/ci/` Python script tests run on `main` (full-checkout assertions in `:app` guardrail tests skip automatically via JUnit assumptions when those excluded files are absent).
+`tests-only` exports the runnable overlay test suites for modules present in `import-build` (`:app`, `:core`, `:viewer-contracts`, `:world`, `:viewer-data`, `:media-audio`), plus `:mockgrid`, `:macrobenchmark`, `test-vectors/`, `tools/opensim/`, `tools/j2k/`, and test baselines/allowlists. Full-repository CI/workflow/git-hook checks, `:wear` unit/instrumentation tests, and `tools/ci/` Python script tests run on `main` (full-checkout assertions in `:app` guardrail tests skip only when the exporter-generated `linkpoint.exportedImportBuild=true` marker is present in `gradle.properties`; missing protected files fail on normal checkouts. Refresh older exports before overlaying these tests).
 
 If you work from an `import-build` checkout and want to run the separated test suite locally, overlay `tests-only` onto `import-build` (Gradle automatically detects the restored test directories and re-enables test & check tasks):
 

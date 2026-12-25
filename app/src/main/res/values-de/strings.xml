@@ -2129,6 +2129,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">Parzellen-Audio pausieren</string>
     <string name="pocket_mode_parcel_audio_play_cd">Parzellen-Audio abspielen</string>
     <string name="pocket_mode_parcel_audio_playing">Stream aktiv</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Stummgeschaltet</string>
+    <string name="pocket_mode_parcel_audio_state_paused">Pausiert</string>
+    <string name="pocket_mode_parcel_audio_state_playing">Wird abgespielt</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Ton ein</string>
     <string name="pocket_mode_parcel_audio_title">Parzellen-Audio</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">Parzellen-Audio laut schalten</string>
     <string name="pocket_mode_ptt_transmitting">Sendet…</string>
@@ -2142,6 +2146,8 @@
     <string name="pocket_mode_topbar_pill_label">3D Aus</string>
     <string name="pocket_mode_topbar_state_active">3D-Rendering pausiert</string>
     <string name="pocket_mode_view_radar">Radar öffnen</string>
+    <string name="pocket_mode_voice_mic_state_muted">Mikrofon stummgeschaltet</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Mikrofon aktiv</string>
     <string name="pocket_mode_voice_ready">Sprache bereit</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Hörer</string>
