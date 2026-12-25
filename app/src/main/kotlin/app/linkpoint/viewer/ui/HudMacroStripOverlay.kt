@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -46,10 +47,15 @@ internal fun HudMacroStripOverlay(
     onToggleRecordMode: () -> Unit,
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
+    val spacing = densityTokens.listSpacing * clampedScale
+    val buttonMinSize = (48.dp * clampedScale).coerceAtLeast(48.dp)
+    val iconSize = 20.dp * clampedScale
     val recordCd = stringResource(R.string.world_hud_macro_record_cd)
     val collapseCd = stringResource(R.string.world_hud_macro_strip_collapse_cd)
 
@@ -63,13 +69,16 @@ internal fun HudMacroStripOverlay(
             surfaceBackground = stripContainerColor,
         ),
         modifier = modifier
-            .widthIn(max = 380.dp)
+            .widthIn(max = 380.dp * clampedScale)
             .testTag("world_hud_macro_strip"),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding * clampedScale,
+                vertical = 4.dp * clampedScale,
+            ),
         ) {
             if (macros.isEmpty()) {
                 Text(
@@ -80,13 +89,13 @@ internal fun HudMacroStripOverlay(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding * clampedScale)
                         .testTag("world_hud_macro_strip_hint"),
                 )
             } else {
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    contentPadding = PaddingValues(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    contentPadding = PaddingValues(horizontal = 2.dp * clampedScale),
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .testTag("world_hud_macro_strip_list"),
@@ -104,7 +113,7 @@ internal fun HudMacroStripOverlay(
                                 )
                             },
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
+                                .defaultMinSize(minHeight = buttonMinSize)
                                 .testTag("world_hud_macro_chip_${macro.id}"),
                         )
                     }
@@ -116,26 +125,26 @@ internal fun HudMacroStripOverlay(
                 enabled = canShowHuds,
                 checked = recordModeEnabled,
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                     .testTag("world_hud_macro_strip_add"),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Add,
                     contentDescription = recordCd,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(iconSize),
                 )
             }
 
             ThemedIconButton(
                 onClick = onCollapse,
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                     .testTag("world_hud_macro_strip_collapse"),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = collapseCd,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(iconSize),
                 )
             }
         }
