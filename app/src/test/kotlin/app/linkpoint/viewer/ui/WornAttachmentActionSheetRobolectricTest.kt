@@ -480,17 +480,26 @@ class WornAttachmentActionSheetRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .assertIsEnabled()
         val detachNode = composeRule.onNodeWithTag("inventory_sheet_detach_item")
-            .assertIsDisplayed()
 
-        // Verify Touch and Edit appear above Detach.
+        // Compare all rows in the same scroll position, including the offscreen row.
         val touchTop = touchNode.getUnclippedBoundsInRoot().top
         val editTop = editNode.getUnclippedBoundsInRoot().top
         val detachTop = detachNode.getUnclippedBoundsInRoot().top
         assertTrue("Touch should appear above Edit", touchTop < editTop)
         assertTrue("Edit should appear above Detach", editTop < detachTop)
 
-        // Tap Edit in Build Studio and verify ViewerHost routing.
-        val _ = editNode.performSemanticsAction(SemanticsActions.OnClick)
+        // The reader sheet has a bounded, vertically scrollable body. Prove Detach
+        // can actually be brought into view, rather than requiring all rows to fit at once.
+        val _ = detachNode.performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+
+        // Return to Edit and verify ViewerHost routing.
+        val _ = editNode.performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals(hairLocalId, host.pendingBuildStudioEdit.value?.localId)
         assertEquals(BuildStudioTab.OBJECT, host.pendingBuildStudioEdit.value?.initialTab)
