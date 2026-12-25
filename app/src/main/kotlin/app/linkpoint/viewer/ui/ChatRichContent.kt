@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -51,6 +50,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -99,6 +99,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -1958,6 +1959,16 @@ internal fun ImComposeResidentSheet(
     }
 }
 
+internal data class ImComposeResidentShapeTokens(
+    val avatarShape: Shape,
+    val statusDotShape: Shape,
+)
+
+internal fun resolveImComposeResidentShapeTokens(look: ResolvedLook): ImComposeResidentShapeTokens = ImComposeResidentShapeTokens(
+    avatarShape = look.badgeShape,
+    statusDotShape = look.statusDotShape,
+)
+
 @Composable
 private fun ImComposeResidentCard(
     item: ImComposeResidentItem,
@@ -1970,6 +1981,7 @@ private fun ImComposeResidentCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val shapes = resolveImComposeResidentShapeTokens(look)
     val distanceLabel = remember(item.distanceMeters) {
         formatImComposeDistancePill(item.distanceMeters)
     }
@@ -2031,9 +2043,9 @@ private fun ImComposeResidentCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
+                        .clip(shapes.avatarShape)
                         .background(cs.surfaceContainerHigh)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape),
+                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), shapes.avatarShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (showMonogram) {
@@ -2061,9 +2073,9 @@ private fun ImComposeResidentCard(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .size(11.dp)
-                            .clip(CircleShape)
+                            .clip(shapes.statusDotShape)
                             .background(if (isOnline) lp.ok else cs.outline)
-                            .border(2.dp, cs.surfaceContainerLow, CircleShape)
+                            .border(2.dp, cs.surfaceContainerLow, shapes.statusDotShape)
                             .semantics { contentDescription = dotCd }
                             .testTag(
                                 if (isOnline) {
