@@ -1417,6 +1417,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">이 구획에서는 오브젝트를 생성할 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">스튜디오 플랜을 레즈하기 전에 리전에 다시 연결하세요.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">이 스튜디오 플랜에는 레즈할 프림이 없습니다.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">링크셋 거리(%1$.1f m)가 허용된 최대치(%2$.0f m)를 초과했습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">링크셋 프림 수(%1$d)가 허용된 최대치(%2$d)를 초과했습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">레즈하기 전에 지역 내 현재 위치를 기다리는 중입니다.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">시뮬레이터에서 현재 구획 정보를 기다리는 중입니다.</string>
