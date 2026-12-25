@@ -23,7 +23,9 @@ import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Rule
@@ -33,11 +35,16 @@ import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class InventoryTexturePreviewExportRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    // The injected decoder returns a tiny in-memory image. Complete the real bitmap
+    // conversion without racing Compose's loading/idle loop against a worker thread.
+    private val bitmapDispatcher = UnconfinedTestDispatcher()
 
     private val folderId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
     private val assetId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
@@ -91,6 +98,7 @@ class InventoryTexturePreviewExportRobolectricTest {
                     host = app.host,
                     item = item,
                     onDismiss = {},
+                    bitmapDispatcher = bitmapDispatcher,
                     loadTexture = { sampleTextureData() },
                 )
             }
@@ -143,6 +151,7 @@ class InventoryTexturePreviewExportRobolectricTest {
                     host = app.host,
                     item = noTransItem,
                     onDismiss = {},
+                    bitmapDispatcher = bitmapDispatcher,
                     loadTexture = { sampleTextureData() },
                 )
             }
@@ -182,6 +191,7 @@ class InventoryTexturePreviewExportRobolectricTest {
                     host = app.host,
                     item = embeddedItem,
                     onDismiss = {},
+                    bitmapDispatcher = bitmapDispatcher,
                     loadTexture = { sampleTextureData() },
                 )
             }
