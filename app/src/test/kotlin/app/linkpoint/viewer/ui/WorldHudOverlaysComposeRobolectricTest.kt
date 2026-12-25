@@ -407,7 +407,7 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
             .assertIsDisplayed()
             .assertTextContains("6.2", substring = true)
-            .assertTextContains("9.7", substring = true)
+            .assertTextContains("7.4", substring = true)
             .assertTextContains("Render Loop", substring = true)
         val cpuGpuRowText = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
             .fetchSemanticsNode()
@@ -440,15 +440,21 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertTextContains("142", substring = true)
             .assertTextContains("420", substring = true)
 
-        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+        val simNetRow = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
             .assertIsDisplayed()
-            .assertTextContains("7.4", substring = true)
             .assertTextContains("44.8", substring = true)
             .assertTextContains("0.99", substring = true)
             .assertTextContains("0.5", substring = true)
             .assertTextContains("42", substring = true)
             .assertTextContains("3.2", substring = true)
             .assertTextContains("85", substring = true)
+        val simNetRowText = simNetRow.fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+        assertFalse(
+            "Sim/Net/J2K row must not duplicate GPU frame time: $simNetRowText",
+            simNetRowText.contains("GPU:"),
+        )
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_thermal_row")
             .assertIsDisplayed()
@@ -602,6 +608,13 @@ class WorldHudOverlaysComposeRobolectricTest {
                         scriptsTimeMs = 9.2f,
                         agentTimeMs = 2.4f,
                         imageTimeMs = 0.7f,
+                        simObjects = 4_250,
+                        activeObjects = 188,
+                        spareTimeMs = 12.6f,
+                        sleepTimeMs = 3.1f,
+                        scriptIps = 15_200f,
+                        inPps = 210.4f,
+                        outPps = 540.8f,
                     ),
                 )
             }
@@ -673,6 +686,19 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertTextContains("9.2", substring = true)
             .assertTextContains("2.4", substring = true)
             .assertTextContains("0.7", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_objects_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("4,250", substring = true)
+            .assertTextContains("188", substring = true)
+            .assertTextContains("12.6", substring = true)
+            .assertTextContains("3.1", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_rates_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("15,200", substring = true)
+            .assertTextContains("210.4", substring = true)
+            .assertTextContains("540.8", substring = true)
     }
 
     @Test
@@ -722,6 +748,14 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_times_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_objects_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_rates_row")
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
@@ -2204,7 +2238,8 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_arc_top_row")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("185,000", substring = true)
+            .assertTextContains("185,000(J)", substring = true)
+            .assertTextContains("14att/82.0k", substring = true)
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_toggle")
             .performScrollTo()
@@ -2262,6 +2297,7 @@ class WorldHudOverlaysComposeRobolectricTest {
         var source by mutableStateOf(
             app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
         )
+        var gpuDurationMeanMs by mutableStateOf<Float?>(8.4f)
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldPerformanceMonitorOverlay(
@@ -2271,7 +2307,7 @@ class WorldHudOverlaysComposeRobolectricTest {
                         frameTimeMs = 16.6f,
                         cpuFrameMs = 5.2f,
                         gpuFrameMs = 9.7f,
-                        gpuDurationMeanMs = 8.4f,
+                        gpuDurationMeanMs = gpuDurationMeanMs,
                         gpuDurationSource = source,
                     ),
                     vramBudgetMb = 256,
@@ -2285,12 +2321,13 @@ class WorldHudOverlaysComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
             .assertIsDisplayed()
-            .assertTextContains("9.7", substring = true)
-            .assertTextContains("(wall)", substring = true)
-        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
-            .assertIsDisplayed()
             .assertTextContains("8.4", substring = true)
             .assertTextContains("(wall)", substring = true)
+        val simNetNode = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val simNetText = simNetNode.config[SemanticsProperties.Text].joinToString("") { it.text }
+        assertFalse("GPU readout must not be duplicated in sim/net/j2k row: $simNetText", simNetText.contains("GPU:"))
 
         composeRule.runOnUiThread {
             source = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED
@@ -2299,12 +2336,19 @@ class WorldHudOverlaysComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
             .assertIsDisplayed()
-            .assertTextContains("9.7", substring = true)
-            .assertTextContains("(GL)", substring = true)
-        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
-            .assertIsDisplayed()
             .assertTextContains("8.4", substring = true)
             .assertTextContains("(GL)", substring = true)
+
+        composeRule.runOnUiThread {
+            gpuDurationMeanMs = null
+            source = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("9.7", substring = true)
+            .assertTextContains("(swap wall)", substring = true)
     }
 
     @Test

@@ -203,6 +203,13 @@ if len(args) >= 2 and args[0] == "api":
         per_page = max(1, min(per_page, 100))
 
         head_sha_filter = query.get("head_sha", [None])[0]
+        if workflow_id == "ci.yml" and head_sha_filter is not None:
+            remaining_failures = int(state.get("fail_next_ci_head_sha_queries", 0))
+            if remaining_failures > 0:
+                state["fail_next_ci_head_sha_queries"] = remaining_failures - 1
+                save()
+                sys.stderr.write("simulated ci runs query failure\\n")
+                sys.exit(1)
         branch_filter = query.get("branch", [None])[0]
         status_filter = query.get("status", [None])[0]
         runs = list(state.get("workflow_runs", {}).get(workflow_id, []))
@@ -1034,6 +1041,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         current_run_id: str = "999999",
         commit_history: list[str] | None = None,
         extra_compare: dict[str, dict] | None = None,
+        extra_state: dict | None = None,
         override_instrumentation_failure: str = "false",
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, str], str]:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -1056,6 +1064,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 "commit_history": commit_history if commit_history is not None else [head_sha, prev_sha],
                 "compare": compare_map,
                 "workflow_runs": workflow_runs or {},
+                **(extra_state or {}),
             },
         )
         summary_file = workdir / "check_summary.md"
@@ -1127,6 +1136,23 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
         self.assertEqual(out["verification_mode"], "reusable-verify")
         self.assertEqual(out["ci_run_id"], "")
+        self.assertIn("Proceeding (scheduled verify fallback)", summary)
+
+    def test_check_changes_candidate_revalidation_query_failure_falls_back_to_verify(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        proc, out, summary = self._run_check_changes_with_workflow_runs(
+            workflow_runs={
+                "ci.yml": [
+                    {"id": 1001, "head_sha": head_sha, "head_branch": "main", "event": "push",
+                     "status": "completed", "conclusion": "success", "created_at": "2026-12-23T01:00:00Z"},
+                ],
+            },
+            extra_state={"fail_next_ci_head_sha_queries": 1},
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+        self.assertEqual(out["verification_mode"], "reusable-verify")
+        self.assertEqual(out["ci_run_id"], "")
+        self.assertIn("Could not revalidate candidate green commit", proc.stdout)
         self.assertIn("Proceeding (scheduled verify fallback)", summary)
 
     def test_check_changes_falls_back_to_reusable_verify_when_ci_is_active_cancelled_or_missing(self) -> None:

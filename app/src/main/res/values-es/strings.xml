@@ -485,6 +485,7 @@
     <string name="desktop_taskbar_cam_hud">CÁM HUD</string>
     <string name="desktop_taskbar_cam_hud_cd">Alternar HUD flotante de controles de cámara</string>
     <string name="diagnostics_active_agents_label">Agentes activos</string>
+    <string name="diagnostics_active_objects_label">Objetos activos / IPS</string>
     <string name="diagnostics_active_scripts_label">Scripts activos</string>
     <string name="diagnostics_copy_system_info">Copiar información del sistema</string>
     <string name="diagnostics_copy_telemetry">Copiar instantánea de telemetría</string>
@@ -510,6 +511,8 @@
     <string name="diagnostics_sim_fps_meter_cd">FPS del sim: %1$s de %2$s</string>
     <string name="diagnostics_sim_fps_target">Objetivo: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Host del simulador</string>
+    <string name="diagnostics_sim_pps_label">PPS del simulador</string>
+    <string name="diagnostics_spare_time_label">Tiempo libre / reposo</string>
     <string name="diagnostics_system_info_copied">Información del sistema copiada al portapapeles.</string>
     <string name="diagnostics_telemetry_age_days">hace %1$d d</string>
     <string name="diagnostics_telemetry_age_hours">hace %1$d h</string>
@@ -2428,6 +2431,7 @@
     <string name="settings_backup_security_note">Las contraseñas guardadas, los hashes de dispositivos MFA, los tokens MCP, los ID de dispositivo, los indicadores de TdS y los controles de seguridad (biometría, límites de gasto, confianza de RLVa y Lovense, MCP y puntos de enlace de envío de errores) permanecen locales en el dispositivo y nunca se exportan, sobrescriben ni restablecen.</string>
     <string name="settings_backup_select_all">Seleccionar todo</string>
     <string name="settings_backup_select_none">Deseleccionar todo</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Resumen de avisos de grupo</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Instantáneas de inventario sin conexión</string>
     <string name="settings_graphics_max_texture_res_summary">Limita el tamaño decodificado de texturas del mundo y avatares (ajustado a los límites de la GPU) para equilibrar nitidez y memoria</string>
     <string name="settings_graphics_max_texture_res_title">Resolución máxima de texturas</string>

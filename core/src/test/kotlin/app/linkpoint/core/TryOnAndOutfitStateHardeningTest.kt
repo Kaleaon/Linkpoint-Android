@@ -1948,10 +1948,14 @@ class TryOnAndOutfitStateHardeningTest {
 
                     val attRestoreRes = session.restoreTryOnAttachmentItemResult(unloadedAttId, pointId = 2)
                     assertTrue("Single-item attachment restore must succeed, got $attRestoreRes", attRestoreRes.isSuccess)
-                    assertTrue(
-                        "Expected RezSingleAttachmentFromInv packet for restored attachment",
-                        sim.packets.any { it.first == Msg.RezSingleAttachmentFromInv },
-                    )
+                    // Sending UDP returns before FakeSim's receive thread necessarily records it.
+                    val restoredPacket = sim.awaitPacket(Msg.RezSingleAttachmentFromInv)
+                    val reader = WireReader(restoredPacket)
+                    val _ = reader.uuid() // AgentID
+                    val _ = reader.uuid() // SessionID
+                    assertEquals("Restored attachment item", unloadedAttId, reader.uuid())
+                    val _ = reader.uuid() // OwnerID
+                    assertEquals("Restore adds at the original attachment point", 2 or Messages.ATTACHMENT_ADD_FLAG, reader.u8())
 
                     // 3. Unloaded baseline wearable restores on demand via FetchInventory2.
                     val wearRestoreRes = session.restoreTryOnWearableItemResult(unloadedShirtId, WearableType.SHIRT)

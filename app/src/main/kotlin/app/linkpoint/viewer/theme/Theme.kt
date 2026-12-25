@@ -1864,6 +1864,8 @@ fun SyncDialogWindowSystemBars() {
     }
 }
 
+// The API 29 contrast-scrim control is deprecated at 35 but still needed on supported OS versions.
+@Suppress("DEPRECATION")
 internal fun configureDialogWindowSystemBars(
     window: Window,
     view: View,
