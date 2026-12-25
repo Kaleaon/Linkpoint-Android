@@ -57,6 +57,7 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.PaymentValidationResult
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.R
@@ -88,7 +89,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
@@ -501,12 +508,25 @@ internal data class BulkUploadRunResult(
     val requotedCount: Int,
 )
 
+internal const val BULK_UPLOAD_CONCURRENCY_STANDARD: Int = 4
+internal const val BULK_UPLOAD_CONCURRENCY_CONSTRAINED: Int = 2
+
+internal fun bulkUploadConcurrencyForTier(tier: DeviceTier): Int = if (tier == DeviceTier.CONSTRAINED) {
+    BULK_UPLOAD_CONCURRENCY_CONSTRAINED
+} else {
+    BULK_UPLOAD_CONCURRENCY_STANDARD
+}
+
 /**
- * Pure, JVM-testable sequential bulk upload runner.
+ * Pure, JVM-testable bulk upload runner supporting sequential (`maxConcurrency = 1`) and
+ * bounded parallel execution.
  *
- * Uploads each compatible item in order, automatically re-quoting once when a simulator
- * one-time uploader URL expires ([app.linkpoint.core.model.UploadQuoteExpiredException]),
- * and preserving completed items when a later item fails so failed items can be retried alone.
+ * Uploads compatible items with up to [maxConcurrency] concurrent workers, acquiring each
+ * semaphore permit before [loadPayload] so peak memory stays bounded, automatically re-quoting
+ * once when a simulator one-time uploader URL expires
+ * ([app.linkpoint.core.model.UploadQuoteExpiredException]), preserving completed items when a
+ * sibling item fails so failed items can be retried alone, and ordering [BulkUploadRunResult.succeededItemIds]
+ * by input position.
  */
 internal object BulkUploadRunner {
 
@@ -521,58 +541,116 @@ internal object BulkUploadRunner {
         onItemUploaded: (BulkUploadItem, AssetUploadResult) -> Unit = { _, _ -> },
         defaultFailureMessage: String = "Upload failed.",
         missingPayloadMessage: String = "Encoded payload is missing or empty.",
+        maxConcurrency: Int = 1,
     ): BulkUploadRunResult {
         val uploadable = items.filter { it.isUploadableNow }
         val total = uploadable.size
-        val succeededIds = mutableListOf<Int>()
-        val failedErrors = linkedMapOf<Int, String>()
+        val permits = maxConcurrency.coerceAtLeast(1)
+        val semaphore = Semaphore(permits)
+        val mutex = Mutex()
+        val succeededByIndex = arrayOfNulls<Int>(total)
+        val failedByIndex = arrayOfNulls<Pair<Int, String>>(total)
         val touchedFolders = linkedSetOf<UUID>()
+        var completedCount = 0
+        var succeededCount = 0
+        var failedCount = 0
         var requotedCount = 0
 
-        for ((index, item) in uploadable.withIndex()) {
-            onItemUpdated(item.id, BulkUploadItemStatus.UPLOADING, initialQuotes[item.id] ?: item.quote, null, null)
-            onProgress(index, total, item.assetName, succeededIds.size, failedErrors.size)
+        coroutineScope {
+            val jobs = uploadable.mapIndexed { index, item ->
+                launch {
+                    semaphore.withPermit {
+                        mutex.withLock {
+                            onItemUpdated(
+                                item.id,
+                                BulkUploadItemStatus.UPLOADING,
+                                initialQuotes[item.id] ?: item.quote,
+                                null,
+                                null,
+                            )
+                            onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                        }
 
-            try {
-                val payload = loadPayload(item)
-                if (payload == null || payload.isEmpty()) {
-                    failedErrors[item.id] = missingPayloadMessage
-                    onItemUpdated(item.id, BulkUploadItemStatus.FAILED, initialQuotes[item.id] ?: item.quote, null, missingPayloadMessage)
-                    onProgress(index + 1, total, item.assetName, succeededIds.size, failedErrors.size)
-                    continue
-                }
-                var activeQuote = initialQuotes[item.id] ?: item.quote ?: requestFreshQuote(item)
-                val result = try {
-                    confirmUpload(activeQuote, payload)
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (err: Exception) {
-                    if (AssetUploadLogic.isQuoteExpiredError(err)) {
-                        requotedCount++
-                        activeQuote = requestFreshQuote(item)
-                        onItemUpdated(item.id, BulkUploadItemStatus.UPLOADING, activeQuote, null, null)
-                        confirmUpload(activeQuote, payload)
-                    } else {
-                        throw err
+                        try {
+                            val payload = loadPayload(item)
+                            if (payload == null || payload.isEmpty()) {
+                                mutex.withLock {
+                                    failedByIndex[index] = item.id to missingPayloadMessage
+                                    failedCount++
+                                    completedCount++
+                                    onItemUpdated(
+                                        item.id,
+                                        BulkUploadItemStatus.FAILED,
+                                        initialQuotes[item.id] ?: item.quote,
+                                        null,
+                                        missingPayloadMessage,
+                                    )
+                                    onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                                }
+                                return@withPermit
+                            }
+                            var activeQuote = initialQuotes[item.id] ?: item.quote ?: requestFreshQuote(item)
+                            val result = try {
+                                confirmUpload(activeQuote, payload)
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (err: Exception) {
+                                if (AssetUploadLogic.isQuoteExpiredError(err)) {
+                                    mutex.withLock {
+                                        requotedCount++
+                                    }
+                                    activeQuote = requestFreshQuote(item)
+                                    mutex.withLock {
+                                        onItemUpdated(item.id, BulkUploadItemStatus.UPLOADING, activeQuote, null, null)
+                                    }
+                                    confirmUpload(activeQuote, payload)
+                                } else {
+                                    throw err
+                                }
+                            }
+                            mutex.withLock {
+                                succeededByIndex[index] = item.id
+                                succeededCount++
+                                completedCount++
+                                val _ = touchedFolders.add(result.folderId)
+                                onItemUpdated(item.id, BulkUploadItemStatus.UPLOADED, activeQuote, result.assetId, null)
+                                onItemUploaded(item, result)
+                                onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                            }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (err: Exception) {
+                            val message = err.message?.takeIf { it.isNotBlank() } ?: defaultFailureMessage
+                            mutex.withLock {
+                                failedByIndex[index] = item.id to message
+                                failedCount++
+                                completedCount++
+                                onItemUpdated(
+                                    item.id,
+                                    BulkUploadItemStatus.FAILED,
+                                    initialQuotes[item.id] ?: item.quote,
+                                    null,
+                                    message,
+                                )
+                                onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                            }
+                        }
                     }
                 }
-                succeededIds.add(item.id)
-                touchedFolders.add(result.folderId)
-                onItemUpdated(item.id, BulkUploadItemStatus.UPLOADED, activeQuote, result.assetId, null)
-                onItemUploaded(item, result)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (err: Exception) {
-                val message = err.message?.takeIf { it.isNotBlank() } ?: defaultFailureMessage
-                failedErrors[item.id] = message
-                onItemUpdated(item.id, BulkUploadItemStatus.FAILED, initialQuotes[item.id] ?: item.quote, null, message)
             }
-            onProgress(index + 1, total, item.assetName, succeededIds.size, failedErrors.size)
+            jobs.joinAll()
+        }
+
+        val orderedSucceededIds = ArrayList<Int>(succeededCount)
+        val orderedFailedErrors = LinkedHashMap<Int, String>(failedCount)
+        for (index in 0 until total) {
+            succeededByIndex[index]?.let { val _ = orderedSucceededIds.add(it) }
+            failedByIndex[index]?.let { (id, err) -> orderedFailedErrors[id] = err }
         }
 
         return BulkUploadRunResult(
-            succeededItemIds = succeededIds,
-            failedItemErrors = failedErrors,
+            succeededItemIds = orderedSucceededIds,
+            failedItemErrors = orderedFailedErrors,
             touchedFolderIds = touchedFolders,
             requotedCount = requotedCount,
         )
@@ -1393,8 +1471,9 @@ internal fun BulkUploadStudioPane(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         BulkUploadActionBar(
@@ -1404,10 +1483,14 @@ internal fun BulkUploadStudioPane(
         )
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+            modifier = if (unifiedScroll) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            },
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             BulkUploadQueueSection(
@@ -1464,8 +1547,59 @@ internal fun BulkUploadStudioPane(
 }
 
 /**
- * Request step-1 server fee quotes sequentially for [targets] and return a [BatchUploadQuoteState.Quoted]
- * or throw on error (re-throwing [CancellationException]).
+ * Pure, JVM-testable step-1 server fee quote fetcher running up to [maxConcurrency] quotes in
+ * parallel via a [Semaphore], guarding shared state and callbacks with a [Mutex], and preserving
+ * input order in the returned [BatchUploadQuoteState.Quoted].
+ */
+internal suspend fun fetchBatchQuotes(
+    targets: List<BulkUploadItem>,
+    requestQuote: suspend (BulkUploadItem) -> AssetUploadQuote,
+    maxConcurrency: Int = BULK_UPLOAD_CONCURRENCY_STANDARD,
+    onItemQuoting: (Int) -> Unit = {},
+    onItemQuoted: (Int, AssetUploadQuote, Int, Int) -> Unit = { _, _, _, _ -> },
+): BatchUploadQuoteState.Quoted {
+    val permits = maxConcurrency.coerceAtLeast(1)
+    val semaphore = Semaphore(permits)
+    val mutex = Mutex()
+    val results = arrayOfNulls<AssetUploadQuote>(targets.size)
+    var completedCount = 0
+
+    coroutineScope {
+        val jobs = targets.mapIndexed { index, item ->
+            launch {
+                semaphore.withPermit {
+                    mutex.withLock {
+                        onItemQuoting(item.id)
+                    }
+                    val quote = requestQuote(item)
+                    mutex.withLock {
+                        results[index] = quote
+                        completedCount++
+                        onItemQuoted(item.id, quote, completedCount, targets.size)
+                    }
+                }
+            }
+        }
+        jobs.joinAll()
+    }
+
+    val collectedQuotes = LinkedHashMap<Int, AssetUploadQuote>(targets.size)
+    var totalFee = 0
+    for (index in targets.indices) {
+        val quote = requireNotNull(results[index]) { "Missing quote for target index $index" }
+        collectedQuotes[targets[index].id] = quote
+        totalFee += quote.uploadPrice
+    }
+    return BatchUploadQuoteState.Quoted(
+        itemQuotes = collectedQuotes,
+        totalPriceLinden = totalFee,
+        compatibleCount = targets.size,
+    )
+}
+
+/**
+ * Request step-1 server fee quotes with bounded concurrency for [targets] and return a
+ * [BatchUploadQuoteState.Quoted] or throw on error (re-throwing [CancellationException]).
  */
 internal suspend fun fetchBatchQuotesSequentially(
     host: ViewerHost,
@@ -1476,30 +1610,26 @@ internal suspend fun fetchBatchQuotesSequentially(
     nextOwnerMask: Int,
     onItemQuoting: (Int) -> Unit,
     onItemQuoted: (Int, AssetUploadQuote, Int, Int) -> Unit,
+    maxConcurrency: Int = bulkUploadConcurrencyForTier(host.deviceTierState.value),
 ): BatchUploadQuoteState.Quoted {
     if (host.session.balance.value == null) {
         host.session.refreshBalance()
     }
-    val collectedQuotes = linkedMapOf<Int, AssetUploadQuote>()
-    var totalFee = 0
-    for ((idx, item) in targets.withIndex()) {
-        onItemQuoting(item.id)
-        val quote = requestQuoteForBulkItem(
-            host = host,
-            ctx = ctx,
-            item = item,
-            description = description,
-            targetFolderId = targetFolderId,
-            nextOwnerMask = nextOwnerMask,
-        )
-        collectedQuotes[item.id] = quote
-        totalFee += quote.uploadPrice
-        onItemQuoted(item.id, quote, idx + 1, targets.size)
-    }
-    return BatchUploadQuoteState.Quoted(
-        itemQuotes = collectedQuotes,
-        totalPriceLinden = totalFee,
-        compatibleCount = targets.size,
+    return fetchBatchQuotes(
+        targets = targets,
+        requestQuote = { item ->
+            requestQuoteForBulkItem(
+                host = host,
+                ctx = ctx,
+                item = item,
+                description = description,
+                targetFolderId = targetFolderId,
+                nextOwnerMask = nextOwnerMask,
+            )
+        },
+        maxConcurrency = maxConcurrency,
+        onItemQuoting = onItemQuoting,
+        onItemQuoted = onItemQuoted,
     )
 }
 
@@ -1517,7 +1647,15 @@ internal class BulkUploadController(
     private val minFreeSpaceBytes: Long = BulkUploadSpooler.DEFAULT_MIN_FREE_SPACE_BYTES,
     private val usableSpaceProvider: (File) -> Long = { dir -> InboundShareStager.allocatableSpaceBytes(ctx, dir) },
     private val confirmUpload: suspend (AssetUploadQuote, ByteArray) -> AssetUploadResult = { quote, payload ->
-        host.session.confirmAssetUpload(quote = quote, payload = payload)
+        host.session.confirmAssetUpload(
+            quote = quote,
+            payload = payload,
+            syncFolder = false,
+            refreshBalanceAfter = false,
+        )
+    },
+    private val syncFolders: suspend (Collection<UUID>) -> Unit = { folderIds ->
+        host.session.fetchInventoryFolders(folderIds)
     },
     private val refreshBalance: () -> Unit = { host.session.refreshBalance() },
 ) {
@@ -1787,6 +1925,8 @@ internal class BulkUploadController(
         if (targets.isEmpty()) return
         val targetIds = targets.map { it.id }.toSet()
 
+        val maxConcurrency = bulkUploadConcurrencyForTier(host.deviceTierState.value)
+
         fun executeConfirmed(itemQuotes: Map<Int, AssetUploadQuote>) {
             onClearUploadError()
             onStartUploading()
@@ -1813,6 +1953,7 @@ internal class BulkUploadController(
                             }
                         },
                         missingPayloadMessage = ctx.getString(R.string.upload_bulk_error_spool_missing),
+                        maxConcurrency = maxConcurrency,
                         onItemUpdated = { itemId, newStatus, updatedQuote, assetId, errMsg ->
                             queue = queue.map { entry ->
                                 if (entry.id == itemId) {
@@ -1864,6 +2005,16 @@ internal class BulkUploadController(
                             )
                         },
                     )
+                    val foldersToSync = runResult.touchedFolderIds.filter { it != Messages.NULL_UUID }
+                    if (foldersToSync.isNotEmpty()) {
+                        try {
+                            syncFolders(foldersToSync)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (_: Exception) {
+                            // Keep optimistic inventory entries if batch folder sync transiently fails.
+                        }
+                    }
                     val summaryAfter = AssetUploadLogic.summarizeBulkQueue(queue)
                     quoteState = BatchUploadQuoteState.Completed(
                         succeededCount = runResult.succeededItemIds.size,
@@ -1953,6 +2104,7 @@ internal class BulkUploadController(
                     description = assetDesc,
                     targetFolderId = targetFolderId,
                     nextOwnerMask = permMask,
+                    maxConcurrency = maxConcurrency,
                     onItemQuoting = { id ->
                         queue = queue.map { entry ->
                             if (entry.id == id) entry.copy(status = BulkUploadItemStatus.QUOTING, errorMessage = null) else entry

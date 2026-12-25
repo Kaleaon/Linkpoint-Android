@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -20,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPack
@@ -352,6 +355,281 @@ class CompactHeightAllShellsRobolectricTest {
 
         assertTrue(
             "Wide compact-height 800x360dp contract violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun all21ShellsInWideTabletop840x720_suppressStartRailAndRenderBottomBarBelowHinge() {
+        val allChromes = NavChrome.entries
+        assertEquals("Expected all 21 NavChrome shells to be covered", 21, allChromes.size)
+
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val hingeTopDp = 350.dp
+        val hingeBottomDp = 370.dp
+        var activeChrome by mutableStateOf(allChromes.first())
+
+        composeRule.setContent {
+            val densityScale = LocalDensity.current.density
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = 0,
+                    top = (hingeTopDp.value * densityScale).toInt(),
+                    right = (840f * densityScale).toInt(),
+                    bottom = (hingeBottomDp.value * densityScale).toInt(),
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    Box(Modifier.size(width = 840.dp, height = 720.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                pack = pack,
+                                isWide = shouldUseWideNavChrome(availWidthDp = 840f, posture = tabletopPosture),
+                                isCompactHeight = false,
+                                viewportWidthDp = 840.dp,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("wide_tabletop_content"))
+                        }
+                    }
+                }
+            }
+        }
+
+        val violations = mutableListOf<String>()
+
+        for (chrome in allChromes) {
+            composeRule.runOnUiThread {
+                activeChrome = chrome
+            }
+            composeRule.waitForIdle()
+
+            val contentBounds = composeRule
+                .onNodeWithTag("wide_tabletop_content")
+                .getUnclippedBoundsInRoot()
+
+            if (chrome == NavChrome.ORBITAL_HUD) {
+                val railNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_orbital_rail"),
+                ).fetchSemanticsNodes()
+                if (railNodes.isNotEmpty()) {
+                    violations += "$chrome: expected floating start rail suppressed in wide tabletop"
+                }
+                val dockNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_orbital_dock"),
+                ).fetchSemanticsNodes()
+                if (dockNodes.isEmpty()) {
+                    violations += "$chrome: expected floating bottom dock visible in wide tabletop"
+                }
+            } else if (chrome == NavChrome.LIQUID_GLASS) {
+                val railNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_liquid_glass_rail"),
+                ).fetchSemanticsNodes()
+                if (railNodes.isNotEmpty()) {
+                    violations += "$chrome: expected floating start rail suppressed in wide tabletop"
+                }
+                val dockNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_liquid_glass_dock"),
+                ).fetchSemanticsNodes()
+                if (dockNodes.isEmpty()) {
+                    violations += "$chrome: expected floating bottom dock visible in wide tabletop"
+                }
+            } else {
+                if (contentBounds.left > 16.dp) {
+                    violations += "$chrome: expected no start rail in wide tabletop (left <= 16.dp), got ${contentBounds.left}"
+                }
+                if (contentBounds.width < 808.dp) {
+                    violations += "$chrome: expected full horizontal width in wide tabletop (>= 808.dp), got ${contentBounds.width}"
+                }
+            }
+
+            val destinationsToCheck = if (chrome == NavChrome.TOP_PIVOT) {
+                NavDestination.COMPACT_ITEMS.filter { it != NavDestination.MAP && it != NavDestination.MORE }
+            } else {
+                NavDestination.COMPACT_ITEMS
+            }
+            for (dest in destinationsToCheck) {
+                val expectedTag = when {
+                    chrome == NavChrome.FRUTIGER_AERO && dest == NavDestination.MORE -> "aero_start_orb_button"
+                    chrome == NavChrome.WIN95_CLASSIC && dest == NavDestination.MORE -> "win95_start_button"
+                    else -> "nav_tab_${dest.testTagKey}"
+                }
+                val tabNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, expectedTag),
+                ).fetchSemanticsNodes()
+                if (tabNodes.isEmpty()) {
+                    violations += "$chrome: missing nav tab $expectedTag in wide tabletop"
+                } else {
+                    val tabBounds = composeRule.onNodeWithTag(expectedTag).getUnclippedBoundsInRoot()
+                    val clearsHinge = if (chrome == NavChrome.TOP_PIVOT) {
+                        tabBounds.bottom <= hingeTopDp || tabBounds.top >= hingeBottomDp
+                    } else {
+                        tabBounds.top >= hingeBottomDp
+                    }
+                    if (!clearsHinge) {
+                        violations += "$chrome: $expectedTag (${tabBounds.top}..${tabBounds.bottom}) crossed horizontal hinge ($hingeTopDp..$hingeBottomDp)"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Wide tabletop 840x720dp contract violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun all21ShellsInCompactHeightTabletop640x480_suppressStartRailKeepBottomBarAndCollapseHeader() {
+        val allChromes = NavChrome.entries
+        assertEquals("Expected all 21 NavChrome shells to be covered", 21, allChromes.size)
+
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val hingeTopDp = 230.dp
+        val hingeBottomDp = 250.dp
+        var activeChrome by mutableStateOf(allChromes.first())
+
+        composeRule.setContent {
+            val densityScale = LocalDensity.current.density
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = 0,
+                    top = (hingeTopDp.value * densityScale).toInt(),
+                    right = (640f * densityScale).toInt(),
+                    bottom = (hingeBottomDp.value * densityScale).toInt(),
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.NONE,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    Box(Modifier.size(width = 640.dp, height = 480.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                pack = pack,
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = 640.dp,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("compact_tabletop_content"))
+                        }
+                    }
+                }
+            }
+        }
+
+        val violations = mutableListOf<String>()
+
+        for (chrome in allChromes) {
+            composeRule.runOnUiThread {
+                activeChrome = chrome
+            }
+            composeRule.waitForIdle()
+
+            val contentBounds = composeRule
+                .onNodeWithTag("compact_tabletop_content")
+                .getUnclippedBoundsInRoot()
+
+            if (chrome == NavChrome.ORBITAL_HUD) {
+                val railNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_orbital_rail"),
+                ).fetchSemanticsNodes()
+                if (railNodes.isNotEmpty()) {
+                    violations += "$chrome: expected floating start rail suppressed in compact tabletop"
+                }
+                val dockNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_orbital_dock"),
+                ).fetchSemanticsNodes()
+                if (dockNodes.isEmpty()) {
+                    violations += "$chrome: expected floating bottom dock visible in compact tabletop"
+                }
+                val canopyNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_orbital_canopy"),
+                ).fetchSemanticsNodes()
+                if (canopyNodes.isEmpty()) {
+                    violations += "$chrome: expected collapsed floating canopy in compact tabletop"
+                } else {
+                    val canopyHeight = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot().height
+                    if (canopyHeight > 48.5.dp) {
+                        violations += "$chrome: expected collapsed canopy height <= 48.dp in compact tabletop, got $canopyHeight"
+                    }
+                }
+            } else if (chrome == NavChrome.LIQUID_GLASS) {
+                val railNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_liquid_glass_rail"),
+                ).fetchSemanticsNodes()
+                if (railNodes.isNotEmpty()) {
+                    violations += "$chrome: expected floating start rail suppressed in compact tabletop"
+                }
+                val dockNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_liquid_glass_dock"),
+                ).fetchSemanticsNodes()
+                if (dockNodes.isEmpty()) {
+                    violations += "$chrome: expected floating bottom dock visible in compact tabletop"
+                }
+                val topBarNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "shell_liquid_glass_topbar"),
+                ).fetchSemanticsNodes()
+                if (topBarNodes.isEmpty()) {
+                    violations += "$chrome: expected collapsed floating topbar in compact tabletop"
+                } else {
+                    val topBarHeight = composeRule.onNodeWithTag("shell_liquid_glass_topbar").getUnclippedBoundsInRoot().height
+                    if (topBarHeight > 48.5.dp) {
+                        violations += "$chrome: expected collapsed topbar height <= 48.dp in compact tabletop, got $topBarHeight"
+                    }
+                }
+            } else {
+                if (contentBounds.left > 16.dp) {
+                    violations += "$chrome: expected no start rail in compact tabletop (left <= 16.dp), got ${contentBounds.left}"
+                }
+                if (contentBounds.width < 608.dp) {
+                    violations += "$chrome: expected full horizontal width in compact tabletop (>= 608.dp), got ${contentBounds.width}"
+                }
+                if (contentBounds.top > 48.5.dp) {
+                    violations += "$chrome: expected collapsed top header <= 48.dp in compact tabletop, got ${contentBounds.top}"
+                }
+            }
+
+            for (dest in NavDestination.COMPACT_ITEMS) {
+                val expectedTag = when {
+                    chrome == NavChrome.FRUTIGER_AERO && dest == NavDestination.MORE -> "aero_start_orb_button"
+                    chrome == NavChrome.WIN95_CLASSIC && dest == NavDestination.MORE -> "win95_start_button"
+                    else -> "nav_tab_${dest.testTagKey}"
+                }
+                val tabNodes = composeRule.onAllNodes(
+                    SemanticsMatcher.expectValue(SemanticsProperties.TestTag, expectedTag),
+                ).fetchSemanticsNodes()
+                if (tabNodes.isEmpty()) {
+                    violations += "$chrome: missing bottom nav tab $expectedTag in compact tabletop"
+                } else {
+                    val tabBounds = composeRule.onNodeWithTag(expectedTag).getUnclippedBoundsInRoot()
+                    if (tabBounds.top < hingeBottomDp) {
+                        violations += "$chrome: $expectedTag top (${tabBounds.top}) crossed horizontal hinge ($hingeBottomDp)"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Compact-height tabletop 640x480dp contract violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
     }

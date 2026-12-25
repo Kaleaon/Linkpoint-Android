@@ -670,6 +670,7 @@ sealed interface SessionNoticeReason {
     data class ItemInTrashBeforeAction(val itemName: String, val action: TrashBlockedAction) : SessionNoticeReason
     data class CannotCopyInventoryLink(val itemName: String) : SessionNoticeReason
     data class NoCopyPermission(val itemName: String) : SessionNoticeReason
+    data class NoTransferPermissionForObjectDrop(val itemName: String) : SessionNoticeReason
     data class InventoryMutationFailed(val operation: InventoryMutationOp, val detail: String? = null) : SessionNoticeReason
     data object PersonalInventoryNotReady : SessionNoticeReason
     data object InventoryRootUnavailable : SessionNoticeReason
@@ -7508,6 +7509,7 @@ data class ObjectInspectInfo(
     val description: String = "",
     val touchName: String = "",
     val sitName: String = "",
+    val creationDate: Long = 0L,
 ) {
     val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
     val saleTypeLabel: String get() =

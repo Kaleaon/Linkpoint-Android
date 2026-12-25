@@ -181,6 +181,52 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(reasons[10], "superseded-gradle-home-v2:app-build")
         self.assertEqual(reasons[22], "superseded-setup-gradle-subcache")
 
+    def test_canonical_anchors_prune_older_app_compile_debug_and_app_checks_after_green_app_build(self) -> None:
+        now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
+        caches = [
+            # Older app-compile-debug anchor written first in the same green main run -> prune.
+            _cache(9, "gradle-home-v2|Linux-X64|app-compile-debug-0000aaaa", created_at="2026-12-23T01:15:00Z"),
+            # Older app-checks anchor written after app-compile-debug -> prune.
+            _cache(10, "gradle-home-v2|Linux-X64|app-checks-aaaa1111", created_at="2026-12-23T01:30:00Z"),
+            # Newer app-build anchor written after app-checks succeeds -> retain as single anchor.
+            _cache(11, "gradle-home-v2|Linux-X64|app-build-bbbb2222", created_at="2026-12-23T02:00:00Z"),
+            # Sub-caches written across the sequential run (inside 60m save window of 02:00:00Z) -> retain.
+            _cache(19, "gradle-dependencies-v2-compile-debug", created_at="2026-12-23T01:14:00Z", last_accessed_at="2026-12-23T01:55:00Z"),
+            _cache(20, "gradle-transforms-v2-app-checks", created_at="2026-12-23T01:29:00Z", last_accessed_at="2026-12-23T01:55:00Z"),
+            _cache(21, "gradle-transforms-v2-app-build", created_at="2026-12-23T01:59:00Z", last_accessed_at="2026-12-23T01:59:00Z"),
+            # Stale sub-cache older than 01:00:00Z save window -> prune.
+            _cache(22, "gradle-transforms-v2-stale", created_at="2026-12-21T10:00:00Z", last_accessed_at="2026-12-21T10:30:00Z"),
+        ]
+
+        candidates = select_caches_to_delete(caches, save_window_minutes=60, now=now)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {9, 10, 22})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[9], "superseded-gradle-home-v2:app-compile-debug")
+        self.assertEqual(reasons[10], "superseded-gradle-home-v2:app-checks")
+        self.assertEqual(reasons[22], "superseded-setup-gradle-subcache")
+
+    def test_canonical_anchors_retain_app_compile_debug_anchor_and_subcaches_when_downstream_skipped(self) -> None:
+        now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
+        caches = [
+            # Previous green app-build anchor from earlier run -> prune.
+            _cache(10, "gradle-home-v2|Linux-X64|app-build-old1111", created_at="2026-12-22T02:00:00Z"),
+            # Newer app-compile-debug anchor from main run where warm-up failed and downstream jobs skipped -> retain.
+            _cache(11, "gradle-home-v2|Linux-X64|app-compile-debug-new2222", created_at="2026-12-23T02:00:00Z"),
+            # Sub-caches written or reused by app-compile-debug within its save window -> retain.
+            _cache(20, "gradle-transforms-v2-compile-debug-fresh", created_at="2026-12-23T01:58:00Z", last_accessed_at="2026-12-23T01:58:00Z"),
+            _cache(21, "gradle-dependencies-v2-reused", created_at="2026-12-20T10:00:00Z", last_accessed_at="2026-12-23T01:45:00Z"),
+            # Old unaccessed sub-cache from previous run -> prune.
+            _cache(22, "gradle-transforms-v2-stale", created_at="2026-12-22T01:59:00Z", last_accessed_at="2026-12-22T01:59:00Z"),
+        ]
+
+        candidates = select_caches_to_delete(caches, save_window_minutes=60, now=now)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {10, 22})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[10], "superseded-gradle-home-v2:app-build")
+        self.assertEqual(reasons[22], "superseded-setup-gradle-subcache")
+
     def test_prunes_refresh_opensim_baseline_orphan_subcaches_and_preserves_canonical(self) -> None:
         self.assertIn("gradle-generated-gradle-jars-v2-", SETUP_GRADLE_SUBCACHE_PREFIXES)
         now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)

@@ -110,6 +110,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Set up JDK 21
@@ -220,6 +221,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Set up JDK 21
@@ -505,6 +507,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Download raw Firebase Test Lab instrumentation results
@@ -528,13 +531,19 @@ jobs:
           GPU_MODE="hardware_vulkan_gles"
           PSS_SOAK_ARGS=()
           THERMAL_ARGS=()
+          if [ -f tools/ci/pss_soak_baseline_physical.json ]; then
+            PSS_SOAK_ARGS+=(--baseline tools/ci/pss_soak_baseline_physical.json)
+          fi
+          if [ -f tools/ci/thermal_stability_baseline_physical.json ]; then
+            THERMAL_ARGS+=(--baseline tools/ci/thermal_stability_baseline_physical.json)
+          fi
           if [ "${REFRESH_BASELINES}" = "true" ]; then
             if [ -z "${DEVICE_MODEL}" ] || [ -z "${DEVICE_OS_VERSION}" ]; then
               echo "::error::Missing validated physical device identity for candidate provenance."
               exit 1
             fi
-            PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json)
-            THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json)
+            PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json --no-fail-on-regression)
+            THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json --no-fail-on-regression)
           fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Instrumentation (PSS Soak & Thermal)" \
@@ -822,6 +831,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Download raw Firebase Test Lab macrobenchmark results

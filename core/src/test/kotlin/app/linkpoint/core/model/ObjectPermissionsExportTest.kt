@@ -345,6 +345,6 @@ class ObjectPermissionsExportTest {
         for ((value, bit) in fields) {
             assertEquals("field bit $bit", 1 shl bit, value)
         }
-        assertEquals(0x1FL, fields.fold(0L) { acc, (value, _) -> acc or value.toLong() })
+        assertEquals(0x1F, fields.fold(0) { acc: Int, (value, _) -> acc or value })
     }
 }

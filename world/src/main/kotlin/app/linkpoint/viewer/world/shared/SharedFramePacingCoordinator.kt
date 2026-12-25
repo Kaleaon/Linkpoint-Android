@@ -290,12 +290,17 @@ class SharedFramePacingCoordinator(
      * [frameGovernor].
      *
      * Pass [explicitGpuFallenBehind] on Filament (from `renderer.hasGpuFallenBehind()`); leave it
-     * `null` on OpenGL ES. Asynchronous hardware [gpuExecutionNanos] (from Filament swapchain
-     * completion callbacks or GLES `GL_EXT_disjoint_timer_query`) is evaluated pipelined via
-     * `maxOf(safeWorkNanos + countedSwapWaitNanos, safeGpuExecutionNanos)` and forwarded into
-     * [FrameCompletionResult.adpfGpuDurationNanos] across all [swapInterval] values. Only blocking
-     * [swapWaitNanos] (aliased by legacy [gpuWaitNanos] when omitted) is gated by
-     * `swapInterval <= 1` so V-Sync sleep does not trigger false misses.
+     * `null` on OpenGL ES. When [gpuTimingMode] is [GpuTimingMode.ACTIVE_GPU_EXECUTION] (e.g.
+     * GLES `GL_EXT_disjoint_timer_query`), asynchronous hardware [gpuExecutionNanos] is evaluated
+     * pipelined via `maxOf(safeWorkNanos + countedSwapWaitNanos, activeGpuExecutionNanos)` and
+     * forwarded into [FrameCompletionResult.adpfGpuDurationNanos] across all [swapInterval] values.
+     * When [gpuTimingMode] is [GpuTimingMode.SWAP_COMPLETION_WALL_TIME] (e.g. Filament swapchain
+     * completion callbacks or software-GLES swap-phase wall fallback), [gpuExecutionNanos] is
+     * preserved in [FrameCompletionResult.measuredGpuDurationNanos] for telemetry but excluded from
+     * deadline-miss detection, governor work duration, and ADPF GPU hints so V-Sync presentation
+     * wait does not inflate ADPF or trigger false misses. Only blocking [swapWaitNanos] (aliased by
+     * legacy [gpuWaitNanos] when omitted) is gated by `swapInterval <= 1` so V-Sync sleep does not
+     * trigger false misses.
      *
      * [presentationTimeNanos] is retained only for source compatibility and is intentionally
      * ignored for deadline detection because synthetic SurfaceFlinger presentation timestamps
@@ -317,6 +322,7 @@ class SharedFramePacingCoordinator(
         gpuExecutionNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
         swapWaitNanos: Long = gpuWaitNanos,
         isSoftwareGlRenderer: Boolean = false,
+        gpuTimingMode: GpuTimingMode = GpuTimingMode.ACTIVE_GPU_EXECUTION,
     ): FrameCompletionResult {
         val safeWorkNanos = workNanos.coerceAtLeast(0L)
         val safeSwapWaitNanos = swapWaitNanos.coerceAtLeast(0L)
@@ -344,9 +350,11 @@ class SharedFramePacingCoordinator(
         } else {
             UNMEASURED_GPU_EXECUTION_NANOS
         }
-        val safeGpuExecutionNanos = if (hasMeasuredGpuExecution) gpuExecutionNanos else 0L
+        val hasActiveGpuExecution =
+            hasMeasuredGpuExecution && gpuTimingMode == GpuTimingMode.ACTIVE_GPU_EXECUTION
+        val activeGpuExecutionNanos = if (hasActiveGpuExecution) gpuExecutionNanos else 0L
         val blockingWorkNanos = safeWorkNanos + countedSwapWaitNanos
-        val effectiveWorkNanos = maxOf(blockingWorkNanos, safeGpuExecutionNanos)
+        val effectiveWorkNanos = maxOf(blockingWorkNanos, activeGpuExecutionNanos)
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
         val targetIntervalNanos = (1_000_000_000.0 / safeTargetFps).toLong()
         val workDeadlineThresholdNanos = targetIntervalNanos + AdaptiveVSyncController.FRAME_PACING_TOLERANCE_NS
@@ -381,6 +389,7 @@ class SharedFramePacingCoordinator(
             swapWaitNanos = safeSwapWaitNanos,
             isSoftwareGlRenderer = isSoftwareGlRenderer,
             excludedSwapWaitNanos = previousSwapWaitNanos,
+            gpuTimingMode = gpuTimingMode,
         )
 
         val adpfCpuDurationNanos = safeWorkNanos
@@ -393,23 +402,23 @@ class SharedFramePacingCoordinator(
         } else {
             (safeSwapWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
         }
-        val healthyAdpfGpuNanos = if (hasMeasuredGpuExecution) {
-            safeGpuExecutionNanos
+        val healthyAdpfGpuNanos = if (hasActiveGpuExecution) {
+            activeGpuExecutionNanos
         } else {
             healthySwapGpuNanos
         }
         val adpfTotalDurationNanos = if (backpressureActive) {
             val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
             maxOf(effectiveFrameDurationNanos, effectiveWorkNanos, backpressureFloorNanos)
-        } else if (hasMeasuredGpuExecution) {
-            maxOf(blockingWorkNanos, safeGpuExecutionNanos)
+        } else if (hasActiveGpuExecution) {
+            maxOf(blockingWorkNanos, activeGpuExecutionNanos)
         } else {
             safeWorkNanos + healthySwapGpuNanos
         }
         val adpfGpuDurationNanos = if (backpressureActive) {
             val backpressureGpuFloorNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
-            val measuredBackpressureGpuNanos = if (hasMeasuredGpuExecution) {
-                safeGpuExecutionNanos
+            val measuredBackpressureGpuNanos = if (hasActiveGpuExecution) {
+                activeGpuExecutionNanos
             } else {
                 healthySwapGpuNanos
             }

@@ -49,6 +49,11 @@ class LcarsChromeTokensTest {
             assertTrue("${layout.key} settingsCapWidth must be > 0", tokens.settingsCapWidth > 0.dp)
             assertTrue("${layout.key} dragHandlePrimaryWidth must be > 0", tokens.dragHandlePrimaryWidth > 0.dp)
             assertTrue("${layout.key} dragHandleSecondaryWidth must be > 0", tokens.dragHandleSecondaryWidth > 0.dp)
+            assertTrue("${layout.key} dialogSweepBodyVerticalPadding must be > 0", tokens.dialogSweepBodyVerticalPadding > 0.dp)
+            assertTrue(
+                "${layout.key} dialogSweepBodyVerticalPadding must not exceed 18.dp",
+                tokens.dialogSweepBodyVerticalPadding <= 18.dp,
+            )
             assertTrue("${layout.key} sliderSegmentGap must be > 0", tokens.sliderSegmentGap > 0.dp)
             assertTrue("${layout.key} sliderSegmentHeight must be > 0", tokens.sliderSegmentHeight > 0.dp)
             assertTrue(
@@ -155,6 +160,12 @@ class LcarsChromeTokensTest {
         assertMonotonic("worldHeaderHorizontalPadding", compact.worldHeaderHorizontalPadding, standard.worldHeaderHorizontalPadding, comfortable.worldHeaderHorizontalPadding)
         assertMonotonic("worldBadgeHorizontalPadding", compact.worldBadgeHorizontalPadding, standard.worldBadgeHorizontalPadding, comfortable.worldBadgeHorizontalPadding)
         assertMonotonic("worldBadgeVerticalPadding", compact.worldBadgeVerticalPadding, standard.worldBadgeVerticalPadding, comfortable.worldBadgeVerticalPadding)
+        assertMonotonic(
+            "dialogSweepBodyVerticalPadding",
+            compact.dialogSweepBodyVerticalPadding,
+            standard.dialogSweepBodyVerticalPadding,
+            comfortable.dialogSweepBodyVerticalPadding,
+        )
         assertMonotonic("hudSurfaceBorderWidth", compact.hudSurfaceBorderWidth, standard.hudSurfaceBorderWidth, comfortable.hudSurfaceBorderWidth)
         assertMonotonic("sliderSegmentGap", compact.sliderSegmentGap, standard.sliderSegmentGap, comfortable.sliderSegmentGap)
         assertMonotonic("sliderSegmentHeight", compact.sliderSegmentHeight, standard.sliderSegmentHeight, comfortable.sliderSegmentHeight)
@@ -170,6 +181,9 @@ class LcarsChromeTokensTest {
         assertEquals(48.dp, compact.compactHeaderMinHeight)
         assertEquals(52.dp, standard.compactHeaderMinHeight)
         assertEquals(59.8.dp, comfortable.compactHeaderMinHeight)
+        assertEquals(14.dp, compact.dialogSweepBodyVerticalPadding)
+        assertEquals(16.dp, standard.dialogSweepBodyVerticalPadding)
+        assertEquals(18.dp, comfortable.dialogSweepBodyVerticalPadding)
         assertTrue(
             "hudSurfaceBorderWidth must remain >= 1.dp in COMPACT density",
             compact.hudSurfaceBorderWidth >= 1.dp,

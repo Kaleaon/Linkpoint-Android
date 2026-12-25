@@ -198,237 +198,244 @@ internal fun AssetBlacklistScreen(
         contentModifier = Modifier.testTag("asset_blacklist_screen"),
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner header and scrollable list own their insets
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    val temporarySummary =
-                        pluralStringResource(
-                            R.plurals.blacklist_summary_temporary_count,
-                            snapshot.temporaryEntries.size,
-                            snapshot.temporaryEntries.size,
-                        )
-                    val permanentSummary =
-                        pluralStringResource(
-                            R.plurals.blacklist_summary_permanent_count,
-                            snapshot.permanentEntries.size,
-                            snapshot.permanentEntries.size,
-                        )
-                    Text(
-                        text =
-                        stringResource(
-                            R.string.blacklist_summary_counts,
-                            temporarySummary,
-                            permanentSummary,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("blacklist_summary_counts"),
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (snapshot.temporaryEntries.isNotEmpty()) {
-                        ThemedButton(
-                            onClick = { pendingClearTemporary = true },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("blacklist_clear_temp_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues().withShellOverlayBottom(),
+        ) {
+            item(key = "blacklist_header") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
-                            Text(stringResource(R.string.blacklist_clear_temporary))
+                            val temporarySummary =
+                                pluralStringResource(
+                                    R.plurals.blacklist_summary_temporary_count,
+                                    snapshot.temporaryEntries.size,
+                                    snapshot.temporaryEntries.size,
+                                )
+                            val permanentSummary =
+                                pluralStringResource(
+                                    R.plurals.blacklist_summary_permanent_count,
+                                    snapshot.permanentEntries.size,
+                                    snapshot.permanentEntries.size,
+                                )
+                            Text(
+                                text =
+                                stringResource(
+                                    R.string.blacklist_summary_counts,
+                                    temporarySummary,
+                                    permanentSummary,
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("blacklist_summary_counts"),
+                            )
+                            Spacer(Modifier.weight(1f))
+                            if (snapshot.temporaryEntries.isNotEmpty()) {
+                                ThemedButton(
+                                    onClick = { pendingClearTemporary = true },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("blacklist_clear_temp_button"),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) {
+                                    Text(stringResource(R.string.blacklist_clear_temporary))
+                                }
+                            }
                         }
-                    }
-                }
-                ThemedFlowActionRow(
-                    modifier = Modifier.selectableGroup(),
-                    horizontalSpacing = density.listSpacing,
-                    verticalSpacing = density.listSpacing,
-                ) {
-                    ThemedChip(
-                        selected = scopeFilter == BlacklistScopeFilter.ALL,
-                        onClick = { scopeFilter = BlacklistScopeFilter.ALL },
-                        label = { Text(stringResource(R.string.blacklist_filter_all)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("blacklist_scope_all"),
-                    )
-                    ThemedChip(
-                        selected = scopeFilter == BlacklistScopeFilter.TEMPORARY,
-                        onClick = { scopeFilter = BlacklistScopeFilter.TEMPORARY },
-                        label = { Text(stringResource(R.string.blacklist_filter_temporary)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("blacklist_scope_temporary"),
-                    )
-                    ThemedChip(
-                        selected = scopeFilter == BlacklistScopeFilter.PERMANENT,
-                        onClick = { scopeFilter = BlacklistScopeFilter.PERMANENT },
-                        label = { Text(stringResource(R.string.blacklist_filter_permanent)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("blacklist_scope_permanent"),
-                    )
-                }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth().selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    ThemedChip(
-                        selected = typeFilter == null,
-                        onClick = { typeFilter = null },
-                        label = { Text(stringResource(R.string.blacklist_type_all)) },
-                        modifier = Modifier.testTag("blacklist_type_all"),
-                    )
-                    for (t in AssetBlacklistType.entries) {
-                        ThemedChip(
-                            selected = typeFilter == t,
-                            onClick = { typeFilter = t },
-                            label = { Text(stringResource(t.labelRes())) },
-                            modifier = Modifier.testTag("blacklist_type_${t.wireKey}"),
+                        ThemedFlowActionRow(
+                            modifier = Modifier.selectableGroup(),
+                            horizontalSpacing = density.listSpacing,
+                            verticalSpacing = density.listSpacing,
+                        ) {
+                            ThemedChip(
+                                selected = scopeFilter == BlacklistScopeFilter.ALL,
+                                onClick = { scopeFilter = BlacklistScopeFilter.ALL },
+                                label = { Text(stringResource(R.string.blacklist_filter_all)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("blacklist_scope_all"),
+                            )
+                            ThemedChip(
+                                selected = scopeFilter == BlacklistScopeFilter.TEMPORARY,
+                                onClick = { scopeFilter = BlacklistScopeFilter.TEMPORARY },
+                                label = { Text(stringResource(R.string.blacklist_filter_temporary)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("blacklist_scope_temporary"),
+                            )
+                            ThemedChip(
+                                selected = scopeFilter == BlacklistScopeFilter.PERMANENT,
+                                onClick = { scopeFilter = BlacklistScopeFilter.PERMANENT },
+                                label = { Text(stringResource(R.string.blacklist_filter_permanent)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("blacklist_scope_permanent"),
+                            )
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth().selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            ThemedChip(
+                                selected = typeFilter == null,
+                                onClick = { typeFilter = null },
+                                label = { Text(stringResource(R.string.blacklist_type_all)) },
+                                modifier = Modifier.testTag("blacklist_type_all"),
+                            )
+                            for (t in AssetBlacklistType.entries) {
+                                ThemedChip(
+                                    selected = typeFilter == t,
+                                    onClick = { typeFilter = t },
+                                    label = { Text(stringResource(t.labelRes())) },
+                                    modifier = Modifier.testTag("blacklist_type_${t.wireKey}"),
+                                )
+                            }
+                        }
+                        ThemedTextField(
+                            value = search,
+                            onValueChange = { search = it },
+                            label = { Text(stringResource(R.string.blacklist_search_label)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("blacklist_search_input"),
                         )
                     }
+                    ThemedHorizontalDivider()
                 }
-                ThemedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    label = { Text(stringResource(R.string.blacklist_search_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("blacklist_search_input"),
-                )
             }
-            ThemedHorizontalDivider()
             if (filtered.isEmpty()) {
-                LinkpointStateBlock(
-                    message = if (allRows.isEmpty()) {
-                        stringResource(R.string.blacklist_empty)
-                    } else {
-                        stringResource(R.string.blacklist_empty_filtered)
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                item(key = "blacklist_empty") {
+                    LinkpointStateBlock(
+                        message = if (allRows.isEmpty()) {
+                            stringResource(R.string.blacklist_empty)
+                        } else {
+                            stringResource(R.string.blacklist_empty_filtered)
+                        },
+                        scrollable = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                    )
+                }
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues().withShellOverlayBottom(),
-                ) {
-                    items(
-                        filtered,
-                        key = { row -> "${if (row.isPermanent) "perm" else "temp"}:${row.entry.id}" },
-                    ) { row ->
-                        val entry = row.entry
-                        val displayName = resolveDisplayName(entry)
-                        val scopeLabel =
-                            if (row.isPermanent) {
-                                stringResource(R.string.blacklist_scope_permanent)
-                            } else {
-                                stringResource(R.string.blacklist_scope_temporary)
-                            }
-                        val regionLabel = entry.regionName.ifBlank { "—" }
-                        val timeLabel = formatBlacklistTimestamp(entry.timestampMs)
-                        val detail = "${stringResource(entry.type.labelRes())} · $scopeLabel · $regionLabel · $timeLabel"
-                        SafeListItem(
-                            headlineContent = {
-                                Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            supportingContent = {
-                                Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            },
-                            trailingContent = {
-                                ThemedFlowActionRow(
-                                    horizontalSpacing = density.listSpacing,
-                                    verticalSpacing = density.listSpacing,
-                                    itemVerticalAlignment = Alignment.CenterVertically,
-                                    fillMaxWidth = false,
-                                ) {
-                                    if (entry.type == AssetBlacklistType.SOUND) {
-                                        val isPreviewing = previewingSoundId == entry.id
-                                        ThemedButton(
-                                            onClick = {
-                                                if (isPreviewing) {
-                                                    host.inventorySoundPreview.stop()
-                                                } else {
-                                                    host.sounds.request(entry.id)
-                                                    val _ = host.inventorySoundPreview.play(entry.id)
-                                                }
-                                            },
-                                            modifier =
-                                            Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag(
-                                                    if (isPreviewing) {
-                                                        "blacklist_stop_sound_${entry.id}"
-                                                    } else {
-                                                        "blacklist_play_sound_${entry.id}"
-                                                    },
-                                                ),
-                                            variant =
-                                            if (isPreviewing) {
-                                                ThemedButtonVariant.PRIMARY
-                                            } else {
-                                                ThemedButtonVariant.OUTLINED
-                                            },
-                                            playInteractionSound = false,
-                                        ) {
-                                            Icon(
-                                                imageVector =
-                                                if (isPreviewing) {
-                                                    Icons.Filled.Stop
-                                                } else {
-                                                    LinkpointIcons.Media.Play
-                                                },
-                                                contentDescription = null,
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                stringResource(
-                                                    if (isPreviewing) {
-                                                        R.string.blacklist_stop_sound
-                                                    } else {
-                                                        R.string.blacklist_play_sound
-                                                    },
-                                                ),
-                                            )
-                                        }
-                                    }
-                                    ThemedIconButton(
-                                        onClick = { onCopyUuid(entry.id) },
-                                        modifier =
-                                        Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("blacklist_copy_uuid_${entry.id}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.Copy,
-                                            contentDescription = stringResource(R.string.blacklist_copy_uuid_cd, displayName),
-                                        )
-                                    }
+                items(
+                    filtered,
+                    key = { row -> "${if (row.isPermanent) "perm" else "temp"}:${row.entry.id}" },
+                ) { row ->
+                    val entry = row.entry
+                    val displayName = resolveDisplayName(entry)
+                    val scopeLabel =
+                        if (row.isPermanent) {
+                            stringResource(R.string.blacklist_scope_permanent)
+                        } else {
+                            stringResource(R.string.blacklist_scope_temporary)
+                        }
+                    val regionLabel = entry.regionName.ifBlank { "—" }
+                    val timeLabel = formatBlacklistTimestamp(entry.timestampMs)
+                    val detail = "${stringResource(entry.type.labelRes())} · $scopeLabel · $regionLabel · $timeLabel"
+                    SafeListItem(
+                        headlineContent = {
+                            Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        },
+                        supportingContent = {
+                            Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        },
+                        trailingContent = {
+                            ThemedFlowActionRow(
+                                horizontalSpacing = density.listSpacing,
+                                verticalSpacing = density.listSpacing,
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                                fillMaxWidth = false,
+                            ) {
+                                if (entry.type == AssetBlacklistType.SOUND) {
+                                    val isPreviewing = previewingSoundId == entry.id
                                     ThemedButton(
                                         onClick = {
-                                            if (row.isPermanent) {
-                                                pendingPermanentRestore = row
+                                            if (isPreviewing) {
+                                                host.inventorySoundPreview.stop()
                                             } else {
-                                                performRestore(row, displayName)
+                                                host.sounds.request(entry.id)
+                                                val _ = host.inventorySoundPreview.play(entry.id)
                                             }
                                         },
                                         modifier =
                                         Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("blacklist_restore_${entry.id}"),
-                                        variant = ThemedButtonVariant.OUTLINED,
+                                            .testTag(
+                                                if (isPreviewing) {
+                                                    "blacklist_stop_sound_${entry.id}"
+                                                } else {
+                                                    "blacklist_play_sound_${entry.id}"
+                                                },
+                                            ),
+                                        variant =
+                                        if (isPreviewing) {
+                                            ThemedButtonVariant.PRIMARY
+                                        } else {
+                                            ThemedButtonVariant.OUTLINED
+                                        },
+                                        playInteractionSound = false,
                                     ) {
-                                        Text(stringResource(R.string.blacklist_restore))
+                                        Icon(
+                                            imageVector =
+                                            if (isPreviewing) {
+                                                Icons.Filled.Stop
+                                            } else {
+                                                LinkpointIcons.Media.Play
+                                            },
+                                            contentDescription = null,
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            stringResource(
+                                                if (isPreviewing) {
+                                                    R.string.blacklist_stop_sound
+                                                } else {
+                                                    R.string.blacklist_play_sound
+                                                },
+                                            ),
+                                        )
                                     }
                                 }
-                            },
-                        )
-                        ThemedHorizontalDivider()
-                    }
+                                ThemedIconButton(
+                                    onClick = { onCopyUuid(entry.id) },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("blacklist_copy_uuid_${entry.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Copy,
+                                        contentDescription = stringResource(R.string.blacklist_copy_uuid_cd, displayName),
+                                    )
+                                }
+                                ThemedButton(
+                                    onClick = {
+                                        if (row.isPermanent) {
+                                            pendingPermanentRestore = row
+                                        } else {
+                                            performRestore(row, displayName)
+                                        }
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("blacklist_restore_${entry.id}"),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) {
+                                    Text(stringResource(R.string.blacklist_restore))
+                                }
+                            }
+                        },
+                    )
+                    ThemedHorizontalDivider()
                 }
             }
         }
