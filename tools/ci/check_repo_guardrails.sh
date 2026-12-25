@@ -1969,6 +1969,7 @@ else
   end
 
   heavy_android_jobs = %w[
+    app-compile-debug
     app-checks
     app-unit-tests
     app-roborazzi
@@ -2019,13 +2020,39 @@ else
     end
   end
 
+  app_compile_debug_job = reusable_jobs["app-compile-debug"]
+  if !app_compile_debug_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define an app-compile-debug warm-up job"
+  else
+    app_compile_needs = Array(app_compile_debug_job["needs"])
+    if app_compile_needs != ["detect-changes", "repo-guardrails"]
+      errors << "reusable-verify.yml (job app-compile-debug): needs must be [\"detect-changes\", \"repo-guardrails\"] (got #{app_compile_needs.inspect})"
+    end
+    app_compile_if = app_compile_debug_job["if"].to_s
+    unless app_compile_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job app-compile-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{app_compile_if.inspect})"
+    end
+    app_compile_steps = app_compile_debug_job["steps"].is_a?(Array) ? app_compile_debug_job["steps"] : []
+    app_compile_step = app_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-compile-debug" }
+    if app_compile_step.nil?
+      errors << "reusable-verify.yml (job app-compile-debug): must define an app-compile-debug step"
+    else
+      app_compile_run = app_compile_step["run"].to_s
+      %w[:viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :app:compileDebugKotlin].each do |task|
+        unless app_compile_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job app-compile-debug): must run #{task}"
+        end
+      end
+    end
+  end
+
   app_checks_job = reusable_jobs["app-checks"]
   if !app_checks_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define an app-checks job"
   else
     app_checks_needs = Array(app_checks_job["needs"])
-    if app_checks_needs != ["detect-changes", "repo-guardrails"]
-      errors << "reusable-verify.yml (job app-checks): needs must be [\"detect-changes\", \"repo-guardrails\"] (got #{app_checks_needs.inspect})"
+    if app_checks_needs != ["detect-changes", "repo-guardrails", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-checks): needs must be [\"detect-changes\", \"repo-guardrails\", \"app-compile-debug\"] (got #{app_checks_needs.inspect})"
     end
     app_checks_steps = app_checks_job["steps"].is_a?(Array) ? app_checks_job["steps"] : []
     app_checks_step = app_checks_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-checks" }
@@ -2044,8 +2071,8 @@ else
     errors << "reusable-verify.yml: must define an app-unit-tests job"
   else
     app_unit_needs = Array(app_unit_tests_job["needs"])
-    if app_unit_needs != ["detect-changes", "repo-guardrails"]
-      errors << "reusable-verify.yml (job app-unit-tests): needs must be [\"detect-changes\", \"repo-guardrails\"] (got #{app_unit_needs.inspect})"
+    if app_unit_needs != ["detect-changes", "repo-guardrails", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-unit-tests): needs must be [\"detect-changes\", \"repo-guardrails\", \"app-compile-debug\"] (got #{app_unit_needs.inspect})"
     end
     app_unit_strategy = app_unit_tests_job["strategy"]
     app_unit_matrix = app_unit_strategy.is_a?(Hash) ? app_unit_strategy["matrix"] : nil
@@ -2082,8 +2109,8 @@ else
     errors << "reusable-verify.yml: must define a dedicated parallel app-roborazzi job"
   else
     roborazzi_needs = Array(app_roborazzi_job["needs"])
-    if roborazzi_needs != ["detect-changes", "repo-guardrails"]
-      errors << "reusable-verify.yml (job app-roborazzi): needs must be [\"detect-changes\", \"repo-guardrails\"] (got #{roborazzi_needs.inspect})"
+    if roborazzi_needs != ["detect-changes", "repo-guardrails", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-roborazzi): needs must be [\"detect-changes\", \"repo-guardrails\", \"app-compile-debug\"] (got #{roborazzi_needs.inspect})"
     end
     roborazzi_if = app_roborazzi_job["if"].to_s
     unless roborazzi_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2130,8 +2157,8 @@ else
     errors << "reusable-verify.yml: must define a parallel app-lint-debug job running debug :lintDebug tasks"
   else
     lint_needs = Array(app_lint_debug_job["needs"])
-    if lint_needs != ["detect-changes", "repo-guardrails"]
-      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"detect-changes\", \"repo-guardrails\"] so debug lint runs in parallel independent of app-checks and app-unit-tests after preflight passes (got #{lint_needs.inspect})"
+    if lint_needs != ["detect-changes", "repo-guardrails", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"detect-changes\", \"repo-guardrails\", \"app-compile-debug\"] so debug lint runs in parallel independent of app-checks and app-unit-tests after debug compile warm-up passes (got #{lint_needs.inspect})"
     end
     lint_if = app_lint_debug_job["if"].to_s
     unless lint_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2777,7 +2804,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 

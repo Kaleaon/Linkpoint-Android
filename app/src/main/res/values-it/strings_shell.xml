@@ -422,6 +422,8 @@
     <string name="more_outfits_subtitle">Look, accessori e forma</string>
     <string name="more_parcel_label">Gestione terreno e lotto</string>
     <string name="more_parcel_subtitle">Info lotto, media e strumenti di accesso</string>
+    <string name="more_performance_deck_label">Console performance</string>
+    <string name="more_performance_deck_subtitle">Annunciatore DJ, barattolo mance, cue host e stream del locale</string>
     <string name="more_report_abuse_label">Segnala abuso</string>
     <string name="more_report_abuse_subtitle">Segnala molestie, griefing e violazioni dei TdS</string>
     <string name="more_section_social_and_grid">Social e Grid</string>

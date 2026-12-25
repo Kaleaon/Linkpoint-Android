@@ -3300,7 +3300,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                         f"Gradle step {job_id!r} / {step_name!r} must not use always() in its if condition",
                     )
                     if "--no-daemon" in step_run:
-                        gradle_no_daemon_by_job[job_id] = gradle_no_daemon_by_job.get(job_id, 0) + step_run.count("./gradlew")
+                        build_invocations = step_run.count("./gradlew") - step_run.count("./gradlew --stop")
+                        gradle_no_daemon_by_job[job_id] = gradle_no_daemon_by_job.get(job_id, 0) + build_invocations
                 if "report_junit.py" in step_run:
                     junit_steps.append((job_id, step_name, step_if))
                 if job_id == "app-lint-debug" and step_name == "Run Android Debug Lint":
@@ -3312,8 +3313,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
         # inputs.instrumentation_non_blocking is true) plus managed-device tests that combine
         # those tasks on standard runs; benchmarks has pass 1 plus a conditional single-pass
-        # p95-only confirmation rerun; wear-test-and-lint runs debug tasks and optional release
-        # tasks in separate ./gradlew invocations so main populates both config-cache entries.
+        # p95-only confirmation rerun; wear-test-and-lint runs debug tasks with --no-daemon on
+        # single-invocation runs and reuses a job-scoped --daemon (stopped before cache save)
+        # across separate debug and release ./gradlew invocations on non-PR runs.
         expected_no_daemon_counts = {
             "app-macrobenchmark": 2,
             "benchmarks": 2,
@@ -3326,6 +3328,21 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 expected_count,
                 f"Job {job_id!r} must invoke ./gradlew with --no-daemon {expected_count} time(s) (found {count})",
             )
+
+        wear_tests_step = next(
+            step
+            for step in jobs["wear-test-and-lint"].get("steps", [])
+            if step.get("id") == "wear-tests"
+        )
+        wear_tests_run = str(wear_tests_step.get("run") or "")
+        self.assertIn('DAEMON_FLAG="--no-daemon"', wear_tests_run)
+        self.assertIn('DAEMON_FLAG="--daemon"', wear_tests_run)
+        self.assertIn("trap './gradlew --stop || true' EXIT", wear_tests_run)
+        self.assertLess(
+            wear_tests_run.index("./gradlew --stop", wear_tests_run.index('./gradlew "${RELEASE_ARGS[@]}"')),
+            wear_tests_run.index('CONFIG_CACHE_AFTER="$(snapshot_config_cache)"'),
+            "wear-tests must stop the job-scoped Gradle daemon before snapshotting configuration cache",
+        )
 
         macrobenchmark_steps_by_id = {
             str(step.get("id") or ""): step
@@ -3439,8 +3456,15 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         self.assertNotIn("lib-lint-debug", jobs, "Expected lib-lint-debug to be consolidated into app-lint-debug")
 
+        self.assertIn("app-compile-debug", jobs, "Expected dedicated 'app-compile-debug' warm-up job in reusable-verify.yml")
+        self.assertEqual(jobs["app-compile-debug"].get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(
+            jobs["app-compile-debug"].get("if"),
+            "needs.detect-changes.outputs.app == 'true'",
+        )
+
         self.assertIn("app-lint-debug", jobs, "Expected dedicated parallel 'app-lint-debug' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
         self.assertEqual(
             jobs["app-lint-debug"].get("if"),
             "needs.detect-changes.outputs.app == 'true'",
@@ -3497,6 +3521,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
         self.assertIn("ci-helper-tests", verify_gate_needs)
         self.assertNotIn("sensitive-path-gate", verify_gate_needs)
+        self.assertIn("app-compile-debug", verify_gate_needs)
         self.assertIn("app-checks", verify_gate_needs)
         self.assertIn("app-unit-tests", verify_gate_needs)
         self.assertIn("app-roborazzi", verify_gate_needs)
@@ -3508,6 +3533,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_env = verify_gate_steps[0].get("env", {}) if verify_gate_steps else {}
         self.assertNotIn("RUN_LIB_LINT_DEBUG", verify_gate_env)
         self.assertEqual(
+            verify_gate_env.get("RUN_APP_COMPILE_DEBUG"),
+            "${{ needs.detect-changes.outputs.app == 'true' }}",
+        )
+        self.assertEqual(
             verify_gate_env.get("RUN_APP_ROBORAZZI"),
             "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
@@ -3516,6 +3545,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in verify_gate_steps)
+        self.assertIn('check_job "app-compile-debug"', verify_gate_runs)
         self.assertIn('check_job "app-checks"', verify_gate_runs)
         self.assertIn('check_job "app-unit-tests"', verify_gate_runs)
         self.assertIn('check_job "app-roborazzi"', verify_gate_runs)
