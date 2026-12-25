@@ -2567,6 +2567,7 @@ fun SkinSlider(
             enabled = enabled,
             interactionSource = interactionSource,
             modifier = modifier
+                .defaultMinSize(minHeight = 48.dp)
                 .padding(horizontal = SKIN_SLIDER_HORIZONTAL_INSET)
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand),
