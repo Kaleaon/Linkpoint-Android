@@ -25,3 +25,7 @@ offline_companion_hub|landscape_phone_800x360dp|min_touch_target|tag='offline_hu
 offline_companion_hub|landscape_phone_800x360dp|text_visual_overflow|tag='offline_hub_chat_search_input'
 offline_companion_hub|landscape_phone_800x360dp|text_visual_overflow|text='Search transcripts'
 offline_companion_hub|landscape_phone_915x412dp|collapsed_node|text='No saved chat logs for this account.'
+offline_companion_hub|phone_catalog_compactPhone320dp|collapsed_node|text='No saved chat logs for this account.'
+offline_companion_hub|phone_catalog_compactPhone320dp|min_touch_target|tag='offline_hub_chat_search_input'
+offline_companion_hub|phone_catalog_compactPhone320dp|text_visual_overflow|tag='offline_hub_chat_search_input'
+offline_companion_hub|phone_catalog_compactPhone320dp|text_visual_overflow|text='Search transcripts'
