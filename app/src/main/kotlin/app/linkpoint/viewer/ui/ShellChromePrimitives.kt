@@ -1141,16 +1141,21 @@ internal data class ShellCompactHeightPolicy(
  * - Tablets (`isWide = true, isCompactHeight = false`) keep their standard wide rail and top bar.
  * - Keypad / flip-phone mode (`keypadActive = true`) always retains bottom-tab navigation and
  *   suppresses rail switching while still collapsing the top header in compact height.
+ * - Separating tabletop foldables (`posture.isTabletop = true`) always suppress start rails and
+ *   header-into-rail merging so vertical chrome never crosses the horizontal hinge, keeping bottom
+ *   navigation visible while still collapsing the top header in compact height.
  */
 internal fun resolveShellCompactHeightPolicy(
     isWide: Boolean,
     isCompactHeight: Boolean,
     windowWidthDp: Dp,
     keypadActive: Boolean = false,
+    posture: WindowPostureState = WindowPostureState.FLAT,
 ): ShellCompactHeightPolicy {
-    val compactLandscapeRail = !keypadActive && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
-    val useStartRail = !keypadActive && (isWide || compactLandscapeRail)
-    val mergeHeaderIntoRail = !keypadActive && isWide && isCompactHeight
+    val suppressStartRail = keypadActive || posture.isTabletop
+    val compactLandscapeRail = !suppressStartRail && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
+    val useStartRail = !suppressStartRail && (isWide || compactLandscapeRail)
+    val mergeHeaderIntoRail = !suppressStartRail && isWide && isCompactHeight
     return ShellCompactHeightPolicy(
         isCompactHeight = isCompactHeight,
         useStartRail = useStartRail,
@@ -1239,11 +1244,13 @@ internal fun shouldHostMoreHeaderInShell(
 internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
     val resolvedWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
     val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val posture = LocalWindowPosture.current
     return resolveShellCompactHeightPolicy(
         isWide = state.isWide,
         isCompactHeight = state.isCompactHeight,
         windowWidthDp = resolvedWidth,
         keypadActive = keypadActive,
+        posture = posture,
     )
 }
 

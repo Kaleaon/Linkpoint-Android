@@ -1614,6 +1614,7 @@ internal fun Main(
                         isCompactHeight = isCompactHeight,
                         windowWidthDp = maxWidth,
                         keypadActive = keypadActive,
+                        posture = shellWindowClass.posture,
                     )
                     val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     val shellTelemetry =
@@ -4796,25 +4797,6 @@ internal fun shouldUseCompactSingleRowLcarsRailItem(
 }
 
 /**
- * Adjusts [ShellCompactHeightPolicy] for [LcarsSplitFrameShell] when the device is in a
- * separating tabletop posture so the full-height LCARS start rail does not cross the horizontal
- * hinge and navigation switches to the compact bottom bar (`shell_lcars_bar`).
- */
-internal fun resolveLcarsCompactHeightPolicy(
-    basePolicy: ShellCompactHeightPolicy,
-    posture: WindowPostureState,
-): ShellCompactHeightPolicy = if (posture.isTabletop) {
-    basePolicy.copy(
-        useStartRail = false,
-        hideBottomBar = false,
-        collapseHeaderToSingleLine = basePolicy.isCompactHeight,
-        mergeHeaderIntoRail = false,
-    )
-} else {
-    basePolicy
-}
-
-/**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
  * (docs/NEW-VERSION-DESIGN.md §7 — never recoloured cards).
  */
@@ -4835,8 +4817,6 @@ private fun LcarsSplitFrameShell(
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth, fallback = 0.dp)
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val imeVisible = rememberImeVisible()
-    val posture = LocalWindowPosture.current
-    val isTabletop = posture.isTabletop
     val isWorldMode = state.selectedDestination == NavDestination.WORLD
     val fallbackWindowWidth = rememberWindowWidthDp()
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -4869,11 +4849,8 @@ private fun LcarsSplitFrameShell(
                 "12-SYS",
             )
 
-        val compactPolicy = resolveLcarsCompactHeightPolicy(
-            basePolicy = rememberShellCompactHeightPolicy(state),
-            posture = posture,
-        )
-        val useWideLcarsFrame = state.isWide && !isTabletop
+        val compactPolicy = rememberShellCompactHeightPolicy(state)
+        val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
