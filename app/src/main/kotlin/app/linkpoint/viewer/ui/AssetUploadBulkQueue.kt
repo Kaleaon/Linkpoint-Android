@@ -533,6 +533,7 @@ internal object BulkUploadRunner {
 
     private fun isAuthorizedBulkRequote(approved: AssetUploadQuote, fresh: AssetUploadQuote): Boolean =
         fresh.uploadPrice in 0..approved.uploadPrice &&
+            fresh.uploadScopeId == approved.uploadScopeId &&
             fresh.assetType == approved.assetType &&
             fresh.inventoryType == approved.inventoryType &&
             fresh.assetTypeCode == approved.assetTypeCode &&
@@ -1956,6 +1957,11 @@ internal class BulkUploadController(
         val maxConcurrency = bulkUploadConcurrencyForTier(host.deviceTierState.value)
 
         fun executeConfirmed(itemQuotes: Map<Int, AssetUploadQuote>) {
+            // Real server quotes always carry a scope ID. Unbound synthetic quotes are only
+            // supported by injected test upload collaborators; the live session rejects them.
+            fun batchScopeIsCurrent(): Boolean = itemQuotes.values.all { quote ->
+                quote.uploadScopeId == null || host.session.isAssetUploadQuoteCurrent(quote)
+            }
             onClearUploadError()
             onStartUploading()
             val itemsToRun = queue.filter { it.id in targetIds && it.isUploadableNow }
@@ -2024,18 +2030,20 @@ internal class BulkUploadController(
                                     entry
                                 }
                             }
-                            onReceiptAdded(
-                                UploadedAssetReceipt(
-                                    kind = uploadedItem.kind ?: UploadAssetKind.IMAGE,
-                                    name = uploadedItem.assetName,
-                                    assetId = result.assetId,
-                                    convertedFromCollada = false,
-                                ),
-                            )
+                            if (batchScopeIsCurrent()) {
+                                onReceiptAdded(
+                                    UploadedAssetReceipt(
+                                        kind = uploadedItem.kind ?: UploadAssetKind.IMAGE,
+                                        name = uploadedItem.assetName,
+                                        assetId = result.assetId,
+                                        convertedFromCollada = false,
+                                    ),
+                                )
+                            }
                         },
                     )
                     val foldersToSync = runResult.touchedFolderIds.filter { it != Messages.NULL_UUID }
-                    if (foldersToSync.isNotEmpty()) {
+                    if (foldersToSync.isNotEmpty() && batchScopeIsCurrent()) {
                         try {
                             syncFolders(foldersToSync)
                         } catch (ce: CancellationException) {
@@ -2071,7 +2079,7 @@ internal class BulkUploadController(
                     if (noPendingUploadWork && queue.none { !it.spooledPayloadPath.isNullOrBlank() }) {
                         deleteActiveSpoolDir()
                     }
-                    refreshBalance()
+                    if (batchScopeIsCurrent()) refreshBalance()
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
