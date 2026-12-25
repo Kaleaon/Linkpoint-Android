@@ -637,98 +637,102 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w800dp-h480dp-land")
     fun compactHeightWideTabletopPipBoyKeepsNavAndRestoresNonWorldTelemetryOnDemand() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var selected by mutableStateOf(NavDestination.INVENTORY)
-        val tabletopPosture = WindowPostureState(
-            kind = DevicePostureKind.TABLETOP,
-            hingeBoundsPx = HingeBoundsPx(left = 0, top = 220, right = 800, bottom = 240),
-            isSeparating = true,
-            occlusionType = FoldingFeature.OcclusionType.FULL,
-            foldState = FoldingFeature.State.HALF_OPENED,
-        )
+        RuntimeEnvironment.setQualifiers("w800dp-h480dp-land")
+        try {
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            var selected by mutableStateOf(NavDestination.INVENTORY)
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 220, right = 800, bottom = 240),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
 
-        composeRule.setContent {
-            val snack = remember { SnackbarHostState() }
-            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
-                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PIP_BOY) {
-                    val state = ShellChromeState(
-                        title = selected.name,
-                        subtitle = "Connected",
-                        balance = "L$ 900",
-                        isWide = true,
-                        isCompactHeight = true,
-                        viewportWidthDp = 800.dp,
-                        snack = snack,
-                        host = app.host,
-                        onOpenBalance = {},
-                        onOpenMyProfile = {},
-                        onOpenAppearance = {},
-                        onLogout = {},
-                        selectedDestination = selected,
-                        onSelectDestination = { selected = it },
-                        layout = LayoutPacks.PIP_BOY,
-                        look = LocalLinkpointLook.current,
-                    )
-                    PipBoyConsoleShell(state) {
-                        Box(Modifier.fillMaxSize().testTag("pipboy_test_body")) {
-                            Text("PipBoy compact-height wide tabletop body")
+            composeRule.setContent {
+                val snack = remember { SnackbarHostState() }
+                CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PIP_BOY) {
+                        val state = ShellChromeState(
+                            title = selected.name,
+                            subtitle = "Connected",
+                            balance = "L$ 900",
+                            isWide = true,
+                            isCompactHeight = true,
+                            viewportWidthDp = 800.dp,
+                            snack = snack,
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = selected,
+                            onSelectDestination = { selected = it },
+                            layout = LayoutPacks.PIP_BOY,
+                            look = LocalLinkpointLook.current,
+                        )
+                        PipBoyConsoleShell(state) {
+                            Box(Modifier.fillMaxSize().testTag("pipboy_test_body")) {
+                                Text("PipBoy compact-height wide tabletop body")
+                            }
                         }
                     }
                 }
             }
+            composeRule.waitForIdle()
+
+            val dock = composeRule.onNodeWithTag("shell_pipboy_bottom_dock")
+            val body = composeRule.onNodeWithTag("pipboy_test_body")
+            val toggle = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle")
+            composeRule.onNodeWithTag("shell_pipboy_rail").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+            val _ = dock.assertIsDisplayed()
+            val _ = toggle.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+            val collapsedBody = body.getUnclippedBoundsInRoot()
+            val originalDock = dock.getUnclippedBoundsInRoot()
+
+            val _ = toggle.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithTag("shell_pipboy_telemetry_bar").assertCountEquals(1)
+            val expandedBar = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").getUnclippedBoundsInRoot()
+            val _ = composeRule.onNode(
+                hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar")) and hasText("900"),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            val expandedBody = body.getUnclippedBoundsInRoot()
+            assertTrue("Expanded telemetry must not cover the body", expandedBar.bottom <= expandedBody.top + 1.dp)
+            assertTrue("Expanded telemetry reserves temporary measured space", expandedBody.top > collapsedBody.top)
+            assertEquals("Navigation dock stays fixed while telemetry is open", originalDock, dock.getUnclippedBoundsInRoot())
+            val _ = dock.assertIsDisplayed()
+            val inBottomDock = hasAnyAncestor(hasTestTag("shell_pipboy_bottom_dock"))
+            NavDestination.COMPACT_ITEMS.forEach { dest ->
+                val _ = composeRule.onNode(inBottomDock and hasTestTag("nav_tab_${dest.testTagKey}")).assertIsDisplayed()
+            }
+
+            val _ = toggle.performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+            assertEquals("Closing telemetry restores the full body", collapsedBody, body.getUnclippedBoundsInRoot())
+
+            val _ = composeRule.onNode(inBottomDock and hasTestTag("nav_tab_${NavDestination.MAP.testTagKey}")).performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.MAP, selected)
+            val _ = toggle.assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+
+            // The independently collapsed World overlay still uses its own toggle and nav remains.
+            val _ = composeRule.onNode(inBottomDock and hasTestTag("nav_tab_${NavDestination.WORLD.testTagKey}")).performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.WORLD, selected)
+            composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+            val _ = toggle.assertIsDisplayed()
+            val _ = dock.assertIsDisplayed()
+        } finally {
+            RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
         }
-        composeRule.waitForIdle()
-
-        val dock = composeRule.onNodeWithTag("shell_pipboy_bottom_dock")
-        val body = composeRule.onNodeWithTag("pipboy_test_body")
-        val toggle = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle")
-        composeRule.onNodeWithTag("shell_pipboy_rail").assertDoesNotExist()
-        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
-        val _ = dock.assertIsDisplayed()
-        val _ = toggle.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
-        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
-        val collapsedBody = body.getUnclippedBoundsInRoot()
-        val originalDock = dock.getUnclippedBoundsInRoot()
-
-        val _ = toggle.performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onAllNodesWithTag("shell_pipboy_telemetry_bar").assertCountEquals(1)
-        val expandedBar = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").getUnclippedBoundsInRoot()
-        val _ = composeRule.onNode(
-            hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar")) and hasText("900"),
-            useUnmergedTree = true,
-        ).assertIsDisplayed()
-        val expandedBody = body.getUnclippedBoundsInRoot()
-        assertTrue("Expanded telemetry must not cover the body", expandedBar.bottom <= expandedBody.top + 1.dp)
-        assertTrue("Expanded telemetry reserves temporary measured space", expandedBody.top > collapsedBody.top)
-        assertEquals("Navigation dock stays fixed while telemetry is open", originalDock, dock.getUnclippedBoundsInRoot())
-        val _ = dock.assertIsDisplayed()
-        val inBottomDock = hasAnyAncestor(hasTestTag("shell_pipboy_bottom_dock"))
-        NavDestination.COMPACT_ITEMS.forEach { dest ->
-            val _ = composeRule.onNode(inBottomDock and hasTestTag("nav_tab_${dest.testTagKey}")).assertIsDisplayed()
-        }
-
-        val _ = toggle.performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
-        assertEquals("Closing telemetry restores the full body", collapsedBody, body.getUnclippedBoundsInRoot())
-
-        val _ = composeRule.onNode(inBottomDock and hasTestTag("nav_tab_${NavDestination.MAP.testTagKey}")).performClick()
-        composeRule.waitForIdle()
-        assertEquals(NavDestination.MAP, selected)
-        val _ = toggle.assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
-
-        // The independently collapsed World overlay still uses its own toggle and nav remains.
-        val _ = composeRule.onNode(inBottomDock and hasTestTag("nav_tab_${NavDestination.WORLD.testTagKey}")).performClick()
-        composeRule.waitForIdle()
-        assertEquals(NavDestination.WORLD, selected)
-        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
-        val _ = toggle.assertIsDisplayed()
-        val _ = dock.assertIsDisplayed()
     }
 
     @Suppress("UNCHECKED_CAST")
