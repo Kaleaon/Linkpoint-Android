@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
@@ -2154,54 +2153,37 @@ private fun DrawScope.drawMacAquaGel(
         highlight = highlight,
         glassEnabled = glassEnabled,
     )
-    val bodyOutline = Outline.Rounded(
-        RoundRect(
-            left = 0f,
-            top = 0f,
-            right = size.width,
-            bottom = size.height,
-            cornerRadius = CornerRadius(r, r),
-        ),
-    )
     val flatFill = palette.flatFillColor
     if (flatFill != null) {
-        drawOutline(
-            outline = bodyOutline,
+        drawRoundRect(
             color = flatFill,
+            cornerRadius = CornerRadius(r, r),
         )
         return
     }
-    drawOutline(
-        outline = bodyOutline,
+    drawRoundRect(
         brush = Brush.verticalGradient(
             colorStops = palette.bodyStops.toTypedArray(),
         ),
+        cornerRadius = CornerRadius(r, r),
     )
     // Upper gel crescent highlight
     val insetX = (size.width * 0.08f).coerceAtLeast(3f)
     val capH = (size.height * 0.44f).coerceAtLeast(4f)
-    val capTop = 1.5.dp.toPx()
-    val capWidth = (size.width - insetX * 2f).coerceAtLeast(0f)
-    drawOutline(
-        outline = Outline.Rounded(
-            RoundRect(
-                left = insetX,
-                top = capTop,
-                right = insetX + capWidth,
-                bottom = capTop + capH,
-                cornerRadius = CornerRadius(capH * 0.5f, capH * 0.5f),
-            ),
-        ),
+    drawRoundRect(
         brush = Brush.verticalGradient(palette.specularStops),
+        topLeft = Offset(insetX, 1.5.dp.toPx()),
+        size = Size((size.width - insetX * 2f).coerceAtLeast(0f), capH),
+        cornerRadius = CornerRadius(capH * 0.5f, capH * 0.5f),
     )
     // Subtle bottom internal light bounce
-    drawOutline(
-        outline = bodyOutline,
+    drawRoundRect(
         brush = Brush.verticalGradient(
             palette.bottomBounceStops,
             startY = size.height * 0.6f,
             endY = size.height,
         ),
+        cornerRadius = CornerRadius(r, r),
     )
 }
 
