@@ -352,6 +352,7 @@
     <string name="core_notice_no_copy_permission">%1$s kann nicht kopiert werden, da es nicht kopierbar ist.</string>
     <string name="core_notice_no_modify_object">Du hast keine Berechtigung, dieses Objekt zu ändern.</string>
     <string name="core_notice_no_modify_script">Du hast keine Berechtigung, dieses Skript zu ändern.</string>
+    <string name="core_notice_no_transfer_object_drop">%1$s kann keinem Objekt hinzugefügt werden, das dir nicht gehört, da es nicht übertragbar ist.</string>
     <string name="core_notice_not_connected">Nicht mit einem Simulator verbunden.</string>
     <string name="core_notice_outfit_folder_load_failed">Outfit-Ordner konnte nicht geladen werden.</string>
     <string name="core_notice_outfit_op_in_progress">Ein anderer Outfit-Wechsel läuft bereits.</string>
@@ -1107,8 +1108,10 @@
         <item quantity="one">%1$d-Element verschieben</item>
         <item quantity="other">%1$d-Elemente verschieben</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Kopiert</string>
     <string name="inventory_bulk_past_deleted">Dauerhaft gelöscht</string>
     <string name="inventory_bulk_past_detached">Abgeschieden</string>
+    <string name="inventory_bulk_past_linked">Verknüpft</string>
     <string name="inventory_bulk_past_moved">Bewegt</string>
     <string name="inventory_bulk_past_permissions">Aktualisiert</string>
     <string name="inventory_bulk_past_restored">Wiederhergestellt</string>
@@ -1183,8 +1186,10 @@
         <item quantity="one">Anteil %1$d-Position</item>
         <item quantity="other">Aktien %1$d-Positionen</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Kopieren</string>
     <string name="inventory_bulk_verb_deleting">Umzug nach Trash</string>
     <string name="inventory_bulk_verb_detaching">Lösen</string>
+    <string name="inventory_bulk_verb_linking">Verknüpfen</string>
     <string name="inventory_bulk_verb_moving">Umzug</string>
     <string name="inventory_bulk_verb_permissions">Berechtigungen werden aktualisiert</string>
     <string name="inventory_bulk_verb_purging">Wird dauerhaft gelöscht</string>
@@ -2337,6 +2342,7 @@
     <string name="settings_backup_security_note">Gespeicherte Passwörter, MFA-Geräte-Hashes, MCP-Tokens, Geräte-IDs, Nutzungsbedingungen-Flags und Sicherheitssteuerungen (Biometrie, Ausgabenlimits, RLVa- und Lovense-Vertrauen, MCP sowie Fehlerbericht-Upload-Endpunkte) bleiben lokal auf dem Gerät und werden niemals exportiert, überschrieben oder zurückgesetzt.</string>
     <string name="settings_backup_select_all">Alle auswählen</string>
     <string name="settings_backup_select_none">Keine auswählen</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Gruppenmitteilungs-Übersicht</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Offline-Inventarschnappschüsse</string>
     <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
     <string name="settings_graphics_max_texture_res_title">Maximale Texturauflösung</string>

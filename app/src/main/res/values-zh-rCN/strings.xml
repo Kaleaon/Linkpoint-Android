@@ -343,6 +343,7 @@
     <string name="core_notice_no_copy_permission">无法复制 %1$s，因为该项目禁止复制。</string>
     <string name="core_notice_no_modify_object">您没有修改此对象的权限。</string>
     <string name="core_notice_no_modify_script">您没有修改此脚本的权限。</string>
+    <string name="core_notice_no_transfer_object_drop">无法将 %1$s 添加到非本人拥有的对象中，因为该项目不可转让。</string>
     <string name="core_notice_not_connected">未连接到模拟器。</string>
     <string name="core_notice_outfit_folder_load_failed">无法加载服装文件夹。</string>
     <string name="core_notice_outfit_op_in_progress">另一项服装更改正在进行中。</string>
@@ -1078,8 +1079,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">移动 %1$d 项</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">已复制</string>
     <string name="inventory_bulk_past_deleted">已永久删除</string>
     <string name="inventory_bulk_past_detached">已调试</string>
+    <string name="inventory_bulk_past_linked">已链接</string>
     <string name="inventory_bulk_past_moved">已移动</string>
     <string name="inventory_bulk_past_permissions">已更新</string>
     <string name="inventory_bulk_past_restored">已恢复</string>
@@ -1145,8 +1148,10 @@
     <plurals name="inventory_bulk_share_title">
         <item quantity="other">共享 %1$d 项</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">正在复制</string>
     <string name="inventory_bulk_verb_deleting">移动到回收站</string>
     <string name="inventory_bulk_verb_detaching">调试</string>
+    <string name="inventory_bulk_verb_linking">正在链接</string>
     <string name="inventory_bulk_verb_moving">移动</string>
     <string name="inventory_bulk_verb_permissions">正在更新权限</string>
     <string name="inventory_bulk_verb_purging">正在永久删除</string>
@@ -2248,6 +2253,7 @@
     <string name="settings_backup_security_note">已保存的密码、MFA 设备哈希、MCP 令牌、设备 ID、服务条款标记以及安全控制项（生物识别、消费限额、RLVa 与 Lovense 信任设置、MCP 及错误上传端点）仅保留在本机，绝不会被导出、覆盖或重置。</string>
     <string name="settings_backup_select_all">全选</string>
     <string name="settings_backup_select_none">全不选</string>
+    <string name="settings_cache_shared_group_notice_digest_label">群组通知摘要</string>
     <string name="settings_cache_shared_inventory_snapshots_label">离线库存快照</string>
     <string name="settings_graphics_max_texture_res_summary">限制世界与化身纹理的解码尺寸（受 GPU 硬件上限约束），以平衡清晰度与内存占用</string>
     <string name="settings_graphics_max_texture_res_title">最大纹理分辨率</string>

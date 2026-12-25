@@ -207,4 +207,76 @@ class GroupNoticeDigestCacheStoreTest {
         )
         assertNotNull(store.loadDigest(scopeAgniA))
     }
+
+    @Test
+    fun reportsPerGridAndSharedLegacyBytesOnDiskSeparately() {
+        val root = tempFolder.newFolder("digest_accounting")
+        val store = GroupNoticeDigestCacheStore(rootDir = root)
+        val groupId = UUID.randomUUID()
+        val noticeA = GroupNoticeSummary(groupId, UUID.randomUUID(), 1_700_000_100L, "Alice", "Agni A", false, 0)
+        val noticeB = GroupNoticeSummary(groupId, UUID.randomUUID(), 1_700_000_200L, "Bob", "Agni B", false, 0)
+        val noticeAditi = GroupNoticeSummary(groupId, UUID.randomUUID(), 1_700_000_300L, "Carol", "Aditi A", false, 0)
+        val fallbackScope = "LegacyResident@custom"
+
+        assertTrue(store.perGridBytesOnDisk().isEmpty())
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
+
+        assertTrue(store.saveDigest(scopeAgniA, emptyList(), mapOf(groupId to listOf(noticeA)), mapOf(groupId to "G1")))
+        assertTrue(store.saveDigest(scopeAgniB, emptyList(), mapOf(groupId to listOf(noticeB)), mapOf(groupId to "G2")))
+        assertTrue(store.saveDigest(scopeAditiA, emptyList(), mapOf(groupId to listOf(noticeAditi)), mapOf(groupId to "G3")))
+        assertTrue(store.saveDigest(fallbackScope, emptyList(), mapOf(groupId to listOf(noticeA)), mapOf(groupId to "G4")))
+
+        val agniFileA = File(File(File(root, "agni"), hashA), "digest.json")
+        val agniFileB = File(File(File(root, "agni"), hashB), "digest.json")
+        val aditiFileA = File(File(File(root, "aditi"), hashA), "digest.json")
+        val fallbackFile = File(File(root, GroupNoticeDigestCacheStore.fallbackAccountDirName(fallbackScope)), "digest.json")
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertEquals(setOf("agni", "aditi"), perGrid.keys)
+        assertEquals(agniFileA.length() + agniFileB.length(), perGrid["agni"])
+        assertEquals(aditiFileA.length(), perGrid["aditi"])
+        assertEquals(fallbackFile.length(), store.sharedLegacyBytesOnDisk())
+    }
+
+    @Test
+    fun reclaimBytesEvictsOldestDirectoriesFirstAndIncrementsRevision() {
+        val root = tempFolder.newFolder("digest_reclaim")
+        val store = GroupNoticeDigestCacheStore(rootDir = root)
+        val groupId = UUID.randomUUID()
+        val noticeOld = GroupNoticeSummary(groupId, UUID.randomUUID(), 1_700_000_100L, "Alice", "Old Notice", false, 0)
+        val noticeNew = GroupNoticeSummary(groupId, UUID.randomUUID(), 1_700_000_200L, "Bob", "New Notice", false, 0)
+
+        assertTrue(store.saveDigest(scopeAgniA, emptyList(), mapOf(groupId to listOf(noticeOld)), mapOf(groupId to "G1")))
+        val oldFile = File(File(File(root, "agni"), hashA), "digest.json")
+        assertTrue(oldFile.setLastModified(1_000L))
+
+        assertTrue(store.saveDigest(scopeAditiA, emptyList(), mapOf(groupId to listOf(noticeNew)), mapOf(groupId to "G2")))
+        val newFile = File(File(File(root, "aditi"), hashA), "digest.json")
+        assertTrue(newFile.setLastModified(5_000L))
+
+        val revBeforeNoop = store.revision.value
+        val noop = store.reclaimBytes(0L)
+        assertEquals(0, noop.filesRemoved)
+        assertEquals(0L, noop.bytesFreed)
+        assertEquals(revBeforeNoop, store.revision.value)
+
+        val expectedFreed = oldFile.length()
+        val reclaimed = store.reclaimBytes(1L)
+        assertEquals(1, reclaimed.filesRemoved)
+        assertEquals(expectedFreed, reclaimed.bytesFreed)
+        assertEquals(revBeforeNoop + 1L, store.revision.value)
+        assertNull(store.loadDigest(scopeAgniA))
+        assertNotNull(store.loadDigest(scopeAditiA))
+        assertFalse(store.perGridBytesOnDisk().containsKey("agni"))
+        assertTrue((store.perGridBytesOnDisk()["aditi"] ?: 0L) > 0L)
+    }
+
+    @Test
+    fun matchesGridRecognizesCanonicalScopesAndRejectsFallbackScopes() {
+        assertTrue(GroupNoticeDigestCacheStore.matchesGrid(scopeAgniA, "agni"))
+        assertTrue(GroupNoticeDigestCacheStore.matchesGrid("  $scopeAgniA  ", "AGNI"))
+        assertFalse(GroupNoticeDigestCacheStore.matchesGrid(scopeAgniA, "aditi"))
+        assertFalse(GroupNoticeDigestCacheStore.matchesGrid("LegacyResident@agni", "agni"))
+        assertFalse(GroupNoticeDigestCacheStore.matchesGrid("", "agni"))
+    }
 }

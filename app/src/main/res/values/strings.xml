@@ -356,6 +356,7 @@
     <string name="core_notice_no_copy_permission">Cannot copy %1$s because it is no-copy.</string>
     <string name="core_notice_no_modify_object">You do not have permission to modify this object.</string>
     <string name="core_notice_no_modify_script">You do not have permission to modify this script.</string>
+    <string name="core_notice_no_transfer_object_drop">Cannot add %1$s to an object you do not own because it is no-transfer.</string>
     <string name="core_notice_not_connected">Not connected to a simulator.</string>
     <string name="core_notice_outfit_folder_load_failed">Could not load outfit folder.</string>
     <string name="core_notice_outfit_op_in_progress">Another outfit change is already in progress.</string>
@@ -1112,8 +1113,10 @@
         <item quantity="one">Move %1$d item</item>
         <item quantity="other">Move %1$d items</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copied</string>
     <string name="inventory_bulk_past_deleted">Deleted permanently</string>
     <string name="inventory_bulk_past_detached">Detached</string>
+    <string name="inventory_bulk_past_linked">Linked</string>
     <string name="inventory_bulk_past_moved">Moved</string>
     <string name="inventory_bulk_past_permissions">Updated</string>
     <string name="inventory_bulk_past_restored">Restored</string>
@@ -1188,8 +1191,10 @@
         <item quantity="one">Share %1$d item</item>
         <item quantity="other">Share %1$d items</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copying</string>
     <string name="inventory_bulk_verb_deleting">Moving to Trash</string>
     <string name="inventory_bulk_verb_detaching">Detaching</string>
+    <string name="inventory_bulk_verb_linking">Linking</string>
     <string name="inventory_bulk_verb_moving">Moving</string>
     <string name="inventory_bulk_verb_permissions">Updating permissions</string>
     <string name="inventory_bulk_verb_purging">Deleting permanently</string>
@@ -2342,6 +2347,7 @@
     <string name="settings_backup_security_note">Saved passwords, MFA device hashes, MCP tokens, device IDs, ToS flags, and security controls (biometrics, spend guardrails, RLVa and Lovense trust, MCP, and bug-upload endpoints) stay device-local and are never exported, overwritten, or reset.</string>
     <string name="settings_backup_select_all">Select All</string>
     <string name="settings_backup_select_none">Select None</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Group notice digest</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Offline inventory snapshots</string>
     <string name="settings_graphics_max_texture_res_summary">Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory</string>
     <string name="settings_graphics_max_texture_res_title">Maximum Texture Resolution</string>

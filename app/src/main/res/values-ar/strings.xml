@@ -388,6 +388,7 @@
     <string name="core_notice_no_copy_permission">لا يمكن نسخ %1$s لأنه غير قابل للنسخ.</string>
     <string name="core_notice_no_modify_object">ليس لديك إذن لتعديل هذا الكائن.</string>
     <string name="core_notice_no_modify_script">ليس لديك إذن لتعديل هذا النص البرمجي.</string>
+    <string name="core_notice_no_transfer_object_drop">لا يمكن إضافة %1$s إلى كائن لا تملكه لأنه غير قابل للتحويل.</string>
     <string name="core_notice_not_connected">غير متصل بأي محاكي.</string>
     <string name="core_notice_outfit_folder_load_failed">تعذر تحميل مجلد الزي.</string>
     <string name="core_notice_outfit_op_in_progress">تغيير زي آخر قيد التنفيذ بالفعل.</string>
@@ -1223,8 +1224,10 @@
         <item quantity="many">نقل %1$d عنصرًا</item>
         <item quantity="other">نقل %1$d عنصر</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">تم النسخ</string>
     <string name="inventory_bulk_past_deleted">تم الحذف نهائياً</string>
     <string name="inventory_bulk_past_detached">تم الفصل</string>
+    <string name="inventory_bulk_past_linked">تم الربط</string>
     <string name="inventory_bulk_past_moved">متحرك</string>
     <string name="inventory_bulk_past_permissions">تم التحديث</string>
     <string name="inventory_bulk_past_restored">تمت الاستعادة</string>
@@ -1335,8 +1338,10 @@
         <item quantity="many">مشاركة %1$d عنصرًا</item>
         <item quantity="other">مشاركة %1$d عنصر</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">جارٍ النسخ</string>
     <string name="inventory_bulk_verb_deleting">الانتقال إلى تراش</string>
     <string name="inventory_bulk_verb_detaching">الفصل</string>
+    <string name="inventory_bulk_verb_linking">جارٍ الربط</string>
     <string name="inventory_bulk_verb_moving">التحرك</string>
     <string name="inventory_bulk_verb_permissions">جارٍ تحديث الأذونات</string>
     <string name="inventory_bulk_verb_purging">جارٍ الحذف النهائي</string>
@@ -2693,6 +2698,7 @@
     <string name="settings_backup_security_note">تبقى كلمات المرور المحفوظة وبصمات أجهزة المصادقة متعددة العوامل ورموز MCP ومعرفات الجهاز وعلامات شروط الخدمة وضوابط الأمان (المصادقة البيومترية وحدود الإنفاق وإعدادات ثقة RLVa وLovense وMCP ونقاط نهاية إرسال الأخطاء) محلية على الجهاز ولا يتم أبدًا تصديرها أو استبدالها أو إعادة تعيينها.</string>
     <string name="settings_backup_select_all">تحديد الكل</string>
     <string name="settings_backup_select_none">إلغاء التحديد</string>
+    <string name="settings_cache_shared_group_notice_digest_label">ملخص إشعارات المجموعات</string>
     <string name="settings_cache_shared_inventory_snapshots_label">لقطات المخزون دون اتصال</string>
     <string name="settings_graphics_max_texture_res_summary">يحدد الحد الأقصى لحجم قوام العالم والأفاتار المفككة (ضمن حدود معالج الرسوميات) لموازنة الوضوح والذاكرة</string>
     <string name="settings_graphics_max_texture_res_title">الحد الأقصى لدقة القوام</string>

@@ -112,15 +112,24 @@ class LayoutPackStateController(
      * inside the new bounds via [LpLayoutModel.clampFloatRect]. Persists only when floating
      * rectangles actually change.
      */
-    fun updateViewport(viewport: LpViewport): LpLayoutState = synchronized(lock) {
+    fun updateViewport(
+        viewport: LpViewport,
+        headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ): LpLayoutState = synchronized(lock) {
         val normalized = LpViewport(viewport.width, viewport.height)
         val current = _layoutState.value
         if (current.viewport == normalized) return@synchronized current
+        val shadedIds = _shadedPanels.value
         var rectsChanged = false
-        val reclampedPanels = current.panels.mapValues { (_, panelState) ->
+        val reclampedPanels = current.panels.mapValues { (panelId, panelState) ->
             val rect = panelState.floatRectDp
             if (panelState.open && panelState.slot == LpDockSlot.FLOATING && rect != null) {
-                val clamped = enforceFloaterRect(rect, normalized)
+                val clamped = enforceFloaterRect(
+                    rect = rect,
+                    viewport = normalized,
+                    shaded = panelId in shadedIds,
+                    headerHeightDp = headerHeightDp,
+                )
                 if (clamped != rect) {
                     rectsChanged = true
                     panelState.copy(
@@ -156,6 +165,7 @@ class LayoutPackStateController(
         panelId: String,
         rect: LpRect? = null,
         persist: Boolean = true,
+        headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
     ): LpLayoutState = updateState(persist = persist) { state ->
         val panelDef = LpLayoutModel.def(panelId) ?: return@updateState state
         if (!panelDef.canFloat || panelDef.id == "world_3d") return@updateState state
@@ -167,8 +177,20 @@ class LayoutPackStateController(
             state = state,
             panelId = panelId,
         )
-        val clamped = enforceFloaterRect(targetRect, state.viewport)
-        val floated = LpLayoutModel.floatPanel(state, panelId, clamped)
+        val isShaded = panelId in _shadedPanels.value
+        val clamped = enforceFloaterRect(
+            rect = targetRect,
+            viewport = state.viewport,
+            shaded = isShaded,
+            headerHeightDp = headerHeightDp,
+        )
+        val effectiveHeightDp = if (isShaded) headerHeightDp.coerceAtLeast(1) else clamped.heightDp
+        val floated = LpLayoutModel.floatPanel(
+            state = state,
+            id = panelId,
+            rect = clamped,
+            effectiveHeightDp = effectiveHeightDp,
+        )
         val unminimised = if (floated.panels[panelId]?.minimised == true) {
             LpLayoutModel.unminimisePanel(floated, panelId)
         } else {
@@ -272,6 +294,9 @@ class LayoutPackStateController(
     fun setPanelShaded(panelId: String, shaded: Boolean): Boolean = synchronized(lock) {
         val next = if (shaded) _shadedPanels.value + panelId else _shadedPanels.value - panelId
         _shadedPanels.value = next
+        if (!shaded) {
+            reclampPanelForUnshadeLocked(panelId)
+        }
         shaded
     }
 
@@ -279,7 +304,32 @@ class LayoutPackStateController(
     fun togglePanelShaded(panelId: String): Boolean = synchronized(lock) {
         val nextShaded = panelId !in _shadedPanels.value
         _shadedPanels.value = if (nextShaded) _shadedPanels.value + panelId else _shadedPanels.value - panelId
+        if (!nextShaded) {
+            reclampPanelForUnshadeLocked(panelId)
+        }
         nextShaded
+    }
+
+    private fun reclampPanelForUnshadeLocked(panelId: String) {
+        val current = _layoutState.value
+        val panelState = current.panels[panelId] ?: return
+        val rect = panelState.floatRectDp ?: return
+        if (!panelState.open || panelState.slot != LpDockSlot.FLOATING) return
+        val clamped = enforceFloaterRect(rect, current.viewport, shaded = false)
+        if (clamped == rect) return
+        val updated = current.copy(
+            panels = current.panels + (
+                panelId to panelState.copy(
+                    widthDp = clamped.widthDp,
+                    heightDp = clamped.heightDp,
+                    floatRectDp = clamped,
+                )
+                ),
+        )
+        val persisted = switcher.mergeSave(loadOverrides(), updated)
+        saveOverrides(persisted)
+        hasUnpersistedChanges = false
+        _layoutState.value = updated
     }
 
     fun isPanelShaded(panelId: String): Boolean = panelId in _shadedPanels.value
@@ -398,19 +448,29 @@ class LayoutPackStateController(
         /** Minimum floating window height in dp (Desktop window-manager contract). */
         const val MIN_FLOATER_HEIGHT_DP = 96
 
+        /** Default shaded title bar height in dp (matches `DesktopAdaptation.DEFAULT`). */
+        const val DEFAULT_SHADED_HEADER_HEIGHT_DP = 26
+
         /**
          * Enforces minimum floater dimensions ([MIN_FLOATER_WIDTH_DP] x [MIN_FLOATER_HEIGHT_DP],
          * capped by the live [viewport]) and clamps the resulting rectangle inside [viewport]
-         * using [LpLayoutModel.clampFloatRect].
+         * using [LpLayoutModel.clampFloatRect]. When [shaded] is true, vertical clamping uses
+         * [headerHeightDp] while preserving the unshaded `heightDp`.
          */
-        fun enforceFloaterRect(rect: LpRect, viewport: LpViewport): LpRect {
+        fun enforceFloaterRect(
+            rect: LpRect,
+            viewport: LpViewport,
+            shaded: Boolean = false,
+            headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
+        ): LpRect {
             val minW = MIN_FLOATER_WIDTH_DP.coerceAtMost(viewport.width)
             val minH = MIN_FLOATER_HEIGHT_DP.coerceAtMost(viewport.height)
             val sized = rect.copy(
                 widthDp = rect.widthDp.coerceAtLeast(minW),
                 heightDp = rect.heightDp.coerceAtLeast(minH),
             )
-            return LpLayoutModel.clampFloatRect(sized, viewport)
+            val effectiveHeightDp = if (shaded) headerHeightDp.coerceAtLeast(1) else sized.heightDp
+            return LpLayoutModel.clampFloatRect(sized, viewport, effectiveHeightDp = effectiveHeightDp)
         }
     }
 }

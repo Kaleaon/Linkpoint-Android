@@ -670,6 +670,7 @@ sealed interface SessionNoticeReason {
     data class ItemInTrashBeforeAction(val itemName: String, val action: TrashBlockedAction) : SessionNoticeReason
     data class CannotCopyInventoryLink(val itemName: String) : SessionNoticeReason
     data class NoCopyPermission(val itemName: String) : SessionNoticeReason
+    data class NoTransferPermissionForObjectDrop(val itemName: String) : SessionNoticeReason
     data class InventoryMutationFailed(val operation: InventoryMutationOp, val detail: String? = null) : SessionNoticeReason
     data object PersonalInventoryNotReady : SessionNoticeReason
     data object InventoryRootUnavailable : SessionNoticeReason

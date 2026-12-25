@@ -327,8 +327,7 @@ data class ResolvedAvatarTexture(
 )
 
 object AvatarAppearanceResolver {
-    private fun isUnresolvedBakeReference(id: UUID): Boolean =
-        AvatarTextureSlots.isUnsetTexture(id) || AvatarTextureSlots.isBomSentinel(id)
+    private fun isUnresolvedBakeReference(id: UUID): Boolean = AvatarTextureSlots.isUnsetTexture(id) || AvatarTextureSlots.isBomSentinel(id)
 
     private fun isUsableBake(id: UUID): Boolean = !isUnresolvedBakeReference(id) && id != FaceAppearance.BLANK_ID
 
