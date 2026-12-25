@@ -2199,7 +2199,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_empty_transactions">Selecione uma transação para inspecionar o recibo e ações.</string>
     <string name="split_detail_inventory_rename_failed">Não foi possível renomear \"%1$s\"</string>
     <string name="split_detail_inventory_renamed_notice">Renomeado para \"%1$s\"</string>
-    <string name="split_detail_inventory_restore_failed">Não foi possível restaurar \"%1$s\"</string>
     <string name="split_detail_inventory_restored_notice">\"%1$s\" restaurado</string>
     <string name="split_detail_inventory_rez_failed">Não foi possível materializar \"%1$s\"</string>
     <string name="split_detail_inventory_rezzed_notice">\"%1$s\" materializado</string>

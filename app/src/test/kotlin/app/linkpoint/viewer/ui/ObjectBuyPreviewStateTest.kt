@@ -74,6 +74,7 @@ class ObjectBuyPreviewStateTest {
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun awaitFreshTaskInventoryStateIgnoresStaleCachedLoadedAndSurfacesFailuresImmediately() = runTest {
         val targetId = UUID.fromString("11111111-1111-4111-8111-111111111111")
         val staleItem = sampleItem("Stale Old Shirt")
