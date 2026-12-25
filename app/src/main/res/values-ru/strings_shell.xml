@@ -432,6 +432,8 @@
     <string name="more_outfits_subtitle">Образы, аксессуары и фигура</string>
     <string name="more_parcel_label">Земля и управление участком</string>
     <string name="more_parcel_subtitle">Сведения об участке, медиа и права доступа</string>
+    <string name="more_performance_deck_label">Пульт выступления</string>
+    <string name="more_performance_deck_subtitle">Анонсы DJ, банка чаевых, реплики ведущего и поток площадки</string>
     <string name="more_report_abuse_label">Пожаловаться на нарушение</string>
     <string name="more_report_abuse_subtitle">Сообщить о домогательствах, грифинге и нарушении правил</string>
     <string name="more_section_social_and_grid">Общение и грид</string>

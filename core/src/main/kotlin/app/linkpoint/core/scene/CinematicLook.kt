@@ -361,11 +361,6 @@ object CinematicLook {
             fallbackReason = LiveSplitWipeFallbackReason.STEREO_PREVIEW,
         )
 
-        deviceTier == DeviceTier.CONSTRAINED -> LiveSplitWipeAvailability(
-            available = false,
-            fallbackReason = LiveSplitWipeFallbackReason.CONSTRAINED_DEVICE,
-        )
-
         !isFilamentBackend && !isGles3PostProcessSupported -> LiveSplitWipeAvailability(
             available = false,
             fallbackReason = LiveSplitWipeFallbackReason.GLES_BACKEND,
@@ -374,6 +369,11 @@ object CinematicLook {
         !postProcessingSupported -> LiveSplitWipeAvailability(
             available = false,
             fallbackReason = LiveSplitWipeFallbackReason.POST_PROCESSING_UNSUPPORTED,
+        )
+
+        deviceTier == DeviceTier.CONSTRAINED -> LiveSplitWipeAvailability(
+            available = false,
+            fallbackReason = LiveSplitWipeFallbackReason.CONSTRAINED_DEVICE,
         )
 
         gpuOverloadedOrConserve -> LiveSplitWipeAvailability(

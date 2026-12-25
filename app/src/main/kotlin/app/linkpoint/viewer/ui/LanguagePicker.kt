@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import java.util.Locale
 
 /**
  * Reusable searchable language picker rendered inside a [ThemedBottomSheet], shared between
@@ -73,16 +74,20 @@ fun LanguagePickerSheet(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
+    val activeLocale = remember(configuration) {
+        configuration.locales.get(0) ?: Locale.getDefault()
+    }
     val systemLocale = remember(context, configuration) {
         AppLocaleController.resolveSystemLocale(context)
     }
     val systemDefaultLabel = stringResource(R.string.settings_language_system_default)
     val systemNativeName = remember(systemLocale) { AppLanguages.systemDefaultNativeName(systemLocale) }
-    val (showSystemDefault, filteredLanguages) = remember(query, systemDefaultLabel, systemLocale) {
+    val (showSystemDefault, filteredLanguages) = remember(query, systemDefaultLabel, systemLocale, activeLocale) {
         AppLanguages.filter(
             query = query,
             systemDefaultLabel = systemDefaultLabel,
             systemLocale = systemLocale,
+            displayLocale = activeLocale,
         )
     }
 
@@ -199,7 +204,7 @@ fun LanguagePickerSheet(
                 ) { language ->
                     LanguagePickerRow(
                         primaryLabel = language.nativeName,
-                        secondaryLabel = null,
+                        secondaryLabel = language.localizedSubtitle(activeLocale),
                         selected = selectedTag.equals(language.tag, ignoreCase = true),
                         onClick = {
                             host.setAppLanguage(language.tag)

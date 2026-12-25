@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1557,7 +1555,7 @@ internal fun WorldRadialPieMenuContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Icon(
-                        imageVector = Icons.Filled.ExpandMore,
+                        imageVector = LinkpointIcons.Nav.ChevronDown,
                         contentDescription = null,
                         tint = pillColors.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
