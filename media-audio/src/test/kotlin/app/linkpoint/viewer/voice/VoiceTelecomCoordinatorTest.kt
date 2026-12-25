@@ -278,7 +278,8 @@ class VoiceTelecomCoordinatorTest {
 
         assertEquals(1, bridge.requests.size)
         assertEquals(CallAttributesCompat.DIRECTION_INCOMING, bridge.requests.single().direction)
-        assertEquals("Alice Resident", bridge.requests.single().displayName)
+        assertEquals("Voice call", bridge.requests.single().displayName)
+        assertEquals("Alice Resident", coordinator.activeCallDisplayName.value)
         assertEquals(listOf(true), ownership)
 
         // Headset / Android Auto answers the incoming call.
@@ -1559,7 +1560,7 @@ class VoiceTelecomCoordinatorTest {
         advanceUntilIdle()
 
         assertEquals(1, bridge.requests.size)
-        assertEquals("Voz espacial · Alpha Island", bridge.requests.single().displayName)
+        assertEquals("Voz espacial", bridge.requests.single().displayName)
         assertEquals("Voz espacial · Alpha Island", coordinator.activeCallDisplayName.value)
 
         currentStrings = VoiceTelecomStrings(
@@ -2095,6 +2096,7 @@ class VoiceTelecomCoordinatorTest {
         advanceUntilIdle()
         assertEquals(1, bridge.requests.size)
         assertEquals("Spatial Voice · Alpha Island", coordinator.activeCallDisplayName.value)
+        assertEquals("Spatial Voice", bridge.requests.single().displayName)
 
         // Toggling Privacy Shield ON mid-call must redact displayName without disconnecting or re-registering.
         policy = NotificationPrivacyPolicy(hideNames = true, hideLocation = true)
@@ -2105,6 +2107,7 @@ class VoiceTelecomCoordinatorTest {
         assertTrue(bridge.handles.single().disconnectCauses.isEmpty())
         assertTrue(coordinator.hasActiveTelecomCall.value)
         assertEquals("Spatial Voice", coordinator.activeCallDisplayName.value)
+        assertEquals("Spatial Voice", bridge.requests.single().displayName)
 
         // Toggling Privacy Shield OFF mid-call restores displayName without interrupting the active call.
         policy = NotificationPrivacyPolicy.UNRESTRICTED
@@ -2115,6 +2118,7 @@ class VoiceTelecomCoordinatorTest {
         assertTrue(bridge.handles.single().disconnectCauses.isEmpty())
         assertTrue(coordinator.hasActiveTelecomCall.value)
         assertEquals("Spatial Voice · Alpha Island", coordinator.activeCallDisplayName.value)
+        assertEquals("Spatial Voice", bridge.requests.single().displayName)
 
         coordinator.close()
         advanceUntilIdle()

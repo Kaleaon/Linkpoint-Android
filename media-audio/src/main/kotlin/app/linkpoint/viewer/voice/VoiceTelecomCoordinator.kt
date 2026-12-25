@@ -719,9 +719,18 @@ class VoiceTelecomCoordinator internal constructor(
             lastReportedMute = null
         }
 
+        // Core-Telecom publishes CallAttributesCompat to external surfaces at addCall time.
+        // An already registered call cannot replace those attributes when privacy changes.
+        // Keep raw caller/region labels in the app-only state, never in the OS registration.
+        val externalStrings = stringsProvider()
+        val externalDisplayName = if (isSpatial) {
+            externalStrings.defaultSpatialLabel.trim().ifEmpty { externalStrings.defaultCallLabel.trim() }
+        } else {
+            externalStrings.defaultCallLabel.trim()
+        }.ifEmpty { "Voice call" }
         val request = TelecomCallRequest(
             callId = callId,
-            displayName = displayName,
+            displayName = externalDisplayName,
             addressUri = buildTelecomAddressUri(callId),
             direction = direction,
             isSpatial = isSpatial,
