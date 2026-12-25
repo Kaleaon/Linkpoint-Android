@@ -412,6 +412,8 @@
     <string name="more_outfits_subtitle">Outfits, Anhänge &amp; Form</string>
     <string name="more_parcel_label">Land- und Paketadministrator</string>
     <string name="more_parcel_subtitle">Paket-Infos, Medien &amp; Access Tools</string>
+    <string name="more_performance_deck_label">Performance-Deck</string>
+    <string name="more_performance_deck_subtitle">DJ-Ansager, Trinkgeldglas, Host-Cues &amp; Club-Stream</string>
     <string name="more_report_abuse_label">Missbrauch melden</string>
     <string name="more_report_abuse_subtitle">Melden Sie Belästigung, Trauer und TOS-Verstöße</string>
     <string name="more_section_social_and_grid">Soziales und Grid</string>

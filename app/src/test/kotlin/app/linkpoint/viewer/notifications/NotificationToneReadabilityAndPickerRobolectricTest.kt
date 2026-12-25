@@ -10,10 +10,12 @@ import android.content.Intent
 import android.content.pm.ProviderInfo
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResult
@@ -92,15 +94,23 @@ class NotificationToneReadabilityAndPickerRobolectricTest {
 
     private fun registerProvider(
         authority: String,
+        queryHandler: (Uri) -> Cursor? = { null },
+        typeHandler: (Uri) -> String? = { "audio/ogg" },
         openFileHandler: (Uri) -> AssetFileDescriptor?,
     ) {
-        val provider = TestToneContentProvider(openFileHandler)
+        val provider = TestToneContentProvider(openFileHandler, queryHandler, typeHandler)
         provider.attachInfo(app, ProviderInfo().apply { this.authority = authority })
         ShadowContentResolver.registerProviderInternal(authority, provider)
     }
 
+    private fun titleCursor(title: String): Cursor = MatrixCursor(arrayOf(MediaStore.Audio.Media.TITLE)).apply {
+        addRow(arrayOf(title))
+    }
+
     private class TestToneContentProvider(
         private val openFileHandler: (Uri) -> AssetFileDescriptor?,
+        private val queryHandler: (Uri) -> Cursor? = { null },
+        private val typeHandler: (Uri) -> String? = { "audio/ogg" },
     ) : ContentProvider() {
         override fun onCreate(): Boolean = true
         override fun query(
@@ -109,9 +119,9 @@ class NotificationToneReadabilityAndPickerRobolectricTest {
             selection: String?,
             selectionArgs: Array<out String>?,
             sortOrder: String?,
-        ): Cursor? = null
+        ): Cursor? = queryHandler(uri)
 
-        override fun getType(uri: Uri): String = "audio/ogg"
+        override fun getType(uri: Uri): String? = typeHandler(uri)
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
@@ -382,6 +392,133 @@ class NotificationToneReadabilityAndPickerRobolectricTest {
         } finally {
             val _ = executor.shutdownNow()
             val _ = backingFile.delete()
+        }
+    }
+
+    @Test
+    fun backgroundAndUpdateResolversPreserveExternalMediaStoreUriOnSecurityException() {
+        val externalUri = "content://media/external/audio/media/101".toUri()
+        val externalPrimaryUri = "content://media/external_primary/audio/media/102".toUri()
+        val deletedMediaStoreUri = "content://media/external/audio/media/404".toUri()
+        val missingMetadataUri = "content://media/external/audio/media/405".toUri()
+        val validUris = setOf(externalUri, externalPrimaryUri)
+
+        registerProvider(
+            authority = MediaStore.AUTHORITY,
+            queryHandler = { uri -> if (uri in validUris) titleCursor("Custom Alert") else null },
+            typeHandler = { uri -> if (uri in validUris) "audio/ogg" else null },
+        ) { uri ->
+            if (uri == deletedMediaStoreUri) {
+                throw FileNotFoundException("deleted media store tone")
+            } else {
+                throw SecurityException("Scoped Storage denies direct open")
+            }
+        }
+
+        val expectedDefault = runCatching {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
+
+        assertEquals(
+            externalUri,
+            AndroidBackgroundNotificationPoster.resolveSoundUri(app, externalUri.toString()),
+        )
+        assertEquals(
+            externalPrimaryUri,
+            UpdateNotifications.resolveNotificationSoundUri(app, externalPrimaryUri.toString()),
+        )
+        assertEquals(
+            expectedDefault,
+            AndroidBackgroundNotificationPoster.resolveSoundUri(app, deletedMediaStoreUri.toString()),
+        )
+        assertEquals(
+            expectedDefault,
+            UpdateNotifications.resolveNotificationSoundUri(app, missingMetadataUri.toString()),
+        )
+    }
+
+    @Test
+    fun notificationAlertsPanelSavesExternalMediaStorePickedUriOnSecurityExceptionWithoutErrorNotice() {
+        val host = createHost("tone_picker_mediastore_test")
+        val pickedMediaStoreUri = "content://media/external/audio/media/202".toUri()
+        val openThreads = CopyOnWriteArrayList<Thread>()
+        registerProvider(
+            authority = MediaStore.AUTHORITY,
+            queryHandler = { uri -> if (uri == pickedMediaStoreUri) titleCursor("User Custom Tone") else null },
+            typeHandler = { uri -> if (uri == pickedMediaStoreUri) "audio/ogg" else null },
+        ) {
+            val _ = openThreads.add(Thread.currentThread())
+            throw SecurityException("Scoped Storage denies direct open without READ_MEDIA_AUDIO")
+        }
+
+        val mainThread = Looper.getMainLooper().thread
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "tone-validation-io-mediastore").apply { isDaemon = true }
+        }
+        val ioDispatcher: CoroutineDispatcher = executor.asCoroutineDispatcher()
+        val pendingRequestCode = AtomicReference<Int?>(null)
+        val testRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                pendingRequestCode.set(requestCode)
+            }
+        }
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = testRegistry
+        }
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.byKey("ink")) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            NotificationAlertsAndTonesPanel(
+                                host = host,
+                                ioDispatcher = ioDispatcher,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val chooseToneNode = composeRule.onNodeWithTag("sound_notif_private_im_choose_tone")
+            val _ = chooseToneNode.performScrollTo()
+            val _ = chooseToneNode.performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                pendingRequestCode.get() != null
+            }
+
+            val requestCode = checkNotNull(pendingRequestCode.get())
+            val resultIntent = Intent().putExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, pickedMediaStoreUri)
+            composeRule.runOnUiThread {
+                val _ = testRegistry.dispatchResult(
+                    requestCode,
+                    ActivityResult(Activity.RESULT_OK, resultIntent),
+                )
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM] == pickedMediaStoreUri.toString()
+            }
+            runBlocking { host.awaitPendingToneRotations() }
+
+            assertTrue(openThreads.isNotEmpty())
+            assertTrue("All stream checks must run off main thread: $openThreads", openThreads.all { it !== mainThread })
+            assertTrue(
+                "Expected picker readability check on ioDispatcher thread: $openThreads",
+                openThreads.any { it.name == "tone-validation-io-mediastore" },
+            )
+            assertEquals(
+                pickedMediaStoreUri.toString(),
+                host.prefs.notificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId),
+            )
+            composeRule.onNodeWithTag("sound_notif_unreadable_tone_notice").assertDoesNotExist()
+        } finally {
+            val _ = executor.shutdownNow()
         }
     }
 }
