@@ -72,6 +72,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.file.Files
@@ -720,6 +721,7 @@ class OfflineBuildStudioComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("offline_build_collada_dialog").assertIsDisplayed()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
             composeRule.onAllNodesWithTag("offline_build_collada_face_warning").fetchSemanticsNodes().isNotEmpty()
         }
         val _ = composeRule.onNodeWithTag("offline_build_collada_face_warning").assertIsDisplayed()
@@ -1514,7 +1516,9 @@ class OfflineBuildStudioComposeRobolectricTest {
                     OfflineBuildStudioScreen(controller = controller)
                 }
             }
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 15_000L) {
+                ShadowLooper.idleMainLooper()
                 controller.persistenceState.value.isInitialized
             }
             assertTrue(controller.persistenceState.value.showRecoveryBanner)
@@ -1526,6 +1530,7 @@ class OfflineBuildStudioComposeRobolectricTest {
             val _ = recoverButton.performClick()
             composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertDoesNotExist()
             composeRule.waitUntil(timeoutMillis = 5_000L) {
+                ShadowLooper.idleMainLooper()
                 composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
             }
             assertFalse(controller.persistenceState.value.hasUnsavedChanges)
@@ -1567,7 +1572,9 @@ class OfflineBuildStudioComposeRobolectricTest {
                     OfflineBuildStudioScreen(controller = controller)
                 }
             }
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 15_000L) {
+                ShadowLooper.idleMainLooper()
                 controller.persistenceState.value.isInitialized
             }
             composeRule.runOnUiThread {
@@ -1594,6 +1601,7 @@ class OfflineBuildStudioComposeRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_confirm").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000L) {
+                ShadowLooper.idleMainLooper()
                 composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue(controller.state.primsSnapshot().isEmpty())

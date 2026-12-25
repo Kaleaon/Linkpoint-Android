@@ -113,6 +113,9 @@ data class BoxUnpackMessages(
     val wearFailed: (boxName: String) -> UiText = { boxName ->
         UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_COPY_WEAR_FAILED), boxName)
     },
+    val unpackedItemFallback: () -> String = { "Unpacked Item" },
+    val unpackedObjectFallback: () -> String = { "Unpacked Object" },
+    val itemFallback: () -> String = { "Item" },
 )
 
 /**
@@ -172,7 +175,7 @@ class BoxUnpackCoordinator(
         item: InventoryItem,
         alsoTryOn: Boolean = false,
     ) {
-        val boxName = item.name.ifBlank { "Unpacked Item" }
+        val boxName = item.name.ifBlank { messages.unpackedItemFallback() }
         launchSingleFlight(
             itemName = boxName,
             initialStepLabel = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_REZZING_BOX)),
@@ -196,7 +199,7 @@ class BoxUnpackCoordinator(
         val objId = obj.fullId
         val boxName = displayName?.takeIf { it.isNotBlank() }
             ?: objId?.let { gateway.objectProperties()[it]?.name }?.takeIf { it.isNotBlank() }
-            ?: "Unpacked Object"
+            ?: messages.unpackedObjectFallback()
         launchSingleFlight(
             itemName = boxName,
             initialStepLabel = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_READING_NAMED_BOX_CONTENTS), boxName),
@@ -216,7 +219,7 @@ class BoxUnpackCoordinator(
         destFolderId: UUID,
     ): TaskItemCopyResult {
         check(gateway.isConnected()) { "Not connected to simulator" }
-        val itemName = item.name.ifBlank { "Item" }
+        val itemName = item.name.ifBlank { messages.itemFallback() }
         val objId = obj.fullId
             ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }?.fullId
         val objectProperties = objId?.let { gateway.objectProperties()[it] }

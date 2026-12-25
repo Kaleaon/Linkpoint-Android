@@ -246,6 +246,7 @@ internal fun CalendarScreen(
                         selected = selectedTabIndex == 1,
                         onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "watchdog") },
                         label = stringResource(R.string.calendar_tab_land_watchdog),
+                        compactLabel = stringResource(R.string.calendar_tab_land_watchdog_short),
                         modifier = Modifier.testTag("calendar_tab_watchdog"),
                     )
                 }

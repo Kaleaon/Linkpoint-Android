@@ -3428,14 +3428,14 @@ class AccessibleControlsTest {
         val snapshotFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
             .readText()
             .substringAfter("fun SnapshotPreviewSheet(")
-        assertTrue("SnapshotPreviewSheet must use ThemedBottomSheet", snapshotFn.contains("ThemedBottomSheet("))
-        assertTrue("SnapshotPreviewSheet must pass pane title into ThemedBottomSheet", snapshotFn.contains("paneTitleText = sheetTitle"))
-        assertTrue("SnapshotPreviewSheet must pass canDismiss into ThemedBottomSheet", snapshotFn.contains("canDismiss = canDismiss"))
-        assertTrue("SnapshotPreviewSheet must route dismissal through dismissSheet", snapshotFn.contains("onDismissRequest = dismissSheet"))
+        assertTrue("SnapshotPreviewSheet must use ThemedBottomSheet", "ThemedBottomSheet(" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must pass pane title into ThemedBottomSheet", "paneTitleText = sheetTitle" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must pass canDismiss into ThemedBottomSheet", "canDismiss = canDismiss" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must route dismissal through dismissSheet", "onDismissRequest = dismissSheet" in snapshotFn)
         assertTrue(
             "SnapshotPreviewSheet must delegate header focus into ThemedBottomSheet",
-            snapshotFn.contains("delegateHeaderFocus = true") &&
-                snapshotFn.contains("headerFocusRequester = headerFocusRequester"),
+            "delegateHeaderFocus = true" in snapshotFn &&
+                "headerFocusRequester = headerFocusRequester" in snapshotFn,
         )
         assertTrue("SnapshotPreviewSheet heading must use linkpointFocusableHeader", snapshotFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
         assertFalse("SnapshotPreviewSheet must not attach indication = null to a focusable scrim", snapshotFn.contains("indication = null"))
@@ -3447,13 +3447,13 @@ class AccessibleControlsTest {
             .readText()
         assertTrue(
             "ThemedBottomSheet must apply accessibleOverlayPane(paneTitleText)",
-            themedSheetSrc.contains("Modifier.accessibleOverlayPane(paneTitleText)"),
+            "Modifier.accessibleOverlayPane(paneTitleText)" in themedSheetSrc,
         )
         val themedSheetImpl = themedSheetSrc.substringAfter("private fun ThemedBottomSheetImpl(")
         assertTrue(
             "ThemedBottomSheet must handle Escape via onPreviewKeyEvent",
-            themedSheetImpl.contains(".onPreviewKeyEvent") &&
-                themedSheetImpl.contains("shouldDismissOverlayOnKeyEvent("),
+            ".onPreviewKeyEvent" in themedSheetImpl &&
+                "shouldDismissOverlayOnKeyEvent(" in themedSheetImpl,
         )
     }
 

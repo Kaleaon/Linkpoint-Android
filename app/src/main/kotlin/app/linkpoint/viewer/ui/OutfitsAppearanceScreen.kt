@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
@@ -625,6 +627,8 @@ private fun OutfitsHeroHeaderSection(
                     host.session.scene.wornHudCandidates(it.localId)
             }.orEmpty()
         }
+    val ctx = LocalContext.current
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val wornAttachments =
         remember(
             outfitsSnapshot.cofItems,
@@ -636,6 +640,7 @@ private fun OutfitsHeroHeaderSection(
             meObj,
             attachmentFallbackLabel,
             selfAttachmentRevision,
+            activeLocaleTags,
         ) {
             mergeWornAttachments(
                 cofItems = outfitsSnapshot.cofItems,
@@ -648,6 +653,8 @@ private fun OutfitsHeroHeaderSection(
                 attachmentFallbackLabel = attachmentFallbackLabel,
                 isWearableItem = host.session::isWearableItem,
                 resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
+                pointFallbackNameFormatter = { ptLabel -> ctx.getString(R.string.world_attachment_point_fallback, ptLabel) },
             )
         }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
@@ -1264,6 +1271,7 @@ private fun OutfitsWornSubView(
                     host.session.scene.wornHudCandidates(it.localId)
             }.orEmpty()
         }
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val wornAttachments =
         remember(
             wornItems,
@@ -1275,6 +1283,7 @@ private fun OutfitsWornSubView(
             meObj,
             attachmentFallbackLabel,
             selfAttachmentRevision,
+            activeLocaleTags,
         ) {
             mergeWornAttachments(
                 cofItems = wornItems,
@@ -1287,6 +1296,8 @@ private fun OutfitsWornSubView(
                 attachmentFallbackLabel = attachmentFallbackLabel,
                 isWearableItem = host.session::isWearableItem,
                 resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
+                pointFallbackNameFormatter = { ptLabel -> ctx.getString(R.string.world_attachment_point_fallback, ptLabel) },
             )
         }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
@@ -1303,6 +1314,7 @@ private fun OutfitsWornSubView(
             meObj,
             sortWornByArc,
             selfComplexity,
+            activeLocaleTags,
         ) {
             val filtered = filterMergedWornAttachments(wornAttachments, searchQuery) { entry ->
                 resolveMergedWornAttachmentLabel(
@@ -1311,6 +1323,7 @@ private fun OutfitsWornSubView(
                     fallback = attachmentFallbackLabel,
                     resolveTrackedPointId = host.session::resolveAttachmentPointId,
                     ownerLocalId = meObj?.localId,
+                    pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
                 )
             }
             if (sortWornByArc) {
@@ -1573,16 +1586,33 @@ private fun OutfitsWornSubView(
                     wornGroups.attachmentsAndHuds.forEach { entry ->
                         val fallbackLabel = attachmentFallbackLabel
                         val resolvedSlotLabel =
-                            remember(entry, fallbackLabel, selfAttachmentRevision, meObj) {
+                            remember(entry, fallbackLabel, selfAttachmentRevision, meObj, activeLocaleTags) {
                                 resolveMergedWornAttachmentLabel(
                                     entry = entry,
                                     scene = host.session.scene,
                                     fallback = fallbackLabel,
                                     resolveTrackedPointId = host.session::resolveAttachmentPointId,
                                     ownerLocalId = meObj?.localId,
+                                    pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
                                 )
                             }
-                        val resolvedPointName = if (resolvedSlotLabel != fallbackLabel) resolvedSlotLabel.lowercase() else ""
+                        val resolvedPointId =
+                            remember(entry, selfAttachmentRevision, meObj) {
+                                resolveWornAttachmentPointId(
+                                    entry = entry,
+                                    scene = host.session.scene,
+                                    resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                                    ownerLocalId = meObj?.localId,
+                                )
+                            }
+                        val resolvedPointName =
+                            remember(resolvedPointId) {
+                                if (resolvedPointId > 0) {
+                                    AttachmentPoints.ALL.firstOrNull { it.first == resolvedPointId }?.second?.lowercase().orEmpty()
+                                } else {
+                                    ""
+                                }
+                            }
                         val matchedComplexity = remember(entry, selfComplexity) {
                             matchAttachmentComplexity(entry, selfComplexity)
                         }
@@ -1731,16 +1761,31 @@ private fun OutfitsWornSubView(
         wornAttachments.firstOrNull { it.key == key }
     }
     if (activeSheetAttachment != null) {
-        val sheetSlotLabel = remember(activeSheetAttachment, attachmentFallbackLabel, selfAttachmentRevision, meObj) {
+        val sheetSlotLabel = remember(activeSheetAttachment, attachmentFallbackLabel, selfAttachmentRevision, meObj, activeLocaleTags) {
             resolveMergedWornAttachmentLabel(
                 entry = activeSheetAttachment,
                 scene = host.session.scene,
                 fallback = attachmentFallbackLabel,
                 resolveTrackedPointId = host.session::resolveAttachmentPointId,
                 ownerLocalId = meObj?.localId,
+                pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
             )
         }
-        val sheetPointName = if (sheetSlotLabel != attachmentFallbackLabel) sheetSlotLabel.lowercase() else ""
+        val sheetPointId = remember(activeSheetAttachment, selfAttachmentRevision, meObj) {
+            resolveWornAttachmentPointId(
+                entry = activeSheetAttachment,
+                scene = host.session.scene,
+                resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                ownerLocalId = meObj?.localId,
+            )
+        }
+        val sheetPointName = remember(sheetPointId) {
+            if (sheetPointId > 0) {
+                AttachmentPoints.ALL.firstOrNull { it.first == sheetPointId }?.second?.lowercase().orEmpty()
+            } else {
+                ""
+            }
+        }
         val liveLocalId = remember(activeSheetAttachment, selfAttachmentRevision, meObj) {
             resolveLiveWornAttachmentLocalId(
                 entry = activeSheetAttachment,

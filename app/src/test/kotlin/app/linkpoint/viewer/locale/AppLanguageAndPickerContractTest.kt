@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.locale
 
 import android.content.SharedPreferences
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.LoginFormDraft
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
@@ -121,6 +122,78 @@ class AppLanguageAndPickerContractTest {
         val (noneSystem, noneLangs) = AppLanguages.filter("klingon", "System default", Locale.US)
         assertFalse(noneSystem)
         assertTrue(noneLangs.isEmpty())
+    }
+
+    @Test
+    fun filterCollatesByLocaleAndMatchesLocalizedDisplayNames() {
+        val locales = listOf(Locale.ENGLISH, Locale.FRENCH, Locale.GERMAN, Locale.JAPANESE)
+        for (locale in locales) {
+            val (showSystem, sorted) = AppLanguages.filter(
+                query = "",
+                systemDefaultLabel = "System default",
+                systemLocale = Locale.US,
+                displayLocale = locale,
+            )
+            assertTrue(showSystem)
+            assertEquals(AppLanguages.ALL.size, sorted.size)
+            val collator = LocaleCollation.stringComparator(locale)
+            val expectedOrder = AppLanguages.ALL.sortedWith(
+                Comparator { a, b ->
+                    val cmp = collator.compare(a.localizedDisplayName(locale), b.localizedDisplayName(locale))
+                    if (cmp != 0) cmp else a.tag.compareTo(b.tag)
+                },
+            )
+            assertEquals("Languages must be collated with LocaleCollation for $locale", expectedOrder, sorted)
+        }
+
+        // Verify collation actually adapts to the active UI locale (e.g. German is "Allemand" first in French,
+        // whereas Arabic is first in English).
+        val (_, englishOrder) = AppLanguages.filter("", "System default", Locale.US, Locale.ENGLISH)
+        val (_, frenchOrder) = AppLanguages.filter("", "System default", Locale.US, Locale.FRENCH)
+        assertEquals("ar", englishOrder.first().tag)
+        assertEquals("de", frenchOrder.first().tag)
+        assertEquals("en", AppLanguages.ALL.first().tag)
+
+        // Verify search matches localized display names in the active UI locale.
+        val (_, frGerman) = AppLanguages.filter("Allemand", "Par défaut", Locale.FRANCE, Locale.FRENCH)
+        assertEquals(listOf("de"), frGerman.map { it.tag })
+
+        val (_, deSpanish) = AppLanguages.filter("Spanisch", "Systemstandard", Locale.GERMANY, Locale.GERMAN)
+        assertEquals(listOf("es"), deSpanish.map { it.tag })
+
+        val (_, jaFrench) = AppLanguages.filter("フランス語", "システムのデフォルト", Locale.JAPAN, Locale.JAPANESE)
+        assertEquals(listOf("fr"), jaFrench.map { it.tag })
+    }
+
+    @Test
+    fun localizedSubtitleDeduplicatesMatchingNativeNamesAndFallsBackSafely() {
+        val english = AppLanguages.byTag("en")!!
+        val german = AppLanguages.byTag("de")!!
+        val portuguese = AppLanguages.byTag("pt-BR")!!
+        val japanese = AppLanguages.byTag("ja")!!
+
+        // Subtitle is omitted when localized name matches nativeName case-insensitively.
+        assertNull(english.localizedSubtitle(Locale.ENGLISH))
+        assertNull(german.localizedSubtitle(Locale.GERMAN))
+        assertNull(portuguese.localizedSubtitle(Locale.forLanguageTag("pt-BR")))
+        assertNull(japanese.localizedSubtitle(Locale.JAPANESE))
+
+        // Subtitle is shown when localized name differs from nativeName.
+        assertEquals("German", german.localizedSubtitle(Locale.ENGLISH))
+        assertEquals("Allemand", german.localizedSubtitle(Locale.FRENCH))
+        assertEquals("Englisch", english.localizedSubtitle(Locale.GERMAN))
+        assertEquals("Portuguese", portuguese.localizedSubtitle(Locale.ENGLISH))
+        assertEquals("Japanese", japanese.localizedSubtitle(Locale.ENGLISH))
+
+        // Unknown/unresolvable tags fall back safely to nativeName and omit duplicate subtitle.
+        val unknown = AppLanguage(
+            tag = "xx-UNKNOWN",
+            shortCode = "XX",
+            nativeName = "CustomAutonym",
+            searchKeywords = listOf("CustomAutonym"),
+        )
+        assertEquals("CustomAutonym", unknown.localizedDisplayName(Locale.ENGLISH))
+        assertNull(unknown.localizedSubtitle(Locale.ENGLISH))
     }
 
     @Test
@@ -297,6 +370,8 @@ class AppLanguageAndPickerContractTest {
         assertFalse(pickerSrc.contains("configuration.locales.isEmpty"))
         assertTrue(pickerSrc.contains("remember(systemLocale) { AppLanguages.systemDefaultNativeName(systemLocale) }"))
         assertTrue(pickerSrc.contains("systemLocale = systemLocale"))
+        assertTrue(pickerSrc.contains("displayLocale = activeLocale"))
+        assertTrue(pickerSrc.contains("secondaryLabel = language.localizedSubtitle(activeLocale)"))
 
         val moreSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt") +
             "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")

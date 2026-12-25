@@ -30,6 +30,7 @@ fun resolveWornAttachmentLabel(
     fallback: String,
     resolveTrackedPointId: ((UUID) -> Int?)? = null,
     ownerLocalId: Long? = null,
+    pointLabelResolver: (Int) -> String = { pt -> AttachmentPoints.ALL.firstOrNull { it.first == pt }?.second ?: "Point $pt" },
 ): String {
     val targetId = item.assetId ?: item.id
     val liveObj =
@@ -40,7 +41,7 @@ fun resolveWornAttachmentLabel(
             ?: resolveTrackedPointId?.invoke(targetId)?.takeIf { it > 0 }
             ?: (if (item.id != targetId) resolveTrackedPointId?.invoke(item.id)?.takeIf { it > 0 } else null)
             ?: 0
-    return if (pt > 0) AttachmentPoints.nameOf(pt) else fallback
+    return if (pt > 0) pointLabelResolver(pt) else fallback
 }
 
 data class MergedWornAttachment(
@@ -135,6 +136,8 @@ fun mergeWornAttachments(
     attachmentFallbackLabel: String = "Attachment",
     isWearableItem: (InventoryItem, InventoryState) -> Boolean = { _, _ -> false },
     resolveTrackedPointId: ((UUID) -> Int?)? = null,
+    pointLabelResolver: (Int) -> String = { pt -> AttachmentPoints.ALL.firstOrNull { it.first == pt }?.second ?: "Point $pt" },
+    pointFallbackNameFormatter: (String) -> String = { ptLabel -> "$ptLabel $attachmentFallbackLabel" },
 ): List<MergedWornAttachment> {
     val sceneRoots =
         if (selfLocalId != null) {
@@ -258,7 +261,7 @@ fun mergeWornAttachments(
                 matchedScene?.fullId?.let { objectProperties[it]?.name }?.takeIf { it.isNotBlank() }
             val displayName =
                 propName
-                    ?: if (pt > 0) "${AttachmentPoints.nameOf(pt)} $attachmentFallbackLabel" else attachmentFallbackLabel
+                    ?: if (pt > 0) pointFallbackNameFormatter(pointLabelResolver(pt)) else attachmentFallbackLabel
             val _ = out.add(
                 MergedWornAttachment(
                     key = "worn_$attachmentId",
@@ -321,7 +324,7 @@ fun mergeWornAttachments(
         val propName = obj.fullId?.let { objectProperties[it]?.name }?.takeIf { it.isNotBlank() }
         val displayName =
             propName
-                ?: if (pt > 0) "${AttachmentPoints.nameOf(pt)} $attachmentFallbackLabel" else attachmentFallbackLabel
+                ?: if (pt > 0) pointFallbackNameFormatter(pointLabelResolver(pt)) else attachmentFallbackLabel
         val _ = out.add(
             MergedWornAttachment(
                 key = "worn_scene_${obj.localId}",
@@ -345,6 +348,7 @@ fun resolveMergedWornAttachmentLabel(
     fallback: String,
     resolveTrackedPointId: ((UUID) -> Int?)? = null,
     ownerLocalId: Long? = null,
+    pointLabelResolver: (Int) -> String = { pt -> AttachmentPoints.ALL.firstOrNull { it.first == pt }?.second ?: "Point $pt" },
 ): String {
     if (entry.inventoryItem != null) {
         return resolveWornAttachmentLabel(
@@ -353,6 +357,7 @@ fun resolveMergedWornAttachmentLabel(
             fallback = fallback,
             resolveTrackedPointId = resolveTrackedPointId,
             ownerLocalId = ownerLocalId,
+            pointLabelResolver = pointLabelResolver,
         )
     }
     val pt =
@@ -362,7 +367,7 @@ fun resolveMergedWornAttachmentLabel(
                     ?: resolveTrackedPointId?.invoke(id)?.takeIf { it > 0 }
             }
             ?: 0
-    return if (pt > 0) AttachmentPoints.nameOf(pt) else fallback
+    return if (pt > 0) pointLabelResolver(pt) else fallback
 }
 
 fun filterMergedWornAttachments(

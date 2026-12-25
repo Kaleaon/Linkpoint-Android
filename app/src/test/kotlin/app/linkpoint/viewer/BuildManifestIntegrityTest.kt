@@ -1580,6 +1580,23 @@ class BuildManifestIntegrityTest {
     }
 
     @Test
+    fun coreUnitTestTimeoutDefaultsToFifteenMinutesAndSupportsGradlePropertyOverride() {
+        val root = repoRoot()
+        val coreBuild = stripGradleComments(Files.readString(File(root, "core/build.gradle.kts").toPath()))
+        val testConfigHelpers = buildLogicSource(root, "TestConfigHelpers.kt")
+        assertTrue(
+            "core/build.gradle.kts must support -Plinkpoint.unitTestTimeoutMinutes override via build-logic",
+            Regex("""resolveConfiguredUnitTestTimeoutMinutes\(""").find(coreBuild) != null &&
+                Regex("""providers\.gradleProperty\("linkpoint\.unitTestTimeoutMinutes"\)""").find(testConfigHelpers) != null,
+        )
+        assertTrue(
+            "core/build.gradle.kts must default unit test timeout to 15 minutes",
+            Regex("""resolveConfiguredUnitTestTimeoutMinutes\(\s*providers\s*,\s*defaultMinutes\s*=\s*15L\s*\)""").find(coreBuild) != null &&
+                Regex("""timeout\.set\(Duration\.ofMinutes\(coreUnitTestTimeoutMinutes\)\)""").find(coreBuild) != null,
+        )
+    }
+
+    @Test
     fun worldAndMediaAudioOmitUnusedSerializationPlugin() {
         val root = repoRoot()
         val serializablePattern = Regex("""@Serializable\b""")

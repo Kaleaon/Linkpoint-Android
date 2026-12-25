@@ -783,6 +783,19 @@ enum class ViewerHostStringKey(
     QS_TILE_POCKET_MODE_LABEL("Pocket 3D-Off"),
     QS_TILE_POCKET_MODE_OFF("3D Active"),
     QS_TILE_POCKET_MODE_ON("3D Off"),
+    ENUM_LOCAL_CHAT_RANGE_SAY_PLACEHOLDER("Say in local chat…"),
+    ENUM_LOCAL_CHAT_RANGE_SAY_SHORT_LABEL("Say"),
+    ENUM_LOCAL_CHAT_RANGE_SHOUT_PLACEHOLDER("Shout in local chat…"),
+    ENUM_LOCAL_CHAT_RANGE_SHOUT_SHORT_LABEL("Shout"),
+    ENUM_LOCAL_CHAT_RANGE_WHISPER_PLACEHOLDER("Whisper in local chat…"),
+    ENUM_LOCAL_CHAT_RANGE_WHISPER_SHORT_LABEL("Whisper"),
+    NOTECARD_ASSET_TYPE_ITEM("Item"),
+    OFFLINE_HUB_INVENTORY_TYPE_OUTFIT("Outfit"),
+    ROLEPLAY_PERSONA_SWITCH_DONE("Switched to persona %1\$s"),
+    ROLEPLAY_PERSONA_SWITCH_PARTIAL("Switched to %1\$s with warnings: %2\$s"),
+    SHORTCUT_FALLBACK_FAVORITE_LANDMARK("Favorite Landmark"),
+    UNPACK_FALLBACK_ITEM("Unpacked Item"),
+    UNPACK_FALLBACK_OBJECT("Unpacked Object"),
 }
 
 enum class ViewerHostPluralKey(

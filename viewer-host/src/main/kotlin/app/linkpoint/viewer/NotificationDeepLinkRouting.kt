@@ -20,6 +20,9 @@ fun applyNotificationDeepLink(
     openConferenceChat: (sessionId: UUID, label: String) -> Unit = { _, _ -> openChatTab(1) },
     openMcpControlCenter: () -> Unit = {},
     openAltMonitor: () -> Unit = {},
+    residentFallback: String = "Resident",
+    conferenceFallback: String = "Conference",
+    groupFallback: String = "Group",
 ) {
     when (deepLink.destination) {
         NotificationDestination.PRIVATE_IM -> {
@@ -27,7 +30,7 @@ fun applyNotificationDeepLink(
             if (targetId != null) {
                 val label = deepLink.displayName?.takeIf { it.isNotBlank() }
                     ?: knownName(targetId)
-                    ?: "Resident"
+                    ?: residentFallback
                 openPrivateIm(targetId, label)
             } else {
                 openChatTab(1)
@@ -39,7 +42,7 @@ fun applyNotificationDeepLink(
             if (confId != null) {
                 val label = deepLink.displayName?.takeIf { it.isNotBlank() }
                     ?: knownConferenceName(confId)
-                    ?: "Conference"
+                    ?: conferenceFallback
                 openConferenceChat(confId, label)
             } else {
                 openChatTab(1)
@@ -51,7 +54,7 @@ fun applyNotificationDeepLink(
             if (groupId != null) {
                 val label = deepLink.displayName?.takeIf { it.isNotBlank() }
                     ?: knownGroupName(groupId)
-                    ?: "Group"
+                    ?: groupFallback
                 openGroupChat(groupId, label, deepLink.showNotices)
             } else {
                 openChatTab(2)

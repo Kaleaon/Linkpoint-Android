@@ -784,6 +784,19 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.QS_TILE_POCKET_MODE_LABEL -> R.string.qs_tile_pocket_mode_label
         ViewerHostStringKey.QS_TILE_POCKET_MODE_OFF -> R.string.qs_tile_pocket_mode_off
         ViewerHostStringKey.QS_TILE_POCKET_MODE_ON -> R.string.qs_tile_pocket_mode_on
+        ViewerHostStringKey.ENUM_LOCAL_CHAT_RANGE_SAY_PLACEHOLDER -> R.string.enum_local_chat_range_say_placeholder
+        ViewerHostStringKey.ENUM_LOCAL_CHAT_RANGE_SAY_SHORT_LABEL -> R.string.enum_local_chat_range_say_short_label
+        ViewerHostStringKey.ENUM_LOCAL_CHAT_RANGE_SHOUT_PLACEHOLDER -> R.string.enum_local_chat_range_shout_placeholder
+        ViewerHostStringKey.ENUM_LOCAL_CHAT_RANGE_SHOUT_SHORT_LABEL -> R.string.enum_local_chat_range_shout_short_label
+        ViewerHostStringKey.ENUM_LOCAL_CHAT_RANGE_WHISPER_PLACEHOLDER -> R.string.enum_local_chat_range_whisper_placeholder
+        ViewerHostStringKey.ENUM_LOCAL_CHAT_RANGE_WHISPER_SHORT_LABEL -> R.string.enum_local_chat_range_whisper_short_label
+        ViewerHostStringKey.NOTECARD_ASSET_TYPE_ITEM -> R.string.notecard_asset_type_item
+        ViewerHostStringKey.OFFLINE_HUB_INVENTORY_TYPE_OUTFIT -> R.string.offline_hub_inventory_type_outfit
+        ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_DONE -> R.string.roleplay_persona_switch_done
+        ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_PARTIAL -> R.string.roleplay_persona_switch_partial
+        ViewerHostStringKey.SHORTCUT_FALLBACK_FAVORITE_LANDMARK -> R.string.shortcut_fallback_favorite_landmark
+        ViewerHostStringKey.UNPACK_FALLBACK_ITEM -> R.string.unpack_fallback_item
+        ViewerHostStringKey.UNPACK_FALLBACK_OBJECT -> R.string.unpack_fallback_object
     }
 
     @PluralsRes

@@ -61,6 +61,7 @@ class ViewerHostSettingsBackupController(
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
+        host.compactDensityEnabled.value = prefs.compactDensityEnabled
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar
@@ -76,13 +77,23 @@ class ViewerHostSettingsBackupController(
             showParcelsForSale = prefs.miniMapShowParcelsForSale,
         )
         host.session.setDisplayNameFormat(prefs.displayNameFormat)
+        val previousLanguageTag = host.appLanguageTag.value
+        val previousShareLanguageWithObjects = host._shareLanguageWithObjects.value
         val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
+        val restoredShareLanguageWithObjects = prefs.shareLanguageWithObjects
         host.appLanguageTag.value = restoredLanguageTag
+        host._shareLanguageWithObjects.value = restoredShareLanguageWithObjects
         AppLocaleController.applyAppLocaleAndRefresh(
             context = host.app,
             languageTag = restoredLanguageTag,
             onRefresh = { ctx -> if (!ViewerHostBridge.enqueueLocaleRefresh(ctx)) LocaleRefreshCoordinator.refresh(ctx) },
         )
+        if (
+            restoredLanguageTag != previousLanguageTag ||
+            restoredShareLanguageWithObjects != previousShareLanguageWithObjects
+        ) {
+            host.syncAgentLanguageToSession()
+        }
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
@@ -135,6 +146,7 @@ class ViewerHostSettingsBackupController(
         host.applyRenderMemoryBudget(prefs.vramBudgetMb)
         host.applyMaxTextureDimension(prefs.maxTextureDimension)
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
+        host.avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
         host.alwaysShowFriends.value = prefs.alwaysShowFriends
         val reloadedAvatarOverrides = prefs.loadAvatarOverrideRecords(activeGridScope)
         host.avatarOverrideRecords.value = reloadedAvatarOverrides
@@ -154,6 +166,7 @@ class ViewerHostSettingsBackupController(
         host.pictureInPictureEnabled.value = prefs.pictureInPictureEnabled
         host.showRenderStats.value = prefs.showRenderStats
         host.showLagMeter.value = prefs.showLagMeter
+        host.telemetryVerbosity.value = prefs.telemetryVerbosity
         host.xrIpdMm.value = prefs.xrIpdMm
         host.xrHeadTrackingEnabled.value = prefs.xrHeadTrackingEnabled
         host.savedGraphicsPresets.value = prefs.loadSavedGraphicsPresets()
@@ -230,6 +243,9 @@ class ViewerHostSettingsBackupController(
         // Grids & Navigation
         host.savedAccounts.value = prefs.loadSavedAccounts()
         host.autoReconnect.value = prefs.autoReconnect
+        val restoredBandwidthKbps = prefs.maxBandwidthKbps
+        host.maxBandwidthKbps.value = restoredBandwidthKbps
+        host.session.setMaxBandwidthKbps(restoredBandwidthKbps)
         host.keepWifiOn.value = prefs.keepWifiOn
         host.recentTeleportLocations.value = prefs.loadRecentTeleportLocations(effectiveGridKey)
         host.lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeGridScope)
