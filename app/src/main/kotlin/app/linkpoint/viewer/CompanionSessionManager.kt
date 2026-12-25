@@ -628,14 +628,77 @@ class CompanionSessionManager(
         }
 
         val _ = entry.sessionScope.launch {
+            var lastLiveChatId = Long.MIN_VALUE
+            var historicalPrefixCount = 0
+            var firstHistoricalId = Long.MIN_VALUE
+            var lastHistoricalId = Long.MIN_VALUE
             entry.session.chat.collect { entries ->
-                val newlyArrived = ArrayList<ChatEntry>()
+                if (entries.isEmpty()) {
+                    lastLiveChatId = Long.MIN_VALUE
+                    historicalPrefixCount = 0
+                    firstHistoricalId = Long.MIN_VALUE
+                    lastHistoricalId = Long.MIN_VALUE
+                    return@collect
+                }
+
+                // Identify candidate IMs outside synchronized(lock):
+                // 1. Only scan the historical prefix when it actually changes (initial hydration or re-hydration).
+                var candidates: ArrayList<ChatEntry>? = null
+                if (entries[0].isHistorical) {
+                    val prefixUnchanged = historicalPrefixCount > 0 &&
+                        historicalPrefixCount <= entries.size &&
+                        entries[0].id == firstHistoricalId &&
+                        entries[historicalPrefixCount - 1].isHistorical &&
+                        entries[historicalPrefixCount - 1].id == lastHistoricalId &&
+                        (historicalPrefixCount == entries.size || !entries[historicalPrefixCount].isHistorical)
+                    val singleFrontEviction = !prefixUnchanged &&
+                        historicalPrefixCount > 1 &&
+                        historicalPrefixCount - 1 <= entries.size &&
+                        entries[historicalPrefixCount - 2].isHistorical &&
+                        entries[historicalPrefixCount - 2].id == lastHistoricalId &&
+                        (historicalPrefixCount - 1 == entries.size || !entries[historicalPrefixCount - 1].isHistorical)
+                    if (singleFrontEviction) {
+                        historicalPrefixCount -= 1
+                        firstHistoricalId = entries[0].id
+                    } else if (!prefixUnchanged) {
+                        var idx = 0
+                        while (idx < entries.size && entries[idx].isHistorical) {
+                            val chat = entries[idx]
+                            if (chat.kind == ChatKind.IM || chat.kind == ChatKind.OBJECT_IM) {
+                                val list = candidates ?: ArrayList<ChatEntry>().also { candidates = it }
+                                val _ = list.add(chat)
+                            }
+                            idx++
+                        }
+                        historicalPrefixCount = idx
+                        firstHistoricalId = entries[0].id
+                        lastHistoricalId = entries[idx - 1].id
+                    }
+                } else {
+                    historicalPrefixCount = 0
+                    firstHistoricalId = Long.MIN_VALUE
+                    lastHistoricalId = Long.MIN_VALUE
+                }
+
+                // 2. Scan live tail entries in O(1) amortized time.
+                val tailLiveId = entries.latestLiveChatId()
+                if (tailLiveId != null && tailLiveId < lastLiveChatId) {
+                    lastLiveChatId = Long.MIN_VALUE
+                }
+                lastLiveChatId = entries.forEachNewLiveChatEntry(lastLiveChatId) { chat ->
+                    if (chat.kind == ChatKind.IM || chat.kind == ChatKind.OBJECT_IM) {
+                        val list = candidates ?: ArrayList<ChatEntry>(1).also { candidates = it }
+                        val _ = list.add(chat)
+                    }
+                }
+
+                val pendingIms = candidates ?: return@collect
+                var newlyArrived: ArrayList<ChatEntry>? = null
                 var mutated = false
                 synchronized(lock) {
                     if (companions[entry.accountScope] !== entry) return@synchronized
                     val selfId = entry.session.selfId
-                    for (chat in entries) {
-                        if (chat.kind != ChatKind.IM && chat.kind != ChatKind.OBJECT_IM) continue
+                    for (chat in pendingIms) {
                         if (!entry.seenImIds.add(chat.id)) continue
                         val isOutgoing = selfId != null && chat.fromId == selfId
                         val senderName = chat.fromName.ifBlank { entry.profile.residentName }
@@ -648,7 +711,7 @@ class CompanionSessionManager(
                             timestampMs = chat.timestampMs.takeIf { it > 0L } ?: clock(),
                             isOutgoing = isOutgoing,
                         )
-                        entry.imItems.add(item)
+                        val _ = entry.imItems.add(item)
                         if (entry.imItems.size > MAX_INBOX_ITEMS_PER_ALT) {
                             val _ = entry.imItems.removeAt(0)
                         }
@@ -661,14 +724,15 @@ class CompanionSessionManager(
                             if (!isAltActivelyViewed(entry.accountScope)) {
                                 entry.unreadCount += 1
                             }
-                            newlyArrived.add(chat)
+                            val arrived = newlyArrived ?: ArrayList<ChatEntry>(1).also { newlyArrived = it }
+                            val _ = arrived.add(chat)
                         }
                         mutated = true
                     }
                 }
                 if (mutated) {
                     publishSnapshot()
-                    for (chat in newlyArrived) {
+                    newlyArrived?.forEach { chat ->
                         listener.onCompanionIncomingIm(
                             accountScope = entry.accountScope,
                             residentName = entry.profile.residentName,

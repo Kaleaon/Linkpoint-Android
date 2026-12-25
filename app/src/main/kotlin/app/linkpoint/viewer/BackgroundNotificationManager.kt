@@ -2789,7 +2789,7 @@ class BackgroundNotificationManager internal constructor(
             chatFlow.collect { entries ->
                 if (firstEmission) {
                     firstEmission = false
-                    entries.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { lastChatId = it }
+                    entries.latestLiveChatId()?.let { lastChatId = it }
                     return@collect
                 }
                 if (entries.isEmpty()) {
@@ -2800,10 +2800,7 @@ class BackgroundNotificationManager internal constructor(
                 if (restoredMaxChatId > lastChatId) {
                     lastChatId = restoredMaxChatId
                 }
-                val live = entries.filterNot { it.isHistorical }
-                val fresh = live.filter { it.id > lastChatId }
-                live.maxOfOrNull { it.id }?.let { lastChatId = maxOf(lastChatId, it) }
-                for (entry in fresh) {
+                lastChatId = entries.forEachNewLiveChatEntry(lastChatId) { entry ->
                     onIncomingChatEntry(entry)
                 }
             }
@@ -2818,9 +2815,7 @@ class BackgroundNotificationManager internal constructor(
                 if (firstEmission) {
                     firstEmission = false
                     for ((sid, list) in byConference) {
-                        if (list.isNotEmpty()) {
-                            lastIdsByConference[sid] = list.maxOf { it.id }
-                        }
+                        list.latestConferenceChatId()?.let { lastIdsByConference[sid] = it }
                     }
                     return@collect
                 }
@@ -2836,12 +2831,12 @@ class BackgroundNotificationManager internal constructor(
                         continue
                     }
                     val lastId = maxOf(lastIdsByConference[sid] ?: -1L, restoredMaxIds[sid] ?: -1L)
-                    val fresh = list.filter { it.id > lastId }
-                    lastIdsByConference[sid] = maxOf(lastId, list.maxOf { it.id })
-                    if (fresh.isEmpty()) continue
-                    val title = session.conferenceSessions.value[sid]?.title ?: stringsProvider().fallbackConference
-                    for (entry in fresh) {
-                        onIncomingConferenceMessage(sid, title, entry)
+                    var title: String? = null
+                    lastIdsByConference[sid] = list.forEachNewConferenceChatEntry(lastId) { entry ->
+                        val resolvedTitle = title ?: (
+                            session.conferenceSessions.value[sid]?.title ?: stringsProvider().fallbackConference
+                            ).also { title = it }
+                        onIncomingConferenceMessage(sid, resolvedTitle, entry)
                     }
                 }
             }
@@ -2856,9 +2851,7 @@ class BackgroundNotificationManager internal constructor(
                 if (firstEmission) {
                     firstEmission = false
                     for ((gid, list) in byGroup) {
-                        list.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let {
-                            lastIdsByGroup[gid] = it
-                        }
+                        list.latestLiveGroupChatId()?.let { lastIdsByGroup[gid] = it }
                     }
                     return@collect
                 }
@@ -2869,18 +2862,17 @@ class BackgroundNotificationManager internal constructor(
                 val restoredMaxIds = reconnectRestoreWatermarkFlow.value.maxGroupChatIds
                 lastIdsByGroup.keys.retainAll(byGroup.keys)
                 for ((gid, list) in byGroup) {
-                    val live = list.filterNot { it.isHistorical }
-                    if (live.isEmpty()) {
+                    if (list.latestLiveGroupChatId() == null) {
                         lastIdsByGroup.remove(gid)
                         continue
                     }
                     val lastId = maxOf(lastIdsByGroup[gid] ?: -1L, restoredMaxIds[gid] ?: -1L)
-                    val fresh = live.filter { it.id > lastId }
-                    lastIdsByGroup[gid] = maxOf(lastId, live.maxOf { it.id })
-                    if (fresh.isEmpty()) continue
-                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: stringsProvider().fallbackGroup
-                    for (entry in fresh) {
-                        onIncomingGroupMessage(gid, groupName, entry)
+                    var groupName: String? = null
+                    lastIdsByGroup[gid] = list.forEachNewLiveGroupChatEntry(lastId) { entry ->
+                        val resolvedGroupName = groupName ?: (
+                            session.groups.value.firstOrNull { it.id == gid }?.name ?: stringsProvider().fallbackGroup
+                            ).also { groupName = it }
+                        onIncomingGroupMessage(gid, resolvedGroupName, entry)
                     }
                 }
             }
