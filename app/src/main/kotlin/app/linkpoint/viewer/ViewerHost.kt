@@ -365,6 +365,7 @@ import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.MediaPlayerFactory
@@ -407,6 +408,7 @@ import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
+import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
@@ -438,6 +440,7 @@ import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.ExternalPresentationState
+import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -460,6 +463,7 @@ import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.VideoAudioPcmTapProvider
 import app.linkpoint.viewer.world.ViewportVideoRecorder
+import app.linkpoint.viewer.world.VulkanAutoFallbackLatchCategory
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -738,6 +742,59 @@ class ViewerHost(
         internal const val MESH_SCAN_MAX_REPORTS_CONSTRAINED: Int = 100
 
         private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
+
+        /**
+         * Recover from a leftover render-attempt crash marker persisted in [prefs].
+         *
+         * - When the interrupted attempt used Vulkan (either Auto-Vulkan or explicit Vulkan),
+         *   records a [VulkanAutoFallbackLatchCategory.NATIVE_CRASH] latch, keeps Filament active,
+         *   steps explicit [FilamentGraphicsApi.VULKAN] down to [FilamentGraphicsApi.AUTO] so the
+         *   latch applies, clears the marker, and returns `null` (no legacy GLES revert).
+         * - When the interrupted attempt used Filament OpenGL ES or a legacy 2-part marker with
+         *   unknown resolved API, reverts [Prefs.renderEngineBackendKey] to
+         *   [RenderEngineBackend.OPENGL_ES], persists [Prefs.renderCrashRecoveryNotice], clears
+         *   the marker, and returns the interrupted [FilamentGraphicsApi].
+         */
+        internal fun recoverInterruptedRenderAttempt(
+            prefs: Prefs,
+            currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+            currentAppVersion: String = RenderBackendProbe.currentAppVersionToken(),
+        ): FilamentGraphicsApi? {
+            val attempt = RenderBackendProbe.interruptedRenderAttempt(
+                marker = prefs.renderAttemptMarker,
+                persistedBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
+            )
+            val revertedApi = when {
+                attempt == null -> null
+
+                attempt.usedVulkan -> {
+                    RenderBackendProbe.recordVulkanAutoFallback(
+                        prefs = prefs,
+                        currentFingerprint = currentFingerprint,
+                        currentAppVersion = currentAppVersion,
+                        category = VulkanAutoFallbackLatchCategory.NATIVE_CRASH,
+                        detail = RenderBackendProbe.VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL,
+                    )
+                    prefs.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+                    if (attempt.apiPreference == FilamentGraphicsApi.VULKAN ||
+                        FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey) == FilamentGraphicsApi.VULKAN
+                    ) {
+                        prefs.filamentGraphicsApiKey = FilamentGraphicsApi.AUTO.key
+                    }
+                    null
+                }
+
+                else -> {
+                    prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
+                    prefs.renderCrashRecoveryNotice = RenderBackendProbe.encodeCrashRecoveryNotice(attempt.apiPreference)
+                    attempt.apiPreference
+                }
+            }
+            if (prefs.renderAttemptMarker.isNotEmpty()) {
+                prefs.renderAttemptMarker = ""
+            }
+            return revertedApi
+        }
     }
 
     private val appSearchSyncController by lazy { ViewerHostAppSearchSyncController(this) }
@@ -1090,6 +1147,21 @@ class ViewerHost(
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
         eagerScan = false,
         externalStorageContributors = listOf(
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE,
+                purgePriority = -7,
+                bytesUsedProvider = {
+                    OfflineColladaExportHelper.stagedBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    OfflineColladaExportHelper.reclaimStaleBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                        keepFilePath = activeColladaStagedExportPath,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP,
                 purgePriority = -6,
@@ -1724,6 +1796,10 @@ class ViewerHost(
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
     internal var activeBulkUploadSpoolDirPath: String? = null
+
+    /** Active staged COLLADA export file protected from background stale-file sweeps. */
+    @Volatile
+    internal var activeColladaStagedExportPath: String? = null
 
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
         regionFlow = session.region,
@@ -2980,6 +3056,10 @@ class ViewerHost(
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
         AppLocaleController.readInitialTag(app, prefs),
     )
+    private val _shareLanguageWithObjects: MutableStateFlow<Boolean> = MutableStateFlow(
+        prefs.shareLanguageWithObjects,
+    )
+    val shareLanguageWithObjects: StateFlow<Boolean> = _shareLanguageWithObjects.asStateFlow()
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
     val layoutPackSwitcher: LpLayoutPackSwitcher = LpLayoutPackSwitcher
@@ -3856,6 +3936,7 @@ class ViewerHost(
             prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
             notificationChannelRevisions.update { it + (channel to nextRevision) }
         },
+        onDndOverrideLost = ::recordDndOverrideLostChannelIds,
         isGroupMuted = { isGroupMuted(it) },
         ioDispatcher = notificationIoDispatcher,
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
@@ -4677,26 +4758,18 @@ class ViewerHost(
     @Volatile private var lastDisconnectWasKick = false
 
     /**
-     * Non-null when a previous process died mid-Filament-attempt (leftover
-     * render-attempt marker): the persisted backend is reverted to Lumiya GLES
-     * below so a native Filament crash cannot crash-loop every launch, and a
-     * persistent crash-recovery notice is recorded in [Prefs.renderCrashRecoveryNotice]
-     * so the explanation survives subsequent restarts and device reboots until
-     * dismissed or retried.
+     * Non-null when a previous process died mid-Filament-OpenGL-ES-attempt (or
+     * with a legacy 2-part non-Vulkan marker): the persisted backend is reverted
+     * to Lumiya GLES and a persistent crash-recovery notice is recorded in
+     * [Prefs.renderCrashRecoveryNotice]. When the interrupted attempt used
+     * Vulkan, [recoverInterruptedRenderAttempt] instead latches Auto mode to
+     * Filament OpenGL ES first and returns `null`.
      */
     private val interruptedRenderAttemptApi: FilamentGraphicsApi? =
-        RenderBackendProbe.interruptedRenderAttemptApi(
-            marker = prefs.renderAttemptMarker,
-            persistedBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
-        ).also { attemptedApi ->
-            if (attemptedApi != null) {
-                prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
-                prefs.renderCrashRecoveryNotice = RenderBackendProbe.encodeCrashRecoveryNotice(attemptedApi)
-            }
-            if (prefs.renderAttemptMarker.isNotEmpty()) {
-                prefs.renderAttemptMarker = ""
-            }
-        }
+        recoverInterruptedRenderAttempt(
+            prefs = prefs,
+            currentAppVersion = RenderBackendProbe.currentAppVersionToken(app),
+        )
 
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
@@ -5597,6 +5670,10 @@ class ViewerHost(
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+            val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeColladaStagedExportPath,
+            )
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
             val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
         }
@@ -6096,6 +6173,19 @@ class ViewerHost(
             }
         }
         scope.launch {
+            combine(
+                session.capabilitiesSettled,
+                session.state,
+                session.capabilities.map { it["UpdateAgentLanguage"]?.takeIf(String::isNotBlank) },
+            ) { settled, state, capUrl ->
+                if (settled && state == ConnectionState.CONNECTED) capUrl else null
+            }.distinctUntilChanged().collect { capUrl ->
+                if (capUrl != null) {
+                    syncAgentLanguageToSession()
+                }
+            }
+        }
+        scope.launch {
             combine(session.state, networkMonitor.isOnline) { state, isOnline ->
                 state to isOnline
             }.distinctUntilChanged().collect { (state, isOnline) ->
@@ -6451,11 +6541,15 @@ class ViewerHost(
                 session.region,
                 session.simulatorAnimationEpoch,
             ) { st, region, animationEpoch -> Triple(st, region?.handle, animationEpoch) }
+            val simulatorAnimationInputsFlow = combine(
+                session.selfAnimationSources,
+                session.selfActiveAnimations,
+            ) { _, activeAnims -> activeAnims }
             val aoInputsFlow = combine(
                 session.locomotion,
                 _aoMouselookActive,
                 aoProfile,
-                session.selfAnimationSources,
+                simulatorAnimationInputsFlow,
                 session.scene.selfAttachmentRevision,
             ) { _, _, _, _, selfAttachmentRevision -> selfAttachmentRevision }
             combine(connectionAndSimulatorFlow, aoInputsFlow) { simState, _ -> simState }
@@ -6478,7 +6572,7 @@ class ViewerHost(
                         }
                         lastAnimationEpoch = animationEpoch
                         wasConnected = true
-                        evaluateAoNow()
+                        evaluateAoNowInternal(allowManualStopRestart = false)
                     } else {
                         if (wasConnected) {
                             handlePoseStandDisconnected()
@@ -7435,13 +7529,15 @@ class ViewerHost(
                     IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
                         withContext(Dispatchers.IO) {
                             VoiceCallNotifications.dismissIncomingCall(app)
+                            if (incoming != null) {
+                                inventorySoundPreview.stop()
+                            }
                         }
                         if (incoming != null) {
+                            uiSounds.stop()
+                            notificationTonePreview.stop()
                             withContext(Dispatchers.Main) {
                                 soundController.cancelStereoPanTest()
-                                uiSounds.stop()
-                                notificationTonePreview.stop()
-                                inventorySoundPreview.stop()
                                 spokenReadout.onVoiceOrRingtoneBecameActive()
                                 incomingCallRingtone.start(incoming.callId, bypassDnd = false)
                             }
@@ -7449,12 +7545,14 @@ class ViewerHost(
                     }
 
                     IncomingCallAlertMode.FOREGROUND_VIP_DND_NOTIFICATION -> {
+                        uiSounds.stop()
+                        notificationTonePreview.stop()
+                        withContext(Dispatchers.IO) {
+                            inventorySoundPreview.stop()
+                        }
                         withContext(Dispatchers.Main) {
                             incomingCallRingtone.stop()
                             soundController.cancelStereoPanTest()
-                            uiSounds.stop()
-                            notificationTonePreview.stop()
-                            inventorySoundPreview.stop()
                             spokenReadout.onVoiceOrRingtoneBecameActive()
                         }
                         if (incoming != null) {
@@ -9500,6 +9598,10 @@ class ViewerHost(
                             keepDirPath = activeBulkUploadSpoolDirPath,
                         )
                         val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+                        val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                            cacheDir = app.cacheDir,
+                            keepFilePath = activeColladaStagedExportPath,
+                        )
                         recentTeleportLocations.value = emptyList()
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
@@ -11792,11 +11894,32 @@ class ViewerHost(
                 ?: LocaleRefreshCoordinator::refresh,
         )
         refreshChatTranslationTargetLocale(app)
+        syncAgentLanguageToSession()
+    }
+
+    fun setShareLanguageWithObjects(enabled: Boolean) {
+        prefs.shareLanguageWithObjects = enabled
+        _shareLanguageWithObjects.value = enabled
+        syncAgentLanguageToSession()
+    }
+
+    internal fun syncAgentLanguageToSession(
+        systemLocale: Locale = AppLocaleController.resolveSystemLocale(app),
+    ) {
+        val languageCode = AppLanguages.toSecondLifeLanguageCode(
+            selectedTag = appLanguageTag.value,
+            systemLocale = systemLocale,
+        )
+        session.updateAgentLanguage(
+            language = languageCode,
+            isPublic = _shareLanguageWithObjects.value,
+        )
     }
 
     internal fun syncAppLanguageTagFromPlatform(tag: String) {
         appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
         refreshChatTranslationTargetLocale(app)
+        syncAgentLanguageToSession()
     }
 
     fun refreshChatTranslationTargetLocale(refreshContext: Context = app) {
@@ -14509,13 +14632,16 @@ class ViewerHost(
 
     /**
      * Record that a Filament engine attempt is starting, synchronously, so a
-     * native crash during engine creation is detected at next launch and the
-     * backend auto-reverts to Lumiya GLES (see [interruptedRenderAttemptApi]).
+     * native crash during engine creation is detected at next launch and either
+     * steps Vulkan down to Filament OpenGL ES with a fallback latch or
+     * auto-reverts to Lumiya GLES (see [interruptedRenderAttemptApi]).
      */
-    fun beginRenderAttempt() {
+    fun beginRenderAttempt(resolvedApi: FilamentBackendApi? = null) {
         if (renderEngineBackend.value == RenderEngineBackend.FILAMENT) {
-            prefs.renderAttemptMarker =
-                RenderBackendProbe.encodeRenderAttemptMarker(filamentGraphicsApi.value)
+            prefs.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+                apiPreference = filamentGraphicsApi.value,
+                resolvedApi = resolvedApi,
+            )
         }
     }
 
@@ -16031,7 +16157,7 @@ class ViewerHost(
     fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
 
     /** Returns the active mounted [WorldRenderEngine] if any, for live diagnostics capture. */
-    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: (activeRenderEngineRegistry.current() as? WorldRenderEngine)
+    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: activeRenderEngineRegistry.currentWorldRenderEngine()
 
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
@@ -16110,6 +16236,10 @@ class ViewerHost(
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+            val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeColladaStagedExportPath,
+            )
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
             val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
         }
@@ -17482,7 +17612,7 @@ class ViewerHost(
     }
 
     private fun evaluateAoNow(forceNextStand: Boolean = false) {
-        evaluateAoNowInternal(forceNextStand = forceNextStand)
+        evaluateAoNowInternal(forceNextStand = forceNextStand, allowManualStopRestart = true)
     }
 
     private fun evaluateAoNowInternal(
@@ -17490,6 +17620,7 @@ class ViewerHost(
         forceStepDirection: AoStepDirection? = null,
         selectSlot: AoSlot? = null,
         selectAssetId: UUID? = null,
+        allowManualStopRestart: Boolean = true,
     ) {
         if (session.state.value != ConnectionState.CONNECTED) return
         val hudSources = session.scene.activeHudAnimationSources(session.selfId)
@@ -17503,6 +17634,7 @@ class ViewerHost(
         val worldSources = session.scene.activeWorldAnimationSources(session.selfId)
         val worldSourceActive = worldSources.isNotEmpty()
         val worldSourceName = worldSources.firstOrNull()?.let { resolveWorldAnimationSourceName(it) }
+        val simulatorActiveAnimations = session.selfActiveAnimations.value
         val updates = synchronized(aoLock) {
             if (session.state.value != ConnectionState.CONNECTED) return
             val (pendingUpdates, runtime) = aoController.evaluate(
@@ -17517,6 +17649,8 @@ class ViewerHost(
                 forceStepDirection = forceStepDirection,
                 selectSlot = selectSlot,
                 selectAssetId = selectAssetId,
+                simulatorActiveAnimations = simulatorActiveAnimations,
+                allowManualStopRestart = allowManualStopRestart,
             )
             aoRuntime.value = runtime
             pendingUpdates
@@ -18474,6 +18608,42 @@ class ViewerHost(
             is CompanionStartResult.AlreadyActive -> {
                 selectedCompanionAccountScope.value = result.accountScope
                 altMonitorSheetOpen.value = true
+                syncForegroundService()
+            }
+
+            is CompanionStartResult.LimitReached,
+            CompanionStartResult.MissingSavedPassword,
+            CompanionStartResult.TermsNotAccepted,
+            CompanionStartResult.MatchesPrimaryAccount,
+            -> Unit
+        }
+        return result
+    }
+
+    /**
+     * Reconnects a disconnected headless companion alt session for [profile] in place while
+     * preserving its inbox history. Callers must run [BiometricGatePolicy] before invoking this
+     * method when biometric saved-account unlock is enabled.
+     */
+    fun reconnectCompanionAccount(profile: SavedAccountProfile): CompanionStartResult {
+        val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
+        val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+        val mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName)
+        val result = companionSessionManager.reconnectCompanion(
+            profile = profile,
+            grid = targetGrid,
+            password = pwd,
+            mfaHash = mfaHash,
+            tosAccepted = prefs.tosAccepted(targetGrid.key),
+        )
+        when (result) {
+            is CompanionStartResult.Started -> {
+                selectedCompanionAccountScope.value = result.accountScope
+                syncForegroundService()
+            }
+
+            is CompanionStartResult.AlreadyActive -> {
+                selectedCompanionAccountScope.value = result.accountScope
                 syncForegroundService()
             }
 

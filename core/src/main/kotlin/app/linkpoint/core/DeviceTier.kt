@@ -555,6 +555,7 @@ data class DeviceTierDefaults(
             maxHttpBodyBytes = 256 * 1024,
             udpSocketBufferBytes = 256 * 1024,
             maxImportedAssetBytes = 16L * 1024L * 1024L,
+            maxImportedAssetCount = CONSTRAINED_IAR_READ_LIMITS.maxEntries,
         )
         val STANDARD_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 8,
@@ -562,6 +563,7 @@ data class DeviceTierDefaults(
             maxHttpBodyBytes = 512 * 1024,
             udpSocketBufferBytes = 512 * 1024,
             maxImportedAssetBytes = 32L * 1024L * 1024L,
+            maxImportedAssetCount = STANDARD_IAR_READ_LIMITS.maxEntries,
         )
         val HIGH_END_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 16,
@@ -569,6 +571,7 @@ data class DeviceTierDefaults(
             maxHttpBodyBytes = 1 * 1024 * 1024,
             udpSocketBufferBytes = 1 * 1024 * 1024,
             maxImportedAssetBytes = 64L * 1024L * 1024L,
+            maxImportedAssetCount = HIGH_END_IAR_READ_LIMITS.maxEntries,
         )
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
