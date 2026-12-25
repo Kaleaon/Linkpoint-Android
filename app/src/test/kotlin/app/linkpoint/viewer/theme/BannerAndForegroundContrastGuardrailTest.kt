@@ -615,6 +615,80 @@ class BannerAndForegroundContrastGuardrailTest {
     }
 
     @Test
+    fun scannerDetectsMultilineNamedParameterIfAndWhenDisabledForegroundAlpha() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun MultilineSample(cs: ColorScheme, enabled: Boolean, isMandatory: Boolean) {
+                // Bad: multiline tint = if (...) disabled foreground alpha
+                Icon(
+                    imageVector = Icons.Filled.BugReport,
+                    contentDescription = null,
+                    tint = if (enabled) {
+                        cs.onSurface
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.38f)
+                    },
+                )
+                // Bad: multiline color = if (...) disabled foreground alpha
+                Text(
+                    text = "Clear read",
+                    color = if (enabled) {
+                        cs.onSurfaceVariant
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.45f)
+                    },
+                )
+                // Bad: multiline tint = if (...) with onSurface.copy(alpha = 0.38f)
+                Icon(
+                    imageVector = Icons.Filled.BugReport,
+                    contentDescription = null,
+                    tint = if (isMandatory) {
+                        cs.onSurface.copy(alpha = 0.38f)
+                    } else {
+                        cs.onSurfaceVariant
+                    },
+                )
+                // Bad: multiline color = when (...) disabled foreground alpha
+                Text(
+                    text = "Status",
+                    color = when {
+                        enabled -> cs.onSurface
+                        else -> cs.onSurfaceVariant.copy(alpha = 0.38f)
+                    },
+                )
+                // Good: non-foreground Surface and HorizontalDivider multiline color = if (...)
+                Surface(
+                    color = if (enabled) {
+                        cs.surface
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.12f)
+                    },
+                ) {}
+                HorizontalDivider(
+                    color = if (enabled) {
+                        cs.outlineVariant
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.25f)
+                    },
+                )
+            }
+            """.trimIndent()
+
+        val violations = ActiveForegroundAlphaScanner.scanSource("MultilineSample.kt", sample)
+        assertEquals(
+            "Expected exactly 4 multiline foreground alpha violations, got: $violations",
+            4,
+            violations.size,
+        )
+        assertEquals(11, violations[0].lineNumber)
+        assertEquals(20, violations[1].lineNumber)
+        assertEquals(28, violations[2].lineNumber)
+        assertEquals(38, violations[3].lineNumber)
+    }
+
+    @Test
     fun disabledControlStateTokensAndHudOverlaysMeetWcagChromeContrastAcrossAll128Modes() {
         assertEquals(64, Palettes.ALL.size)
         val sceneBackdrops = listOf(

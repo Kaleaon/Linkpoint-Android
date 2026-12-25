@@ -2440,6 +2440,7 @@ internal interface AdaptiveShellRailScope : ColumnScope {
         selected: Boolean,
         minHeight: Dp = itemHeight,
         applyMinHeight: Boolean = true,
+        destination: NavDestination? = null,
     ): Modifier
 }
 
@@ -2801,6 +2802,7 @@ internal fun ScrollableShellRail(
                             selected: Boolean,
                             minHeight: Dp,
                             applyMinHeight: Boolean,
+                            destination: NavDestination?,
                         ): Modifier {
                             val bringIntoViewRequester = remember { BringIntoViewRequester() }
                             val isScrollable = scrollState.maxValue in 1 until Int.MAX_VALUE
@@ -2811,6 +2813,7 @@ internal fun ScrollableShellRail(
                             }
                             return this
                                 .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                                .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
                                 .bringIntoViewRequester(bringIntoViewRequester)
                                 .onFocusChanged { focusState ->
                                     if (focusState.hasFocus) {
@@ -2959,6 +2962,7 @@ internal fun AdaptiveM3NavigationRail(
                         selected: Boolean,
                         minHeight: Dp,
                         applyMinHeight: Boolean,
+                        destination: NavDestination?,
                     ): Modifier {
                         val bringIntoViewRequester = remember { BringIntoViewRequester() }
                         val isScrollable = scrollState.maxValue in 1 until Int.MAX_VALUE
@@ -2969,6 +2973,7 @@ internal fun AdaptiveM3NavigationRail(
                         }
                         return this
                             .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                            .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -3018,6 +3023,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
     icon: @Composable () -> Unit,
     label: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    destination: NavDestination? = null,
     colors: NavigationRailItemColors = NavigationRailItemDefaults.colors(),
     indicatorColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     selectedIndicatorContentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -3035,7 +3041,11 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             colors = colors,
             interactionSource = interactionSource,
             playInteractionSound = false,
-            modifier = modifier.railItemModifier(selected = selected, applyMinHeight = false),
+            modifier = modifier.railItemModifier(
+                selected = selected,
+                applyMinHeight = false,
+                destination = destination,
+            ),
         )
     } else {
         val resolvedContentColor = if (selected) selectedIndicatorContentColor else unselectedTextColor
@@ -3046,7 +3056,11 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             color = if (selected) indicatorColor else Color.Transparent,
             contentColor = resolvedContentColor,
             modifier = modifier
-                .railItemModifier(selected = selected, minHeight = itemHeight)
+                .railItemModifier(
+                    selected = selected,
+                    minHeight = itemHeight,
+                    destination = destination,
+                )
                 .heightIn(min = itemHeight)
                 .widthIn(min = 56.dp)
                 .padding(horizontal = 4.dp),

@@ -1334,6 +1334,212 @@ internal fun DrawScope.drawFrutigerAeroCanvasGloss(
 }
 
 /**
+ * Pure, JVM-testable Liquid Glass visual and contrast tokens for rounded-rectangle Canvas overlays
+ * (tooltips, projected world labels, speech/voice bubbles, and off-screen sound radar caption pills).
+ */
+@Immutable
+internal data class LiquidGlassCanvasTokens(
+    val fillTint: Color,
+    val highlight: Color,
+    val rimBorderColor: Color,
+    val isLight: Boolean,
+    val compositeEnvelope: List<Color>,
+    val glassEnabled: Boolean,
+)
+
+/**
+ * Resolves calibrated frosted tint, specular highlight, contrast envelope, and WCAG 2.1 AA
+ * chrome rim border for Canvas overlays rendered under [SurfaceTreatment.FROSTED].
+ *
+ * When [glassEnabled] is `true`, applies any active palette overlay tint via
+ * [ColorContrast.applyLiquidGlassOverlayTint], calibrates the translucent fill via
+ * [ColorContrast.resolveLiquidGlassTint], and builds the full [ColorContrast.liquidGlassCompositeEnvelope]
+ * over `#000000` and `#FFFFFF` viewports. When [glassEnabled] is `false`, collapses [fillTint]
+ * alpha to `1.0f` and calibrates [rimBorderColor] against the opaque surface.
+ */
+internal fun resolveLiquidGlassCanvasTokens(
+    baseTint: Color,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    extraColors: LinkpointColors? = null,
+    glassEnabled: Boolean = true,
+    alpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+    refractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+    rimBorderBaseColor: Color = look.liquidGlassRimBorder,
+): LiquidGlassCanvasTokens {
+    val opaqueBase = baseTint.copy(alpha = 1f)
+    val isLight = extraColors?.isLight ?: ColorContrast.isLightSurface(opaqueBase)
+    val highlight = extraColors?.specularHighlight
+        ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+
+    if (!glassEnabled) {
+        val opaqueEnvelope = listOf(opaqueBase)
+        val rimBorder = ColorContrast.ensureMinContrastAgainstAll(
+            fg = rimBorderBaseColor,
+            backgrounds = opaqueEnvelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        return LiquidGlassCanvasTokens(
+            fillTint = opaqueBase,
+            highlight = highlight,
+            rimBorderColor = rimBorder,
+            isLight = isLight,
+            compositeEnvelope = opaqueEnvelope,
+            glassEnabled = false,
+        )
+    }
+
+    val overlaidBase = if (look.paletteOverlayEnabled) {
+        ColorContrast.applyLiquidGlassOverlayTint(
+            tint = opaqueBase,
+            overlayColor = look.paletteOverlayColor,
+            overlayOpacity = look.paletteOverlayOpacity,
+            overlayBlendMode = look.paletteOverlayBlendMode,
+        )
+    } else {
+        opaqueBase
+    }
+    val calibratedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = overlaidBase,
+        alpha = alpha,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+    )
+    val compositeEnvelope = listOf(opaqueBase) + ColorContrast.liquidGlassCompositeEnvelope(
+        tint = calibratedTint,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+    )
+    val rimBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = rimBorderBaseColor,
+        backgrounds = compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return LiquidGlassCanvasTokens(
+        fillTint = calibratedTint,
+        highlight = highlight,
+        rimBorderColor = rimBorder,
+        isLight = isLight,
+        compositeEnvelope = compositeEnvelope,
+        glassEnabled = true,
+    )
+}
+
+/**
+ * Shared `DrawScope` Liquid Glass frosted frame helper for rounded-rectangle Canvas overlays
+ * (tooltips, projected world labels, speech/voice bubbles, and off-screen sound radar caption pills).
+ *
+ * Renders the calibrated frosted tint fill, vertical upper specular meniscus + subtle bottom
+ * caustic gradient, inner specular highlight stroke, and contrast-verified outer rim stroke with
+ * zero `Path` or `RuntimeShader` allocations when [glassEnabled] is `true`. Collapses to an
+ * opaque `1.0f` fill (scaled only by [alphaScale] for fade animations) when [glassEnabled] is `false`.
+ */
+internal fun DrawScope.drawLiquidGlassCanvasFrame(
+    topLeft: Offset,
+    size: Size,
+    cornerRadiusPx: Float,
+    fillTint: Color,
+    highlight: Color,
+    borderColor: Color,
+    isLight: Boolean,
+    glassEnabled: Boolean = true,
+    borderWidthPx: Float = 1.dp.toPx(),
+    drawRim: Boolean = true,
+    alphaScale: Float = 1f,
+) {
+    val clampedScale = alphaScale.coerceIn(0f, 1f)
+    if (size.width <= 0f || size.height <= 0f || clampedScale <= 0f) return
+
+    val maxRadiusPx = (minOf(size.width, size.height) * 0.5f).coerceAtLeast(0f)
+    val clampedRadiusPx = cornerRadiusPx.coerceIn(0f, maxRadiusPx)
+    val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
+    val effectiveBorder = if (clampedScale < 1f) {
+        borderColor.copy(alpha = borderColor.alpha * clampedScale)
+    } else {
+        borderColor
+    }
+
+    if (!glassEnabled) {
+        drawRoundRect(
+            color = fillTint.copy(alpha = clampedScale),
+            topLeft = topLeft,
+            size = size,
+            cornerRadius = corner,
+        )
+        if (drawRim && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
+            drawRoundRect(
+                color = effectiveBorder,
+                topLeft = topLeft,
+                size = size,
+                cornerRadius = corner,
+                style = Stroke(width = borderWidthPx),
+            )
+        }
+        return
+    }
+
+    val effectiveFill = if (clampedScale < 1f) {
+        fillTint.copy(alpha = fillTint.alpha * clampedScale)
+    } else {
+        fillTint
+    }
+    drawRoundRect(
+        color = effectiveFill,
+        topLeft = topLeft,
+        size = size,
+        cornerRadius = corner,
+    )
+
+    val topSpecularAlpha = (if (isLight) 0.18f else 0.06f) * clampedScale
+    val midSpecularAlpha = (if (isLight) 0.04f else 0.015f) * clampedScale
+    val bottomCausticAlpha = (if (isLight) 0.06f else 0.03f) * clampedScale
+    val specularBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to highlight.copy(alpha = topSpecularAlpha),
+            0.28f to highlight.copy(alpha = midSpecularAlpha),
+            0.62f to Color.Transparent,
+            1.0f to highlight.copy(alpha = bottomCausticAlpha),
+        ),
+        startY = topLeft.y,
+        endY = topLeft.y + size.height,
+    )
+    drawRoundRect(
+        brush = specularBrush,
+        topLeft = topLeft,
+        size = size,
+        cornerRadius = corner,
+    )
+
+    if (drawRim) {
+        val insetPx = 1.dp.toPx()
+        if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
+            val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
+            drawRoundRect(
+                color = highlight.copy(alpha = innerStrokeAlpha),
+                topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
+                size = Size(
+                    (size.width - 2f * insetPx).coerceAtLeast(0f),
+                    (size.height - 2f * insetPx).coerceAtLeast(0f),
+                ),
+                cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
+                style = Stroke(width = insetPx),
+            )
+        }
+        if (borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
+            drawRoundRect(
+                color = effectiveBorder,
+                topLeft = topLeft,
+                size = size,
+                cornerRadius = corner,
+                style = Stroke(width = borderWidthPx),
+            )
+        }
+    }
+}
+
+/**
  * Shared `DrawScope` Frutiger Aero gloss helper for circular (`innerRadius == 0f`) and annular
  * (`innerRadius > 0f`) HUD controls (touch joystick disc & knob, radial pie menu ring, and
  * peripheral sound radar ring). Uses stroke-based annular geometry to avoid per-frame `Path`
