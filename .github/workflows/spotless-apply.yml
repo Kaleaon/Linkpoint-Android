@@ -44,6 +44,7 @@ jobs:
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             spotlessApply \
+            -Plinkpoint.enableSpotless=true \
             -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --continue \
