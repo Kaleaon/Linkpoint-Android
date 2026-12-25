@@ -570,7 +570,7 @@
     <string name="performance_deck_feedback_parcel_pushed">파셀에 스트림 적용됨: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">%1$s 님에게 감사 인사 전송</string>
     <string name="performance_deck_feedback_track_announced">채팅에 트랙을 알렸습니다.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">금액: L$ %1$s</string>
     <string name="performance_deck_location_hidden">위치 숨김</string>
     <string name="performance_deck_no_station">활성 방송국 없음</string>
     <string name="performance_deck_notif_summary_desc">포그라운드 알림에 라이브 세트 상태 표시</string>
@@ -586,7 +586,7 @@
     <string name="performance_deck_status_idle">대기</string>
     <string name="performance_deck_status_live">라이브</string>
     <string name="performance_deck_stream_switcher_title">공연장 스트림 전환기</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">금액: L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">감사</string>
     <string name="performance_deck_thank_template_label">감사 템플릿 ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">감사함</string>

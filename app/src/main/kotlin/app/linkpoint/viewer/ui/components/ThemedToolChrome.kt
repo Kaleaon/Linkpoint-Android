@@ -139,6 +139,9 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
+import app.linkpoint.viewer.theme.hudRecessedOverlayColors
+import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 private fun preferredAccentForeground(
@@ -3501,7 +3504,37 @@ internal fun resolveHudIconButtonTokens(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     glassEnabled: Boolean = true,
+    recessed: Boolean = false,
 ): HudIconButtonTokens {
+    if (recessed) {
+        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val contentColor = if (active) {
+            colorScheme.hudRecessedOverlayContentColor(
+                look = look,
+                baseColor = accent,
+                surfaceBackground = recessedColors.surface,
+            )
+        } else {
+            recessedColors.content
+        }
+        val borderColor = if (active) {
+            colorScheme.hudRecessedOverlayBorderColor(
+                look = look,
+                baseColor = accent,
+                surfaceBackground = recessedColors.surface,
+            )
+        } else {
+            recessedColors.border
+        }
+        return HudIconButtonTokens(
+            containerColor = recessedColors.surface,
+            contentColor = contentColor,
+            borderColor = borderColor,
+            borderWidth = look.hudOverlayBorderWidth,
+            drawExplicitBorder = true,
+            shape = look.buttonShape,
+        )
+    }
     val containerColor = when {
         active -> colorScheme.primaryContainer
         look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled -> colorScheme.surface.copy(alpha = 1f)
@@ -3561,6 +3594,7 @@ fun ThemedHudIconButton(
     accent: Color = MaterialTheme.colorScheme.primary,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    recessed: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -3572,6 +3606,7 @@ fun ThemedHudIconButton(
         look = look,
         colorScheme = cs,
         glassEnabled = glassEnabled,
+        recessed = recessed,
     )
     val borderModifier = if (tokens.drawExplicitBorder) {
         Modifier.themedBorder(color = tokens.borderColor, width = tokens.borderWidth, shape = tokens.shape)
@@ -3810,6 +3845,7 @@ fun ThemedHudChip(
     accessibilityLabel: String? = null,
     playInteractionSound: Boolean = true,
     shape: Shape? = null,
+    recessed: Boolean = false,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -3822,45 +3858,82 @@ fun ThemedHudChip(
     val isActive = checked ?: selected ?: active
     val showStatefulActiveCue = isStateful && isActive
     val resolvedShape: Shape = shape ?: resolvedLook.chipShape
-    val (fg, baseBg) = hudChipColors(
-        active = isActive,
-        accent = accent,
-        navChrome = pack.navChrome,
-        colorScheme = cs,
-        extra = lp,
-        glassEnabled = glassEnabled,
-    )
+    val recessedColors = if (recessed) cs.hudRecessedOverlayColors(resolvedLook) else null
+    val (fg, baseBg) = if (recessedColors != null) {
+        val recessedFg = if (isActive) {
+            cs.hudRecessedOverlayContentColor(
+                look = resolvedLook,
+                baseColor = accent,
+                surfaceBackground = recessedColors.surface,
+            )
+        } else {
+            recessedColors.content
+        }
+        recessedFg to recessedColors.surface
+    } else {
+        hudChipColors(
+            active = isActive,
+            accent = accent,
+            navChrome = pack.navChrome,
+            colorScheme = cs,
+            extra = lp,
+            glassEnabled = glassEnabled,
+        )
+    }
     val activeCueColor = hudChipActiveBorderColor(
         accent = accent,
         navChrome = pack.navChrome,
         colorScheme = cs,
         extra = lp,
     )
-    val effectiveBg = hudChipBackgroundColor(
-        pack = pack,
-        isActive = isActive,
-        enabled = enabled,
-        activeBaseBg = baseBg,
-        resolvedLook = resolvedLook,
-        colorScheme = cs,
-        glassEnabled = glassEnabled,
-        inFrostedBackdropHost = inFrostedBackdropHost,
-    )
-    val chipBorderColor = hudChipBorderColor(
-        active = isActive,
-        accent = accent,
-        navChrome = pack.navChrome,
-        colorScheme = cs,
-        extra = lp,
-        glassEnabled = glassEnabled,
-    )
-    val border = hudChipBorder(
-        showStatefulActiveCue = showStatefulActiveCue,
-        navChrome = pack.navChrome,
-        resolvedLook = resolvedLook,
-        chipBorderColor = chipBorderColor,
-        activeCueColor = activeCueColor,
-    )
+    val effectiveBg = if (recessedColors != null) {
+        recessedColors.surface
+    } else {
+        hudChipBackgroundColor(
+            pack = pack,
+            isActive = isActive,
+            enabled = enabled,
+            activeBaseBg = baseBg,
+            resolvedLook = resolvedLook,
+            colorScheme = cs,
+            glassEnabled = glassEnabled,
+            inFrostedBackdropHost = inFrostedBackdropHost,
+        )
+    }
+    val chipBorderColor = if (recessedColors != null) {
+        if (showStatefulActiveCue) {
+            cs.hudRecessedOverlayBorderColor(
+                look = resolvedLook,
+                baseColor = accent,
+                surfaceBackground = recessedColors.surface,
+            )
+        } else {
+            recessedColors.border
+        }
+    } else {
+        hudChipBorderColor(
+            active = isActive,
+            accent = accent,
+            navChrome = pack.navChrome,
+            colorScheme = cs,
+            extra = lp,
+            glassEnabled = glassEnabled,
+        )
+    }
+    val border = if (recessedColors != null) {
+        resolvedLook.borderStroke(
+            color = chipBorderColor,
+            width = resolvedLook.hudOverlayBorderWidth,
+        )
+    } else {
+        hudChipBorder(
+            showStatefulActiveCue = showStatefulActiveCue,
+            navChrome = pack.navChrome,
+            resolvedLook = resolvedLook,
+            chipBorderColor = chipBorderColor,
+            activeCueColor = activeCueColor,
+        )
+    }
     val densityTokens = resolvedLook.densityTokens
     val effectiveBorderColor = if (showStatefulActiveCue && pack.navChrome != NavChrome.TOP_PIVOT) {
         activeCueColor
@@ -3950,7 +4023,7 @@ fun ThemedHudChip(
     } else {
         Modifier
     }
-    val macAquaChipGel = if (pack.navChrome == NavChrome.MAC_AQUA && isActive) {
+    val macAquaChipGel = if (!recessed && pack.navChrome == NavChrome.MAC_AQUA && isActive) {
         resolveMacAquaHudChipGel(
             accent = accent,
             preferredForeground = fg,
@@ -3983,11 +4056,12 @@ fun ThemedHudChip(
         pack = pack,
         isActive = isActive,
         effectiveBorder = effectiveBorder,
-        glassEnabled = glassEnabled,
+        glassEnabled = glassEnabled && !recessed,
         inFrostedBackdropHost = inFrostedBackdropHost,
     )
     val skinSurfaceModifier = when {
-        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+        !recessed &&
+            LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
             !isActive &&
             glassEnabled &&
             !inFrostedBackdropHost -> {
@@ -4039,7 +4113,7 @@ fun ThemedHudChip(
 
         else -> Modifier
     }
-    val aeroGlossModifier = if (pack.navChrome == NavChrome.FRUTIGER_AERO) {
+    val aeroGlossModifier = if (!recessed && pack.navChrome == NavChrome.FRUTIGER_AERO) {
         val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
         val glossCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
         Modifier.frutigerAeroGloss(

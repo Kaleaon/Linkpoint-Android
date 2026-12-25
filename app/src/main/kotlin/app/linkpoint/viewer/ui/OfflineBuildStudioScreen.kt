@@ -571,6 +571,7 @@ internal fun OfflineBuildStudioScreen(
                                         inspectInfoByLocalId = restored.inspectInfoByLocalId,
                                         taskInventoryByLocalId = restored.taskInventoryByLocalId,
                                         faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+                                        faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
                                     )
                                 }
                                 parsed

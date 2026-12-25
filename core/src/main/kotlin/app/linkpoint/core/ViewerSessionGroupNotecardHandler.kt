@@ -2473,6 +2473,7 @@ internal class ViewerSessionGroupNotecardHandler(
         attachmentItems: List<InventoryItem>,
         inv: InventoryState,
         recordOptimisticCofAdds: Boolean = false,
+        attachmentPointByItemId: Map<UUID, Int> = emptyMap(),
     ): Set<UUID> {
         with(session) {
             if (attachmentItems.isEmpty()) return emptySet()
@@ -2490,6 +2491,8 @@ internal class ViewerSessionGroupNotecardHandler(
             val rezItems = plan.itemsToRez.map { att ->
                 val targetId = inv.linkTargetId(att)
                 val resolved = inv.resolveItem(att)
+                val resolvedPointId = attachmentPointByItemId[targetId] ?: attachmentPointByItemId[att.id] ?: 0
+                val basePt = resolvedPointId.coerceAtLeast(0) and 0x7F
                 batchPendingIds += targetId
                 batchPendingIds += att.id
                 if (optimisticCofAddIds != null && targetId != Messages.NULL_UUID) {
@@ -2498,7 +2501,7 @@ internal class ViewerSessionGroupNotecardHandler(
                 Messages.AttachmentRezItem(
                     itemId = targetId,
                     ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                    attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
+                    attachmentPt = basePt or Messages.ATTACHMENT_ADD_FLAG,
                     itemFlags = resolved.flags.toLong(),
                     groupMask = resolved.groupMask,
                     everyoneMask = resolved.everyoneMask,

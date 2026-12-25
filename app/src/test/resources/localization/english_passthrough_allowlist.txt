@@ -397,8 +397,8 @@ string:world_target_picker_type_avatar
 string:alt_monitor_topbar_badge
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:world_build_edit_kind_legacy_material
-string:world_build_studio_features_physics_material_metal
 plurals:social_chat_landmark_avatars[one]
+string:world_build_studio_features_physics_material_metal
 [values-pt-rBR]
 string:bom_wardrobe_type_item
 string:enum_bom_channel_short_aux1
@@ -585,8 +585,8 @@ string:alt_monitor_topbar_badge
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:cmd_palette_slot_wear_or_detach_inventory_query_label
 string:world_build_edit_kind_legacy_material
-string:world_build_studio_features_physics_material_metal
 plurals:social_chat_landmark_avatars[one]
+string:world_build_studio_features_physics_material_metal
 [values-fr]
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
