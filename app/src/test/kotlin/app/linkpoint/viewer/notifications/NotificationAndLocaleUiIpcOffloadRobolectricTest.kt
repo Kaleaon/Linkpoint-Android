@@ -418,7 +418,8 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
 
         LocaleRefreshCoordinator.refreshObserverForTest = { ctx ->
             val _ = observedThreads.add(Thread.currentThread())
-            val _ = observedLocales.add(ctx.resources.configuration.locales.toLanguageTags())
+            val wrapped = AppLocaleController.wrapContext(ctx)
+            val _ = observedLocales.add(wrapped.resources.configuration.locales.toLanguageTags())
         }
 
         try {
@@ -473,11 +474,18 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
                     "ViewerHost.setAppLanguage on API 26-32 must not run refresh synchronously on Main",
                     observedThreads.isEmpty(),
                 )
+                currentGate.get().countDown()
+                runBlocking { app.awaitPendingLocaleRefreshForTesting() }
             }
-            currentGate.get().countDown()
-            runBlocking { app.awaitPendingLocaleRefreshForTesting() }
             assertEquals(1, observedThreads.size)
             assertNotEquals(mainThread, observedThreads.single())
+            assertTrue(observedThreads.single().name.startsWith("test-ui-locale-refresh-io"))
+            assertTrue(
+                "Expected legacy API 31 locale refresh to observe ja locale, got $observedLocales",
+                observedLocales.any { tagList ->
+                    tagList.split(',').any { tag -> tag.trim().equals("ja", ignoreCase = true) || tag.trim().startsWith("ja-") }
+                },
+            )
 
             // 4. ViewerHostSettingsBackupController.reloadPreferencesFromStore (via importSettingsBackup).
             val backupJson = """
@@ -697,6 +705,206 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             gate.countDown()
             val _ = controller.stop().destroy()
             val _ = host.session.voice.rejectIncomingCall(call.callId)
+            host.notificationIoDispatcher = originalNotificationIoDispatcher
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun staleAsyncIncomingCallDismissalPreservesNewerIncomingCallNotification() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = shadowOf(nm)
+
+        val host = app.host
+        runBlocking<Unit> {
+            host.backgroundNotifications.awaitInitialChannelRegistration()
+            host.renderBackendProbeJob?.join()
+        }
+        val originalNotificationIoDispatcher = host.notificationIoDispatcher
+        val currentGate = AtomicReference(CountDownLatch(1))
+        val (executor, gatedDispatcher) = newGatedDispatcher(
+            threadNamePrefix = "test-call-id-guard-io",
+            gateProvider = { currentGate.get() },
+        )
+        host.notificationIoDispatcher = gatedDispatcher
+
+        val call1 = IncomingVoiceCall(
+            callId = "call-1",
+            sessionId = UUID.randomUUID(),
+            callerId = UUID.randomUUID(),
+            callerName = "Alice Resident",
+            sessionName = "Alice Resident",
+            isGroupCall = false,
+        )
+        val call2 = IncomingVoiceCall(
+            callId = "call-2",
+            sessionId = UUID.randomUUID(),
+            callerId = UUID.randomUUID(),
+            callerName = "Bob Resident",
+            sessionName = "Bob Resident",
+            isGroupCall = false,
+        )
+
+        try {
+            VoiceCallNotifications.clearTrackedNotificationsForTest()
+            assertTrue(VoiceCallNotifications.showIncomingCall(app, call1))
+            assertEquals("call-1", VoiceCallNotifications.activeIncomingCall?.call?.callId)
+            assertNotNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+
+            // Queue stale dismissal for call-1 behind the gated IO dispatcher.
+            host.dismissIncomingVoiceCallNotificationAsync(expectedCallId = call1.callId)
+
+            // A newer call arrives and posts its notification before the stale dismissal executes.
+            assertTrue(VoiceCallNotifications.showIncomingCall(app, call2))
+            assertEquals("call-2", VoiceCallNotifications.activeIncomingCall?.call?.callId)
+
+            // Release the queued call-1 dismissal; call-2 must remain active.
+            currentGate.get().countDown()
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertEquals(
+                "Stale call-1 dismissal must not clear call-2 from activeIncomingCall",
+                "call-2",
+                VoiceCallNotifications.activeIncomingCall?.call?.callId,
+            )
+            assertNotNull(
+                "Stale call-1 dismissal must not cancel call-2 notification",
+                shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+            )
+
+            // Dismissing the active call-2 succeeds.
+            currentGate.set(CountDownLatch(1))
+            host.dismissIncomingVoiceCallNotificationAsync(expectedCallId = call2.callId)
+            currentGate.get().countDown()
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertNull(VoiceCallNotifications.activeIncomingCall)
+            assertNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+        } finally {
+            currentGate.get().countDown()
+            VoiceCallNotifications.clearTrackedNotificationsForTest()
+            host.notificationIoDispatcher = originalNotificationIoDispatcher
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun voiceCallAcceptActivityOnStartAndHostActionsOffloadDismissalOntoNotificationIoDispatcher() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = shadowOf(nm)
+
+        val host = app.host
+        runBlocking<Unit> {
+            host.backgroundNotifications.awaitInitialChannelRegistration()
+            host.renderBackendProbeJob?.join()
+        }
+        val originalNotificationIoDispatcher = host.notificationIoDispatcher
+        val mainThread = Looper.getMainLooper().thread
+        val currentGate = AtomicReference(CountDownLatch(1))
+        val dispatchedThreads = CopyOnWriteArrayList<Thread>()
+        val (executor, gatedDispatcher) = newGatedDispatcher(
+            threadNamePrefix = "test-accept-onstart-io",
+            gateProvider = { currentGate.get() },
+            onDispatchedThread = { thread ->
+                val _ = dispatchedThreads.add(thread)
+            },
+        )
+        host.notificationIoDispatcher = gatedDispatcher
+
+        val call = IncomingVoiceCall(
+            callId = "accept-onstart-call-1",
+            sessionId = UUID.randomUUID(),
+            callerId = UUID.randomUUID(),
+            callerName = "Dana Resident",
+            sessionName = "Dana Resident",
+            isGroupCall = false,
+        )
+        val controller = Robolectric.buildActivity(
+            VoiceCallAcceptActivity::class.java,
+            Intent(app, VoiceCallAcceptActivity::class.java).apply {
+                action = VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL
+                putExtra(VoiceCallNotifications.EXTRA_CALL_ID, call.callId)
+            },
+        )
+
+        try {
+            VoiceCallNotifications.clearTrackedNotificationsForTest()
+            host.session.voice.onIncomingCallInvite(call)
+            assertTrue(VoiceCallNotifications.showIncomingCall(app, call))
+            assertNotNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+
+            val retiredChannelId = "voice_accept_onstart_retired_test_v1"
+            nm.createNotificationChannel(
+                NotificationChannel(retiredChannelId, "Retired Accept OnStart", NotificationManager.IMPORTANCE_LOW),
+            )
+            Prefs(app).setRetiredNotificationChannelIds(setOf(retiredChannelId))
+            assertNotNull(nm.getNotificationChannel(retiredChannelId))
+
+            // Keep the IO gate closed across BOTH onCreate and onStart (which calls host.acceptIncomingVoiceCall).
+            val activity = controller.create().start().get()
+            assertTrue(activity.isFinishing)
+            assertNotNull(
+                "VoiceCallAcceptActivity.onCreate/onStart must not cancel incoming call synchronously on Main",
+                shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+            )
+            assertNotNull(
+                "VoiceCallAcceptActivity.onCreate/onStart must not drain retired channels synchronously on Main",
+                nm.getNotificationChannel(retiredChannelId),
+            )
+
+            currentGate.get().countDown()
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+            assertNull(nm.getNotificationChannel(retiredChannelId))
+            assertTrue(dispatchedThreads.isNotEmpty())
+            assertTrue(dispatchedThreads.all { it != mainThread && it.name.startsWith("test-accept-onstart-io") })
+
+            // Verify silenceIncomingCallRingtone and rejectIncomingVoiceCall also offload onto notificationIoDispatcher.
+            for (actionName in listOf("silence", "reject")) {
+                dispatchedThreads.clear()
+                currentGate.set(CountDownLatch(1))
+                val nextCall = IncomingVoiceCall(
+                    callId = "host-$actionName-call",
+                    sessionId = UUID.randomUUID(),
+                    callerId = UUID.randomUUID(),
+                    callerName = "Eve Resident",
+                    sessionName = "Eve Resident",
+                    isGroupCall = false,
+                )
+                host.session.voice.onIncomingCallInvite(nextCall)
+                assertTrue(VoiceCallNotifications.showIncomingCall(app, nextCall))
+                assertNotNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+
+                if (actionName == "silence") {
+                    host.silenceIncomingCallRingtone()
+                } else {
+                    host.rejectIncomingVoiceCall(nextCall.callId)
+                }
+
+                assertNotNull(
+                    "$actionName must not cancel incoming call synchronously on Main",
+                    shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+                )
+
+                currentGate.get().countDown()
+                val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+
+                assertNull(
+                    "$actionName must cancel incoming call after IO completes",
+                    shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+                )
+                assertTrue(dispatchedThreads.isNotEmpty())
+                assertTrue(dispatchedThreads.all { it != mainThread && it.name.startsWith("test-accept-onstart-io") })
+                val _ = host.session.voice.rejectIncomingCall(nextCall.callId)
+            }
+        } finally {
+            currentGate.get().countDown()
+            val _ = controller.stop().destroy()
+            val _ = host.session.voice.rejectIncomingCall(call.callId)
+            VoiceCallNotifications.clearTrackedNotificationsForTest()
             host.notificationIoDispatcher = originalNotificationIoDispatcher
             val _ = executor.shutdownNow()
         }

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -48,10 +49,12 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
@@ -116,6 +119,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             Hud2dClusterPosition(1f, 0.5f),
         )
 
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -129,10 +133,26 @@ class Hud2dLayoutEditorComposeRobolectricTest {
                         onReset = { resetClicked = true },
                         onEdit2dLayout = { editClicked = true },
                         tagPrefix = "test_hud_layout",
+                        visibility = HudClusterVisibilitySettings.DEFAULT.copy(showTopEssentialsBar = false),
+                        thumbstickPlacement = ThumbstickPlacement.RIGHT,
+                        previewOrientation = Hud2dLayoutOrientation.LANDSCAPE,
+                        onTopEssentialsBarVisibleChange = {},
+                        onMovementPadVisibleChange = {},
+                        onActionClusterVisibleChange = {},
+                        onBottomChatBarVisibleChange = {},
+                        onMiniMapVisibleChange = {},
+                        onPerformanceOverlaysVisibleChange = {},
+                        onShowAllClusters = {},
                     )
                 }
             }
         }
+
+        val _ = composeRule.onNodeWithTag("test_hud_layout_preview")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertContentDescriptionContains(context.getString(R.string.hud_layout_orientation_landscape))
+            .assertContentDescriptionContains("3/6")
 
         composeRule.onNodeWithTag("test_hud_layout_edit_2d_button")
             .performScrollTo()
@@ -146,14 +166,22 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertIsEnabled()
+            .assertTextEquals(context.getString(R.string.hud_layout_reset_button))
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertTrue("Reset button must be enabled when custom 2D positions exist", resetClicked)
+
+        val _ = composeRule.onNodeWithTag("test_hud_layout_show_all_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertTextEquals(context.getString(R.string.hud_visibility_show_all_button))
     }
 
     @Test
     fun hud2dLayoutEditBannerButtonsMeet48dpTouchTargetsAndFireCallbacks() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var resetTapped = false
         var doneTapped = false
 
@@ -161,6 +189,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Hud2dLayoutEditBanner(
                     hasCustomPositions = true,
+                    orientation = Hud2dLayoutOrientation.LANDSCAPE,
                     onResetLayout = { resetTapped = true },
                     onDone = { doneTapped = true },
                 )
@@ -170,6 +199,12 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         composeRule.onNodeWithTag("world_hud_2d_edit_reset")
             .assertIsDisplayed()
             .assertIsEnabled()
+            .assertTextEquals(
+                context.getString(
+                    R.string.hud_layout_edit_2d_reset_button,
+                    context.getString(R.string.hud_layout_orientation_landscape),
+                ),
+            )
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
