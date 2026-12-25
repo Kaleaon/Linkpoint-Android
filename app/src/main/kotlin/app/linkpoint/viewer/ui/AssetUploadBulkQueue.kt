@@ -530,6 +530,17 @@ internal fun bulkUploadConcurrencyForTier(tier: DeviceTier): Int = if (tier == D
  */
 internal object BulkUploadRunner {
 
+    private fun isAuthorizedBulkRequote(approved: AssetUploadQuote, fresh: AssetUploadQuote): Boolean =
+        fresh.uploadPrice in 0..approved.uploadPrice &&
+            fresh.assetType == approved.assetType &&
+            fresh.inventoryType == approved.inventoryType &&
+            fresh.assetTypeCode == approved.assetTypeCode &&
+            fresh.invTypeCode == approved.invTypeCode &&
+            fresh.folderId == approved.folderId &&
+            fresh.name == approved.name &&
+            fresh.description == approved.description &&
+            fresh.nextOwnerMask == approved.nextOwnerMask
+
     suspend fun runSequentialBulkUpload(
         items: List<BulkUploadItem>,
         initialQuotes: Map<Int, AssetUploadQuote>,
@@ -542,6 +553,7 @@ internal object BulkUploadRunner {
         defaultFailureMessage: String = "Upload failed.",
         missingPayloadMessage: String = "Encoded payload is missing or empty.",
         maxConcurrency: Int = 1,
+        quoteChangedMessage: String = "Upload quote changed. Request and confirm a new quote.",
     ): BulkUploadRunResult {
         val uploadable = items.filter { it.isUploadableNow }
         val total = uploadable.size
@@ -589,7 +601,10 @@ internal object BulkUploadRunner {
                                 }
                                 return@withPermit
                             }
-                            var activeQuote = initialQuotes[item.id] ?: item.quote ?: requestFreshQuote(item)
+                            // Only a quote in the confirmed batch authorizes sending asset bytes.
+                            val approvedQuote = initialQuotes[item.id]
+                                ?: throw IllegalStateException(quoteChangedMessage)
+                            var activeQuote = approvedQuote
                             val result = try {
                                 confirmUpload(activeQuote, payload)
                             } catch (ce: CancellationException) {
@@ -599,7 +614,11 @@ internal object BulkUploadRunner {
                                     mutex.withLock {
                                         requotedCount++
                                     }
-                                    activeQuote = requestFreshQuote(item)
+                                    val refreshed = requestFreshQuote(item)
+                                    if (!isAuthorizedBulkRequote(approvedQuote, refreshed)) {
+                                        throw IllegalStateException(quoteChangedMessage)
+                                    }
+                                    activeQuote = refreshed
                                     mutex.withLock {
                                         onItemUpdated(item.id, BulkUploadItemStatus.UPLOADING, activeQuote, null, null)
                                     }
@@ -1588,7 +1607,8 @@ internal suspend fun fetchBatchQuotes(
     for (index in targets.indices) {
         val quote = requireNotNull(results[index]) { "Missing quote for target index $index" }
         collectedQuotes[targets[index].id] = quote
-        totalFee += quote.uploadPrice
+        require(quote.uploadPrice >= 0) { "Invalid upload fee." }
+        totalFee = Math.addExact(totalFee, quote.uploadPrice)
     }
     return BatchUploadQuoteState.Quoted(
         itemQuotes = collectedQuotes,
@@ -1954,6 +1974,7 @@ internal class BulkUploadController(
                         },
                         missingPayloadMessage = ctx.getString(R.string.upload_bulk_error_spool_missing),
                         maxConcurrency = maxConcurrency,
+                        quoteChangedMessage = ctx.getString(R.string.commerce_upload_cta_get_fee_quote_first),
                         onItemUpdated = { itemId, newStatus, updatedQuote, assetId, errMsg ->
                             queue = queue.map { entry ->
                                 if (entry.id == itemId) {
