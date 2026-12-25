@@ -1297,7 +1297,6 @@ class AvatarSystemTest {
     @Test
     fun proceduralPelvisOffsetHandlesRotationOnlyAndLayeredCrossFade() {
         val stand = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
-        val proceduralSit = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.SIT)
         val standZ = stand.jointPosition("mPelvis").z
 
         val rotOnlyId = UUID(0L, 43L)
@@ -1370,17 +1369,30 @@ class AvatarSystemTest {
         )
         val resolve: (UUID) -> KeyframeAnim? = { anims[it] }
 
-        // Rotation-only mPelvis track leaves animPelvisPosWeight at 0f -> full procedural sit offset preserved.
+        // Rotation-only mPelvis track owns mPelvis (weight = 1f) -> suppresses procedural sit pelvis drop.
         val rotPlayer = AnimationPlayer()
         rotPlayer.syncActive(listOf(rotOnlyId), nowSec = 0f)
         val rotBlended = rotPlayer.evaluate(nowSec = 0.5f, resolve = resolve)
         assertNull(rotBlended.positionWeights["mPelvis"])
+        assertEquals(1f, rotBlended.jointWeights["mPelvis"] ?: 0f, 1e-4f)
         val rotPose = AvatarRig.computePose(
             avatarScaleZ = AvatarRig.REST_HEIGHT,
             motion = AvatarMotionPose.SIT,
             blendedPose = rotBlended,
         )
-        assertEquals(proceduralSit.jointPosition("mPelvis").z, rotPose.jointPosition("mPelvis").z, 1e-4f)
+        assertEquals(standZ, rotPose.jointPosition("mPelvis").z, 1e-4f)
+
+        // Same suppression holds on the zero-allocation workspace path (useWorkspaceAnim = true).
+        val rotWorkspace = AvatarPoseWorkspace()
+        AvatarRig.writeProceduralLocalRotationsInto(rotWorkspace, AvatarMotionPose.SIT, 0f)
+        val _ = rotPlayer.evaluateInto(nowSec = 0.5f, workspace = rotWorkspace, resolve = resolve)
+        val rotWorkspacePose = AvatarRig.computePoseInto(
+            workspace = rotWorkspace,
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.SIT,
+            useWorkspaceAnim = true,
+        )
+        assertEquals(standZ, rotWorkspacePose.jointPosition("mPelvis").z, 1e-4f)
 
         // Layered pelvis position tracks: low-priority at w=1.0 + high-priority mid-ease-in at w=0.5.
         // totalApplied sums to 1.0 (0.5 from high + 0.5 remaining from low), so procedural offset does not bleed in.
@@ -1397,6 +1409,57 @@ class AvatarSystemTest {
         )
         // Expected anim delta = 0.5 * (-0.20) + 0.5 * (-0.10) = -0.15m, with 0 procedural offset.
         assertEquals(standZ - 0.15f, layeredPose.jointPosition("mPelvis").z, 1e-3f)
+    }
+
+    @Test
+    fun upperBodyAnimationWithoutPelvisKeepsProceduralSitOffset() {
+        val proceduralSit = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.SIT)
+        val waveId = UUID(0L, 46L)
+        val waveAnim = KeyframeAnim(
+            version = 1,
+            subVersion = 0,
+            basePriority = 4,
+            duration = 2.0f,
+            emoteName = "",
+            loopInPoint = 0f,
+            loopOutPoint = 2.0f,
+            loop = true,
+            easeInDuration = 0f,
+            easeOutDuration = 0f,
+            handPose = 0,
+            joints = listOf(
+                KeyframeAnim.JointTrack(
+                    name = "mShoulderRight",
+                    priority = 4,
+                    rotations = listOf(KeyframeAnim.RotKey(0f, Quat(0f, 0.35f, 0f, 0.9367f).normalized())),
+                    positions = emptyList(),
+                ),
+            ),
+        )
+        val resolve: (UUID) -> KeyframeAnim? = { if (it == waveId) waveAnim else null }
+
+        val player = AnimationPlayer()
+        player.syncActive(listOf(waveId), nowSec = 0f)
+        val blended = player.evaluate(nowSec = 0.5f, resolve = resolve)
+        assertNull(blended.rotations["mPelvis"])
+        assertNull(blended.jointWeights["mPelvis"])
+        val pose = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.SIT,
+            blendedPose = blended,
+        )
+        assertEquals(proceduralSit.jointPosition("mPelvis").z, pose.jointPosition("mPelvis").z, 1e-4f)
+
+        val workspace = AvatarPoseWorkspace()
+        AvatarRig.writeProceduralLocalRotationsInto(workspace, AvatarMotionPose.SIT, 0f)
+        val _ = player.evaluateInto(nowSec = 0.5f, workspace = workspace, resolve = resolve)
+        val workspacePose = AvatarRig.computePoseInto(
+            workspace = workspace,
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.SIT,
+            useWorkspaceAnim = true,
+        )
+        assertEquals(proceduralSit.jointPosition("mPelvis").z, workspacePose.jointPosition("mPelvis").z, 1e-4f)
     }
 
     @Test

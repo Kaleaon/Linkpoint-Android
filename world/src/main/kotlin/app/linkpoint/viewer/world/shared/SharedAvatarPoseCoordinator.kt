@@ -1312,7 +1312,7 @@ class SharedAvatarPoseCoordinator(
                 0f
             }
             val rawMotion = AvatarAnimations.classify(activeAnimIds, initialSpeed)
-            val motion = resolveSeatedMotion(o, rawMotion)
+            val motion = resolveSeatedMotion(o, rawMotion, activeAnimIds)
             val vpBytes = appState?.visualParams ?: EMPTY_BYTES
             val morph = VisualParams.decode(vpBytes)
             val player = AnimationPlayer()
@@ -1577,7 +1577,7 @@ class SharedAvatarPoseCoordinator(
             val activeAnimIds = appState?.animations.orEmpty()
             val activeAnimSequences = appState?.animationSequences.orEmpty()
             val rawMotion = AvatarAnimations.classify(activeAnimIds, existing.speedMps)
-            val motion = resolveSeatedMotion(o, rawMotion)
+            val motion = resolveSeatedMotion(o, rawMotion, activeAnimIds)
             val motionChanged = motion != existing.motion
             val plane = o.collisionPlane
             val planeChanged = plane != existing.lastCollisionPlane
@@ -2343,10 +2343,20 @@ class SharedAvatarPoseCoordinator(
         return true
     }
 
-    private fun resolveSeatedMotion(avatar: SimObject, raw: AvatarMotionPose): AvatarMotionPose {
+    private fun resolveSeatedMotion(
+        avatar: SimObject,
+        raw: AvatarMotionPose,
+        activeAnimIds: List<UUID>,
+    ): AvatarMotionPose {
         if (avatar.parentId == 0L) return raw
         return when (raw) {
-            AvatarMotionPose.STAND, AvatarMotionPose.WALK, AvatarMotionPose.RUN -> AvatarMotionPose.SIT
+            AvatarMotionPose.STAND, AvatarMotionPose.WALK, AvatarMotionPose.RUN -> {
+                val hasCustomAnim = activeAnimIds.any {
+                    (it.mostSignificantBits != 0L || it.leastSignificantBits != 0L) && !BundledAnims.contains(it)
+                }
+                if (hasCustomAnim) AvatarMotionPose.STAND else AvatarMotionPose.SIT
+            }
+
             else -> raw
         }
     }
