@@ -92,6 +92,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -120,6 +121,7 @@ import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -1428,6 +1430,10 @@ private fun TouchCockpitDrivePadColumn(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
+    val drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = LocalGlassEffectsEnabled.current,
+    )
     val effectiveHorizontalMode = effectiveJoystickHorizontalMode(
         mode = driveState.camMode,
         preferred = driveState.joystickHorizontalMode,
@@ -1453,6 +1459,15 @@ private fun TouchCockpitDrivePadColumn(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val movementStyleBorderModifier = if (drawExplicitBorder) {
+                Modifier.themedBorder(
+                    color = cs.outlineVariant,
+                    width = layout.borderWidth.coerceAtLeast(1.dp),
+                    shape = look.buttonShape,
+                )
+            } else {
+                Modifier
+            }
             ThemedFilledTonalIconButton(
                 onClick = {
                     driveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
@@ -1467,7 +1482,7 @@ private fun TouchCockpitDrivePadColumn(
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .themedBorder(color = cs.outlineVariant, width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
+                    .then(movementStyleBorderModifier)
                     .testTag("world_touch_cockpit_movement_style_toggle"),
             ) {
                 Icon(
@@ -1484,6 +1499,15 @@ private fun TouchCockpitDrivePadColumn(
                     modifier = Modifier.size(22.dp),
                 )
             }
+            val horizontalModeBorderModifier = if (drawExplicitBorder) {
+                Modifier.themedBorder(
+                    color = if (isStrafe) cs.primary else cs.outlineVariant,
+                    width = layout.borderWidth.coerceAtLeast(1.dp),
+                    shape = look.buttonShape,
+                )
+            } else {
+                Modifier
+            }
             ThemedFilledTonalIconButton(
                 onClick = {
                     if (!isMouselookStrafeLocked) {
@@ -1499,7 +1523,7 @@ private fun TouchCockpitDrivePadColumn(
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .themedBorder(color = if (isStrafe) cs.primary else cs.outlineVariant, width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
+                    .then(horizontalModeBorderModifier)
                     .semantics { stateDescription = modeStateText }
                     .testTag("world_touch_cockpit_horizontal_mode_toggle"),
             ) {
@@ -1642,6 +1666,10 @@ private fun TouchCockpitPostureRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = LocalGlassEffectsEnabled.current,
+    )
     val performHaptic = rememberHapticPerformer()
     val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
 
@@ -1731,6 +1759,20 @@ private fun TouchCockpitPostureRow(
                 else -> R.string.world_always_run_state_off
             },
         )
+        val alwaysRunBorderModifier = if (drawExplicitBorder) {
+            Modifier.themedBorder(
+                color = when {
+                    !runEnabled -> cs.outlineVariant.copy(alpha = 0.5f)
+                    driveState.alwaysRun -> cs.primary
+                    else -> cs.outlineVariant
+                },
+                width = borderWidth,
+                shape = look.buttonShape,
+                enforceContrast = runEnabled,
+            )
+        } else {
+            Modifier
+        }
         Box(modifier = Modifier.size(48.dp)) {
             ThemedFilledTonalIconButton(
                 onClick = {
@@ -1746,16 +1788,7 @@ private fun TouchCockpitPostureRow(
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .themedBorder(
-                        color = when {
-                            !runEnabled -> cs.outlineVariant.copy(alpha = 0.5f)
-                            driveState.alwaysRun -> cs.primary
-                            else -> cs.outlineVariant
-                        },
-                        width = borderWidth,
-                        shape = look.buttonShape,
-                        enforceContrast = runEnabled,
-                    )
+                    .then(alwaysRunBorderModifier)
                     .semantics { stateDescription = runStateText }
                     .testTag("world_touch_cockpit_always_run_toggle"),
             ) {
