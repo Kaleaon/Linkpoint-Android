@@ -489,7 +489,7 @@ fun RoutinesAndRulesContent(
                 ThemedSurface(
                     containerColor = errorColors.container,
                     shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
@@ -694,7 +694,7 @@ fun RoutinesAndRulesContent(
                 ThemedSurface(
                     containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
                     shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(runningText).testTag("routines_studio_running_banner"),
@@ -733,7 +733,7 @@ fun RoutinesAndRulesContent(
                 ThemedSurface(
                     containerColor = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(bannerState.message)

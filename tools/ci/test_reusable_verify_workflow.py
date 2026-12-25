@@ -32,7 +32,7 @@ THERMAL_STABILITY_BASELINE_REFRESH_YML = (
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
-CANONICAL_SETUP_GRADLE_WRITERS = {"app-checks", "app-build"}
+CANONICAL_SETUP_GRADLE_WRITERS = {"app-compile-debug", "app-checks", "app-build"}
 
 CANONICAL_BUILD_CACHE_WRITERS = {
     "core-and-mockgrid": (
@@ -1269,6 +1269,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn(":app:testDebugUnitTest", unit_run)
         self.assertIn("-Plinkpoint.testShardIndex=${{ matrix.shard_index }}", unit_run)
         self.assertIn("-Plinkpoint.testShardCount=3", unit_run)
+        self.assertIn("-Plinkpoint.excludeRoborazzi=true", unit_run)
+        self.assertNotIn("-Plinkpoint.roborazziOnly=true", unit_run)
         self.assertNotIn(":app:verifyRoborazziDebug", unit_run)
         self.assertIn("--dependency-verification=strict", unit_run)
         self.assertIn("--continue", unit_run)
@@ -1293,6 +1295,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         roborazzi_run = str(roborazzi_step.get("run") or "")
         self.assertIn(":app:verifyRoborazziDebug", roborazzi_run)
         self.assertIn("-Plinkpoint.roborazziOnly=true", roborazzi_run)
+        self.assertNotIn("-Plinkpoint.excludeRoborazzi=true", roborazzi_run)
         self.assertIn("--dependency-verification=strict", roborazzi_run)
         self.assertIn("--continue", roborazzi_run)
         self.assertNotIn(":app:lintDebug", roborazzi_run)
@@ -3504,6 +3507,11 @@ fi
 
         # Negative regression: fail if every canonical writer depends on another Gradle job.
         mutated_all_gated = copy.deepcopy(self._jobs)
+        mutated_all_gated["app-compile-debug"]["needs"] = [
+            "detect-changes",
+            "repo-guardrails",
+            "core-and-mockgrid",
+        ]
         mutated_all_gated["app-checks"]["needs"] = [
             "detect-changes",
             "repo-guardrails",

@@ -790,6 +790,12 @@ class ArSpatialInspectorSheetRobolectricTest {
 
         override fun trimMemory(tier: MemoryTrimTier) = Unit
 
+        override fun invalidateGpuCaches(
+            flushTextures: Boolean,
+            flushGeometry: Boolean,
+            flushMedia: Boolean,
+        ) = Unit
+
         override fun applyDeviceTier(tier: DeviceTier) {
             val _ = appliedTiers.add(tier)
         }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -172,6 +173,15 @@ class CompanionSessionManager(
     private val isAltActivelyViewed: (accountScope: String) -> Boolean = { false },
     private val maxCompanionSessionsProvider: () -> Int = { MAX_COMPANION_SESSIONS },
     private val deviceTierProvider: () -> DeviceTier = { DeviceTier.STANDARD },
+    private val heartbeatAction: suspend (ViewerSession, Long) -> Unit = { session, timeoutMs ->
+        session.onBackgroundHeartbeatAndFlush(timeoutMs = timeoutMs)
+    },
+    private val completePendingPauseAction: (ViewerSession) -> Unit = { session ->
+        session.completePendingBackgroundPause()
+    },
+    private val probeAfterHandoverAction: suspend (ViewerSession) -> Unit = { session ->
+        session.probeOrReconnectAfterHandover()
+    },
 ) {
     internal class BoundedDeduplicationSet<T>(
         private val maxSize: Int,
@@ -270,6 +280,119 @@ class CompanionSessionManager(
 
     /** True while at least one companion session is connected, connecting, or reconnecting. */
     fun hasActiveCompanionSessions(): Boolean = activeSessionCount() > 0
+
+    /**
+     * Aggregate connection state across all tracked companion sessions, prioritized as
+     * [ConnectionState.CONNECTED] > [ConnectionState.RECONNECTING] > [ConnectionState.CONNECTING] >
+     * [ConnectionState.DISCONNECTED].
+     */
+    fun effectiveConnectionState(): ConnectionState = synchronized(lock) {
+        var sawReconnecting = false
+        var sawConnecting = false
+        for (entry in companions.values) {
+            when (entry.connectionState) {
+                ConnectionState.CONNECTED -> return@synchronized ConnectionState.CONNECTED
+                ConnectionState.RECONNECTING -> sawReconnecting = true
+                ConnectionState.CONNECTING -> sawConnecting = true
+                ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> Unit
+            }
+        }
+        when {
+            sawReconnecting -> ConnectionState.RECONNECTING
+            sawConnecting -> ConnectionState.CONNECTING
+            else -> ConnectionState.DISCONNECTED
+        }
+    }
+
+    /** True while at least one companion session is connecting or reconnecting. */
+    fun hasReconnectingOrConnectingSessions(): Boolean = synchronized(lock) {
+        companions.values.any {
+            it.connectionState == ConnectionState.CONNECTING ||
+                it.connectionState == ConnectionState.RECONNECTING
+        }
+    }
+
+    /**
+     * True when every currently connected companion session has completed its background pause
+     * transition (or when no companion session is currently [ConnectionState.CONNECTED]).
+     */
+    fun areAllConnectedSessionsPaused(): Boolean = synchronized(lock) {
+        companions.values.all { entry ->
+            entry.connectionState != ConnectionState.CONNECTED || entry.session.isAgentPaused.value
+        }
+    }
+
+    /** Completes any pending background pause transition across all connected companion sessions. */
+    fun completePendingBackgroundPauseForAll() {
+        val connectedSessions = synchronized(lock) {
+            companions.values
+                .filter { it.connectionState == ConnectionState.CONNECTED }
+                .map { it.session }
+        }
+        for (session in connectedSessions) {
+            val _ = runCatching { completePendingPauseAction(session) }
+        }
+    }
+
+    /**
+     * Fans out a bounded background heartbeat and flush concurrently across all active
+     * ([ConnectionState.CONNECTED] or [ConnectionState.RECONNECTING]) companion sessions.
+     */
+    suspend fun onBackgroundHeartbeatAndFlush(
+        timeoutMs: Long = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
+    ) {
+        val eligibleSessions = synchronized(lock) {
+            companions.values
+                .filter {
+                    it.connectionState == ConnectionState.CONNECTED ||
+                        it.connectionState == ConnectionState.RECONNECTING
+                }
+                .map { it.session }
+        }
+        if (eligibleSessions.isEmpty()) return
+        coroutineScope {
+            for (session in eligibleSessions) {
+                val _ = launch {
+                    try {
+                        heartbeatAction(session, timeoutMs)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Isolate per-companion heartbeat failures so sibling sessions still flush.
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Fans out post-handover / Doze-exit transport probing concurrently across all
+     * [ConnectionState.CONNECTED] or [ConnectionState.RECONNECTING] companion sessions.
+     */
+    suspend fun probeOrReconnectAfterHandover() {
+        val eligibleSessions = synchronized(lock) {
+            companions.values
+                .filter {
+                    it.connectionState == ConnectionState.CONNECTED ||
+                        it.connectionState == ConnectionState.RECONNECTING
+                }
+                .map { it.session }
+        }
+        if (eligibleSessions.isEmpty()) return
+        coroutineScope {
+            for (session in eligibleSessions) {
+                val _ = launch {
+                    try {
+                        probeAfterHandoverAction(session)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Isolate per-companion probe failures so sibling sessions still recover.
+                    }
+                }
+            }
+        }
+    }
 
     /** True when [accountScope] is currently tracked as a companion alt. */
     fun isMonitoring(accountScope: String): Boolean = synchronized(lock) {

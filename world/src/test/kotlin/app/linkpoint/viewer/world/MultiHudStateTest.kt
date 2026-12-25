@@ -506,22 +506,28 @@ class MultiHudStateTest {
         val revBefore = state.stateRevision
         val durableRevBefore = state.durableStateRevision
 
-        // Promoting a background visible HUD moves it to the tail and increments stateRevision only.
+        // Promoting a background visible HUD moves it to the tail, updates activeEditHudId, and increments stateRevision only.
+        assertEquals(103L, state.activeEditHudId)
+        assertEquals(103L, state.displayedHudId)
         assertTrue(state.bringToFront(101L))
         assertEquals(listOf(102L, 103L, 101L), state.visibleHudIds)
+        assertEquals(101L, state.activeEditHudId)
+        assertEquals(101L, state.displayedHudId)
         assertEquals(revBefore + 1L, state.stateRevision)
         assertEquals(durableRevBefore, state.durableStateRevision)
 
-        // Boundary no-ops: already front-most, hidden, and unknown IDs return false without bumping stateRevision.
+        // Boundary no-ops: already front-most & active, hidden, and unknown IDs return false without mutating state.
         val revAfterPromote = state.stateRevision
         assertFalse(state.bringToFront(101L))
         assertFalse(state.bringToFront(104L))
         assertFalse(state.bringToFront(999L))
         assertEquals(listOf(102L, 103L, 101L), state.visibleHudIds)
+        assertEquals(101L, state.activeEditHudId)
+        assertEquals(101L, state.displayedHudId)
         assertEquals(revAfterPromote, state.stateRevision)
         assertEquals(durableRevBefore, state.durableStateRevision)
 
-        // Promoted order survives reconcileWornHuds with remapped localIds (region crossing) while keeping 104L hidden.
+        // Promoted order and active target survive reconcileWornHuds with remapped localIds (region crossing) while keeping 104L hidden.
         val remappedWorn = listOf(
             WornHudIdentity(localId = 201L, attachItemId = attachA, fullId = UUID.randomUUID()),
             WornHudIdentity(localId = 202L, attachItemId = attachB, fullId = UUID.randomUUID()),
@@ -530,15 +536,19 @@ class MultiHudStateTest {
         )
         assertTrue(state.reconcileWornHuds(remappedWorn))
         assertEquals(listOf(202L, 203L, 201L), state.visibleHudIds)
+        assertEquals(201L, state.activeEditHudId)
+        assertEquals(201L, state.displayedHudId)
         assertFalse(204L in state.visibleHudIds)
 
-        // Promoted order survives temporary suppression and restore.
+        // Promoted order and active target survive temporary suppression and restore.
         val snapshot = state.suppressAllTemporarily()
         assertTrue(state.visibleHudIds.isEmpty())
         assertTrue(state.restoreTemporarySuppression(snapshot))
         assertEquals(listOf(202L, 203L, 201L), state.visibleHudIds)
+        assertEquals(201L, state.activeEditHudId)
+        assertEquals(201L, state.displayedHudId)
 
-        // Promoted order survives engine-swap restore().
+        // Promoted order and active target survive engine-swap restore().
         val swapped = MultiHudState()
         swapped.restore(
             displayedHudId = state.displayedHudId,
@@ -550,6 +560,42 @@ class MultiHudStateTest {
             knownWornIds = listOf(201L, 202L, 203L, 204L),
         )
         assertEquals(listOf(202L, 203L, 201L), swapped.visibleHudIds)
+        assertEquals(201L, swapped.activeEditHudId)
+        assertEquals(201L, swapped.displayedHudId)
+    }
+
+    @Test
+    fun bringToFrontRetargetsActiveEditHudWhenAlreadyFrontMost() {
+        val state = MultiHudState()
+        val worn = listOf(
+            WornHudIdentity(localId = 301L, attachItemId = UUID.randomUUID(), fullId = UUID.randomUUID()),
+            WornHudIdentity(localId = 302L, attachItemId = UUID.randomUUID(), fullId = UUID.randomUUID()),
+            WornHudIdentity(localId = 303L, attachItemId = UUID.randomUUID(), fullId = UUID.randomUUID()),
+        )
+        assertTrue(state.reconcileWornHuds(worn))
+        assertEquals(listOf(301L, 302L, 303L), state.visibleHudIds)
+
+        // Target a background HUD without promoting it, leaving 303L front-most.
+        state.focusForEdit(301L, promoteToFront = false)
+        assertEquals(listOf(301L, 302L, 303L), state.visibleHudIds)
+        assertEquals(301L, state.activeEditHudId)
+        assertEquals(301L, state.displayedHudId)
+
+        val revBefore = state.stateRevision
+        val durableRevBefore = state.durableStateRevision
+
+        // bringToFront on the already front-most HUD retargets activeEditHudId and bumps stateRevision.
+        assertTrue(state.bringToFront(303L))
+        assertEquals(listOf(301L, 302L, 303L), state.visibleHudIds)
+        assertEquals(303L, state.activeEditHudId)
+        assertEquals(303L, state.displayedHudId)
+        assertEquals(revBefore + 1L, state.stateRevision)
+        assertEquals(durableRevBefore, state.durableStateRevision)
+
+        // Repeat call is a no-op once already front-most and active.
+        assertFalse(state.bringToFront(303L))
+        assertEquals(revBefore + 1L, state.stateRevision)
+        assertEquals(durableRevBefore, state.durableStateRevision)
     }
 
     @Test

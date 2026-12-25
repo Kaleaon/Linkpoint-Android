@@ -810,12 +810,33 @@ class MainActivity :
                 val reminderGridScope = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE)
                     ?.trim()
                     .orEmpty()
-                if (reminderGridScope.isNotEmpty()) {
-                    val _ = host.handleReminderSlurl(slurl, reminderGridScope)
+                val reminderId = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_ID)
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                if (reminderId != null || reminderGridScope.isNotEmpty()) {
+                    val _ = host.handleReminderSlurl(
+                        rawUri = slurl,
+                        reminderGridScope = reminderGridScope,
+                        reminderId = reminderId,
+                    )
                 } else {
                     val _ = host.handleExternalSlurl(slurl)
                 }
             }
+            return
+        }
+        val fallbackReminderId = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_ID)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (fallbackReminderId != null) {
+            val reminderGridScope = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE)
+                ?.trim()
+                .orEmpty()
+            val _ = host.handleReminderSlurl(
+                rawUri = intent.dataString.orEmpty(),
+                reminderGridScope = reminderGridScope,
+                reminderId = fallbackReminderId,
+            )
         }
     }
 
