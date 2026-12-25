@@ -1,14 +1,22 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Typography
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
+import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
+import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.resolveAutopilotStripBorderColor
 import app.linkpoint.viewer.ui.resolveCyberpunkFloaterTickColors
 import app.linkpoint.viewer.ui.resolveCyberpunkRadarColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
@@ -117,6 +125,37 @@ class CyberpunkChromeContrastGuardrailTest {
             assertEquals("$tag custom chamfer panel border width must remain 1.25.dp", 1.25.dp, customBorder.width)
             val customBorderColor = (customBorder.brush as SolidColor).value
             checkContrast(failures, "$tag chamfer panel border (secondary)", customBorderColor, customPanel.containerColor)
+
+            val panelAccents = listOf(
+                "primary" to cs.primary,
+                "secondary" to cs.secondary,
+                "tertiary" to cs.tertiary,
+                "error" to cs.error,
+                "ok" to extra.ok,
+                "warn" to extra.warn,
+                "info" to extra.info,
+            )
+            for ((accentName, accentColor) in panelAccents) {
+                val accentedPanel = panelChromeStyle(
+                    pack = layout,
+                    accentColor = accentColor,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                )
+                val compositedHeaderBg = ColorContrast.compositeOver(
+                    foreground = accentedPanel.headerBackground,
+                    background = accentedPanel.containerColor,
+                )
+                checkContrast(
+                    failures,
+                    "$tag chamfer panel header subtitle ($accentName)",
+                    accentedPanel.headerSubtitleColor,
+                    compositedHeaderBg,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            }
 
             // 6. WorldChatBar Cyberpunk corner ticks (focused, unfocused, and nearby toast pill)
             val focusedChatSurface = resolveWorldChatBarSurfaceConfig(
@@ -324,10 +363,41 @@ class CyberpunkChromeContrastGuardrailTest {
             )
             checkContrast(failures, "${palette.key} stargate tactical frame border", tactical.border, panel.containerColor)
             checkContrast(failures, "${palette.key} stargate tactical frame chevron", tactical.chevronActive, panel.containerColor)
+
+            val panelAccents = listOf(
+                "primary" to cs.primary,
+                "secondary" to cs.secondary,
+                "tertiary" to cs.tertiary,
+                "error" to cs.error,
+                "ok" to extra.ok,
+                "warn" to extra.warn,
+                "info" to extra.info,
+            )
+            for ((accentName, accentColor) in panelAccents) {
+                val accentedPanel = panelChromeStyle(
+                    pack = layout,
+                    accentColor = accentColor,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                )
+                val compositedHeaderBg = ColorContrast.compositeOver(
+                    foreground = accentedPanel.headerBackground,
+                    background = accentedPanel.containerColor,
+                )
+                checkContrast(
+                    failures,
+                    "${palette.key} stargate chamfer panel header subtitle ($accentName)",
+                    accentedPanel.headerSubtitleColor,
+                    compositedHeaderBg,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            }
         }
 
         assertTrue(
-            "Stargate Command chamfered panels failed WCAG 2.1 AA non-text contrast (3.0:1):\n" +
+            "Stargate Command chamfered panels failed WCAG 2.1 AA contrast:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
@@ -756,6 +826,345 @@ class CyberpunkChromeContrastGuardrailTest {
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun worldMinimapAutopilotStripMeetsWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.CYBERPUNK
+        val failures = mutableListOf<String>()
+        val regressionPalettes = setOf("stargate_sg1", "material_design_dark", "lcars_tng", "cobalt")
+        val checkedRegressionPalettes = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val tag = palette.key
+            val container = cs.tertiaryContainer
+
+            val tactical = cyberpunkTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.tertiary,
+                surfaceBackground = container,
+            )
+            val borderColor = resolveAutopilotStripBorderColor(cs)
+            val topStripColor = resolveHudSurfaceTopStripColor(
+                accentColor = cs.tertiary,
+                surfaceBackground = container,
+            )
+
+            checkContrast(failures, "$tag autopilot strip cyberpunk corner ticks", tactical.tick, container)
+            checkContrast(failures, "$tag autopilot strip borderOverride", borderColor, container)
+            checkContrast(failures, "$tag autopilot strip topStripHeight accent bar", topStripColor, container)
+
+            if (tag in regressionPalettes) {
+                checkedRegressionPalettes += tag
+                assertTrue(
+                    "$tag autopilot ticks contrast must be >= 3.0:1",
+                    ColorContrast.contrastRatio(tactical.tick, container.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$tag autopilot border contrast must be >= 3.0:1",
+                    ColorContrast.contrastRatio(borderColor, container.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$tag autopilot top strip contrast must be >= 3.0:1",
+                    ColorContrast.contrastRatio(topStripColor, container.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+
+        assertEquals(regressionPalettes, checkedRegressionPalettes)
+        assertTrue(
+            "WorldMinimapOverlay autopilot strip failed WCAG 2.1 AA non-text contrast (3.0:1) across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun tintedSurfaceBordersMeetWcagAaAcrossAll64PalettesNormalAndVoidForCyberpunkAndStargate() {
+        assertEquals(64, Palettes.ALL.size)
+        val layouts = listOf(
+            "cyberpunk_normal" to LayoutPacks.CYBERPUNK,
+            "cyberpunk_void" to LayoutPacks.CYBERPUNK.copy(useVoidBackground = true),
+            "stargate_normal" to LayoutPacks.STARGATE,
+            "stargate_void" to LayoutPacks.STARGATE.copy(useVoidBackground = true),
+        )
+        val failures = mutableListOf<String>()
+
+        for ((modeLabel, layout) in layouts) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val resolved = LookResolver.resolve(layout, cs, extra)
+                val tag = "${palette.key}+$modeLabel"
+
+                fun verifySurfaceBorder(
+                    label: String,
+                    role: ThemedSurfaceRole,
+                    containerColor: Color,
+                    border: BorderStroke? = null,
+                    borderColor: Color? = null,
+                ) {
+                    val (style, policy) = resolveThemedSurfacePolicy(
+                        look = resolved,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        role = role,
+                        containerColor = containerColor,
+                        border = border,
+                        borderColor = borderColor,
+                    )
+                    val resolvedBorder = policy.surfaceBorder
+                    if (resolvedBorder == null) {
+                        failures += "$tag $label: surfaceBorder was unexpectedly null"
+                        return
+                    }
+                    val solidBrush = resolvedBorder.brush as? SolidColor
+                    if (solidBrush == null) {
+                        failures += "$tag $label: surfaceBorder brush was not SolidColor"
+                        return
+                    }
+                    val effectiveContainer = if (style.containerColor.alpha < 1f) {
+                        ColorContrast.compositeOver(style.containerColor, resolved.cardContrastSurface)
+                    } else {
+                        style.containerColor.copy(alpha = 1f)
+                    }
+                    val ratio = ColorContrast.compositedContrastRatio(solidBrush.value, effectiveContainer)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag $label: composited contrast ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                fun verifyCardPolicyBorder(
+                    label: String,
+                    containerColor: Color,
+                    border: BorderStroke? = null,
+                    borderColor: Color? = null,
+                ) {
+                    val policy = resolveThemedCardSurfacePolicy(
+                        look = resolved,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        containerColor = containerColor,
+                        border = border,
+                        borderColor = borderColor,
+                    )
+                    val resolvedBorder = policy.surfaceBorder
+                    if (resolvedBorder == null) {
+                        failures += "$tag $label: card surfaceBorder was unexpectedly null"
+                        return
+                    }
+                    val solidBrush = resolvedBorder.brush as? SolidColor
+                    if (solidBrush == null) {
+                        failures += "$tag $label: card surfaceBorder brush was not SolidColor"
+                        return
+                    }
+                    val effectiveContainer = if (containerColor.alpha < 1f) {
+                        ColorContrast.compositeOver(containerColor, resolved.cardContrastSurface)
+                    } else {
+                        containerColor.copy(alpha = 1f)
+                    }
+                    val ratio = ColorContrast.compositedContrastRatio(solidBrush.value, effectiveContainer)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag $label: composited contrast ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                // 1. BuildStudioControlRows.kt: primaryContainer & errorContainer with 0.25f borders (CARD)
+                verifySurfaceBorder(
+                    label = "BuildStudioStatusBanner(primary)",
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.primaryContainer,
+                    borderColor = cs.primary.copy(alpha = 0.25f),
+                )
+                verifySurfaceBorder(
+                    label = "BuildStudioStatusBanner(error)",
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.errorContainer,
+                    borderColor = cs.error.copy(alpha = 0.25f),
+                )
+
+                // 2. WorldToolsMenuSheet.kt: selected chip via ThemedCard (0.55f) & safety pills via ThemedClickableSurface (TILE, 0.4f/0.5f)
+                verifyCardPolicyBorder(
+                    label = "WorldToolGridChip(selected)",
+                    containerColor = cs.primaryContainer,
+                    borderColor = cs.primary.copy(alpha = 0.55f),
+                )
+                verifySurfaceBorder(
+                    label = "WorldToolSafetyPill(secondary)",
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.secondaryContainer,
+                    borderColor = cs.secondary.copy(alpha = 0.4f),
+                )
+                verifySurfaceBorder(
+                    label = "WorldToolSafetyPill(error)",
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.errorContainer,
+                    borderColor = cs.error.copy(alpha = 0.5f),
+                )
+
+                // 3. ThemedInlineStatusBanner.kt: subtleContainerTint PRIMARY/ERROR & surfaceContainerLow tones (TILE)
+                verifySurfaceBorder(
+                    label = "ThemedInlineStatusBanner(PRIMARY)",
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                    borderColor = cs.primary.copy(alpha = 0.5f),
+                )
+                verifySurfaceBorder(
+                    label = "ThemedInlineStatusBanner(ERROR)",
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    borderColor = cs.error.copy(alpha = 0.6f),
+                )
+                verifySurfaceBorder(
+                    label = "ThemedInlineStatusBanner(WARNING)",
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = extra.warn.copy(alpha = 0.7f),
+                )
+                verifySurfaceBorder(
+                    label = "ThemedInlineStatusBanner(POSITIVE)",
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = extra.ok.copy(alpha = 0.7f),
+                )
+                verifySurfaceBorder(
+                    label = "ThemedInlineStatusBanner(NEUTRAL)",
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerLow,
+                    borderColor = cs.outlineVariant,
+                )
+
+                // 4. LindenSpendGuardrailUi.kt: pre-built BorderStroke(tertiary@0.7f / error@0.7f) on containers (CARD)
+                verifySurfaceBorder(
+                    label = "LindenSpendGuardrailBanner(tertiary)",
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.tertiaryContainer,
+                    border = resolved.borderStroke(color = cs.tertiary.copy(alpha = 0.7f)),
+                )
+                verifySurfaceBorder(
+                    label = "LindenSpendGuardrailBanner(error)",
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.errorContainer,
+                    border = resolved.borderStroke(color = cs.error.copy(alpha = 0.7f)),
+                )
+                verifyCardPolicyBorder(
+                    label = "ThemedCard(pre-built tertiary border)",
+                    containerColor = cs.tertiaryContainer,
+                    border = resolved.borderStroke(color = cs.tertiary.copy(alpha = 0.7f)),
+                )
+
+                // 5. PocketModeCommuterDeck.kt: opaque outlineVariant on secondaryContainer (BADGE)
+                verifySurfaceBorder(
+                    label = "PocketModeCommuterDeck(badge)",
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.secondaryContainer,
+                    borderColor = cs.outlineVariant,
+                )
+
+                // 6. BuildStudioAlignUi.kt: pre-built opaque primaryContainer BorderStroke on subtleContainerTint(PRIMARY) (BADGE)
+                verifySurfaceBorder(
+                    label = "BuildStudioAlignUi(AlignModeChip)",
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                    border = resolved.borderStroke(color = cs.primaryContainer, width = 1.dp),
+                )
+
+                // 7. PhototoolsDrawer.kt: opaque primaryContainer border on subtleContainerTint(PRIMARY, 0.20f) (TILE)
+                verifySurfaceBorder(
+                    label = "PhototoolsDrawer(aspectLockTile)",
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f),
+                    borderColor = cs.primaryContainer,
+                )
+
+                // 8. CompanionAltMonitorBadge.kt: opaque primary border on primaryContainer (BADGE)
+                verifySurfaceBorder(
+                    label = "CompanionAltMonitorBadge(unread)",
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.primaryContainer,
+                    borderColor = cs.primary,
+                )
+            }
+        }
+
+        assertTrue(
+            "Tinted surface borders failed WCAG 2.1 AA (3.0:1) across 64 palettes in Cyberpunk/Stargate normal & void modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun containerAwareBorderClampingPreservesExemptAndNonSolidBorders() {
+        val layout = LayoutPacks.CYBERPUNK
+        val palette = Palettes.byKey("deep")
+        val cs = buildLinkpointColorScheme(palette, layout)
+        val extra = buildLinkpointExtraColors(palette, layout)
+        val resolved = LookResolver.resolve(layout, cs, extra)
+
+        // Transparent, Unspecified, zero-alpha, and enforceContrast=false remain unchanged
+        assertEquals(
+            Color.Transparent,
+            resolved.resolveInteractiveBorderColor(Color.Transparent, containerColor = cs.primaryContainer, clampOpaque = true),
+        )
+        assertEquals(
+            Color.Unspecified,
+            resolved.resolveInteractiveBorderColor(Color.Unspecified, containerColor = cs.primaryContainer, clampOpaque = true),
+        )
+        val zeroAlpha = cs.primary.copy(alpha = 0f)
+        assertEquals(
+            zeroAlpha,
+            resolved.resolveInteractiveBorderColor(zeroAlpha, containerColor = cs.primaryContainer, clampOpaque = true),
+        )
+        assertEquals(
+            cs.outlineVariant,
+            resolved.resolveInteractiveBorderColor(
+                cs.outlineVariant,
+                enforceContrast = false,
+                containerColor = cs.secondaryContainer,
+                clampOpaque = true,
+            ),
+        )
+
+        // Default surface (containerColor == null) leaves opaque outlineVariant unchanged
+        val (_, defaultSurfacePolicy) = resolveThemedSurfacePolicy(
+            look = resolved,
+            colorScheme = cs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.CARD,
+            containerColor = null,
+            borderColor = cs.outlineVariant,
+        )
+        assertEquals(
+            cs.outlineVariant,
+            (defaultSurfacePolicy.surfaceBorder?.brush as? SolidColor)?.value,
+        )
+
+        // Non-SolidColor gradient Brush BorderStroke is never altered
+        val gradientBorder = BorderStroke(
+            width = 2.dp,
+            brush = Brush.horizontalGradient(listOf(cs.primary, cs.secondary)),
+        )
+        val (_, gradientSurfacePolicy) = resolveThemedSurfacePolicy(
+            look = resolved,
+            colorScheme = cs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.primaryContainer,
+            border = gradientBorder,
+        )
+        assertEquals(gradientBorder, gradientSurfacePolicy.surfaceBorder)
+
+        val gradientCardPolicy = resolveThemedCardSurfacePolicy(
+            look = resolved,
+            colorScheme = cs,
+            glassEnabled = false,
+            containerColor = cs.primaryContainer,
+            border = gradientBorder,
+        )
+        assertEquals(gradientBorder, gradientCardPolicy.surfaceBorder)
     }
 
     private fun checkContrast(

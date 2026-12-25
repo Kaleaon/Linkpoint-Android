@@ -50,6 +50,8 @@ fun WorldScreen(
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
     isDesktopFloatersActive: Boolean = false,
+    desktopFloaterFocused: Boolean = false,
+    desktopModalOverlayOpen: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
     viewportFocusReturnNonce: Int = 0,
     onFirstViewportFrameReady: () -> Unit = {},
@@ -87,7 +89,13 @@ fun WorldScreen(
         var glesMinor = 0
         var vulkanCapability = VulkanCapabilityInfo()
         var needsCorePreload = false
-        var preFlightTargetApi = FilamentBackendApi.OPENGL_ES.toMaterialTargetApi()
+        var preFlightTargetApi = FilamentBackendApi.OPENGL_ES
+        var resolvedFilamentApi: FilamentBackendApi? =
+            if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+                host.renderBackendStatus.value.activeFilamentApi
+            } else {
+                null
+            }
 
         fun createSelection(
             requestedBackend: RenderEngineBackend,
@@ -153,10 +161,11 @@ fun WorldScreen(
             beginAttempt = {
                 // Synchronous crash-recovery marker: if native engine creation,
                 // optional material staging, SwapChain creation, or the first
-                // Filament frame kills the process, next launch auto-reverts to
-                // Lumiya GLES instead of crash-looping on the persisted Filament
-                // preference.
-                host.beginRenderAttempt()
+                // Filament frame kills the process, next launch either steps
+                // Vulkan down to Filament OpenGL ES with a fallback latch or
+                // auto-reverts to Lumiya GLES instead of crash-looping on the
+                // persisted Filament preference.
+                host.beginRenderAttempt(resolvedFilamentApi)
             },
             completeAttempt = { host.completeRenderAttempt() },
             shouldPreloadCore = { needsCorePreload },
@@ -189,7 +198,15 @@ fun WorldScreen(
                     vulkanRuntimeFallbackLatch = activeLatch,
                 )
                 needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
-                preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
+                preFlightTargetApi = preFlight.activeFilamentApi
+                resolvedFilamentApi = if (preFlight.activeBackend == RenderEngineBackend.FILAMENT) {
+                    preFlight.activeFilamentApi
+                } else {
+                    null
+                }
+                if (resolvedFilamentApi != null && isActiveFlow.value) {
+                    host.beginRenderAttempt(resolvedFilamentApi)
+                }
             },
             preloadCore = {
                 MobileMaterialCompiler.prepareCoreMaterialPayloads(
@@ -207,10 +224,19 @@ fun WorldScreen(
                 }
             },
             onEngineReady = { selection ->
+                if (selection.first is WorldRenderer &&
+                    selection.second.activeBackend == RenderEngineBackend.FILAMENT &&
+                    selection.second.activeFilamentApi != resolvedFilamentApi
+                ) {
+                    resolvedFilamentApi = selection.second.activeFilamentApi
+                    if (isActiveFlow.value) {
+                        host.beginRenderAttempt(resolvedFilamentApi)
+                    }
+                }
                 engineSelection = selection
             },
             prepareOptional = { name ->
-                val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi?.toMaterialTargetApi()
+                val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi
                     ?: preFlightTargetApi
                 MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
             },
@@ -296,6 +322,8 @@ fun WorldScreen(
         onOpenWorldMap = onOpenWorldMap,
         isSplitCockpitDocked = isSplitCockpitDocked,
         isDesktopFloatersActive = isDesktopFloatersActive,
+        desktopFloaterFocused = desktopFloaterFocused,
+        desktopModalOverlayOpen = desktopModalOverlayOpen,
         onOpenDockedPane = onOpenDockedPane,
         viewportFocusReturnNonce = viewportFocusReturnNonce,
         onFirstViewportFrameReady = onFirstViewportFrameReady,

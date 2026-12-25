@@ -47,6 +47,7 @@ import app.linkpoint.core.model.TelehubState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
@@ -854,9 +855,8 @@ data class MapItemInfo(
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
 
-    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no display texture (snapshot/insignia/profile/map/dialog/parcel media): mask like the null UUID. Blank/invisible stay real. */
-    private fun textureIdOrNull(id: UUID): UUID =
-        if (AvatarTextureSlots.isBomSentinel(id)) NULL_UUID else id
+    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no display texture (snapshot/insignia/profile/map/dialog/parcel media/terrain): mask like the null UUID. Blank/invisible stay real. */
+    private fun textureIdOrNull(id: UUID): UUID = if (AvatarTextureSlots.isBomSentinel(id)) NULL_UUID else id
 
     /** `ELLPath::LL_PATH_NONE` (`lldir.h`), used by `RequestXfer` for simulator RAW terrain downloads. */
     const val XFER_FILE_PATH_NONE = 0
@@ -893,7 +893,31 @@ object Messages {
         return x
     }
 
+    /** Default foreground simulator UDP bandwidth cap in kbps (matches sum of [DEFAULT_THROTTLE]). */
+    const val DEFAULT_MAX_BANDWIDTH_KBPS = 1_500
+
+    /** Minimum user-configurable foreground simulator UDP bandwidth cap in kbps. */
+    const val MIN_MAX_BANDWIDTH_KBPS = 500
+
+    /** Maximum user-configurable foreground simulator UDP bandwidth cap in kbps. */
+    const val MAX_MAX_BANDWIDTH_KBPS = 10_000
+
+    /** Canonical foreground UDP bandwidth cap presets in kbps exposed in Connection settings. */
+    val BANDWIDTH_CAP_PRESETS_KBPS = listOf(500, 1_500, 3_000, 10_000)
+
     val DEFAULT_THROTTLE = listOf(150_000f, 170_000f, 34_000f, 34_000f, 446_000f, 446_000f, 220_000f)
+
+    /**
+     * Scales the seven [DEFAULT_THROTTLE] channels (resend, land, wind, cloud, task, texture,
+     * asset) proportionally to [maxBandwidthKbps], clamped to
+     * [MIN_MAX_BANDWIDTH_KBPS]..[MAX_MAX_BANDWIDTH_KBPS].
+     */
+    fun throttleForMaxBandwidthKbps(maxBandwidthKbps: Int): List<Float> {
+        val clamped = maxBandwidthKbps.coerceIn(MIN_MAX_BANDWIDTH_KBPS, MAX_MAX_BANDWIDTH_KBPS)
+        if (clamped == DEFAULT_MAX_BANDWIDTH_KBPS) return DEFAULT_THROTTLE
+        val scale = clamped.toFloat() / DEFAULT_MAX_BANDWIDTH_KBPS.toFloat()
+        return DEFAULT_THROTTLE.map { it * scale }
+    }
 
     /**
      * Low-bandwidth background throttle (58,000 bits/s aggregate vs. 1,500,000 bits/s foreground)
@@ -1327,7 +1351,7 @@ object Messages {
         sessionId: UUID,
         groupId: UUID = UUID(0, 0),
         pcode: Int = 9,
-        material: Int = 3,
+        material: Int = PhysicalMaterial.WOOD,
         addFlags: Long = 0,
         pathCurve: Int = 16,
         profileCurve: Int = 0,
@@ -3297,6 +3321,25 @@ object Messages {
     }
 
     /**
+     * Update object physical material (`ObjectMaterial`, Low 97, NotTrusted, Zerocoded).
+     * `AgentData { AgentID, SessionID }`, `ObjectData Variable { ObjectLocalID U32, Material U8 }`.
+     */
+    fun objectMaterial(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        material: Int,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectMaterial requires between 1 and 255 localIds" }
+        val normalized = material and PhysicalMaterial.MASK
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId).u8(normalized)
+        }
+        return Outgoing(Msg.ObjectMaterial, w.toByteArray(), reliable = true, zeroCoded = true)
+    }
+
+    /**
      * Transfer object ownership or deed to a group (`ObjectOwner`, Low 100, NotTrusted, Zerocoded).
      * `AgentData { AgentID, SessionID }`, `HeaderData { Override BOOL, OwnerID LLUUID, GroupID LLUUID }`,
      * `ObjectData Variable { ObjectLocalID U32 }`.
@@ -4630,7 +4673,7 @@ object Messages {
                     val _ = r.f32()
                     val _ = r.uuid() // billable factor, cache id
                     repeat(4) { val _ = r.uuid() } // terrain base textures (unused)
-                    val detail = List(4) { r.uuid() }
+                    val detail = List(4) { textureIdOrNull(r.uuid()) }
                     val starts = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     val ranges = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     var regionId: UUID? = null
@@ -4663,7 +4706,7 @@ object Messages {
                             // Optional trailing PBR terrain block (Variable): 4 material UUIDs + optional 4 TextureTransforms.
                             val pbrCount = r.u8()
                             if (pbrCount > 0 && r.remaining >= 64) {
-                                materialIds = List(4) { r.uuid().takeIf { id -> id != NULL_UUID } }
+                                materialIds = List(4) { r.uuid().takeIf { id -> id != NULL_UUID && !AvatarTextureSlots.isBomSentinel(id) } }
                                 if (r.remaining >= 80) {
                                     materialTransforms = List(4) {
                                         val offsetU = r.f32().takeIf { it.isFinite() } ?: 0f
@@ -5586,7 +5629,7 @@ object Messages {
                     val creatorId = r.uuid().takeIf { it != NULL_UUID }
                     val ownerId = r.uuid().takeIf { it != NULL_UUID }
                     val groupId = r.uuid().takeIf { it != NULL_UUID }
-                    r.u64() // CreationDate
+                    val creationDate = r.u64() // CreationDate
                     val baseMask = r.u32()
                     val ownerMask = r.u32()
                     val groupMask = r.u32()
@@ -5627,6 +5670,7 @@ object Messages {
                             description = description,
                             touchName = touchName,
                             sitName = sitName,
+                            creationDate = creationDate,
                         )
                     }
                 }

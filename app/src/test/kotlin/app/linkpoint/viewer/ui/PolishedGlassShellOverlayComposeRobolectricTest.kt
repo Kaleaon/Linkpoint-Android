@@ -30,7 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -45,6 +47,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -55,6 +58,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupContributionResult
@@ -210,9 +214,9 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 0.dp,
                 measuredInsets.calculateTopPadding(),
             )
-            val expectedBottomInset = dockBounds.height + 12.dp
+            val expectedBottomInset = dockBounds.height + 16.dp
             assertEquals(
-                "Bottom LocalShellOverlayInsets must match floating dock height + 12.dp margin (glass=$effectsEnabled)",
+                "Bottom LocalShellOverlayInsets must match floating dock height + 16.dp margin (glass=$effectsEnabled)",
                 expectedBottomInset.value,
                 measuredInsets.calculateBottomPadding().value,
                 1.5f,
@@ -933,8 +937,8 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             1.5f,
         )
         assertEquals(
-            "MapPortraitActionFooter button must sit directly above floating dock + 6dp row padding without extra 48dp navBottom gap",
-            rootBounds.bottom.value - bottomOverlayDp - 6f,
+            "MapPortraitActionFooter button must sit directly above floating dock + 8dp row padding without extra 48dp navBottom gap",
+            rootBounds.bottom.value - bottomOverlayDp - 8f,
             teleportButtonBounds.bottom.value,
             1.5f,
         )
@@ -1995,6 +1999,268 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         }
     }
 
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w600dp-h900dp-port")
+    fun book600dpFloatingDockClearsVerticalHingeForBothGlassStates() {
+        val viewportWidth = 600.dp
+        val viewportHeight = 900.dp
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val hingeLeftPx = with(density) { 290.dp.roundToPx() }
+            val hingeRightPx = with(density) { 310.dp.roundToPx() }
+            val heightPx = with(density) { viewportHeight.roundToPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = hingeLeftPx,
+                    top = 0,
+                    right = hingeRightPx,
+                    bottom = heightPx,
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalGlassEffectsEnabled provides glassEnabled,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("polished_book_world_body"))
+                        }
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread { glassEnabled = effectsEnabled }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+            assertTrue(
+                "600dp BOOK shell_polished_dock ($dockBounds) must stay disjoint from vertical hinge [290dp..310dp] (glass=$effectsEnabled)",
+                dockBounds.right.value <= 290f + 1.5f || dockBounds.left.value >= 310f - 1.5f,
+            )
+            assertTrue(
+                "600dp BOOK shell_polished_dock ($dockBounds) must stay within viewport width (glass=$effectsEnabled)",
+                dockBounds.left.value >= -1.5f && dockBounds.right.value <= viewportWidth.value + 1.5f,
+            )
+        }
+    }
+
+    @Test
+    fun bookFoldable640PolishedDockStaysInsideLeadingPaneAndClearsHinge() {
+        verifyBookPolishedDock(
+            viewportWidthInt = 640,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+    }
+
+    @Test
+    fun bookFoldable720PolishedDockStaysInsideLeadingPaneAndClearsHinge() {
+        verifyBookPolishedDock(
+            viewportWidthInt = 720,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+    }
+
+    @Test
+    fun bookFoldable640PolishedDockAnchorsToLogicalStartInRtl() {
+        verifyBookPolishedDock(
+            viewportWidthInt = 640,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+    }
+
+    @Test
+    fun bookFoldablePolishedDockFallsBackToFullWidthWhenHingeGeometryUnavailable() {
+        RuntimeEnvironment.setQualifiers("w640dp-h600dp-land")
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+
+        composeRule.setContent {
+            val isWide = shouldUseWideNavChrome(availWidthDp = 640f, posture = posture)
+            assertFalse("640dp viewport must stay in compact bottom-dock branch", isWide)
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            viewportWidthDp = 640.dp,
+                            selected = NavDestination.WORLD,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val flatDock = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        assertTrue(
+            "FLAT 640dp shell_polished_dock ($flatDock) must keep full-width centered layout",
+            flatDock.width.value > 580f,
+        )
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                hingeBoundsPx = null,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val fallbackDock = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Null-hinge BOOK shell_polished_dock ($fallbackDock) must fall back to full-width layout",
+            fallbackDock.width.value > 580f,
+        )
+    }
+
+    private fun verifyBookPolishedDock(
+        viewportWidthInt: Int,
+        layoutDirection: LayoutDirection,
+    ) {
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h600dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val hingeLeftPx = with(density) { hingeLeftDp.dp.roundToPx() }
+            val hingeRightPx = with(density) { hingeRightDp.dp.roundToPx() }
+            val widthPx = with(density) { viewportWidthInt.dp.toPx() }
+            val heightPx = with(density) { 600.dp.toPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = hingeLeftPx,
+                    top = 0,
+                    right = hingeRightPx,
+                    bottom = heightPx.toInt(),
+                ),
+            )
+            val isWide = shouldUseWideNavChrome(
+                availWidthDp = viewportWidthInt.toFloat(),
+                posture = bookPosture,
+            )
+            assertFalse(
+                "shouldUseWideNavChrome must return false for ${viewportWidthInt}dp BOOK posture",
+                isWide,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            viewportWidthDp = viewportWidthInt.dp,
+                            selected = NavDestination.WORLD,
+                        ),
+                    ) {
+                        RootSplitCockpitContent(
+                            host = app.host,
+                            splitMode = SplitCockpitMode.BOOK,
+                            currentPosture = bookPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerMaxWidthPx = widthPx,
+                            containerMaxHeightPx = heightPx,
+                            worldWeight = 0.5f,
+                            dockedWeight = 0.5f,
+                            mountWorldViewport = true,
+                            splitPaneTab = SplitCockpitPane.CHAT,
+                            onSelectSplitPaneTab = {},
+                            onCollapseSplitCockpit = {},
+                            onNavigateToDestination = {},
+                            onNavigateToMoreSubscreen = {},
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ -> Box(Modifier.fillMaxSize()) },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = 24,
+                navBottom = 16,
+                cutoutLeft = 12,
+                cutoutRight = 12,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val secondaryPaneBounds = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
+
+        assertFalse(
+            "Polished ${viewportWidthInt}dp BOOK ($layoutDirection) dock ($dockBounds) must not intersect hinge ($hingeBounds)",
+            rectsIntersect(dockBounds, hingeBounds),
+        )
+        assertFalse(
+            "Polished ${viewportWidthInt}dp BOOK ($layoutDirection) dock ($dockBounds) must not overlap trailing split pane ($secondaryPaneBounds)",
+            rectsIntersect(dockBounds, secondaryPaneBounds),
+        )
+        assertEquals(
+            "Trailing split pane must reach full bottom (600dp) without unnecessary bottom padding for leading-pane dock",
+            600f,
+            secondaryPaneBounds.bottom.value,
+            2f,
+        )
+
+        if (layoutDirection == LayoutDirection.Ltr) {
+            assertTrue(
+                "LTR ${viewportWidthInt}dp BOOK shell_polished_dock ($dockBounds) must stay strictly left of hinge ($hingeBounds)",
+                dockBounds.left.value >= 0f && dockBounds.right.value <= hingeBounds.left.value + 1f,
+            )
+        } else {
+            assertTrue(
+                "RTL ${viewportWidthInt}dp BOOK shell_polished_dock ($dockBounds) must stay strictly right of hinge ($hingeBounds)",
+                dockBounds.left.value >= hingeBounds.right.value - 1f &&
+                    dockBounds.right.value <= viewportWidthInt.toFloat() + 1f,
+            )
+        }
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48dp in ${viewportWidthInt}dp BOOK ($layoutDirection)",
+                tabBounds.width.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "Tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48dp in ${viewportWidthInt}dp BOOK ($layoutDirection)",
+                tabBounds.height.value >= 48f - 0.5f,
+            )
+        }
+    }
+
+    private fun rectsIntersect(a: DpRect, b: DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot

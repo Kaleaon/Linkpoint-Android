@@ -4,7 +4,6 @@ import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
 import com.google.android.filament.Material
-import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -60,6 +59,9 @@ class LitShaderContractTest {
         "prim_lit_ext",
         "prim_lit_ext_mask",
         "prim_lit_ext_blend",
+        "prim_lit_ext_probe",
+        "prim_lit_ext_probe_mask",
+        "prim_lit_ext_probe_blend",
         "prim_lit_refract",
         "prim",
         "prim_mask",
@@ -69,6 +71,12 @@ class LitShaderContractTest {
     private val ssrLitMaterials = setOf(
         "prim_lit",
         "prim_lit_mask",
+        "prim_lit_ext",
+        "prim_lit_ext_mask",
+        "prim_lit_ext_probe",
+        "prim_lit_ext_probe_mask",
+        "avatar_skin_sss",
+        "avatar_skin_sss_mask",
         "terrain",
         "prim_mirror",
         "water_lit",
@@ -461,28 +469,33 @@ class LitShaderContractTest {
     }
 
     @Test
-    fun allFiveLitMaterialsDeclareScreenspaceReflectionsInHeader() {
+    fun ssrMaterialHeadersMatchExplicitReflectionContract() {
         val dir = materialsDir()
         val reflectionsPattern = Regex("""\breflections\s*:\s*screenspace\b""")
-        for (name in ssrLitMaterials) {
-            val matFile = File(dir, "$name.mat")
-            assertTrue("$name.mat missing under $dir", matFile.isFile)
+        val matFiles = dir.listFiles { file -> file.isFile && file.extension == "mat" }.orEmpty()
+        val seenSsr = mutableSetOf<String>()
+        for (matFile in matFiles) {
+            val name = matFile.nameWithoutExtension
+            val expectsSsr = name in ssrLitMaterials
             val header = extractMaterialHeaderBlock(matFile.readText())
-            assertTrue(
-                "$name.mat: material { ... } header must declare 'reflections : screenspace'",
+            assertEquals(
+                "$name.mat: material header must match the explicit SSR classification",
+                expectsSsr,
                 reflectionsPattern.containsMatchIn(header),
             )
-            val parsed = MatFileParser.parse(mat("$name.mat"))
+            val parsed = MatFileParser.parse(mat(matFile.name))
             assertEquals(
-                "$name.mat: MatFileParser must parse reflections as screenspace",
-                "screenspace",
+                "$name.mat: MatFileParser must match the explicit SSR classification",
+                if (expectsSsr) "screenspace" else "default",
                 parsed.reflections,
             )
+            if (expectsSsr) seenSsr += name
         }
+        assertEquals("All SSR material sources must exist", ssrLitMaterials, seenSsr)
     }
 
     @Test
-    fun litFilamatBinariesEncodeScreenSpaceReflectionsAndUnlitRemainDefault() {
+    fun filamatBinariesEncodeExplicitScreenSpaceReflectionContract() {
         val assetDir = assetsMaterialsDir()
         val filamatFiles = assetDir.listFiles { file -> file.isFile && file.extension == "filamat" }
             ?.sortedBy { it.name }
@@ -490,7 +503,7 @@ class LitShaderContractTest {
         assertTrue("Expected compiled .filamat assets under $assetDir", filamatFiles.isNotEmpty())
 
         val seenLit = mutableSetOf<String>()
-        var unlitCount = 0
+        var defaultReflectionCount = 0
         for (filamat in filamatFiles) {
             val name = filamat.nameWithoutExtension
             val chunks = parseFilamatChunks(filamat.readBytes())
@@ -505,16 +518,16 @@ class LitShaderContractTest {
                     refl[0],
                 )
             } else {
-                unlitCount++
+                defaultReflectionCount++
                 assertEquals(
-                    "$name.filamat (non-lit) must preserve MAT_REFL=0x00 (ReflectionMode::DEFAULT)",
+                    "$name.filamat (non-SSR) must preserve MAT_REFL=0x00 (ReflectionMode::DEFAULT)",
                     0x00.toByte(),
                     refl[0],
                 )
             }
         }
-        assertEquals("All five SSR lit .filamat bundles must exist", ssrLitMaterials, seenLit)
-        assertTrue("Expected non-lit .filamat assets to be verified", unlitCount >= 15)
+        assertEquals("All SSR lit .filamat bundles must exist", ssrLitMaterials, seenLit)
+        assertTrue("Expected non-SSR .filamat assets to be verified", defaultReflectionCount >= 15)
     }
 
     @Test
@@ -595,7 +608,14 @@ class LitShaderContractTest {
 
     @Test
     fun extendedPbrShadersStayWithinFeatureLevelOneSamplerBudget() {
-        for (name in listOf("prim_lit_ext", "prim_lit_ext_mask", "prim_lit_ext_blend")) {
+        for (name in listOf(
+            "prim_lit_ext",
+            "prim_lit_ext_mask",
+            "prim_lit_ext_blend",
+            "prim_lit_ext_probe",
+            "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_blend",
+        )) {
             val header = extractMaterialHeaderBlock(mat("$name.mat"))
             val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(header).count()
             assertEquals("$name.mat must retain exactly nine user samplers", 9, samplerCount)
@@ -618,7 +638,12 @@ class LitShaderContractTest {
             "prim_lit_ext",
             "prim_lit_ext_mask",
             "prim_lit_ext_blend",
+            "prim_lit_ext_probe",
+            "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_blend",
             "prim_lit_refract",
+            "avatar_skin_sss",
+            "avatar_skin_sss_mask",
             "prim_mirror",
             "terrain",
             "terrain_low",
@@ -655,7 +680,12 @@ class LitShaderContractTest {
             "prim_lit_ext",
             "prim_lit_ext_mask",
             "prim_lit_ext_blend",
+            "prim_lit_ext_probe",
+            "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_blend",
             "prim_lit_refract",
+            "avatar_skin_sss",
+            "avatar_skin_sss_mask",
         )
         val staticShadowCasters = setOf(
             "prim_mirror",
@@ -762,31 +792,41 @@ class LitShaderContractTest {
     }
 
     @Test
-    fun mobileMaterialCompilerMapsReflectionModeStrings() {
-        assertEquals(
-            MaterialBuilder.ReflectionMode.SCREEN_SPACE,
-            MobileMaterialCompiler.mapReflectionMode("screenspace"),
+    fun matFileParserParsesReflectionModeDirectives() {
+        val screenSpace = MatFileParser.parse(
+            """
+            material {
+                name : ssr_test,
+                shadingModel : lit,
+                reflections : screenspace
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+            """.trimIndent(),
         )
-        assertEquals(
-            MaterialBuilder.ReflectionMode.SCREEN_SPACE,
-            MobileMaterialCompiler.mapReflectionMode("screen_space"),
+        assertEquals("screenspace", screenSpace.reflections)
+
+        val explicitDefault = MatFileParser.parse(
+            """
+            material {
+                name : default_refl_test,
+                shadingModel : lit,
+                reflections : default
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+            """.trimIndent(),
         )
-        assertEquals(
-            MaterialBuilder.ReflectionMode.SCREEN_SPACE,
-            MobileMaterialCompiler.mapReflectionMode("  SCREENSPACE  "),
+        assertEquals("default", explicitDefault.reflections)
+
+        val omitted = MatFileParser.parse(
+            """
+            material {
+                name : omitted_refl_test,
+                shadingModel : unlit
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+            """.trimIndent(),
         )
-        assertEquals(
-            MaterialBuilder.ReflectionMode.DEFAULT,
-            MobileMaterialCompiler.mapReflectionMode("default"),
-        )
-        assertEquals(
-            MaterialBuilder.ReflectionMode.DEFAULT,
-            MobileMaterialCompiler.mapReflectionMode(""),
-        )
-        assertEquals(
-            MaterialBuilder.ReflectionMode.DEFAULT,
-            MobileMaterialCompiler.mapReflectionMode("ibl"),
-        )
+        assertEquals("default", omitted.reflections)
     }
 
     @Test
@@ -964,6 +1004,16 @@ class LitShaderContractTest {
 
         for (spec in litShaders) {
             val src = mat(spec.fileName)
+            if (spec.fileName == "prim_lit_refract.mat") {
+                // Refractive material omits the local box probe (and its SH
+                // uniforms) via PBR_LIT_SKIP_LOCAL_BOX_PROBE to stay within the
+                // 9-sampler budget; pin that opt-out instead.
+                assertTrue(
+                    "prim_lit_refract.mat: must skip local box probe via PBR_LIT_SKIP_LOCAL_BOX_PROBE",
+                    src.contains("#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1"),
+                )
+                continue
+            }
             assertTrue(
                 "${spec.fileName}: must declare 2-band diffuse SH irradiance uniforms uIblDiffuseSh0..3",
                 src.contains("name : uIblDiffuseSh0") &&
@@ -1016,7 +1066,7 @@ class LitShaderContractTest {
                 )
             } else {
                 assertFalse(
-                    "${spec.fileName}: transparent prim shader must omit reflections : screenspace",
+                    "${spec.fileName}: non-SSR prim shader must omit reflections : screenspace",
                     Regex("""reflections\s*:\s*screenspace\b""").containsMatchIn(src),
                 )
             }
@@ -1044,9 +1094,10 @@ class LitShaderContractTest {
                         src.contains("name : uThickness") &&
                         src.contains("name : uAbsorption") &&
                         src.contains("#define PBR_LIT_REFRACTIVE 1") &&
-                        src.contains("material.ior = clampedIor;") &&
-                        src.contains("material.transmission = clamp(materialParams.uTransmission, 0.0, 1.0);") &&
-                        src.contains("material.thickness = max(materialParams.uThickness, 0.0);") &&
+                        src.contains("float transmission = clamp(materialParams.uTransmission, 0.0, 1.0);") &&
+                        src.contains("float thickness = max(materialParams.uThickness, 0.0);") &&
+                        src.contains("material.transmission = clamp(transmission, 0.0, 1.0);") &&
+                        src.contains("material.thickness = max(thickness, 0.0);") &&
                         src.contains("material.absorption = max(materialParams.uAbsorption, vec3(0.0));"),
                 )
             } else {
@@ -1126,6 +1177,8 @@ class LitShaderContractTest {
             "prim_lit_mask.mat",
             "prim_lit_low.mat",
             "prim_lit_mask_low.mat",
+            "avatar_skin_sss.mat",
+            "avatar_skin_sss_mask.mat",
             "terrain.mat",
             "terrain_low.mat",
             "prim_mirror.mat",
@@ -1184,6 +1237,70 @@ class LitShaderContractTest {
                 0,
                 filterMask and Material.UserVariantFilterBit.VSM,
             )
+        }
+    }
+
+    @Test
+    fun avatarSkinSubsurfaceMaterialsSatisfyShadingModelVariantFilterPrepareOrderAndSamplerBudget() {
+        val specs = listOf(
+            Triple("avatar_skin_sss.mat", "opaque", false),
+            Triple("avatar_skin_sss_mask.mat", "masked", true),
+        )
+        val normalAssignPattern = Regex("""\bmaterial\.normal\s*=""")
+        val doubleSidedFalsePattern = Regex("""\bdoubleSided\s*:\s*false\b""")
+        val doubleSidedTruePattern = Regex("""\bdoubleSided\s*:\s*true\b""")
+        val vertexDomainObjectPattern = Regex("""\bvertexDomain\s*:\s*object\b""")
+
+        for ((fileName, expectedBlending, expectAlphaToCoverage) in specs) {
+            val raw = File(materialsDir(), fileName).readText()
+            val header = extractMaterialHeaderBlock(raw)
+            val expanded = mat(fileName)
+            val parsed = MatFileParser.parse(expanded)
+
+            assertEquals("$fileName must declare shadingModel : subsurface", "subsurface", parsed.shadingModel)
+            assertEquals("$fileName must declare blending : $expectedBlending", expectedBlending, parsed.blending)
+            assertEquals("$fileName must declare vertexDomain : object", "object", parsed.vertexDomain)
+            assertTrue("$fileName header must explicitly declare vertexDomain : object", vertexDomainObjectPattern.containsMatchIn(header))
+            assertTrue("$fileName header must explicitly declare doubleSided : false", doubleSidedFalsePattern.containsMatchIn(header))
+            assertFalse("$fileName header must not declare doubleSided : true", doubleSidedTruePattern.containsMatchIn(header))
+            assertFalse("$fileName parsed doubleSided must be false", parsed.doubleSided)
+            assertEquals("$fileName alphaToCoverage mismatch", expectAlphaToCoverage, parsed.alphaToCoverage)
+
+            assertTrue("$fileName must filter stereo variant", parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) })
+            assertTrue("$fileName must filter fog variant", parsed.variantFilter.any { it.equals("fog", ignoreCase = true) })
+            assertFalse("$fileName must NEVER filter ssr variant", parsed.variantFilter.any { it.equals("ssr", ignoreCase = true) })
+            assertFalse("$fileName must NEVER filter vsm variant", parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) })
+            val filterMask = MobileMaterialCompiler.mapVariantFilterMask(parsed.variantFilter)
+            assertEquals("$fileName variantFilter mask must not set SSR", 0, filterMask and Material.UserVariantFilterBit.SSR)
+            assertEquals("$fileName variantFilter mask must not set VSM", 0, filterMask and Material.UserVariantFilterBit.VSM)
+
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertEquals("$fileName must stay at exactly 9 user samplers (zero extra samplers)", 9, samplerCount)
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            assertEquals("$fileName must declare uSubsurfaceThickness as float", "float", paramsByName["uSubsurfaceThickness"]?.type)
+            assertEquals("$fileName must declare uSubsurfacePower as float", "float", paramsByName["uSubsurfacePower"]?.type)
+            assertEquals("$fileName must declare uSubsurfaceColor as float3", "float3", paramsByName["uSubsurfaceColor"]?.type)
+
+            val materialFnStart = expanded.indexOf("void material(inout MaterialInputs material)")
+            assertTrue("$fileName: material() entry point must exist", materialFnStart >= 0)
+            val body = expanded.substring(materialFnStart)
+            val gateIndex = body.indexOf("if (materialParams.uUseNormalMap > 0.5)")
+            val prepareIndex = body.indexOf("prepareMaterial(material);")
+            val normalMatch = normalAssignPattern.find(body)
+            assertTrue("$fileName: normal map gate must exist", gateIndex >= 0)
+            assertTrue("$fileName: prepareMaterial(material) must exist", prepareIndex >= 0)
+            assertNotNull("$fileName: material.normal assignment must exist", normalMatch)
+            assertTrue("$fileName: normal map gate must precede material.normal", gateIndex < normalMatch!!.range.first)
+            assertTrue("$fileName: material.normal must precede prepareMaterial(material)", normalMatch.range.first < prepareIndex)
+            assertFalse(
+                "$fileName: material.normal must not be assigned after prepareMaterial(material)",
+                normalAssignPattern.containsMatchIn(body.substring(prepareIndex)),
+            )
+
+            assertTrue("$fileName must define PBR_LIT_SUBSURFACE", body.contains("#define PBR_LIT_SUBSURFACE 1"))
+            assertTrue("$fileName must assign material.thickness", body.contains("material.thickness = clamp(materialParams.uSubsurfaceThickness, 0.0, 1.0);"))
+            assertTrue("$fileName must assign material.subsurfacePower", body.contains("material.subsurfacePower = max(materialParams.uSubsurfacePower, 0.001);"))
+            assertTrue("$fileName must assign material.subsurfaceColor", body.contains("material.subsurfaceColor = max(materialParams.uSubsurfaceColor, vec3(0.0));"))
         }
     }
 }

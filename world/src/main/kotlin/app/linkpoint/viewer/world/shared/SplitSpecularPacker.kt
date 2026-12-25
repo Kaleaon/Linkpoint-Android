@@ -470,7 +470,7 @@ class SplitSpecularPackCache(
         get() = synchronized(lock) { currentBytes }
 
     /** Peek a packed result without triggering background work. */
-    fun get(key: SplitSpecularKey): PackedSpecularResult? = synchronized(lock) { lru[key] }
+    fun get(key: SplitSpecularKey): PackedSpecularResult? = if (key.hasDisallowedTextureId()) null else synchronized(lock) { lru[key] }
 
     /** Directly insert a pre-packed result (used by tests and synchronous helpers). */
     fun put(key: SplitSpecularKey, result: PackedSpecularResult): List<SplitSpecularKey> {

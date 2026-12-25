@@ -20,6 +20,7 @@ import app.linkpoint.viewer.world.gles.GlesBrdfLutGenerator
 import app.linkpoint.viewer.world.gles.GlesCubemapPacker
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderProfile
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblGlOps
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
@@ -470,6 +471,60 @@ class GlesSkyIblTest {
             assertFalse("${id.name} ES2 must not declare uIblEnvMap", es2Fs.contains("uIblEnvMap"))
             assertFalse("${id.name} ES2 must not declare uBrdfLut", es2Fs.contains("uBrdfLut"))
             assertFalse("${id.name} ES2 must not declare uIblSh", es2Fs.contains("uIblSh"))
+        }
+    }
+
+    @Test
+    fun es3NonPbrLitBranchEvaluatesShIrradianceWithHemisphereFallbackForAllProfiles() {
+        for (profile in listOf(GlesShaderProfile.STANDARD, GlesShaderProfile.CONSTRAINED)) {
+            val litShaders = listOf(
+                "PRIM_LIT" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = true, profile = profile).fragmentSource,
+                "PRIM_LIT_INSTANCED" to GlesShaderCatalog.instancedShaderPair(GlesShaderProgramId.PRIM_LIT, profile = profile)!!.fragmentSource,
+                "RIGGED_MESH" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true, profile = profile).fragmentSource,
+            )
+
+            for ((name, fs) in litShaders) {
+                assertTrue(
+                    "$name ($profile) must contain non-PBR else branch marker",
+                    fs.contains("gFogInscatterAlpha = 1.0;"),
+                )
+                val nonPbrBranch = fs.substringAfter("gFogInscatterAlpha = 1.0;")
+                assertTrue(
+                    "$name ($profile) non-PBR branch must gate SH irradiance on uIblParams.x > 0.5",
+                    nonPbrBranch.contains("(uIblParams.x > 0.5)"),
+                )
+                assertTrue(
+                    "$name ($profile) non-PBR branch must evaluate evalShIrradiance(n) scaled by uIblParams.z * uIblAmbiance",
+                    nonPbrBranch.contains("evalShIrradiance(n) * (uIblParams.z * uIblAmbiance)"),
+                )
+                assertTrue(
+                    "$name ($profile) non-PBR branch must preserve hemisphere ambient fallback",
+                    nonPbrBranch.contains("uAmbientColor * mix(0.74, 1.14, hemi)"),
+                )
+                assertTrue(
+                    "$name ($profile) non-PBR branch must combine legacyAmb with direct sun lighting",
+                    nonPbrBranch.contains("vec3 accum = legacyAmb + uLightColor * (ndl * shadow);"),
+                )
+                assertFalse(
+                    "$name ($profile) non-PBR branch must not add uIblEnvMap texture fetches",
+                    nonPbrBranch.contains("uIblEnvMap"),
+                )
+                assertFalse(
+                    "$name ($profile) non-PBR branch must not add uBrdfLut texture fetches",
+                    nonPbrBranch.contains("uBrdfLut"),
+                )
+            }
+        }
+
+        // Verify ES 2.0 lit shaders remain unchanged without SH irradiance or IBL uniforms.
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
+            assertTrue(
+                "${id.name} ES2 must keep flat hemisphere ambient",
+                es2Fs.contains("vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * ndl;"),
+            )
+            assertFalse("${id.name} ES2 must not call evalShIrradiance", es2Fs.contains("evalShIrradiance"))
+            assertFalse("${id.name} ES2 must not reference uIblParams", es2Fs.contains("uIblParams"))
         }
     }
 

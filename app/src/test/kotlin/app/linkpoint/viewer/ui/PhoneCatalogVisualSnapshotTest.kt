@@ -6,17 +6,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.NavChrome
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -38,6 +46,7 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val BUCKET_COMPACT_PHONE_320DP = "compactPhone320dp"
     const val BUCKET_FONT_SCALE_200_PHONE_360DP = "fontScale200Phone360dp"
     const val BUCKET_STANDARD_PHONE_412DP_LIGHT = "standardPhone412dpLight"
+    const val BUCKET_NAV_CHROME_PACK_PREFIX = "compactPhone360dpShellChromePack"
 
     val REQUIRED_BUCKETS: List<String> = listOf(
         BUCKET_STANDARD_PHONE_412DP,
@@ -47,6 +56,8 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_FONT_SCALE_200_PHONE_360DP,
         BUCKET_STANDARD_PHONE_412DP_LIGHT,
     )
+
+    const val NAV_CHROME_PACK_SCREEN_ID = "chat"
 
     fun invariantConfigNameForBucket(bucket: String): String = when (bucket) {
         BUCKET_LANDSCAPE_PHONE_640DP -> "landscape_phone_640dp"
@@ -64,12 +75,15 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
                     add(snapshotFileName(screenId = screenId, bucket = bucket))
                 }
             }
+            for (pack in LayoutPacks.ALL) {
+                add(navChromePackSnapshotFileName(pack))
+            }
         }
 
     override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("$SNAPSHOT_PREFIX.")
 
     fun expectedScreenIdsForBucket(bucket: String): List<String> {
-        val allIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val allIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS
         val representativeSet = representativeIds.toSet()
         return when (bucket) {
@@ -77,9 +91,9 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
             BUCKET_FONT_SCALE_200_PHONE_360DP,
             -> allIds.filter { it !in representativeSet }
 
-            // `login` has no shell chrome and is already captured at w320dp-h533dp by
-            // CatalogFormFactorVisualSnapshotTest (`catalog_login_flip_phone_320dp.png`).
-            BUCKET_COMPACT_PHONE_320DP -> allIds.filter { it != "login" }
+            // `login` and `planet` have no shell chrome and are already captured at w320dp-h533dp by
+            // CatalogFormFactorVisualSnapshotTest (`catalog_<id>_flip_phone_320dp.png`).
+            BUCKET_COMPACT_PHONE_320DP -> allIds.filter { it != "login" && it != "planet" }
 
             BUCKET_STANDARD_PHONE_412DP_LIGHT -> representativeIds
 
@@ -87,7 +101,9 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         }
     }
 
-    fun snapshotFileName(screenId: String, bucket: String): String = "$SNAPSHOT_PREFIX.${bucket}_$screenId.png"
+    fun snapshotFileName(bucket: String, screenId: String): String = "$SNAPSHOT_PREFIX.${bucket}_$screenId.png"
+
+    fun navChromePackSnapshotFileName(pack: LayoutPack): String = "$SNAPSHOT_PREFIX.${BUCKET_NAV_CHROME_PACK_PREFIX}_${pack.key}_$NAV_CHROME_PACK_SCREEN_ID.png"
 }
 
 /**
@@ -97,6 +113,10 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
  * 2. Compact phone landscape (`w640dp-h360dp-land`, 1.0x font scale, all 23 canonical screens)
  * 3. Compact phone large font (`w360dp-h800dp`, 1.5x font scale via [LocalDensity]) for the 18
  *    canonical screens outside [CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS]
+ * 4. Compact 320dp phone with shell chrome (`w320dp-h533dp`, 22 non-login canonical screens)
+ * 5. Compact phone 2.0x font scale (`w360dp-h800dp`, 2.0x font scale, 18 non-overlapping screens)
+ * 6. Standard phone light theme (`w412dp-h915dp-port`, representative accessibility screens)
+ * 7. All 21 [NavChrome] layout packs in [LayoutPacks.ALL] on 360dp phone shell chrome.
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, native graphics
@@ -129,6 +149,7 @@ class PhoneCatalogVisualSnapshotTest {
 
     @After
     fun restoreTimeZone() {
+        RuntimeEnvironment.setFontScale(1.0f)
         TimeZone.setDefault(previousTimeZone)
     }
 
@@ -140,17 +161,38 @@ class PhoneCatalogVisualSnapshotTest {
         }
     }
 
-    private fun captureCatalogScreens(
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun snapshotOutputFile(fileName: String): File = File(
+        roborazziSystemPropertyOutputDirectory(),
+        fileName,
+    )
+
+    private fun captureEntries(
         entries: List<CatalogScreenEntry>,
         config: FormFactorMatrixConfig,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         assertTrue("Expected non-empty screen list for ${config.name}", entries.isNotEmpty())
 
+        val deterministicZeroCacheOverview = app.host.cacheOverview.value.copy(
+            totalBytesUsed = 0L,
+            allGridsBytesUsed = 0L,
+            activeGridBytesUsed = 0L,
+            externalContributorBytes = emptyMap(),
+            externalContributorsTotalBytes = 0L,
+            sharedExternalBytesUsed = 0L,
+            sharedExternalContributorBytes = emptyMap(),
+            activeGridReclaimableBytes = 0L,
+            activeGridPreservedBytes = 0L,
+            allGridsReclaimableBytes = 0L,
+            allGridsPreservedBytes = 0L,
+            sharedReclaimableExternalBytes = 0L,
+            sharedPreservedExternalBytes = 0L,
+            clearAllReclaimableBytes = 0L,
+        )
         val bucket = config.name
         val invariantConfigName = PhoneCatalogVisualSnapshotSpec.invariantConfigNameForBucket(bucket)
         val effectiveConfig = config.copy(name = invariantConfigName)
-
         composeRule.mainClock.autoAdvance = false
         var activeEntry by mutableStateOf(entries.first())
         entries.first().setup(app)
@@ -178,11 +220,14 @@ class PhoneCatalogVisualSnapshotTest {
                 kotlinx.coroutines.runBlocking {
                     app.host.lastCacheOverviewRefreshJob?.join()
                 }
-                advanceDeterministicFrames(2)
+                app.host.setCacheOverviewForTest(deterministicZeroCacheOverview)
+                advanceDeterministicFrames(frameCount = 2)
             }
-            val snapshotFile = File(
-                roborazziSystemPropertyOutputDirectory(),
-                PhoneCatalogVisualSnapshotSpec.snapshotFileName(screenId = entry.id, bucket = bucket),
+            val snapshotFile = snapshotOutputFile(
+                PhoneCatalogVisualSnapshotSpec.snapshotFileName(
+                    bucket = bucket,
+                    screenId = entry.id,
+                ),
             )
             allViolations += VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
                 composeRule = composeRule,
@@ -204,9 +249,9 @@ class PhoneCatalogVisualSnapshotTest {
     }
 
     private fun captureAll23CanonicalScreens(config: FormFactorMatrixConfig) {
-        val entries = CatalogScreenRegistry.ENTRIES
-        assertTrue("Expected 23 canonical screens in registry, got ${entries.size}", entries.size == 23)
-        captureCatalogScreens(entries = entries, config = config)
+        val entries = CatalogScreenRegistry.ALL_ENTRIES
+        assertTrue("Expected 45 catalog screens in registry, got ${entries.size}", entries.size == 45)
+        captureEntries(entries = entries, config = config)
     }
 
     @Test
@@ -245,8 +290,8 @@ class PhoneCatalogVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun fontScale150PercentPhone360dpNonOverlappingCanonicalScreens() {
         val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
-        val nonOverlappingEntries = CatalogScreenRegistry.ENTRIES.filter { it.id !in representativeIds }
-        captureCatalogScreens(
+        val nonOverlappingEntries = CatalogScreenRegistry.ALL_ENTRIES.filter { it.id !in representativeIds }
+        captureEntries(
             entries = nonOverlappingEntries,
             config = FormFactorMatrixConfig(
                 name = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_150_PHONE_360DP,
@@ -263,8 +308,8 @@ class PhoneCatalogVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w320dp-h533dp")
     fun compactPhone320dpShellChromeNonLoginCanonicalScreens() {
-        val nonLoginEntries = CatalogScreenRegistry.ENTRIES.filter { it.id != "login" }
-        captureCatalogScreens(
+        val nonLoginEntries = CatalogScreenRegistry.ALL_ENTRIES.filter { it.id != "login" && it.id != "planet" }
+        captureEntries(
             entries = nonLoginEntries,
             config = FormFactorMatrixConfig(
                 name = PhoneCatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_320DP,
@@ -283,8 +328,8 @@ class PhoneCatalogVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun fontScale200PercentPhone360dpNonOverlappingCanonicalScreens() {
         val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
-        val nonOverlappingEntries = CatalogScreenRegistry.ENTRIES.filter { it.id !in representativeIds }
-        captureCatalogScreens(
+        val nonOverlappingEntries = CatalogScreenRegistry.ALL_ENTRIES.filter { it.id !in representativeIds }
+        captureEntries(
             entries = nonOverlappingEntries,
             config = FormFactorMatrixConfig(
                 name = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_200_PHONE_360DP,
@@ -302,9 +347,9 @@ class PhoneCatalogVisualSnapshotTest {
     @Config(qualifiers = "w412dp-h915dp-port")
     fun standardPhone412dpLightThemeRepresentativeScreens() {
         val representativeEntries = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.map { id ->
-            CatalogScreenRegistry.BY_ID.getValue(id)
+            CatalogScreenRegistry.ALL_BY_ID.getValue(id)
         }
-        captureCatalogScreens(
+        captureEntries(
             entries = representativeEntries,
             config = FormFactorMatrixConfig(
                 name = PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP_LIGHT,
@@ -315,6 +360,72 @@ class PhoneCatalogVisualSnapshotTest {
                 useSplitHost = false,
                 useShellChrome = true,
                 palette = CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpAll21NavChromePacksShellChrome() {
+        val packs = LayoutPacks.ALL
+        assertEquals("Expected all 21 NavChrome layout packs in LayoutPacks.ALL", 21, packs.size)
+        assertEquals(
+            "Expected LayoutPacks.ALL to cover every NavChrome enum value",
+            NavChrome.entries.toSet(),
+            packs.map { it.navChrome }.toSet(),
+        )
+        val entry = requireNotNull(
+            CatalogScreenRegistry.BY_ID[PhoneCatalogVisualSnapshotSpec.NAV_CHROME_PACK_SCREEN_ID],
+        ) {
+            "Expected '${PhoneCatalogVisualSnapshotSpec.NAV_CHROME_PACK_SCREEN_ID}' in CatalogScreenRegistry.BY_ID"
+        }
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+
+        var activePack by mutableStateOf(packs.first())
+        entry.setup(app)
+
+        composeRule.setContent {
+            key(activePack.key) {
+                CatalogScreenRegistry.MatrixScreenHost(
+                    host = app.host,
+                    entry = entry,
+                    config = FormFactorMatrixConfig(
+                        name = "${PhoneCatalogVisualSnapshotSpec.BUCKET_NAV_CHROME_PACK_PREFIX}_${activePack.key}",
+                        viewportWidthDp = 360f,
+                        viewportHeightDp = 800f,
+                        postureKind = DevicePostureKind.FLAT,
+                        fontScale = 1.0f,
+                        useSplitHost = false,
+                        useShellChrome = true,
+                        layoutPack = activePack,
+                    ),
+                )
+            }
+        }
+
+        for ((index, pack) in packs.withIndex()) {
+            if (index > 0) {
+                composeRule.runOnUiThread {
+                    entry.setup(app)
+                    activePack = pack
+                }
+            }
+            advanceDeterministicFrames()
+            val snapshotFile = snapshotOutputFile(
+                PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(pack),
+            )
+            composeRule.onRoot().captureRoboImage(
+                file = snapshotFile,
+                roborazziOptions = SNAPSHOT_OPTIONS,
+            )
+        }
+    }
+
+    private companion object {
+        val SNAPSHOT_OPTIONS = RoborazziOptions(
+            compareOptions = RoborazziOptions.CompareOptions(
+                changeThreshold = 0.01f,
             ),
         )
     }

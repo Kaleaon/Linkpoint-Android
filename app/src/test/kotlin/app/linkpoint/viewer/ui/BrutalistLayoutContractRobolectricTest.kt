@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -37,6 +38,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
@@ -46,6 +48,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -58,6 +62,9 @@ import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.OutfitColorPalette
+import app.linkpoint.viewer.data.PresetColorSwatch
+import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -66,6 +73,7 @@ import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
+import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -73,6 +81,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadioControlStyle
@@ -87,6 +96,9 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.mapCartographicPalette
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
@@ -95,6 +107,7 @@ import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorder
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -103,6 +116,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
 import java.util.UUID
@@ -817,8 +831,15 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(1.0f, brutalistTooltip.fillColor.alpha, 0.0001f)
         assertEquals(1.0f, brutalistTooltip.borderColor.alpha, 0.0001f)
         val polishedTooltip = resolveViewportHoverTooltipFrameStyle(polishedPack, polishedLook, polishedScheme)
-        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, polishedTooltip.fillColor.alpha, 0.005f)
-        assertEquals(polishedLook.hudOverlayBorderAlpha.coerceAtLeast(0.65f), polishedTooltip.borderColor.alpha, 0.005f)
+        assertTrue(polishedTooltip.useFrostedGlass)
+        assertEquals(ColorContrast.LIQUID_GLASS_CARD_ALPHA, polishedTooltip.fillColor.alpha, 0.005f)
+        assertTrue(polishedTooltip.borderColor.alpha >= 0.65f)
+        val defaultPack = LayoutPacks.DEFAULT
+        val defaultScheme = buildLinkpointColorScheme(palette, defaultPack)
+        val defaultExtra = buildLinkpointExtraColors(palette, defaultPack)
+        val defaultLook = LookResolver.resolve(defaultPack, defaultScheme, defaultExtra)
+        val defaultTooltip = resolveViewportHoverTooltipFrameStyle(defaultPack, defaultLook, defaultScheme)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, defaultTooltip.fillColor.alpha, 0.005f)
 
         val brutalistCallout = resolveMinimapResidentCalloutChrome(brutalistPack, brutalistLook, brutalistScheme)
         assertEquals(1.0f, brutalistCallout.containerColor.alpha, 0.0001f)
@@ -1205,5 +1226,480 @@ class BrutalistLayoutContractRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun brutalistHudViewportAndMapOverlaysResolveOpaqueAlphaAndBorders() {
+        val palette = Palettes.ALL.first()
+
+        // Brutalist look tokens
+        val brutalistScheme = buildLinkpointColorScheme(palette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(palette, brutalistPack)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistScheme, brutalistExtra)
+        val brutalistMapPalette = brutalistExtra.mapCartographicPalette()
+
+        // 1. Floating MasterAudioMuteColors: 1.0f alpha in Brutalist, 0.95f in non-Brutalist
+        for (muted in listOf(false, true)) {
+            val brutalistMute = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                muted = muted,
+                surface = brutalistScheme.surface,
+                surfaceContainer = brutalistScheme.surfaceContainerHigh,
+                primary = brutalistScheme.primary,
+                primaryContainer = brutalistScheme.primaryContainer,
+                onPrimaryContainer = brutalistScheme.onPrimaryContainer,
+                onSurfaceVariant = brutalistScheme.onSurfaceVariant,
+                error = brutalistScheme.error,
+                outlineVariant = brutalistScheme.outlineVariant,
+                tonalFloating = true,
+                overlaySurfaceAlpha = brutalistLook.hudOverlaySurfaceAlpha,
+            )
+            assertEquals(
+                "Brutalist floating MasterAudioMuteColors (muted=$muted) must be opaque",
+                1.0f,
+                brutalistMute.containerColor.alpha,
+                0.0001f,
+            )
+
+            // Backwards-compatible default parameter keeps HUD_OVERLAY_SURFACE_ALPHA (0.95f)
+            val defaultMute = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                muted = muted,
+                surface = brutalistScheme.surface,
+                surfaceContainer = brutalistScheme.surfaceContainerHigh,
+                primary = brutalistScheme.primary,
+                primaryContainer = brutalistScheme.primaryContainer,
+                onPrimaryContainer = brutalistScheme.onPrimaryContainer,
+                onSurfaceVariant = brutalistScheme.onSurfaceVariant,
+                error = brutalistScheme.error,
+                outlineVariant = brutalistScheme.outlineVariant,
+                tonalFloating = true,
+            )
+            assertEquals(
+                "Default overlaySurfaceAlpha must preserve HUD_OVERLAY_SURFACE_ALPHA (muted=$muted)",
+                HUD_OVERLAY_SURFACE_ALPHA,
+                defaultMute.containerColor.alpha,
+                0.005f,
+            )
+        }
+
+        // 2. ViewportOverlayScrimColors: 1.0f for all scrim/pill tokens in Brutalist, 0.0f feather
+        val brutalistScrims = resolveViewportOverlayScrimColors(
+            colorScheme = brutalistScheme,
+            extra = brutalistExtra,
+            look = brutalistLook,
+        )
+        assertEquals(1.0f, brutalistScrims.topScrimStrong.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.topScrimControl.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.bottomScrimControl.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.bottomScrimStrong.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.glassPillContainer.alpha, 0.0001f)
+        assertEquals(0.0f, brutalistScrims.scrimFeather.alpha, 0.0001f)
+
+        // 3. MapScreen badges (World Map tile region labels and Mini-Map North badge): 1.0f in Brutalist
+        val brutalistMapBadge = resolveMapBadgeScrimColor(brutalistMapPalette.overlayScrim, brutalistLook)
+        assertEquals(1.0f, brutalistMapBadge.alpha, 0.0001f)
+
+        // 4. ParcelAdminScreen North badge: 1.0f alpha, sharp look.chipShape, 1dp default Brutalist border
+        val brutalistParcelBadge = resolveParcelNorthBadgeStyle(brutalistScheme, brutalistLook)
+        assertEquals(1.0f, brutalistParcelBadge.containerColor.alpha, 0.0001f)
+        assertEquals(RectangleShape, brutalistParcelBadge.shape)
+        assertEquals(brutalistLook.chipShape, brutalistParcelBadge.shape)
+        assertTrue("Brutalist Parcel Admin North badge must enable default border", brutalistParcelBadge.useDefaultBorder)
+        assertEquals(1.dp, requireNotNull(brutalistLook.cardBorder).width)
+
+        // Non-Brutalist parity: Liquid Glass retains existing translucent overlay alphas and borderless Parcel badge
+        val lgPack = LayoutPacks.LIQUID_GLASS
+        val lgScheme = buildLinkpointColorScheme(palette, lgPack)
+        val lgExtra = buildLinkpointExtraColors(palette, lgPack)
+        val lgLook = LookResolver.resolve(lgPack, lgScheme, lgExtra)
+        val lgMapPalette = lgExtra.mapCartographicPalette()
+
+        for (muted in listOf(false, true)) {
+            val lgMute = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                muted = muted,
+                surface = lgScheme.surface,
+                surfaceContainer = lgScheme.surfaceContainerHigh,
+                primary = lgScheme.primary,
+                primaryContainer = lgScheme.primaryContainer,
+                onPrimaryContainer = lgScheme.onPrimaryContainer,
+                onSurfaceVariant = lgScheme.onSurfaceVariant,
+                error = lgScheme.error,
+                outlineVariant = lgScheme.outlineVariant,
+                tonalFloating = true,
+                overlaySurfaceAlpha = lgLook.hudOverlaySurfaceAlpha,
+            )
+            assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgMute.containerColor.alpha, 0.005f)
+        }
+
+        val lgScrims = resolveViewportOverlayScrimColors(lgScheme, lgExtra, lgLook)
+        assertEquals(VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA, lgScrims.topScrimStrong.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA, lgScrims.topScrimControl.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA, lgScrims.bottomScrimControl.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_BOTTOM_SCRIM_STRONG_ALPHA, lgScrims.bottomScrimStrong.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_GLASS_PILL_ALPHA, lgScrims.glassPillContainer.alpha, 0.005f)
+        assertEquals(0.0f, lgScrims.scrimFeather.alpha, 0.0001f)
+
+        val lgMapBadge = resolveMapBadgeScrimColor(lgMapPalette.overlayScrim, lgLook)
+        assertEquals(MAP_LABEL_SCRIM_ALPHA, lgMapBadge.alpha, 0.005f)
+
+        val lgParcelBadge = resolveParcelNorthBadgeStyle(lgScheme, lgLook)
+        assertEquals(PARCEL_NORTH_BADGE_TRANSLUCENT_ALPHA, lgParcelBadge.containerColor.alpha, 0.005f)
+        assertEquals(lgLook.chipShape, lgParcelBadge.shape)
+        assertFalse("Non-Brutalist Parcel Admin North badge keeps borderless default", lgParcelBadge.useDefaultBorder)
+
+        // Compose runtime verification: floating MasterAudioMuteButton renders and toggles in Brutalist mode
+        var mutedState by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = brutalistPack) {
+                MasterAudioMuteButton(
+                    muted = mutedState,
+                    onToggle = { mutedState = !mutedState },
+                    tonalFloating = true,
+                    modifier = Modifier.testTag("brutalist_floating_mute"),
+                )
+            }
+        }
+        val muteNode = composeRule.onNodeWithTag("brutalist_floating_mute")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = muteNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected Brutalist floating MasterAudioMuteButton click to toggle muted state", mutedState)
+    }
+
+    private fun extractSubtreeBorderWidthsDp(rootLayoutInfo: LayoutInfo): List<Dp> {
+        val widths = mutableListOf<Dp>()
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.add(rootLayoutInfo)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            for (info in current.getModifierInfo()) {
+                val modifier = info.modifier
+                if (!modifier.javaClass.name.contains("BorderModifier")) continue
+                val widthField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                    .mapNotNull { cls -> runCatching { cls.getDeclaredField("width") }.getOrNull() }
+                    .firstOrNull()
+                val widthDp = widthField?.let { field ->
+                    field.isAccessible = true
+                    when (val value = field.get(modifier)) {
+                        is Dp -> value
+                        is Float -> value.dp
+                        else -> null
+                    }
+                }
+                if (widthDp != null) {
+                    widths.add(widthDp)
+                }
+            }
+            val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+            val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
+            for (child in children) {
+                if (child is LayoutInfo) {
+                    queue.add(child)
+                }
+            }
+        }
+        return widths
+    }
+
+    @Test
+    fun activeChatTranscriptRows_lockWireframePacksTo1dpAndPreserveNonWireframe2dp() {
+        val palette = Palettes.ALL.first()
+        val wireframePacks = listOf(LayoutPacks.BRUTALIST, LayoutPacks.TERMINAL)
+        for (pack in wireframePacks) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val alertStyle = KeywordAlertStyleResolver.resolveFromAccent(
+                rawAccent = extra.warn,
+                baseSurface = cs.surfaceContainer,
+                onSurface = cs.onSurface,
+            )
+            val activeSearch = resolveChatTranscriptRowSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                bubbleBg = cs.surfaceContainer,
+                bubbleBorder = cs.outlineVariant,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isActiveSearchMessage = true,
+            )
+            assertEquals("${pack.key} active search row border width", 1.dp, activeSearch.border?.width)
+        }
+
+        val nonWireframePacks = listOf(LayoutPacks.COMPACT, LayoutPacks.LIQUID_GLASS, LayoutPacks.PIP_BOY)
+        for (pack in nonWireframePacks) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val alertStyle = KeywordAlertStyleResolver.resolveFromAccent(
+                rawAccent = extra.warn,
+                baseSurface = cs.surfaceContainer,
+                onSurface = cs.onSurface,
+            )
+            val activeSearch = resolveChatTranscriptRowSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                bubbleBg = cs.surfaceContainer,
+                bubbleBorder = cs.outlineVariant,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isActiveSearchMessage = true,
+            )
+            assertEquals("${pack.key} active search row border width", 2.dp, activeSearch.border?.width)
+            if (look.isCommandPromptChrome) {
+                val keywordMatch = resolveChatTranscriptRowSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    bubbleBg = alertStyle.bubbleSurface,
+                    bubbleBorder = alertStyle.bubbleBorder,
+                    resolvedAlertStyle = alertStyle,
+                    isKeywordMatch = true,
+                    isHistorical = false,
+                    isActiveSearchMessage = false,
+                )
+                assertEquals("${pack.key} command-prompt keyword row border width", 2.dp, keywordMatch.border?.width)
+            }
+        }
+    }
+
+    @Test
+    fun outfitColorSwatches_lockSelectedRingTo1dpInBrutalistPreserve2dpNonWireframeAndKeep05dpHairlines() {
+        val selectedPreset = PresetColorSwatch.entries.first()
+        val selectedArgb = OutfitColorPalette.toOpaqueArgb(selectedPreset.argb)
+        val manualColor = OutfitColorPalette.toOpaqueArgb(PresetColorSwatch.CRIMSON.argb)
+        var activePack by mutableStateOf(brutalistPack)
+        var showManualDialog by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Column {
+                    OutfitColorSwatchFilterBar(
+                        selectedColorArgb = selectedArgb,
+                        onSelectColorArgb = {},
+                        testTagPrefix = "brutalist_test",
+                    )
+                    OutfitDominantPaletteRow(
+                        dominantColors = listOf(selectedArgb),
+                        targetColorArgb = null,
+                        modifier = Modifier.testTag("brutalist_test_dominant_row"),
+                    )
+                    if (showManualDialog) {
+                        ManualColorSwatchPickerDialog(
+                            selectedColorArgb = manualColor,
+                            onColorSelected = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val presetTag = "brutalist_test_color_swatch_${selectedPreset.key}"
+        val brutalistPresetWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag(presetTag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Brutalist selected preset swatch must lock borders to 1.dp, got $brutalistPresetWidths",
+            brutalistPresetWidths.isNotEmpty() && brutalistPresetWidths.all { it == 1.dp },
+        )
+        val brutalistDominantWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag("brutalist_test_dominant_row", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Brutalist dominant palette dot must preserve 0.5.dp hairline, got $brutalistDominantWidths",
+            0.5.dp in brutalistDominantWidths,
+        )
+
+        showManualDialog = true
+        composeRule.waitForIdle()
+        val brutalistManualWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag("manual_swatch_option_crimson", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Brutalist selected manual swatch must lock borders to 1.dp, got $brutalistManualWidths",
+            brutalistManualWidths.isNotEmpty() && brutalistManualWidths.all { it == 1.dp },
+        )
+
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        val lgPresetWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag(presetTag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Liquid Glass selected preset swatch must preserve 2.dp emphasis ring, got $lgPresetWidths",
+            2.dp in lgPresetWidths,
+        )
+        val lgManualWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag("manual_swatch_option_crimson", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Liquid Glass selected manual swatch must preserve 2.dp emphasis ring, got $lgManualWidths",
+            2.dp in lgManualWidths,
+        )
+        val lgDominantWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag("brutalist_test_dominant_row", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Liquid Glass dominant palette dot must preserve 0.5.dp hairline, got $lgDominantWidths",
+            0.5.dp in lgDominantWidths,
+        )
+    }
+
+    @Test
+    fun imComposePresenceDot_locksTo1dpInBrutalistAndPreserves2dpInLiquidGlass() {
+        val host = testHost()
+        val friendId = UUID.randomUUID()
+        val friendsField = ViewerSession::class.java.getDeclaredField("_friends")
+        friendsField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (friendsField.get(host.session) as MutableStateFlow<List<Friend>>).value = listOf(
+            Friend(
+                id = friendId,
+                name = "Presence Tester",
+                online = true,
+                rightsGiven = FriendRights.ONLINE,
+                rightsHas = FriendRights.ONLINE,
+            ),
+        )
+        var activePack by mutableStateOf(brutalistPack)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                ImComposeResidentSheet(
+                    host = host,
+                    isConnected = false,
+                    onSelectResident = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val dotTag = "im_compose_online_dot_$friendId"
+        val brutalistDotWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag(dotTag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(listOf(1.dp), brutalistDotWidths)
+
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        val lgDotWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag(dotTag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(listOf(2.dp), lgDotWidths)
+    }
+
+    @Test
+    fun roleplayActivePersonaCard_locksTo1dpInBrutalistAndPreserves15dpInLiquidGlass() {
+        val host = testHost()
+        val persona = RoleplayPersona(
+            id = "brutalist-test-persona",
+            displayName = "Grid Runner",
+        )
+        host.saveRoleplayPersona(persona)
+        host.activateRoleplayPersona(persona)
+        var activePack by mutableStateOf(brutalistPack)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                PersonaStudioSheet(
+                    host = host,
+                    onOpenIcLogExport = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val cardTag = "persona_card_${persona.id}"
+        val brutalistCardWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag(cardTag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Brutalist active PersonaCard must lock border to 1.dp, got $brutalistCardWidths",
+            1.dp in brutalistCardWidths && brutalistCardWidths.all { it <= 1.dp },
+        )
+
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        val lgCardWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag(cardTag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Liquid Glass active PersonaCard must preserve 1.5.dp border, got $lgCardWidths",
+            1.5.dp in lgCardWidths,
+        )
+    }
+
+    @Test
+    fun accountHubPresenceDots_lockTo1dpInBrutalistAndPreserve15dpInLiquidGlass() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val host = testHost()
+        var activePack by mutableStateOf(brutalistPack)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Row {
+                    HeaderActionIcons(
+                        balance = "L$1,250",
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        host = host,
+                        forceCollapseSecondary = false,
+                    )
+                }
+            }
+        }
+
+        val brutalistTopBarDotWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag("topbar_account_hub_button", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Brutalist topbar Account Hub presence dot must lock border to 1.dp, got $brutalistTopBarDotWidths",
+            1.dp in brutalistTopBarDotWidths && brutalistTopBarDotWidths.all { it <= 1.dp },
+        )
+
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+        composeRule.waitForIdle()
+        val brutalistSheetWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag("account_hub_sheet", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Brutalist Account Hub sheet presence dot must lock borders to 1.dp, got $brutalistSheetWidths",
+            1.dp in brutalistSheetWidths && brutalistSheetWidths.all { it <= 1.dp },
+        )
+
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        val lgTopBarDotWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag("topbar_account_hub_button", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Liquid Glass topbar Account Hub presence dot must preserve 1.5.dp border, got $lgTopBarDotWidths",
+            1.5.dp in lgTopBarDotWidths,
+        )
+        val lgSheetWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag("account_hub_sheet", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Liquid Glass Account Hub sheet presence dot must preserve 1.5.dp border, got $lgSheetWidths",
+            1.5.dp in lgSheetWidths,
+        )
     }
 }

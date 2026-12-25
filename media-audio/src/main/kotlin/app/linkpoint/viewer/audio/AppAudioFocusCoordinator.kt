@@ -10,6 +10,7 @@ import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.EnumMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -155,6 +156,14 @@ class AppAudioFocusCoordinator constructor(
 
     /** Observable focus state applied to continuous 3D world audio playback. */
     val worldAudioFocusState: StateFlow<MediaFocusState> = _worldAudioFocusState
+
+    private val _voiceOrRingtoneFocusRevision = MutableStateFlow(0L)
+
+    /**
+     * Monotonic revision incremented whenever voice, telecom voice, or incoming call ringtone
+     * focus activates, allowing bounded cold-start replay waiters to cancel immediately.
+     */
+    val voiceOrRingtoneFocusRevision: StateFlow<Long> = _voiceOrRingtoneFocusRevision.asStateFlow()
 
     val isVoiceFocusActive: Boolean
         get() = synchronized(lock) { voiceFocusActive || telecomVoiceActive }
@@ -541,6 +550,7 @@ class AppAudioFocusCoordinator constructor(
                 if (telecomVoiceActive) return
                 telecomVoiceActive = true
                 telecomVoiceHeld = false
+                _voiceOrRingtoneFocusRevision.value += 1L
                 effects = preemptLowerLanesForVoiceLocked()
                 previousVoiceTokenToAbandon = if (voiceFocusActive || voiceFocusOwner != null) {
                     voiceFocusRequestToken
@@ -619,6 +629,7 @@ class AppAudioFocusCoordinator constructor(
                 AudioManager.AUDIOFOCUS_REQUEST_FAILED
             } else if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 voiceFocusActive = true
+                _voiceOrRingtoneFocusRevision.value += 1L
                 setActiveMediaLanesStateLocked(MediaFocusState.DUCKED)
                 result
             } else {
@@ -926,6 +937,9 @@ class AppAudioFocusCoordinator constructor(
                 AudioManager.AUDIOFOCUS_REQUEST_FAILED
             } else if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 state.active = true
+                if (lane == TransientFocusLane.RINGTONE) {
+                    _voiceOrRingtoneFocusRevision.value += 1L
+                }
                 setActiveMediaLanesStateLocked(lane.mediaFocusStateWhenActive)
                 result
             } else {
@@ -996,6 +1010,12 @@ class AppAudioFocusCoordinator constructor(
                     shouldRestoreMedia = false
                 } else {
                     shouldRestoreMedia = anyMediaLaneRecoverableLocked()
+                    if (shouldRestoreMedia) {
+                        // Publish the restored state atomically with the lane
+                        // going inactive; requestMediaFocusIfIdle() below
+                        // corrects to PAUSED if the bridge request fails.
+                        setActiveMediaLanesStateLocked(MediaFocusState.GAINED)
+                    }
                 }
             }
         }

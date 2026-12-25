@@ -72,6 +72,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -411,6 +412,13 @@ internal fun encodeThumbnailBitmapToJ2c(bitmap: Bitmap): ByteArray {
 }
 
 /**
+ * Normalizes a stored thumbnail texture id for fetch/preview: null, the nil UUID, and BoM
+ * sentinels (`IMG_USE_BAKED_*`, which name no thumbnail texture -- see `parseLlsdThumbnailId`)
+ * all mean "no thumbnail". Blank/invisible stay real thumbnail textures.
+ */
+internal fun normalizeThumbnailTextureId(textureId: UUID?): UUID? = textureId?.takeUnless { it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it) }
+
+/**
  * Reusable thumbnail preview composable backed by [ViewerHost.textures] (`<= 256x320` px) with a
  * styled icon fallback when [textureId] is null or still loading.
  */
@@ -423,7 +431,7 @@ internal fun InventoryThumbnailPreview(
     modifier: Modifier = Modifier,
     fallbackTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    val validId = textureId?.takeUnless { it == Messages.NULL_UUID }
+    val validId = normalizeThumbnailTextureId(textureId)
     var imageBitmap by remember(validId) { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(validId) {
@@ -563,7 +571,7 @@ internal fun ChangeThumbnailSheet(
         if (outfitFolder != null) {
             resolveOutfitRemoteTextureId(outfitFolder, inv)
         } else {
-            target.currentThumbnailId?.takeUnless { it == Messages.NULL_UUID }
+            normalizeThumbnailTextureId(target.currentThumbnailId)
         }
     }
 
@@ -901,7 +909,7 @@ internal fun ChangeThumbnailSheet(
             Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
 
             // Destructive Clear Thumbnail button
-            val hasThumbnail = target.currentThumbnailId?.takeUnless { it == Messages.NULL_UUID } != null ||
+            val hasThumbnail = normalizeThumbnailTextureId(target.currentThumbnailId) != null ||
                 previewBitmap?.takeIf { !it.isRecycled } != null
             val clearEnabled = !busy && !quotingUpload && hasThumbnail
             Box(
@@ -1151,7 +1159,9 @@ private fun ChangeThumbnailPreviewHeader(
             style = MaterialTheme.typography.bodySmall,
             color = if (aisSupported) cs.onSurfaceVariant else cs.error,
             textAlign = TextAlign.Center,
-            modifier = Modifier.testTag("change_thumbnail_sync_caption"),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("change_thumbnail_sync_caption"),
         )
     }
 }

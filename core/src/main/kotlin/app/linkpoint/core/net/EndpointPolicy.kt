@@ -27,6 +27,7 @@ class EndpointPolicy private constructor(
     private val hostResolver: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
     private val allowCleartextCapsProvider: () -> Boolean = { false },
     private val allowInsecureTlsProvider: () -> Boolean = { false },
+    private val tlsFingerprintSha256Provider: () -> String? = { null },
 ) {
     /** True when loopback and private network endpoints are currently permitted by this policy. */
     val allowsLocal: Boolean get() = allowLocalProvider()
@@ -47,6 +48,14 @@ class EndpointPolicy private constructor(
      * are skipped only while this grid is active.
      */
     val allowInsecureTls: Boolean get() = allowInsecureTlsProvider()
+
+    /**
+     * Optional pinned leaf certificate SHA-256 fingerprint (uppercase colon-separated hex)
+     * for self-signed LAN local grids. When non-null and [allowInsecureTls] is false,
+     * `OkHttpViewerHttp` verifies the server leaf certificate digest in constant time and
+     * validates the bound SAN instead of falling back to global TLS bypasses.
+     */
+    val tlsFingerprintSha256: String? get() = tlsFingerprintSha256Provider()
 
     /**
      * [requireHttpsOrLoopback] honouring this grid's cleartext opt-in
@@ -299,34 +308,89 @@ class EndpointPolicy private constructor(
             hostResolver = { host -> provider().hostResolver(host) },
             allowCleartextCapsProvider = { provider().allowCleartextCaps },
             allowInsecureTlsProvider = { provider().allowInsecureTls },
+            tlsFingerprintSha256Provider = { provider().tlsFingerprintSha256 },
         )
 
         fun withResolver(
             allowsLocal: Boolean,
             allowCleartextCaps: Boolean = false,
             allowInsecureTls: Boolean = false,
+            tlsFingerprintSha256: String? = null,
             hostResolver: (String) -> List<InetAddress>,
-        ): EndpointPolicy = EndpointPolicy(
-            allowLocalProvider = { allowsLocal },
-            hostResolver = hostResolver,
-            allowCleartextCapsProvider = { allowCleartextCaps },
-            allowInsecureTlsProvider = { allowInsecureTls },
-        )
+        ): EndpointPolicy {
+            val normalizedFp = normalizeTlsFingerprint(tlsFingerprintSha256)
+            return EndpointPolicy(
+                allowLocalProvider = { allowsLocal },
+                hostResolver = hostResolver,
+                allowCleartextCapsProvider = { allowCleartextCaps },
+                allowInsecureTlsProvider = { allowInsecureTls },
+                tlsFingerprintSha256Provider = { normalizedFp },
+            )
+        }
 
         /**
          * Policy for one specific grid: [allowsLocal] for loopback/LAN grids,
          * [allowCleartextCaps] / [allowInsecureTls] only from that grid's
-         * explicit user opt-ins (never for Second Life presets).
+         * explicit user opt-ins (never for Second Life presets), and optional
+         * [tlsFingerprintSha256] for pinned self-signed LAN local grids.
          */
         fun forGrid(
             allowsLocal: Boolean,
             allowCleartextCaps: Boolean = false,
             allowInsecureTls: Boolean = false,
-        ): EndpointPolicy = EndpointPolicy(
-            allowLocalProvider = { allowsLocal },
-            allowCleartextCapsProvider = { allowCleartextCaps },
-            allowInsecureTlsProvider = { allowInsecureTls },
-        )
+            tlsFingerprintSha256: String? = null,
+        ): EndpointPolicy {
+            val normalizedFp = normalizeTlsFingerprint(tlsFingerprintSha256)
+            return EndpointPolicy(
+                allowLocalProvider = { allowsLocal },
+                allowCleartextCapsProvider = { allowCleartextCaps },
+                allowInsecureTlsProvider = { allowInsecureTls },
+                tlsFingerprintSha256Provider = { normalizedFp },
+            )
+        }
+
+        /**
+         * Validates a SHA-256 certificate fingerprint (64 hex characters, with or without `:`
+         * separators) and returns the canonical uppercase colon-separated form (`AA:BB:...`),
+         * or `null` if [raw] is null, blank, or invalid.
+         */
+        fun normalizeTlsFingerprint(raw: String?): String? {
+            val bytes = decodeTlsFingerprintBytes(raw) ?: return null
+            return bytes.joinToString(":") { b ->
+                val v = b.toInt() and 0xFF
+                val hi = HEX_DIGITS[v ushr 4]
+                val lo = HEX_DIGITS[v and 0x0F]
+                "$hi$lo"
+            }
+        }
+
+        /**
+         * Decodes a SHA-256 certificate fingerprint (64 hex characters, optionally separated by
+         * single `:` characters between byte pairs) into its 32-byte digest, or returns `null` if invalid.
+         */
+        fun decodeTlsFingerprintBytes(raw: String?): ByteArray? {
+            val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val hex = if (':' in trimmed) {
+                val parts = trimmed.split(':')
+                if (parts.size != 32 || parts.any { it.length != 2 || !it.all(::isHexDigit) }) {
+                    return null
+                }
+                parts.joinToString("")
+            } else {
+                if (trimmed.length != 64 || !trimmed.all(::isHexDigit)) return null
+                trimmed
+            }
+            val out = ByteArray(32)
+            for (i in 0 until 32) {
+                val hi = Character.digit(hex[i * 2], 16)
+                val lo = Character.digit(hex[i * 2 + 1], 16)
+                if (hi < 0 || lo < 0) return null
+                out[i] = ((hi shl 4) or lo).toByte()
+            }
+            return out
+        }
+
+        private const val HEX_DIGITS = "0123456789ABCDEF"
 
         /**
          * True only for Linden Lab's own grid hostnames in [TrustedGridDomains.DOMAINS]

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -164,7 +165,12 @@ class NativeBuildCcacheConfigTest {
                 appBuild.contains("-DCMAKE_CXX_COMPILER_LAUNCHER=\$ccachePath"),
         )
 
-        val sdkAction = Files.readString(File(root, ".github/actions/setup-android-sdk/action.yml").toPath())
+        val sdkActionFile = File(root, ".github/actions/setup-android-sdk/action.yml")
+        Assume.assumeTrue(
+            "Full repository checkout required for .github/actions/setup-android-sdk/action.yml verification",
+            !isExplicitSlimExport(root),
+        )
+        val sdkAction = Files.readString(sdkActionFile.toPath())
         assertTrue(
             ".github/actions/setup-android-sdk/action.yml must cache, install, verify, and symlink cmake/3.22.1",
             sdkAction.contains("/cmake/3.22.1") &&
@@ -172,6 +178,44 @@ class NativeBuildCcacheConfigTest {
                 sdkAction.contains("\"cmake;\$CMAKE_VERSION\"") &&
                 sdkAction.contains("cmake/\$CMAKE_VERSION/bin/cmake") &&
                 sdkAction.contains("ln -s \"\$SDK_CACHE_DIR/cmake/\$CMAKE_VERSION\" \"\$SDK_DIR/cmake/\$CMAKE_VERSION\""),
+        )
+    }
+
+    @Test
+    fun skipNativeBuildPropertyDefaultsFalseGatesNdkAndBlocksPackagingTasks() {
+        val root = repoRoot()
+        val appBuild = stripGradleComments(Files.readString(File(root, "app/build.gradle.kts").toPath()))
+
+        assertTrue(
+            "app/build.gradle.kts must read linkpoint.skipNativeBuild via providers.gradleProperty defaulting to false",
+            Regex(
+                """val\s+skipNativeBuild\s*=\s*providers\s*\.\s*gradleProperty\("linkpoint\.skipNativeBuild"\)\s*\.\s*map\s*\{\s*it\.equals\("true",\s*ignoreCase\s*=\s*true\)\s*\}\s*\.\s*orElse\(false\)\s*\.\s*get\(\)""",
+            ).find(appBuild) != null,
+        )
+
+        val skipGuardBlock = extractBalancedBlock(appBuild, Regex("""\bif\s*\(\s*skipNativeBuild\s*\)\s*\{"""))
+        assertTrue(
+            "app/build.gradle.kts must fail fast when skipNativeBuild is enabled for packaging/JNI/device-test tasks",
+            skipGuardBlock != null &&
+                skipGuardBlock.contains("gradle.startParameter.taskNames") &&
+                skipGuardBlock.contains("GradleException") &&
+                skipGuardBlock.contains("assemble") &&
+                skipGuardBlock.contains("bundle") &&
+                skipGuardBlock.contains("package") &&
+                skipGuardBlock.contains("connected") &&
+                skipGuardBlock.contains("externalNativeBuild") &&
+                skipGuardBlock.contains("JniLib"),
+        )
+
+        assertTrue(
+            "app/build.gradle.kts must gate ndkVersion behind !skipNativeBuild",
+            Regex("""if\s*\(\s*!skipNativeBuild\s*\)\s*\{\s*ndkVersion\s*=\s*"28\.2\.13676358"\s*\}""").find(appBuild) != null,
+        )
+        assertTrue(
+            "app/build.gradle.kts must gate externalNativeBuild cmake path behind !skipNativeBuild",
+            Regex(
+                """if\s*\(\s*!skipNativeBuild\s*\)\s*\{\s*externalNativeBuild\s*\{\s*cmake\s*\{\s*path\s*=\s*file\("src/main/cpp/CMakeLists\.txt"\)\s*\}\s*\}\s*\}""",
+            ).find(appBuild) != null,
         )
     }
 }

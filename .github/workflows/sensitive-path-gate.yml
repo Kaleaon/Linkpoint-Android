@@ -12,7 +12,7 @@ name: Sensitive Path Gate
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]
   pull_request_review:
     types: [submitted, dismissed]
   merge_group:
@@ -28,7 +28,7 @@ concurrency:
 jobs:
   sensitive-path-gate:
     name: Sensitive Path Gate
-    if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || !github.event.pull_request.draft
+    if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || (!github.event.pull_request.draft && github.event.action != 'closed')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -41,6 +41,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Detect sensitive paths

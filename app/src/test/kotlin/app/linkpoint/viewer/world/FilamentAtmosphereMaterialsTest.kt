@@ -64,7 +64,24 @@ class FilamentAtmosphereMaterialsTest {
         val candidates = listOf(File(relPath), File("app/$relPath"), File("../world/$relPath"), File("world/$relPath"))
         val file = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$relPath missing; tried: ${candidates.joinToString()}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldRendererPolicies.kt"),
+                File(file.parentFile, "WorldRendererHelpers.kt"),
+                File(file.parentFile, "WorldRendererHudDelegate.kt"),
+                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -374,7 +391,7 @@ class FilamentAtmosphereMaterialsTest {
         assertTrue(
             "prim_mirror.mat must scale reflected postAdd by getExposure() above water without scaling postLightingColor.a",
             "float exposure = getExposure();" in mirrorFragment &&
-                "material.postLightingColor = vec4(postAdd * exposure, 0.0);" in mirrorFragment &&
+                "material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);" in mirrorFragment &&
                 "(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure," in mirrorFragment,
         )
 
