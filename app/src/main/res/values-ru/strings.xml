@@ -452,6 +452,7 @@
     <string name="core_notice_save_shape_failed">Не удалось сохранить форму.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Некоторые устаревшие ссылки наряда не удалось удалить.</string>
     <string name="core_notice_stand_up_before_flying">Встаньте перед полётом</string>
+    <string name="core_notice_stand_up_before_moving">Встаньте перед движением</string>
     <string name="core_notice_system_folder_cannot_empty">Нельзя очистить системную папку «%1$s».</string>
     <string name="core_notice_system_folder_protected">Системную папку «%1$s» нельзя изменить.</string>
     <string name="core_notice_teleport_failed">Ошибка телепортации</string>
@@ -502,6 +503,7 @@
     <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
     <string name="diagnostics_copy_telemetry">Копировать снимок телеметрии</string>
     <string name="diagnostics_frame_time_label">Время кадра</string>
+    <string name="diagnostics_http_asset_inbound_label">Входящие HTTP-ресурсы</string>
     <string name="diagnostics_live_telemetry_title">Живая телеметрия симулятора</string>
     <string name="diagnostics_network_panel_subtitle">Трафик UDP и узел симулятора</string>
     <string name="diagnostics_network_panel_title">Сеть и стек протоколов</string>
@@ -890,13 +892,28 @@
     <string name="group_preferences_subtitle">Управление уведомлениями и отображением группы в профиле</string>
     <string name="group_preferences_title">Настройки</string>
     <string name="group_role_abilities_clear">Очистить</string>
-    <string name="group_role_abilities_count">Включено %1$d из %2$d</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">Включена %1$d из %2$d</item>
+        <item quantity="few">Включено %1$d из %2$d</item>
+        <item quantity="many">Включено %1$d из %2$d</item>
+        <item quantity="other">Включено %1$d из %2$d</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Только включенные</string>
     <string name="group_role_abilities_heading">Права</string>
     <string name="group_role_abilities_no_matches">Нет прав, соответствующих фильтру.</string>
-    <string name="group_role_abilities_overflow_chip">еще +%1$d</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">еще +%1$d</item>
+        <item quantity="few">еще +%1$d</item>
+        <item quantity="many">еще +%1$d</item>
+        <item quantity="other">еще +%1$d</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Очистить поиск прав</string>
-    <string name="group_role_abilities_search_placeholder">Поиск среди %1$d прав…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Поиск среди %1$d права…</item>
+        <item quantity="few">Поиск среди %1$d прав…</item>
+        <item quantity="many">Поиск среди %1$d прав…</item>
+        <item quantity="other">Поиск среди %1$d права…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Выбрать все</string>
     <string name="group_role_action_delete">Удалить</string>
     <string name="group_role_action_edit">Изменить</string>
@@ -1384,7 +1401,6 @@
     <string name="inventory_nav_back_cd">Назад</string>
     <string name="inventory_nav_forward_cd">Вперед</string>
     <string name="inventory_nav_target_missing">Предыдущая папка больше недоступна.</string>
-    <string name="inventory_new_window_short">Новое окно</string>
     <string name="inventory_open_folder_action">Открыть папку</string>
     <string name="inventory_open_item_action">Открыть предмет</string>
     <string name="inventory_picker_root_my_inventory">Мой инвентарь</string>
@@ -1854,7 +1870,7 @@
     <string name="offline_grid_accounts_empty">Локальные аккаунты жителей ещё не созданы.</string>
     <string name="offline_grid_active_resident_label">Активный резидент: %1$s</string>
     <string name="offline_grid_asset_add_btn">ДОБАВИТЬ</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Загрузка %1$s (%2$s) в Second Life будет стоить L$%3$d через NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Загрузка %1$s (%2$s) в Second Life будет стоить L$%3$d через службу загрузки инвентаря.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Загрузка %1$s (%2$s) в Second Life бесплатна в этой сети (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Подтвердить загрузку в Second Life</string>
     <string name="offline_grid_asset_quoting">Запрос стоимости загрузки в Second Life…</string>
@@ -1869,7 +1885,7 @@
     <string name="offline_grid_asset_type_sound">Звук</string>
     <string name="offline_grid_asset_type_texture">Текстура</string>
     <string name="offline_grid_asset_upload_btn">ЗАГРУЗИТЬ В SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">Текущий регион не предоставляет возможность загрузки NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Текущий регион не предоставляет возможность загрузки инвентаря.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Подготавливайте локальные ассеты и загружайте их в активную сессию Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Центр локальных ассетов и загрузки в SL</string>
     <string name="offline_grid_asset_upload_failed">Ошибка загрузки ассета: %1$s</string>
@@ -2005,6 +2021,22 @@
     <string name="outfits_arc_unlimited">Без ограничений</string>
     <string name="outfits_arc_within_limit">В пределах лимита %1$s</string>
     <string name="outfits_collapse_contents_cd">Скрыть содержимое наряда</string>
+    <string name="outfits_color_dominant_dots_cd">Основные цвета наряда</string>
+    <string name="outfits_color_filter_empty">Нет сохранённых нарядов, соответствующих этому образцу цвета.</string>
+    <string name="outfits_color_manual_picker_subtitle">Выберите образец для фильтрации нарядов по воспринимаемому сходству цветов.</string>
+    <string name="outfits_color_manual_picker_title">Выбор образца цвета</string>
+    <string name="outfits_color_manual_swatch_fallback">Выбрать образец вручную</string>
+    <string name="outfits_color_match_button">Подобрать по цвету</string>
+    <string name="outfits_color_match_button_cd">Снимите цвет реального объекта камерой для подбора нарядов</string>
+    <string name="outfits_color_match_percent">Совпадение %1$d%%</string>
+    <string name="outfits_color_swatch_charcoal">Угольный</string>
+    <string name="outfits_color_swatch_clear_cd">Сбросить цветовой фильтр</string>
+    <string name="outfits_color_swatch_cobalt">Кобальтовый</string>
+    <string name="outfits_color_swatch_crimson">Малиновый</string>
+    <string name="outfits_color_swatch_emerald">Тёмно-изумрудный</string>
+    <string name="outfits_color_swatch_gold">Золотой</string>
+    <string name="outfits_color_swatch_ivory">Слоновая кость</string>
+    <string name="outfits_color_swatch_sampled">Образец: %1$s</string>
     <string name="outfits_detach_all">Снять все аксессуары</string>
     <string name="outfits_detach_all_confirm_body">Снимает все надетые аксессуары тела за один шаг. HUD и аксессуары под блокировкой RLVa останутся надетыми.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Снимает все надетые аксессуары тела и HUD за один шаг. Аксессуары под блокировкой RLVa останутся надетыми.</string>
@@ -2017,6 +2049,90 @@
     <string name="outfits_diagnostics_section_title">Диагностика внешности</string>
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
+    <string name="outfits_hygiene_broken_links_row">Неработающие ссылки (%1$d)</string>
+    <string name="outfits_hygiene_button">Проверка</string>
+    <string name="outfits_hygiene_button_cd">Открыть проверку гардероба</string>
+    <string name="outfits_hygiene_cancel">Отмена</string>
+    <string name="outfits_hygiene_clean_badge">Всё в порядке</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Удалена %1$d битая ссылка.</item>
+        <item quantity="few">Удалено %1$d битые ссылки.</item>
+        <item quantity="many">Удалено %1$d битых ссылок.</item>
+        <item quantity="other">Удалено %1$d битых ссылок.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Удалена %1$d битая ссылка</item>
+        <item quantity="few">Удалено %1$d битые ссылки</item>
+        <item quantity="many">Удалено %1$d битых ссылок</item>
+        <item quantity="other">Удалено %1$d битых ссылок</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s и %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Удалена %1$d пустая папка наряда.</item>
+        <item quantity="few">Удалено %1$d пустые папки нарядов.</item>
+        <item quantity="many">Удалено %1$d пустых папок нарядов.</item>
+        <item quantity="other">Удалено %1$d пустых папок нарядов.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">удалена %1$d пустая папка наряда</item>
+        <item quantity="few">удалено %1$d пустые папки нарядов</item>
+        <item quantity="many">удалено %1$d пустых папок нарядов</item>
+        <item quantity="other">удалено %1$d пустых папок нарядов</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">Очистка гардероба…</string>
+    <string name="outfits_hygiene_cleanup_failed">Не удалось завершить некоторые операции по очистке гардероба.</string>
+    <string name="outfits_hygiene_close_cd">Закрыть проверку гардероба</string>
+    <string name="outfits_hygiene_confirm_action">Очистить сейчас</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Удалить %1$d битую ссылку из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+        <item quantity="few">Удалить %1$d битые ссылки из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+        <item quantity="many">Удалить %1$d битых ссылок из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+        <item quantity="other">Удалить %1$d битых ссылок из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Удалить %1$d битую ссылку</item>
+        <item quantity="few">Удалить %1$d битые ссылки</item>
+        <item quantity="many">Удалить %1$d битых ссылок</item>
+        <item quantity="other">Удалить %1$d битых ссылок</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s и %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Переместить %1$d пустую папку наряда в корзину?</item>
+        <item quantity="few">Переместить %1$d пустые папки нарядов в корзину?</item>
+        <item quantity="many">Переместить %1$d пустых папок нарядов в корзину?</item>
+        <item quantity="other">Переместить %1$d пустых папок нарядов в корзину?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">переместить %1$d пустую папку наряда в корзину</item>
+        <item quantity="few">переместить %1$d пустые папки нарядов в корзину</item>
+        <item quantity="many">переместить %1$d пустых папок нарядов в корзину</item>
+        <item quantity="other">переместить %1$d пустых папок нарядов в корзину</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">Подтвердить очистку гардероба</string>
+    <string name="outfits_hygiene_crawl_incomplete">Инвентарь ещё синхронизируется. Проверка неработающих ссылок ожидает загрузки всех папок во избежание ложных срабатываний.</string>
+    <string name="outfits_hygiene_delete_empty_folders">Удалить пустые папки</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d совпадающий элемент</item>
+        <item quantity="few">%1$d совпадающих элемента</item>
+        <item quantity="many">%1$d совпадающих элементов</item>
+        <item quantity="other">%1$d совпадающих элементов</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">Дубликаты (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">В этой категории проблем не найдено.</string>
+    <string name="outfits_hygiene_empty_folders_row">Пустые папки (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="one">%1$d проблема</item>
+        <item quantity="few">%1$d проблемы</item>
+        <item quantity="many">%1$d проблем</item>
+        <item quantity="other">%1$d проблемы</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">Подключитесь к гриду для удаления неработающих ссылок или пустых папок.</string>
+    <string name="outfits_hygiene_remove_broken_links">Удалить неработающие ссылки</string>
+    <string name="outfits_hygiene_review_clean">Проверить и очистить</string>
+    <string name="outfits_hygiene_title">Проверка гардероба</string>
+    <string name="outfits_hygiene_unworn_days">Последнее использование: %1$d дн. назад</string>
+    <string name="outfits_hygiene_unworn_never">Никогда не надевался</string>
+    <string name="outfits_hygiene_unworn_row">Не надевался 90 дней и более (%1$d)</string>
     <string name="outfits_item_added">Добавлено: %1$s</string>
     <string name="outfits_item_badge_in_trash">В корзине</string>
     <string name="outfits_item_detached">Откреплено: %1$s</string>
@@ -2182,6 +2298,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">Приостановить звук участка</string>
     <string name="pocket_mode_parcel_audio_play_cd">Воспроизвести звук участка</string>
     <string name="pocket_mode_parcel_audio_playing">Поток активен</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Без звука</string>
+    <string name="pocket_mode_parcel_audio_state_paused">На паузе</string>
+    <string name="pocket_mode_parcel_audio_state_playing">Воспроизводится</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Звук включён</string>
     <string name="pocket_mode_parcel_audio_title">Звук участка</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">Включить звук участка</string>
     <string name="pocket_mode_ptt_transmitting">Передача…</string>
@@ -2195,6 +2315,8 @@
     <string name="pocket_mode_topbar_pill_label">3D Выкл</string>
     <string name="pocket_mode_topbar_state_active">3D-рендеринг приостановлен</string>
     <string name="pocket_mode_view_radar">Открыть радар</string>
+    <string name="pocket_mode_voice_mic_state_muted">Микрофон отключён</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Микрофон включён</string>
     <string name="pocket_mode_voice_ready">Голос готов</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Разговорный динамик</string>

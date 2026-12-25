@@ -485,12 +485,14 @@ internal object LslScriptEditorLogic {
 
     fun shouldFetchSource(hasLoadedSource: Boolean, loadAttempt: Int): Boolean = !hasLoadedSource || loadAttempt > 0
 
-    // Null/blank/invisible/BoM sentinel asset IDs name no readable script asset:
+    // Null/blank/invisible/default-avatar/BoM sentinel asset IDs name no
+    // readable script asset:
     // task scripts must load via task transfer, never a ViewerAsset fetch.
     fun isMaskedOrMissingAssetId(assetId: UUID?): Boolean = assetId == null ||
         (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) ||
         assetId == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        assetId == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(assetId)
 
     fun resolveLoadMode(
@@ -1820,6 +1822,7 @@ private fun LslScriptEditorDialogContent(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .widthIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState())
                                 .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
                                 .testTag("lsl_load_error_state"),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -2107,7 +2110,6 @@ private fun LslScriptEditorDialogContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 180.dp)
-                        .verticalScroll(rememberScrollState())
                         .background(
                             if (hasErrorStatus) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow, // guardrail-allow-container-alpha: legacy LSL error banner verified by LslScriptEditorLogicTest
                         )
@@ -3989,12 +3991,16 @@ internal fun formatLslPreprocessorDiagnostic(
         LslPreprocessorDiagnosticCode.SWITCH_DUPLICATE_DEFAULT ->
             context.getString(R.string.world_lsl_preproc_diag_switch_duplicate_default, arg0)
 
-        LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED ->
-            context.getString(
-                R.string.world_lsl_preproc_diag_output_size_limit_exceeded,
-                arg0.toIntOrNull() ?: 0,
-                arg1.toIntOrNull() ?: 0,
+        LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED -> {
+            val count = arg0.toIntOrNull() ?: 0
+            val limit = arg1.toIntOrNull() ?: 0
+            context.resources.getQuantityString(
+                R.plurals.world_lsl_preproc_diag_output_size_limit_exceeded,
+                count,
+                count,
+                limit,
             )
+        }
     }
     val fileSuffix = diagnostic.file?.takeIf(String::isNotBlank)?.let { " [$it]" }.orEmpty()
     val line = diagnostic.line

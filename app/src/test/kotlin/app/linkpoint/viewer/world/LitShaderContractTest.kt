@@ -60,6 +60,9 @@ class LitShaderContractTest {
         "prim_lit_ext",
         "prim_lit_ext_mask",
         "prim_lit_ext_blend",
+        "prim_lit_ext_probe",
+        "prim_lit_ext_probe_mask",
+        "prim_lit_ext_probe_blend",
         "prim_lit_refract",
         "prim",
         "prim_mask",
@@ -69,6 +72,12 @@ class LitShaderContractTest {
     private val ssrLitMaterials = setOf(
         "prim_lit",
         "prim_lit_mask",
+        "prim_lit_ext",
+        "prim_lit_ext_mask",
+        "prim_lit_ext_probe",
+        "prim_lit_ext_probe_mask",
+        "avatar_skin_sss",
+        "avatar_skin_sss_mask",
         "terrain",
         "prim_mirror",
         "water_lit",
@@ -595,7 +604,14 @@ class LitShaderContractTest {
 
     @Test
     fun extendedPbrShadersStayWithinFeatureLevelOneSamplerBudget() {
-        for (name in listOf("prim_lit_ext", "prim_lit_ext_mask", "prim_lit_ext_blend")) {
+        for (name in listOf(
+            "prim_lit_ext",
+            "prim_lit_ext_mask",
+            "prim_lit_ext_blend",
+            "prim_lit_ext_probe",
+            "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_blend",
+        )) {
             val header = extractMaterialHeaderBlock(mat("$name.mat"))
             val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(header).count()
             assertEquals("$name.mat must retain exactly nine user samplers", 9, samplerCount)
@@ -618,6 +634,9 @@ class LitShaderContractTest {
             "prim_lit_ext",
             "prim_lit_ext_mask",
             "prim_lit_ext_blend",
+            "prim_lit_ext_probe",
+            "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_blend",
             "prim_lit_refract",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",
@@ -657,7 +676,12 @@ class LitShaderContractTest {
             "prim_lit_ext",
             "prim_lit_ext_mask",
             "prim_lit_ext_blend",
+            "prim_lit_ext_probe",
+            "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_blend",
             "prim_lit_refract",
+            "avatar_skin_sss",
+            "avatar_skin_sss_mask",
         )
         val staticShadowCasters = setOf(
             "prim_mirror",

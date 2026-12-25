@@ -410,6 +410,7 @@
     <string name="core_notice_save_shape_failed">无法保存体型。</string>
     <string name="core_notice_some_stale_outfit_links_failed">部分旧的服装链接无法移除。</string>
     <string name="core_notice_stand_up_before_flying">请先站起来再飞行</string>
+    <string name="core_notice_stand_up_before_moving">请先站起来再移动</string>
     <string name="core_notice_system_folder_cannot_empty">无法清空系统文件夹 %1$s。</string>
     <string name="core_notice_system_folder_protected">系统文件夹 %1$s 无法修改。</string>
     <string name="core_notice_teleport_failed">传送失败</string>
@@ -457,6 +458,7 @@
     <string name="diagnostics_copy_system_info">复制系统信息</string>
     <string name="diagnostics_copy_telemetry">复制遥测快照</string>
     <string name="diagnostics_frame_time_label">帧耗时</string>
+    <string name="diagnostics_http_asset_inbound_label">传入的 HTTP 资产</string>
     <string name="diagnostics_live_telemetry_title">实时模拟器遥测</string>
     <string name="diagnostics_network_panel_subtitle">UDP 带宽与模拟器主机</string>
     <string name="diagnostics_network_panel_title">网络与协议栈</string>
@@ -836,13 +838,19 @@
     <string name="group_preferences_subtitle">该组的控制通知和概况列表</string>
     <string name="group_preferences_title">首选项</string>
     <string name="group_role_abilities_clear">清除</string>
-    <string name="group_role_abilities_count">已启用 %1$d/%2$d</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="other">已启用 %1$d/%2$d</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">仅已启用</string>
     <string name="group_role_abilities_heading">权限</string>
     <string name="group_role_abilities_no_matches">没有符合筛选条件的权限。</string>
-    <string name="group_role_abilities_overflow_chip">另外 +%1$d 项</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="other">另外 +%1$d 项</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">清除权限搜索</string>
-    <string name="group_role_abilities_search_placeholder">搜索 %1$d 项权限…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="other">搜索 %1$d 项权限…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">全选</string>
     <string name="group_role_action_delete">删除</string>
     <string name="group_role_action_edit">编辑</string>
@@ -1249,7 +1257,6 @@
     <string name="inventory_nav_back_cd">后退</string>
     <string name="inventory_nav_forward_cd">前进</string>
     <string name="inventory_nav_target_missing">上一个文件夹已不可用。</string>
-    <string name="inventory_new_window_short">新窗口</string>
     <string name="inventory_open_folder_action">打开文件夹</string>
     <string name="inventory_open_item_action">打开项目</string>
     <string name="inventory_picker_root_my_inventory">我的物品栏</string>
@@ -1653,7 +1660,7 @@
     <string name="offline_grid_accounts_empty">尚未创建本地居民账号。</string>
     <string name="offline_grid_active_resident_label">当前居民：%1$s</string>
     <string name="offline_grid_asset_add_btn">添加</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">通过 NewFileAgentInventory 将 %1$s（%2$s）上传到 Second Life 将收取 L$%3$d。</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">通过库存上传服务将 %1$s（%2$s）上传到 Second Life 将收取 L$%3$d。</string>
     <string name="offline_grid_asset_fee_confirm_body_free">在此网格上将 %1$s（%2$s）上传到 Second Life 免费（L$0）。</string>
     <string name="offline_grid_asset_fee_confirm_title">确认上传到 Second Life</string>
     <string name="offline_grid_asset_quoting">正在请求 Second Life 上传费用报价…</string>
@@ -1668,7 +1675,7 @@
     <string name="offline_grid_asset_type_sound">音频</string>
     <string name="offline_grid_asset_type_texture">贴图</string>
     <string name="offline_grid_asset_upload_btn">上传到 SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">当前区域未提供 NewFileAgentInventory 上传能力。</string>
+    <string name="offline_grid_asset_upload_cap_missing">当前区域未提供库存上传能力。</string>
     <string name="offline_grid_asset_upload_center_subtitle">暂存本地资源并上传至已连接的 Second Life 会话</string>
     <string name="offline_grid_asset_upload_center_title">本地资源与 SL 上传中心</string>
     <string name="offline_grid_asset_upload_failed">资源上传失败：%1$s</string>
@@ -1798,6 +1805,22 @@
     <string name="outfits_arc_unlimited">无限制</string>
     <string name="outfits_arc_within_limit">在上限 %1$s 以内</string>
     <string name="outfits_collapse_contents_cd">隐藏服装内容</string>
+    <string name="outfits_color_dominant_dots_cd">服装主色</string>
+    <string name="outfits_color_filter_empty">没有已保存的服装与此色样匹配。</string>
+    <string name="outfits_color_manual_picker_subtitle">选择色样，按感知色彩相似度筛选服装。</string>
+    <string name="outfits_color_manual_picker_title">选择色样</string>
+    <string name="outfits_color_manual_swatch_fallback">手动选择色样</string>
+    <string name="outfits_color_match_button">颜色匹配</string>
+    <string name="outfits_color_match_button_cd">用相机采集现实颜色以匹配服装</string>
+    <string name="outfits_color_match_percent">匹配度 %1$d%%</string>
+    <string name="outfits_color_swatch_charcoal">炭灰色</string>
+    <string name="outfits_color_swatch_clear_cd">清除颜色筛选</string>
+    <string name="outfits_color_swatch_cobalt">钴蓝色</string>
+    <string name="outfits_color_swatch_crimson">深红色</string>
+    <string name="outfits_color_swatch_emerald">深翠绿色</string>
+    <string name="outfits_color_swatch_gold">金色</string>
+    <string name="outfits_color_swatch_ivory">象牙色</string>
+    <string name="outfits_color_swatch_sampled">采样色：%1$s</string>
     <string name="outfits_detach_all">全部卸下</string>
     <string name="outfits_detach_all_confirm_body">一步卸下所有已穿戴的身体附件。HUD 和 RLVa 锁定的附件将保持穿戴。</string>
     <string name="outfits_detach_all_confirm_body_with_huds">一步卸下所有已穿戴的身体附件和 HUD。RLVa 锁定的附件将保持穿戴。</string>
@@ -1810,6 +1833,60 @@
     <string name="outfits_diagnostics_section_title">外观诊断</string>
     <string name="outfits_empty_contents">此服装中没有穿戴物或附件。</string>
     <string name="outfits_expand_contents_cd">显示服装内容</string>
+    <string name="outfits_hygiene_broken_links_row">失效链接（%1$d）</string>
+    <string name="outfits_hygiene_button">整理</string>
+    <string name="outfits_hygiene_button_cd">打开衣橱整理检查</string>
+    <string name="outfits_hygiene_cancel">取消</string>
+    <string name="outfits_hygiene_clean_badge">一切正常</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="other">已移除 %1$d 个损坏的链接。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="other">已移除 %1$d 个损坏的链接</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s，并%2$s。</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="other">已删除 %1$d 个空的服装文件夹。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="other">删除了 %1$d 个空的服装文件夹</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">正在整理衣橱…</string>
+    <string name="outfits_hygiene_cleanup_failed">部分衣橱整理操作未能完成。</string>
+    <string name="outfits_hygiene_close_cd">关闭衣橱整理检查</string>
+    <string name="outfits_hygiene_confirm_action">立即整理</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="other">要从“我的服装”中移除 %1$d 个损坏的链接吗？当前穿着的服装和资料库链接永远不会被修改。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="other">移除 %1$d 个损坏的链接</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">要%1$s，并%2$s吗？</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="other">要将 %1$d 个空的服装文件夹移到回收站吗？</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="other">将 %1$d 个空的服装文件夹移到回收站</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">确认整理衣橱</string>
+    <string name="outfits_hygiene_crawl_incomplete">物品栏仍在同步。为避免误报，失效链接检查会等待所有文件夹加载完成。</string>
+    <string name="outfits_hygiene_delete_empty_folders">删除空文件夹</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="other">%1$d 个匹配项</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">重复项（%1$d）</string>
+    <string name="outfits_hygiene_empty_category">此类别未发现问题。</string>
+    <string name="outfits_hygiene_empty_folders_row">空文件夹（%1$d）</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="other">%1$d 个问题</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">请连接网格后再清理失效链接或空文件夹。</string>
+    <string name="outfits_hygiene_remove_broken_links">移除失效链接</string>
+    <string name="outfits_hygiene_review_clean">检查并清理</string>
+    <string name="outfits_hygiene_title">衣橱整理</string>
+    <string name="outfits_hygiene_unworn_days">上次穿戴：%1$d 天前</string>
+    <string name="outfits_hygiene_unworn_never">从未穿戴</string>
+    <string name="outfits_hygiene_unworn_row">90 天以上未穿戴（%1$d）</string>
     <string name="outfits_item_added">已添加 %1$s</string>
     <string name="outfits_item_badge_in_trash">在回收站中</string>
     <string name="outfits_item_detached">已取下 %1$s</string>
@@ -1969,6 +2046,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">暂停地块音频</string>
     <string name="pocket_mode_parcel_audio_play_cd">播放地块音频</string>
     <string name="pocket_mode_parcel_audio_playing">音频流播放中</string>
+    <string name="pocket_mode_parcel_audio_state_muted">已静音</string>
+    <string name="pocket_mode_parcel_audio_state_paused">已暂停</string>
+    <string name="pocket_mode_parcel_audio_state_playing">正在播放</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">已取消静音</string>
     <string name="pocket_mode_parcel_audio_title">地块音频</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">取消静音地块音频</string>
     <string name="pocket_mode_ptt_transmitting">正在发送…</string>
@@ -1982,6 +2063,8 @@
     <string name="pocket_mode_topbar_pill_label">3D 已关</string>
     <string name="pocket_mode_topbar_state_active">3D 渲染已暂停</string>
     <string name="pocket_mode_view_radar">查看雷达</string>
+    <string name="pocket_mode_voice_mic_state_muted">麦克风已静音</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">麦克风已开启</string>
     <string name="pocket_mode_voice_ready">语音就绪</string>
     <string name="pocket_mode_voice_route_bluetooth">蓝牙</string>
     <string name="pocket_mode_voice_route_earpiece">听筒</string>

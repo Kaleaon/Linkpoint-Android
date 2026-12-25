@@ -39,6 +39,15 @@ internal class ViewerSessionAutopilotMovementHandler(
         with(session) {
             requireConnected()
             if (targetId == agentId) return false
+            if (_isSeated.value) {
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Stand up before moving",
+                        typedReason = SessionNoticeReason.StandUpBeforeMoving,
+                    ),
+                )
+                return false
+            }
             val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
             if (resolveAvatarWorldPosition(targetId) == null) {
                 _notices.tryEmit(ViewerNotice.Error("Resident is not nearby to follow", typedReason = SessionNoticeReason.ResidentNotNearbyToFollow))
@@ -79,6 +88,15 @@ internal class ViewerSessionAutopilotMovementHandler(
     ): Boolean {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return false
+            if (_isSeated.value) {
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Stand up before moving",
+                        typedReason = SessionNoticeReason.StandUpBeforeMoving,
+                    ),
+                )
+                return false
+            }
             val curPos = _agentPosition.value
             val myX = curPos?.x ?: 128f
             val myY = curPos?.y ?: 128f
@@ -463,6 +481,7 @@ internal class ViewerSessionAutopilotMovementHandler(
     suspend fun logout() {
         with(session) {
             lovense.onSafetyStop("Logout")
+            releaseActiveTouchGrab()
             flushPendingObjectMetadata()
             if (_state.value == ConnectionState.DISCONNECTED) {
                 clearVoiceContinuity()
@@ -597,11 +616,13 @@ internal class ViewerSessionAutopilotMovementHandler(
                 rlvaSharedEffectsChannel = null
                 val drainedSessionJobs = drainSessionJobs()
                 drainedSessionJobs.forEach { it.cancel() }
+                cancelGroupNoticeDigestRefresh()
                 cancelActiveCapsJob()
                 val drainedCircuitJobs = drainCircuitJobs()
                 drainedCircuitJobs.forEach { it.cancel() }
                 movementDone?.cancel()
                 movementDone = null
+                releaseActiveTouchGrab()
                 circuit?.close(sendCloseCircuit = true)
                 circuit = null
                 closeChildren()
@@ -638,6 +659,8 @@ internal class ViewerSessionAutopilotMovementHandler(
                 resetSharedSessionState(uploadCancelReason = null)
                 hoverPreferencesJob?.cancel()
                 hoverPreferencesJob = null
+                agentLanguageJob?.cancel()
+                agentLanguageJob = null
                 clearLocalHoverHeightOverride()
                 _authoritativeSelfHoverHeight.value = null
                 _isSeated.value = false
@@ -759,6 +782,8 @@ internal class ViewerSessionAutopilotMovementHandler(
                 groupNoticeSummariesBacking.clear()
                 _groupNoticeSummaries.value = emptyMap()
             }
+            cancelGroupNoticeDigestRefresh()
+            _groupNoticeDigestRefresh.value = GroupNoticeDigestRefreshState()
             _receivedGroupNotices.value = emptyList()
             synchronized(groupTitlesLock) {
                 groupTitlesBacking.clear()
@@ -1542,7 +1567,13 @@ internal class ViewerSessionAutopilotMovementHandler(
                 seated = _isSeated.value,
                 groundSitting = _isGroundSitting.value,
             )
-            val posture = AvatarAnimations.inferPostureState(animations)
+            val customTypingAnimId = synchronized(outgoingTypingLock) { activeTypingAnimationId }
+                ?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+                ?: typingAnimationOverrideProvider?.invoke()?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+            val posture = AvatarAnimations.inferPostureState(
+                activeAnimations = animations,
+                customTypingAnimationId = customTypingAnimId,
+            )
             if (posture == null) {
                 _locomotion.update { cur ->
                     val effectiveSwimming = nextSwimming && !cur.isSeated && !cur.isGroundSitting &&

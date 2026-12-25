@@ -63,6 +63,7 @@ internal class ViewerHostSettingsBackupController(
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
+        host.compactDensityEnabled.value = prefs.compactDensityEnabled
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar
@@ -78,14 +79,24 @@ internal class ViewerHostSettingsBackupController(
             showParcelsForSale = prefs.miniMapShowParcelsForSale,
         )
         host.session.setDisplayNameFormat(prefs.displayNameFormat)
+        val previousLanguageTag = host.appLanguageTag.value
+        val previousShareLanguageWithObjects = host._shareLanguageWithObjects.value
         val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
+        val restoredShareLanguageWithObjects = prefs.shareLanguageWithObjects
         host.appLanguageTag.value = restoredLanguageTag
+        host._shareLanguageWithObjects.value = restoredShareLanguageWithObjects
         AppLocaleController.applyAppLocaleAndRefresh(
             context = host.app,
             languageTag = restoredLanguageTag,
             onRefresh = (host.app as? LinkpointApp)?.let { it::enqueueLocaleRefresh }
                 ?: LocaleRefreshCoordinator::refresh,
         )
+        if (
+            restoredLanguageTag != previousLanguageTag ||
+            restoredShareLanguageWithObjects != previousShareLanguageWithObjects
+        ) {
+            host.syncAgentLanguageToSession()
+        }
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
@@ -233,6 +244,9 @@ internal class ViewerHostSettingsBackupController(
         // Grids & Navigation
         host.savedAccounts.value = prefs.loadSavedAccounts()
         host.autoReconnect.value = prefs.autoReconnect
+        val restoredBandwidthKbps = prefs.maxBandwidthKbps
+        host.maxBandwidthKbps.value = restoredBandwidthKbps
+        host.session.setMaxBandwidthKbps(restoredBandwidthKbps)
         host.keepWifiOn.value = prefs.keepWifiOn
         host.recentTeleportLocations.value = prefs.loadRecentTeleportLocations(effectiveGridKey)
         host.lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeGridScope)

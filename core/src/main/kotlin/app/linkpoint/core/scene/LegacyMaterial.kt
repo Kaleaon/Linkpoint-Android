@@ -623,14 +623,15 @@ class LegacyMaterialFetcher(
     private var flushScheduled = false
     private var drainJob: kotlinx.coroutines.Job? = null
 
-    // The null/blank UUIDs, built-in invisible textures, and Bakes on
-    // Mesh sentinels can never name a legacy material (MaterialFetcher
+    // The null/blank UUIDs, built-in invisible/default-avatar textures,
+    // and Bakes on Mesh sentinels can never name a legacy material (MaterialFetcher
     // already refuses the same set for glTF materials): a material slot
     // carrying one has no RenderMaterials entry to fetch, so never
     // download, cache, tombstone, or serve a poisoned entry for it.
     private fun isSentinelLegacyMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
         id == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(id)
 
     /** Return the cached [LegacyMaterial] if available, or null if pending, absent, or unknown. */

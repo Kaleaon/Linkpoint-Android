@@ -1354,4 +1354,229 @@ class ViewportTouchControllerTest {
         controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 5) 290f to 200f else null }
         assertTrue("Orbit drag must work again after suppression is cleared", rig.yaw != yawBeforeSuppress)
     }
+
+    @Test
+    fun longPressWorldGrabLocksDragWithoutOrbitAndEndsOnReleaseWithoutTap() {
+        val rig = CameraRig().apply {
+            distance = 6.0f
+            yaw = 0.5f
+            pitch = 0.2f
+        }
+        val view = RecordingView()
+        val scheduled = mutableListOf<Pair<Long, Runnable>>()
+        val holdCalls = mutableListOf<Pair<Float, Float>>()
+        val moveCalls = mutableListOf<Pair<Float, Float>>()
+        val upCalls = mutableListOf<Pair<Float, Float>>()
+        var cancelCalls = 0
+        var fallbackTapCount = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            worldGrabHoldTimeoutMs = 250L,
+            onWorldGrabHold = { _, x, y ->
+                holdCalls += x to y
+                true
+            },
+            onWorldGrabMove = { _, x, y -> moveCalls += x to y },
+            onWorldGrabUp = { _, x, y -> upCalls += x to y },
+            onWorldGrabCancel = { cancelCalls++ },
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            postDelayedAction = { _, delayMs, action -> scheduled += delayMs to action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it.second === action } },
+        )
+
+        controller.dispatchDown(v = view, pointerId = 0, x = 300f, y = 400f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+        assertEquals(250L, scheduled.single().first)
+
+        // Small jitter within touchSlopPx keeps the timer armed and updates pick coordinates.
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 305f to 404f else null }
+        assertEquals(1, scheduled.size)
+
+        // Hold timer fires -> latches in-world grab at updated coordinates.
+        scheduled.removeAt(0).second.run()
+        assertEquals(listOf(305f to 404f), holdCalls)
+        assertTrue(controller.isPointerGestureActive)
+
+        // Subsequent drag routes to onWorldGrabMove without orbiting the camera.
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 380f to 420f else null }
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 440f to 430f else null }
+        assertEquals(listOf(380f to 420f, 440f to 430f), moveCalls)
+        assertEquals(0.5f, rig.yaw, 1e-5f)
+        assertEquals(0.2f, rig.pitch, 1e-5f)
+
+        // Release ends grab via onWorldGrabUp without firing performClick or fallback tap.
+        controller.dispatchUp(v = view, pointerId = 0, x = 440f, y = 430f, eventTimeMs = 1_600L)
+        assertEquals(listOf(440f to 430f), upCalls)
+        assertEquals(0, cancelCalls)
+        assertEquals(0, view.performClickCount)
+        assertEquals(0, fallbackTapCount)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun immediateSwipeBeyondSlopCancelsPendingWorldGrabAndOrbitsCamera() {
+        val rig = CameraRig().apply {
+            distance = 6.0f
+            yaw = 0.5f
+            pitch = 0.2f
+        }
+        val view = RecordingView()
+        val scheduled = mutableListOf<Runnable>()
+        var holdCalls = 0
+        var moveCalls = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onWorldGrabHold = { _, _, _ ->
+                holdCalls++
+                true
+            },
+            onWorldGrabMove = { _, _, _ -> moveCalls++ },
+            postDelayedAction = { _, _, action -> scheduled += action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it === action } },
+        )
+
+        controller.dispatchDown(v = view, pointerId = 0, x = 200f, y = 200f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+
+        // Crossing touchSlopPx cancels the pending hold timer immediately.
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 230f to 200f else null }
+        assertTrue("Pending hold timer must be cancelled on slop crossing", scheduled.isEmpty())
+
+        // Continued drag orbits the camera normally without invoking world grab callbacks.
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 290f to 200f else null }
+        assertTrue("Camera yaw must orbit on immediate swipe", rig.yaw != 0.5f)
+        assertEquals(0, holdCalls)
+        assertEquals(0, moveCalls)
+    }
+
+    @Test
+    fun shortTapBeforeHoldTimeoutCancelsPendingWorldGrabAndTriggersQuickTouch() {
+        val rig = CameraRig()
+        val view = RecordingView()
+        val scheduled = mutableListOf<Runnable>()
+        var holdCalls = 0
+        var fallbackTapCount = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onWorldGrabHold = { _, _, _ ->
+                holdCalls++
+                true
+            },
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            postDelayedAction = { _, _, action -> scheduled += action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it === action } },
+        )
+
+        controller.dispatchDown(v = view, pointerId = 0, x = 200f, y = 200f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+
+        controller.dispatchUp(v = view, pointerId = 0, x = 202f, y = 201f, eventTimeMs = 1_080L)
+        assertTrue("Pending hold timer must be cancelled on early pointer up", scheduled.isEmpty())
+        assertEquals(0, holdCalls)
+        assertEquals(1, view.performClickCount)
+        assertEquals(1, fallbackTapCount)
+    }
+
+    @Test
+    fun multiTouchBeforeHoldTimeoutCancelsTimerAndSecondaryPointerInterruptsActiveGrab() {
+        val rig = CameraRig().apply { distance = 10f }
+        val view = RecordingView()
+        val scheduled = mutableListOf<Runnable>()
+        var holdCalls = 0
+        var cancelCalls = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onWorldGrabHold = { _, _, _ ->
+                holdCalls++
+                true
+            },
+            onWorldGrabCancel = { cancelCalls++ },
+            postDelayedAction = { _, _, action -> scheduled += action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it === action } },
+        )
+
+        // 1. Secondary finger before hold timeout cancels pending timer and allows pinch-zoom.
+        controller.dispatchDown(v = view, pointerId = 0, x = 200f, y = 400f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+        controller.dispatchPointerDown(v = view, pointerId = 1, x = 400f, y = 400f, eventTimeMs = 1_020L)
+        assertTrue("Multi-touch must cancel pending world grab timer", scheduled.isEmpty())
+        controller.dispatchMove(v = view, viewHeight = 1000) { pid ->
+            when (pid) {
+                0 -> 250f to 400f
+                1 -> 350f to 400f
+                else -> null
+            }
+        }
+        assertTrue("Pinch-zoom must still work after cancelling pending hold", rig.distance > 10f)
+        assertEquals(0, holdCalls)
+        controller.dispatchCancel()
+
+        // 2. Secondary finger arriving during an active grab cancels the grab cleanly.
+        controller.dispatchDown(v = view, pointerId = 2, x = 250f, y = 250f, eventTimeMs = 2_000L)
+        scheduled.removeAt(0).run()
+        assertEquals(1, holdCalls)
+        assertTrue(controller.isPointerGestureActive)
+
+        controller.dispatchPointerDown(v = view, pointerId = 3, x = 450f, y = 250f, eventTimeMs = 2_300L)
+        assertEquals(1, cancelCalls)
+        assertFalse(controller.isPointerGestureActive)
+
+        // 3. Touch suppression cancels an active grab cleanly.
+        controller.dispatchDown(v = view, pointerId = 4, x = 250f, y = 250f, eventTimeMs = 3_000L)
+        scheduled.removeAt(0).run()
+        assertEquals(2, holdCalls)
+        controller.setTouchInputSuppressed(true)
+        assertEquals(2, cancelCalls)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun hudAndGizmoGrabsTakePriorityOverInWorldHoldTimerAndNonGrabbableHoldAllowsOrbit() {
+        val rig = CameraRig().apply { yaw = 0.5f }
+        val view = RecordingView()
+        val scheduled = mutableListOf<Runnable>()
+        var hudClaims = true
+        var gizmoClaims = false
+        var worldClaims = false
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onHudGrabDown = { _, _, _ -> hudClaims },
+            onGizmoGrabDown = { _, _, _, _ -> gizmoClaims },
+            onWorldGrabHold = { _, _, _ -> worldClaims },
+            postDelayedAction = { _, _, action -> scheduled += action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it === action } },
+        )
+
+        // HUD grab prevents scheduling world grab hold timer.
+        controller.dispatchDown(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 1_000L)
+        assertTrue(scheduled.isEmpty())
+        controller.dispatchUp(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 1_100L)
+
+        // Gizmo grab prevents scheduling world grab hold timer.
+        hudClaims = false
+        gizmoClaims = true
+        controller.dispatchDown(v = view, pointerId = 1, x = 100f, y = 100f, eventTimeMs = 2_000L)
+        assertTrue(scheduled.isEmpty())
+        controller.dispatchUp(v = view, pointerId = 1, x = 100f, y = 100f, eventTimeMs = 2_100L)
+
+        // Non-grabbable prim (onWorldGrabHold returns false) leaves camera orbit intact.
+        gizmoClaims = false
+        worldClaims = false
+        controller.dispatchDown(v = view, pointerId = 2, x = 200f, y = 200f, eventTimeMs = 3_000L)
+        assertEquals(1, scheduled.size)
+        scheduled.removeAt(0).run()
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 2) 240f to 200f else null }
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 2) 300f to 200f else null }
+        assertTrue("Dragging after non-grabbable hold must still orbit camera", rig.yaw != 0.5f)
+    }
 }

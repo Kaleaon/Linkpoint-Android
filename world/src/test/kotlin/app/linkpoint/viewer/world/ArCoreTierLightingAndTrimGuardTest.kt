@@ -2,11 +2,14 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.image.TextureData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class ArCoreTierLightingAndTrimGuardTest {
 
@@ -216,5 +219,218 @@ class ArCoreTierLightingAndTrimGuardTest {
         )
         assertTrue("Expected aggressive trim to destroy arCoreSceneLayer", "destroy_scene_layer" in events)
         assertFalse("Inactive session should not be closed twice", "close_session" in events)
+    }
+
+    @Test
+    fun pausedArInspectorTrimDispatchesRecoverableAggressiveCleanupAndReloadsTexturesOnResume() {
+        val pendingTrim = PendingTrimSignal()
+        val uploadedTextures = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = false)
+        val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
+        val textureLoadQueue = BuildStudioTextureLoadQueue()
+        val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
+        val immediateQueue = ArrayList<Runnable>()
+        val delayedQueue = ArrayList<Pair<Runnable, Long>>()
+
+        val texId = UUID.randomUUID()
+        val committed = textureBudgetController.commitDecodedTextures(
+            decoded = mapOf(
+                texId to TextureData(
+                    width = 4,
+                    height = 4,
+                    hasAlpha = false,
+                    levels = listOf(ByteArray(4 * 4 * 4)),
+                    isFullyTransparent = false,
+                    isTopDown = true,
+                ),
+            ),
+            deviceTier = DeviceTier.STANDARD,
+        ) { _, _ -> "gpu-tex-1" }
+        assertEquals(1, committed)
+
+        var started = true
+        var paused = true
+        var frameScheduled = false
+        var destroyed = false
+        var hasSwapChain = false
+        var lightingDirty = false
+        var subjectGeometryDirty = false
+        var arSessionActive = true
+        var arHdrIndirectLightCleared = false
+        var frameRequests = 0
+        val trimMaterialModes = ArrayList<Boolean>()
+        val destroyedTextures = ArrayList<String>()
+
+        lateinit var trimDispatcher: RenderThreadTrimDispatcher
+        fun drainTrim(fromStoppedHandler: Boolean) {
+            if (destroyed) return
+            val tier = pendingTrim.consumeTier() ?: return
+            val _ = executeArSpatialInspectorTrim(
+                tier = tier,
+                fromStoppedHandler = fromStoppedHandler,
+                hasVisibleActiveSurface = started && !paused && hasSwapChain,
+                trimCoordinator = trimCoordinator,
+                textureBudgetController = textureBudgetController,
+                textureLoadQueue = textureLoadQueue,
+                trimDispatcher = trimDispatcher,
+                cancelTextureLoad = { textureLoadQueue.clearPendingAndInFlight() },
+                clearSubjectGeometry = {},
+                flushAndWait = { true },
+                onBeforeDestroyTexture = {},
+                destroyTexture = { tex -> val _ = destroyedTextures.add(tex) },
+                trimMaterials = { aggressive -> val _ = trimMaterialModes.add(aggressive) },
+                reclaimRetiredMaterials = {},
+                clearStagingPool = {},
+                releaseScratchBuffers = {},
+                onAggressiveTrimCompleted = {
+                    arSessionActive = false
+                    arHdrIndirectLightCleared = true
+                    lightingDirty = true
+                },
+                markSceneGeometryDirty = { subjectGeometryDirty = true },
+                requestActiveFrame = { frameRequests++ },
+            )
+        }
+
+        trimDispatcher = RenderThreadTrimDispatcher(
+            pendingTrim = pendingTrim,
+            postToMain = { runnable -> val _ = immediateQueue.add(runnable) },
+            removeFromMain = { runnable ->
+                val _ = immediateQueue.removeAll { it === runnable }
+                val _ = delayedQueue.removeAll { it.first === runnable }
+            },
+            isStarted = { started && !paused && frameScheduled },
+            isDestroyed = { destroyed },
+            onDrainStopped = { drainTrim(fromStoppedHandler = true) },
+            postDelayedToMain = { runnable, delayMs -> val _ = delayedQueue.add(runnable to delayMs) },
+        )
+
+        // Background AGGRESSIVE trim arrives while paused -> dispatches onto main handler immediately.
+        trimDispatcher.requestTrim(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(1, immediateQueue.size)
+        immediateQueue.removeAt(0).run()
+
+        assertFalse("AGGRESSIVE trim must not destroy the AR inspector renderer", destroyed)
+        assertEquals(listOf(true), trimMaterialModes)
+        assertEquals(listOf("gpu-tex-1"), destroyedTextures)
+        assertFalse("ARCore session must be deactivated on AGGRESSIVE trim", arSessionActive)
+        assertTrue("AR HDR indirect light must be cleared on AGGRESSIVE trim", arHdrIndirectLightCleared)
+        assertTrue("Lighting must be marked dirty for resume", lightingDirty)
+        assertTrue("Subject geometry must be marked dirty for resume", subjectGeometryDirty)
+        assertTrue("Trim coordinator must flag evicted textures for reload", trimCoordinator.texturesEvictedByTrim)
+        assertEquals("Paused background trim must not schedule a Choreographer frame", 0, frameRequests)
+        assertTrue(delayedQueue.isEmpty())
+
+        // Foreground resume with valid swap chain triggers one-shot texture reload.
+        paused = false
+        hasSwapChain = true
+        frameScheduled = true
+        var reloadCount = 0
+        val reloaded = trimCoordinator.reloadEvictedTexturesIfNeeded(
+            hasValidSwapChain = hasSwapChain,
+            isLoadRunning = false,
+            startTextureLoad = { reloadCount++ },
+        )
+        assertTrue(reloaded)
+        assertEquals(1, reloadCount)
+        assertFalse(trimCoordinator.texturesEvictedByTrim)
+    }
+
+    @Test
+    fun arInspectorTrimHandsOffOnPauseRetriesOnFlushTimeoutAndCancelsOnDestroy() {
+        val pendingTrim = PendingTrimSignal()
+        val uploadedTextures = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = false)
+        val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
+        val textureLoadQueue = BuildStudioTextureLoadQueue()
+        val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
+        val immediateQueue = ArrayList<Runnable>()
+        val delayedQueue = ArrayList<Pair<Runnable, Long>>()
+
+        var started = true
+        var paused = false
+        var frameScheduled = true
+        var destroyed = false
+        var flushSucceeds = false
+        var trimAttempts = 0
+        var aggressiveCleanupCount = 0
+
+        lateinit var trimDispatcher: RenderThreadTrimDispatcher
+        fun drainTrim(fromStoppedHandler: Boolean) {
+            if (destroyed) return
+            val tier = pendingTrim.consumeTier() ?: return
+            trimAttempts++
+            val _ = executeArSpatialInspectorTrim(
+                tier = tier,
+                fromStoppedHandler = fromStoppedHandler,
+                hasVisibleActiveSurface = started && !paused && true,
+                trimCoordinator = trimCoordinator,
+                textureBudgetController = textureBudgetController,
+                textureLoadQueue = textureLoadQueue,
+                trimDispatcher = trimDispatcher,
+                cancelTextureLoad = { textureLoadQueue.clearPendingAndInFlight() },
+                clearSubjectGeometry = {},
+                flushAndWait = { flushSucceeds },
+                onBeforeDestroyTexture = {},
+                destroyTexture = {},
+                trimMaterials = {},
+                reclaimRetiredMaterials = {},
+                clearStagingPool = {},
+                releaseScratchBuffers = {},
+                onAggressiveTrimCompleted = { aggressiveCleanupCount++ },
+                markSceneGeometryDirty = {},
+                requestActiveFrame = {},
+            )
+        }
+
+        trimDispatcher = RenderThreadTrimDispatcher(
+            pendingTrim = pendingTrim,
+            postToMain = { runnable -> val _ = immediateQueue.add(runnable) },
+            removeFromMain = { runnable ->
+                val _ = immediateQueue.removeAll { it === runnable }
+                val _ = delayedQueue.removeAll { it.first === runnable }
+            },
+            isStarted = { started && !paused && frameScheduled },
+            isDestroyed = { destroyed },
+            onDrainStopped = { drainTrim(fromStoppedHandler = true) },
+            postDelayedToMain = { runnable, delayMs -> val _ = delayedQueue.add(runnable to delayMs) },
+            maxRetryAttempts = 3,
+            initialRetryDelayMs = 250L,
+        )
+
+        // Trim requested just before ON_PAUSE (while frame loop is still running) does not post immediately.
+        trimDispatcher.requestTrim(MemoryTrimTier.AGGRESSIVE)
+        assertTrue(immediateQueue.isEmpty())
+
+        // setPaused(true) cancels the frame and calls onStopped() -> hands off pending trim to main handler.
+        paused = true
+        frameScheduled = false
+        trimDispatcher.onStopped()
+        assertEquals(1, immediateQueue.size)
+
+        // First drain times out on flushAndWait -> defers aggressive GPU cleanup and schedules bounded retry.
+        immediateQueue.removeAt(0).run()
+        assertEquals(1, trimAttempts)
+        assertEquals(0, aggressiveCleanupCount)
+        assertEquals(1, trimDispatcher.retryAttemptCount)
+        assertEquals(listOf(250L), delayedQueue.map { it.second })
+
+        // Retry succeeds once GPU flush completes -> runs aggressive cleanup and resets retry counter.
+        flushSucceeds = true
+        delayedQueue.removeAt(0).first.run()
+        assertEquals(2, trimAttempts)
+        assertEquals(1, aggressiveCleanupCount)
+        assertEquals(0, trimDispatcher.retryAttemptCount)
+        assertTrue(delayedQueue.isEmpty())
+
+        // Subsequent flush timeout followed by destroy() cancels pending retry callbacks cleanly.
+        flushSucceeds = false
+        trimDispatcher.requestTrim(MemoryTrimTier.NORMAL)
+        immediateQueue.removeAt(0).run()
+        assertEquals(1, delayedQueue.size)
+        destroyed = true
+        started = false
+        trimDispatcher.cancel()
+        assertTrue(immediateQueue.isEmpty())
+        assertTrue(delayedQueue.isEmpty())
+        assertFalse(pendingTrim.isPending)
     }
 }

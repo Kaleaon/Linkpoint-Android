@@ -1,5 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -18,10 +26,13 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.CompanionAltState
 import app.linkpoint.viewer.CompanionInboxItem
+import app.linkpoint.viewer.CompanionStartResult
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -132,8 +143,8 @@ class AltMonitorSheetRobolectricTest {
                     onClose = {},
                     onPromoteTo3d = {},
                     onDisconnect = {},
-                    onAcceptOffer = { _, _ -> },
-                    onDeclineOffer = { _, _ -> },
+                    onAcceptOffer = { _, _ -> true },
+                    onDeclineOffer = { _, _ -> true },
                     onSelectReplyPeer = { _, _, _ -> },
                     onSendReply = { _, _, _, _ -> true },
                 )
@@ -184,8 +195,11 @@ class AltMonitorSheetRobolectricTest {
                     onClose = {},
                     onPromoteTo3d = { promotedProfile = it },
                     onDisconnect = { disconnectedScope = it },
-                    onAcceptOffer = { scope, offerId -> acceptedOffer = scope to offerId },
-                    onDeclineOffer = { _, _ -> },
+                    onAcceptOffer = { scope, offerId ->
+                        acceptedOffer = scope to offerId
+                        true
+                    },
+                    onDeclineOffer = { _, _ -> true },
                     onSelectReplyPeer = { _, _, _ -> },
                     onSendReply = { scope, peerId, text, _ ->
                         sentReply = Triple(scope, peerId, text)
@@ -204,7 +218,20 @@ class AltMonitorSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("alt_monitor_promote_button").performClick()
         assertEquals(alts[0].profile, promotedProfile)
 
+        // Disconnect opens confirmation dialog instead of logging out immediately
         val _ = composeRule.onNodeWithTag("alt_monitor_disconnect_button").performClick()
+        assertNull(disconnectedScope)
+        composeRule.onNodeWithTag("alt_monitor_disconnect_confirm").assertIsDisplayed()
+        composeRule.onNodeWithTag("alt_monitor_disconnect_cancel").assertIsDisplayed()
+
+        // Cancel dismisses dialog without disconnecting
+        val _ = composeRule.onNodeWithTag("alt_monitor_disconnect_cancel").performClick()
+        assertNull(disconnectedScope)
+        composeRule.onNodeWithTag("alt_monitor_disconnect_confirm").assertDoesNotExist()
+
+        // Confirm invokes onDisconnect
+        val _ = composeRule.onNodeWithTag("alt_monitor_disconnect_button").performClick()
+        val _ = composeRule.onNodeWithTag("alt_monitor_disconnect_confirm").performClick()
         assertEquals(alts[0].accountScope, disconnectedScope)
 
         composeRule.onNodeWithTag("alt_monitor_composer_input").performTextInput("Yes, listed now!")
@@ -213,6 +240,140 @@ class AltMonitorSheetRobolectricTest {
             Triple(alts[0].accountScope, alts[0].selectedReplyPeerId!!, "Yes, listed now!"),
             sentReply,
         )
+    }
+
+    @Test
+    fun failedOfferActionsAndInlineReplySurfaceDismissibleErrorBanner() {
+        val alts = sampleAlts()
+        val offerItem = alts[0].items.filterIsInstance<CompanionInboxItem.InventoryOffer>().first()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AltMonitorSheetContent(
+                    alts = alts,
+                    selectedAccountScope = alts.first().accountScope,
+                    onSelectAlt = {},
+                    onManageAlts = {},
+                    onClose = {},
+                    onPromoteTo3d = {},
+                    onDisconnect = {},
+                    onAcceptOffer = { _, _ -> false },
+                    onDeclineOffer = { _, _ -> false },
+                    onSelectReplyPeer = { _, _, _ -> },
+                    onSendReply = { _, _, _, _ -> false },
+                )
+            }
+        }
+
+        // Failed accept shows assertive inline error banner
+        val _ = composeRule.onNodeWithTag("alt_monitor_offer_accept_${offerItem.offer.id}").performClick()
+        composeRule.onNodeWithTag("alt_monitor_action_error_banner")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        composeRule.onNodeWithText("Could not accept inventory offer", substring = true).assertIsDisplayed()
+
+        // Dismiss clears banner
+        val _ = composeRule.onNodeWithTag("alt_monitor_action_error_dismiss").performClick()
+        composeRule.onNodeWithTag("alt_monitor_action_error_banner").assertDoesNotExist()
+
+        // Failed decline shows inline error banner
+        val _ = composeRule.onNodeWithTag("alt_monitor_offer_decline_${offerItem.offer.id}").performClick()
+        composeRule.onNodeWithTag("alt_monitor_action_error_banner").assertIsDisplayed()
+        composeRule.onNodeWithText("Could not decline inventory offer", substring = true).assertIsDisplayed()
+
+        // Failed IM reply shows inline error banner and preserves composer text until edited
+        composeRule.onNodeWithTag("alt_monitor_composer_input").performTextInput("Hello?")
+        composeRule.onNodeWithTag("alt_monitor_action_error_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("alt_monitor_composer_send").performClick()
+        composeRule.onNodeWithTag("alt_monitor_action_error_banner").assertIsDisplayed()
+        composeRule.onNodeWithText("Message could not be sent", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Hello?").assertIsDisplayed()
+    }
+
+    @Test
+    fun disconnectedErrorBannerShowsAssertiveAlertAndRetryAction() {
+        val disconnectedAlt = sampleAlts().first().copy(
+            connectionState = ConnectionState.DISCONNECTED,
+            errorMessage = "Login timed out",
+        )
+        var retriedProfile: SavedAccountProfile? = null
+        var nextReconnectResult: CompanionStartResult = CompanionStartResult.Started(disconnectedAlt.accountScope)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AltMonitorSheetContent(
+                    alts = listOf(disconnectedAlt),
+                    selectedAccountScope = disconnectedAlt.accountScope,
+                    onSelectAlt = {},
+                    onManageAlts = {},
+                    onClose = {},
+                    onPromoteTo3d = {},
+                    onDisconnect = {},
+                    onAcceptOffer = { _, _ -> true },
+                    onDeclineOffer = { _, _ -> true },
+                    onSelectReplyPeer = { _, _, _ -> },
+                    onSendReply = { _, _, _, _ -> true },
+                    onReconnect = { profile, onResult ->
+                        retriedProfile = profile
+                        onResult(nextReconnectResult)
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("alt_monitor_error_banner")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        composeRule.onNodeWithText("Login timed out").assertIsDisplayed()
+        composeRule.onNodeWithTag("alt_monitor_retry_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+
+        val _ = composeRule.onNodeWithTag("alt_monitor_retry_button").performClick()
+        assertEquals(disconnectedAlt.profile, retriedProfile)
+        composeRule.onNodeWithTag("alt_monitor_action_error_banner").assertDoesNotExist()
+
+        // Missing saved password surfaces clear guidance to Manage Alts
+        nextReconnectResult = CompanionStartResult.MissingSavedPassword
+        val _ = composeRule.onNodeWithTag("alt_monitor_retry_button").performClick()
+        composeRule.onNodeWithTag("alt_monitor_action_error_banner").assertIsDisplayed()
+        composeRule.onNodeWithText("Saved password was removed", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun switchingAltTabsResetsPendingDisconnectConfirmation() {
+        val alts = sampleAlts()
+        var currentScope by mutableStateOf(alts[0].accountScope)
+        var disconnectedScope: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AltMonitorSheetContent(
+                    alts = alts,
+                    selectedAccountScope = currentScope,
+                    onSelectAlt = { currentScope = it },
+                    onManageAlts = {},
+                    onClose = {},
+                    onPromoteTo3d = {},
+                    onDisconnect = { disconnectedScope = it },
+                    onAcceptOffer = { _, _ -> true },
+                    onDeclineOffer = { _, _ -> true },
+                    onSelectReplyPeer = { _, _, _ -> },
+                    onSendReply = { _, _, _, _ -> true },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("alt_monitor_disconnect_button").performClick()
+        composeRule.onNodeWithTag("alt_monitor_disconnect_confirm").assertIsDisplayed()
+
+        // Switch active alt tab programmatically; confirmation dialog must reset
+        composeRule.runOnIdle {
+            currentScope = alts[1].accountScope
+        }
+        composeRule.onNodeWithTag("alt_monitor_disconnect_confirm").assertDoesNotExist()
+        assertNull(disconnectedScope)
     }
 
     @Test
@@ -228,8 +389,8 @@ class AltMonitorSheetRobolectricTest {
                     onClose = {},
                     onPromoteTo3d = {},
                     onDisconnect = {},
-                    onAcceptOffer = { _, _ -> },
-                    onDeclineOffer = { _, _ -> },
+                    onAcceptOffer = { _, _ -> true },
+                    onDeclineOffer = { _, _ -> true },
                     onSelectReplyPeer = { _, _, _ -> },
                     onSendReply = { _, _, _, _ -> true },
                 )
@@ -239,5 +400,55 @@ class AltMonitorSheetRobolectricTest {
         composeRule.onNodeWithTag("alt_monitor_empty_alts").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("alt_monitor_manage_alts_button").performClick()
         assertTrue(manageClicked)
+    }
+
+    @Test
+    fun replyComposerExposesAccessibilityLabelWithAndWithoutReplyPeer() {
+        val alts = sampleAlts()
+        var selectedScope by mutableStateOf(alts[0].accountScope)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AltMonitorSheetContent(
+                    alts = alts,
+                    selectedAccountScope = selectedScope,
+                    onSelectAlt = { selectedScope = it },
+                    onManageAlts = {},
+                    onClose = {},
+                    onPromoteTo3d = {},
+                    onDisconnect = {},
+                    onAcceptOffer = { _, _ -> true },
+                    onDeclineOffer = { _, _ -> true },
+                    onSelectReplyPeer = { _, _, _ -> },
+                    onSendReply = { _, _, _, _ -> true },
+                )
+            }
+        }
+
+        val expectedWithPeer = "Reply as ${LocaleFormatters.isolateBidi("Aria.Trader")}…"
+        val beforeNode = composeRule.onNodeWithTag("alt_monitor_composer_input").fetchSemanticsNode()
+        assertEquals(
+            listOf(expectedWithPeer),
+            beforeNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        composeRule.onNodeWithTag("alt_monitor_composer_input").performTextInput("On my way")
+        composeRule.waitForIdle()
+
+        val afterNode = composeRule.onNodeWithTag("alt_monitor_composer_input").fetchSemanticsNode()
+        assertEquals(
+            listOf(expectedWithPeer),
+            afterNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        val _ = composeRule.onNodeWithTag("alt_monitor_tab_${alts[1].accountScope}").performClick()
+        composeRule.waitForIdle()
+
+        val expectedWithoutPeer = "Tap an IM to reply as ${LocaleFormatters.isolateBidi("Kai.Builder")}"
+        val noPeerNode = composeRule.onNodeWithTag("alt_monitor_composer_input").fetchSemanticsNode()
+        assertEquals(
+            listOf(expectedWithoutPeer),
+            noPeerNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
     }
 }

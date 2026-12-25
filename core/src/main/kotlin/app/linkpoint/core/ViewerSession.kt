@@ -339,6 +339,10 @@ class ViewerSession(
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
+    internal val _maxBandwidthKbps = MutableStateFlow(Messages.DEFAULT_MAX_BANDWIDTH_KBPS)
+
+    /** User-selected foreground simulator UDP bandwidth cap in kbps (`500..10000`). */
+    val maxBandwidthKbps: StateFlow<Int> = _maxBandwidthKbps
 
     internal val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     internal val watchdogWake = Channel<Unit>(Channel.CONFLATED)
@@ -1098,11 +1102,6 @@ class ViewerSession(
         includeObjects: Boolean = false,
     ): Map<UUID, List<OverheadChatUtterance>> = mediaVoiceHandler.activeOverheadChatUtterances(nowMs, maxAgeMs, includeObjects)
 
-    /** Clears all buffered overhead chat bubble utterances for the current session. */
-    fun clearOverheadChatBuffer() {
-        overheadChatBuffer.clear()
-    }
-
     /** Marks all script debug entries (or entries for [objectId]) as read. */
     fun markScriptDebugRead(objectId: UUID? = null) {
         _scriptDebugState.value = scriptDebugStore.markRead(objectId)
@@ -1277,6 +1276,9 @@ class ViewerSession(
 
     internal val _selfActiveAnimations = MutableStateFlow<Set<UUID>>(emptySet())
 
+    /** Non-null animation UUIDs currently reported in `AvatarAnimation` for self. */
+    val selfActiveAnimations: StateFlow<Set<UUID>> = _selfActiveAnimations
+
     internal val _simulatorAnimationEpoch = MutableStateFlow(0L)
 
     /**
@@ -1329,33 +1331,6 @@ class ViewerSession(
         folderId: UUID? = null,
         block: suspend () -> T,
     ): T = mediaVoiceHandler.withOutfitMutationLock(folderId, block)
-    internal inline fun <T> tryWithOutfitMutationLock(
-        folderId: UUID? = null,
-        onBusy: () -> T,
-        block: () -> T,
-    ): T {
-        if (!outfitMutationMutex.tryLock()) {
-            val _ = emitOutfitMutationBusyError()
-            return onBusy()
-        }
-        val generation = synchronized(outfitMutationStateLock) {
-            outfitMutationGeneration += 1
-            _isOutfitMutationBusy.value = true
-            _activeOutfitOperationFolderId.value = folderId
-            outfitMutationGeneration
-        }
-        try {
-            return block()
-        } finally {
-            outfitMutationMutex.unlock()
-            synchronized(outfitMutationStateLock) {
-                if (outfitMutationGeneration == generation) {
-                    _activeOutfitOperationFolderId.value = null
-                    _isOutfitMutationBusy.value = false
-                }
-            }
-        }
-    }
 
     /**
      * True when wearing [item] only needs its unloaded link target prefetched:
@@ -1371,7 +1346,6 @@ class ViewerSession(
     internal fun canQueueAttachLinkTargetPrefetch(item: InventoryItem): Boolean = hasItemFetchCapability() &&
         wearingLinkResolver.resolve(item, _inventory.value) is WearingLinkResolution.NeedsFetch
 
-    internal fun emitOutfitMutationBusyError(): OutfitActionResult.Failed = mediaVoiceHandler.emitOutfitMutationBusyError()
     internal fun outfitMutationBusyResult(): OutfitActionResult.Failed? = mediaVoiceHandler.outfitMutationBusyResult()
     internal val nextXferId = AtomicLong(0x4D555445_00000001L)
 
@@ -1639,6 +1613,11 @@ class ViewerSession(
 
     /** Per-group archived notice summaries returned by `GroupNoticesListReply` (Low 59). */
     val groupNoticeSummaries: StateFlow<Map<UUID, List<GroupNoticeSummary>>> = _groupNoticeSummaries
+    internal val groupNoticeDigestJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    internal val _groupNoticeDigestRefresh = MutableStateFlow(GroupNoticeDigestRefreshState())
+
+    /** Progress and completion timestamp for cross-group notice digest refresh. */
+    val groupNoticeDigestRefresh: StateFlow<GroupNoticeDigestRefreshState> = _groupNoticeDigestRefresh.asStateFlow()
     internal val _receivedGroupNotices = MutableStateFlow<List<GroupNoticeMessage>>(emptyList())
     val receivedGroupNotices: StateFlow<List<GroupNoticeMessage>> = _receivedGroupNotices
     internal val taskInventoriesBacking = SynchronizedLruMap<UUID, List<TaskInventoryItem>>(tierDefaults.taskInventoryCacheCap)
@@ -1899,8 +1878,6 @@ class ViewerSession(
 
     internal fun onSimStats(stats: Map<Int, Float>, nowMs: Long = clock()): Boolean = mediaVoiceHandler.onSimStats(stats, nowMs)
 
-    /** The simulator's space-time counter now, dead-reckoned from the last message; null before the first message. */
-    fun spaceTimeUsecNow(): Long? = _viewerTime.value?.spaceTimeUsecAt(clock())
     internal val _soundEvents = MutableSharedFlow<app.linkpoint.core.audio.SoundEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Sounds the simulator asks us to play; object sounds that arrive inside object updates are in [scene] instead. */
@@ -2047,11 +2024,6 @@ class ViewerSession(
     suspend fun declineVoiceCallResult(
         call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
     ): app.linkpoint.core.voice.VoiceActionResult = mediaVoiceHandler.declineVoiceCallResult(call)
-
-    /** Decline a pending incoming voice call invitation by posting `"decline invitation"`. */
-    suspend fun declineVoiceCall(
-        call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
-    ): Boolean = declineVoiceCallResult(call).isSuccess
 
     suspend fun switchToSpatialVoiceResult(): app.linkpoint.core.voice.VoiceActionResult = mediaVoiceHandler.switchToSpatialVoiceResult()
 
@@ -2334,7 +2306,6 @@ class ViewerSession(
     internal val childCircuitCount: Int get() = children.size
     internal val pendingChildCount: Int get() = pendingChildren.size
     internal fun hasChildCircuit(ip: String, port: Int): Boolean = children.containsKey("$ip:$port")
-    internal fun hasPendingChild(ip: String, port: Int): Boolean = pendingChildren.containsKey("$ip:$port")
 
     internal data class PendingInventoryCreation(
         val callbackId: Long,
@@ -3778,6 +3749,8 @@ class ViewerSession(
 
     @Volatile internal var hoverPreferencesJob: Job? = null
 
+    @Volatile internal var agentLanguageJob: Job? = null
+
     @JvmName("selfAvatarBoundingSize")
     internal fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 = shapeAppearanceHandler.selfAvatarBoundingSize(visualParams)
     internal val appearanceDirtyLock = Any()
@@ -3930,17 +3903,17 @@ class ViewerSession(
         itemId: UUID? = null,
     ): WornWearable = shapeAppearanceHandler.saveWearableAsCopy(wearableType, wearable, newName, visualParams, targetFolderId, nextOwnerMask, itemId)
     fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) = shapeAppearanceHandler.setLocalHoverHeight(zMeters, syncToGrid)
+    fun updateAgentLanguage(language: String, isPublic: Boolean) = shapeAppearanceHandler.updateAgentLanguage(language, isPublic)
     suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating> = shapeAppearanceHandler.updateAccountMaturity(target)
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> = groupNotecardHandler.readNotecard(assetId)
     fun activateGroup(groupId: UUID?) = groupNotecardHandler.activateGroup(groupId)
     fun requestGroupProfile(groupId: UUID) = groupNotecardHandler.requestGroupProfile(groupId)
     suspend fun requestGroupProfileAsync(groupId: UUID): GroupProfile? = groupNotecardHandler.requestGroupProfileAsync(groupId)
 
-    /** Alias for [requestGroupProfileAsync] used by directory search inspectors. */
-    suspend fun awaitGroupProfile(groupId: UUID): GroupProfile? = requestGroupProfileAsync(groupId)
-
     suspend fun joinGroup(groupId: UUID): Boolean = groupNotecardHandler.joinGroup(groupId)
     fun requestGroupNotices(groupId: UUID) = groupNotecardHandler.requestGroupNotices(groupId)
+    fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean = groupNotecardHandler.refreshGroupNoticeDigest(throttleMs)
+    fun cancelGroupNoticeDigestRefresh() = groupNotecardHandler.cancelGroupNoticeDigestRefresh()
     fun requestGroupNoticeBody(noticeId: UUID) = groupNotecardHandler.requestGroupNoticeBody(noticeId)
     fun leaveGroup(groupId: UUID) = groupNotecardHandler.leaveGroup(groupId)
     fun setGroupAcceptNotices(groupId: UUID, acceptNotices: Boolean, listInProfile: Boolean) = groupNotecardHandler.setGroupAcceptNotices(groupId, acceptNotices, listInProfile)
@@ -4499,7 +4472,11 @@ class ViewerSession(
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadScriptAsset(name, scriptBytes, description, targetFolderId, nextOwnerMask, quote)
-    suspend fun saveSettingsAsset(name: String, settingsXml: String): UploadedAssetResult = notificationMuteHandler.saveSettingsAsset(name, settingsXml)
+    suspend fun saveSettingsAsset(
+        name: String,
+        settingsXml: String,
+        targetFolderId: UUID? = null,
+    ): UploadedAssetResult = notificationMuteHandler.saveSettingsAsset(name, settingsXml, targetFolderId)
     fun setPreviewDayCycle(dayCycle: Map<String, Any?>, dayLength: Double = 14400.0, scrubFraction: Double = 0.5) = notificationMuteHandler.setPreviewDayCycle(dayCycle, dayLength, scrubFraction)
     suspend fun applyEnvironmentToGrid(
         sky: Sky,
@@ -4509,9 +4486,6 @@ class ViewerSession(
         dayCycleOverride: Map<String, Any?>? = null,
         dayOffset: Double = 0.0,
     ) = notificationMuteHandler.applyEnvironmentToGrid(sky, water, parcelLocalId, dayLength, dayCycleOverride, dayOffset)
-
-    /** Fetch and parse an EEP Settings asset (`AssetType = 56`) using the cached `ViewerAsset` fetcher. */
-    suspend fun fetchSettingsAsset(assetId: UUID): ParsedEnvironmentSettings = settingsAssets.fetch(assetId)
 
     suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings? = notificationMuteHandler.applySettingsAssetLocally(assetId)
     suspend fun applySettingsAssetToGrid(
@@ -5161,6 +5135,12 @@ class ViewerSession(
     fun dismissDialog(dialog: ScriptDialog) = mapLandmarkHandler.dismissDialog(dialog)
     internal val touchGrabLock = Any()
     internal var activeTouchGrab: ActiveTouchGrab? = null
+
+    fun isTouchGrabActive(localId: Long): Boolean = synchronized(touchGrabLock) {
+        activeTouchGrab?.localId == localId
+    }
+
+    internal fun releaseActiveTouchGrab() = mapLandmarkHandler.releaseActiveTouchGrab()
 
     fun queryRlvaTouchReach(
         localId: Long,
@@ -5888,7 +5868,31 @@ class ViewerSession(
     suspend fun onBackgroundHeartbeatAndFlush(
         timeoutMs: Long = DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,
     ) = messageSyncHandler.onBackgroundHeartbeatAndFlush(timeoutMs)
-    internal fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
+
+    /**
+     * Updates the foreground simulator UDP bandwidth cap in kbps (clamped to
+     * [Messages.MIN_MAX_BANDWIDTH_KBPS]..[Messages.MAX_MAX_BANDWIDTH_KBPS]). When connected in
+     * [BackgroundPowerProfile.FOREGROUND], immediately transmits the scaled `AgentThrottle` to
+     * the root and child circuits; background-paused and Pocket Mode profiles remain pinned to
+     * [Messages.BACKGROUND_THROTTLE].
+     */
+    fun setMaxBandwidthKbps(kbps: Int) {
+        val clamped = kbps.coerceIn(Messages.MIN_MAX_BANDWIDTH_KBPS, Messages.MAX_MAX_BANDWIDTH_KBPS)
+        if (_maxBandwidthKbps.value == clamped) return
+        _maxBandwidthKbps.value = clamped
+        if (!tearingDown && _state.value == ConnectionState.CONNECTED && _powerProfile.value == BackgroundPowerProfile.FOREGROUND) {
+            messageSyncHandler.sendActiveThrottleToAllCircuits()
+        }
+    }
+
+    internal fun activeThrottleBps(): List<Float> {
+        val profile = _powerProfile.value
+        return if (profile == BackgroundPowerProfile.FOREGROUND) {
+            Messages.throttleForMaxBandwidthKbps(_maxBandwidthKbps.value)
+        } else {
+            profile.throttleBps
+        }
+    }
 
     fun setForeground(inForeground: Boolean) = messageSyncHandler.setForeground(inForeground)
 

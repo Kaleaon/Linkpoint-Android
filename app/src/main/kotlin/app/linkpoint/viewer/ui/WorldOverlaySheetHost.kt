@@ -1544,6 +1544,7 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         onPreviewCameraRail = previewCameraRailAction,
         onRecordCameraRail = recordCameraRailAction,
         onStopCameraRail = stopCameraRailAction,
+        onOpenPoser = { activeTool = ActiveWorldTool.POSER },
         modifier = modifier,
     )
 }

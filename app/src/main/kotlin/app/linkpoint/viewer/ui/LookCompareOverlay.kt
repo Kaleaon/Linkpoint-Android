@@ -516,14 +516,14 @@ private fun SplitWipeDividerChrome(
                 text = beforeLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopLeft)
-                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
+                    .padding(8.dp)
                     .testTag(beforeBadgeTestTag),
             )
             SplitBadgePill(
                 text = afterLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopRight)
-                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
+                    .padding(8.dp)
                     .testTag(afterBadgeTestTag),
             )
         }
