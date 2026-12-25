@@ -49,6 +49,7 @@ class BackgroundNotificationManagerTest {
         data class PostedConversation(
             val snapshot: UnreadConversationSnapshot,
             val onlyAlertOnce: Boolean,
+            val silent: Boolean = false,
         )
 
         var channelsRegisteredCount = 0
@@ -78,10 +79,14 @@ class BackgroundNotificationManagerTest {
             val _ = queuedDirectReplySnapshots.add(snapshot)
         }
 
-        override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+        override fun postConversation(
+            snapshot: UnreadConversationSnapshot,
+            onlyAlertOnce: Boolean,
+            silent: Boolean,
+        ) {
             postedConversations[snapshot.notificationId] = snapshot
             conversationPostHistory += snapshot
-            conversationPostRecords += PostedConversation(snapshot, onlyAlertOnce)
+            conversationPostRecords += PostedConversation(snapshot, onlyAlertOnce, silent)
         }
 
         override fun postSummary(snapshot: UnreadSummarySnapshot) {
@@ -1495,12 +1500,20 @@ class BackgroundNotificationManagerTest {
             listOf(false, false, false, false, true),
             poster.conversationPostRecords.map { it.onlyAlertOnce },
         )
+        assertEquals(
+            listOf(false, false, false, false, false),
+            poster.conversationPostRecords.map { it.silent },
+        )
     }
 
     @Test
     fun `AndroidBackgroundNotificationPoster postConversation wires setOnlyAlertOnce`() {
         val source = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
-        assertTrue(source.contains("fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean = false)"))
+        assertTrue(
+            source.contains(
+                "fun postConversation(\n        snapshot: UnreadConversationSnapshot,\n        onlyAlertOnce: Boolean = false,\n        silent: Boolean = false,\n    )",
+            ),
+        )
         assertTrue(source.contains(".setOnlyAlertOnce(onlyAlertOnce)"))
     }
 
@@ -2373,30 +2386,54 @@ class BackgroundNotificationManagerTest {
             entry = GroupChatEntry(3L, openGroup, UUID.randomUUID(), "Carol", "Status update", false, nowMs),
         )
 
+        // Incoming group notice to open group bubble -> also silent with unread count 0.
+        nowMs += BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS + 10_000L
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = openGroup,
+                groupName = "Builders",
+                senderName = "Carol",
+                subject = "Meeting",
+                body = "Starts soon",
+                timestampMs = nowMs,
+            ),
+        )
+
         // Incoming IM for a different, non-open thread -> alerts normally with unread count 1 and no suppression.
         manager.onIncomingChatEntry(
             ChatEntry(4L, ChatKind.IM, otherPeer, "Bob", "Ping from Bob", sessionId = otherPeer, timestampMs = nowMs),
         )
 
-        assertEquals(4, poster.conversationPostRecords.size)
+        assertEquals(5, poster.conversationPostRecords.size)
         val openImFirst = poster.conversationPostRecords[0]
         val openImSecond = poster.conversationPostRecords[1]
         val openGroupRecord = poster.conversationPostRecords[2]
-        val otherImRecord = poster.conversationPostRecords[3]
+        val openGroupNoticeRecord = poster.conversationPostRecords[3]
+        val otherImRecord = poster.conversationPostRecords[4]
 
         assertTrue("First open-bubble IM must use onlyAlertOnce=true", openImFirst.onlyAlertOnce)
+        assertTrue("First open-bubble IM must use silent=true", openImFirst.silent)
         assertTrue("First open-bubble IM must suppress shade chrome", openImFirst.snapshot.suppressBubbleNotification)
         assertEquals(0, openImFirst.snapshot.totalUnreadCount)
 
         assertTrue("Open-bubble IM past cooldown must still use onlyAlertOnce=true", openImSecond.onlyAlertOnce)
+        assertTrue("Open-bubble IM past cooldown must still use silent=true", openImSecond.silent)
         assertTrue("Open-bubble IM past cooldown must still suppress shade chrome", openImSecond.snapshot.suppressBubbleNotification)
         assertEquals(0, openImSecond.snapshot.totalUnreadCount)
 
         assertTrue("Open-bubble group chat must use onlyAlertOnce=true", openGroupRecord.onlyAlertOnce)
+        assertTrue("Open-bubble group chat must use silent=true", openGroupRecord.silent)
         assertTrue("Open-bubble group chat must suppress shade chrome", openGroupRecord.snapshot.suppressBubbleNotification)
         assertEquals(0, openGroupRecord.snapshot.totalUnreadCount)
 
+        assertTrue("Open-bubble group notice must use onlyAlertOnce=true", openGroupNoticeRecord.onlyAlertOnce)
+        assertTrue("Open-bubble group notice must use silent=true", openGroupNoticeRecord.silent)
+        assertTrue("Open-bubble group notice must suppress shade chrome", openGroupNoticeRecord.snapshot.suppressBubbleNotification)
+        assertEquals(0, openGroupNoticeRecord.snapshot.totalUnreadCount)
+
         assertFalse("Non-open IM must alert normally", otherImRecord.onlyAlertOnce)
+        assertFalse("Non-open IM must not be silent", otherImRecord.silent)
         assertFalse("Non-open IM must not suppress shade chrome", otherImRecord.snapshot.suppressBubbleNotification)
         assertEquals(1, otherImRecord.snapshot.totalUnreadCount)
 
@@ -3332,6 +3369,7 @@ class BackgroundNotificationManagerTest {
         assertEquals("Ready to review?", initial.messages.single().text)
         assertEquals("Alice", initial.messages.single().senderName)
         assertFalse(poster.conversationPostRecords.last().onlyAlertOnce)
+        assertFalse(poster.conversationPostRecords.last().silent)
 
         // Open the conference in a floating chat bubble; subsequent incoming messages must be silent & suppressed.
         manager.registerOpenBubbleConversation(bubbleToken, confKey)
@@ -3354,6 +3392,7 @@ class BackgroundNotificationManagerTest {
         assertEquals("Joining now", whileOpen.messages.last().text)
         assertEquals("Bob", whileOpen.messages.last().senderName)
         assertTrue(poster.conversationPostRecords.last().onlyAlertOnce)
+        assertTrue(poster.conversationPostRecords.last().silent)
 
         manager.unregisterOpenBubbleConversation(bubbleToken)
     }

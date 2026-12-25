@@ -16,16 +16,28 @@ import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.ui.OfflinePrimShapePreset
 import app.linkpoint.viewer.ui.OfflineSceneBuildBackend
 import app.linkpoint.viewer.ui.OfflineSceneEditKind
 import app.linkpoint.viewer.ui.createLinearArray
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -38,8 +50,17 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.OutputStream
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OfflineBuildStudioControllerTest {
@@ -937,5 +958,333 @@ class OfflineBuildStudioControllerTest {
         )
         assertArrayEquals(expectedNormPng, importedAssets.readPngBytes(normEntry.id))
         assertArrayEquals(expectedSpecPng, importedAssets.readPngBytes(specEntry.id))
+    }
+
+    @Test
+    fun snapshotExportAndFlushConfinePrimCaptureToMainDispatcherAndKeepIoOnIoDispatcher() = runBlocking {
+        val mainThreadName = "offline-studio-test-main"
+        val ioThreadName = "offline-studio-test-io"
+        val rawMainDispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, mainThreadName).apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val rawIoDispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, ioThreadName).apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val mainDispatchCount = AtomicInteger(0)
+        val onMainDispatch = AtomicReference<(() -> Unit)?>(null)
+        val trackingMainDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                val _ = mainDispatchCount.incrementAndGet()
+                onMainDispatch.get()?.invoke()
+                rawMainDispatcher.dispatch(context, block)
+            }
+        }
+        val controllerScope = CoroutineScope(SupervisorJob() + rawIoDispatcher)
+        try {
+            val controller = OfflineBuildStudioController(
+                filesDir = tempFilesDir,
+                studioLocalAssetStore = newAssetStore(),
+                tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+                scope = controllerScope,
+                ioDispatcher = rawIoDispatcher,
+                mainDispatcher = trackingMainDispatcher,
+                autosaveDebounceMs = 60_000L,
+            )
+            controller.ensureLoaded()
+
+            val prim = withContext(trackingMainDispatcher) {
+                val created = controller.state.createPrim(position = Vec3(128f, 128f, 25f))
+                val objId = created.fullId!!
+                val _ = controller.state.commitMutation(
+                    kind = OfflineSceneEditKind.METADATA,
+                    affectedLocalIds = listOf(created.localId),
+                ) {
+                    controller.state.setInspectInfoInternal(
+                        created.localId,
+                        ObjectInspectInfo(
+                            objectId = objId,
+                            baseMask = InventoryPermissions.PERM_ALL,
+                            ownerMask = InventoryPermissions.PERM_ALL,
+                            nextOwnerMask = InventoryPermissions.PERM_COPY,
+                            name = "Prim-${created.localId}-v1",
+                            description = "v1",
+                        ),
+                    )
+                    controller.state.setTaskInventoryInternal(
+                        created.localId,
+                        listOf(
+                            TaskInventoryItem(
+                                itemId = UUID(created.localId, 1L),
+                                parentId = objId,
+                                assetId = UUID(created.localId, 101L),
+                                name = "Script-${created.localId}-v1",
+                                description = "v1",
+                                assetType = 10,
+                                invType = 10,
+                            ),
+                        ),
+                    )
+                }
+                created
+            }
+
+            // 1. snapshotProject() must wait for mainDispatcher before reading OfflineBuildStudioState.
+            val mainBusy = CountDownLatch(1)
+            val releaseMain = CountDownLatch(1)
+            val snapshotDispatchedToMain = CountDownLatch(1)
+            val mainEditJob = launch(trackingMainDispatcher) {
+                mainBusy.countDown()
+                assertTrue("Timed out waiting to release main dispatcher", releaseMain.await(5, TimeUnit.SECONDS))
+                val objId = prim.fullId!!
+                val _ = controller.state.commitMutation(
+                    kind = OfflineSceneEditKind.METADATA,
+                    affectedLocalIds = listOf(prim.localId),
+                ) {
+                    controller.state.setInspectInfoInternal(
+                        prim.localId,
+                        ObjectInspectInfo(
+                            objectId = objId,
+                            baseMask = InventoryPermissions.PERM_ALL,
+                            ownerMask = InventoryPermissions.PERM_ALL,
+                            nextOwnerMask = InventoryPermissions.PERM_COPY,
+                            name = "Prim-${prim.localId}-v2",
+                            description = "v2",
+                        ),
+                    )
+                    controller.state.setTaskInventoryInternal(
+                        prim.localId,
+                        listOf(
+                            TaskInventoryItem(
+                                itemId = UUID(prim.localId, 2L),
+                                parentId = objId,
+                                assetId = UUID(prim.localId, 102L),
+                                name = "Script-${prim.localId}-v2",
+                                description = "v2",
+                                assetType = 10,
+                                invType = 10,
+                            ),
+                        ),
+                    )
+                }
+            }
+            assertTrue("Timed out waiting for main dispatcher to enter edit", mainBusy.await(5, TimeUnit.SECONDS))
+            onMainDispatch.set { snapshotDispatchedToMain.countDown() }
+            val snapshotDeferred = async(rawIoDispatcher) {
+                controller.snapshotProject(projectName = "Main Confined Snapshot")
+            }
+            assertTrue(
+                "Expected snapshotProject() to dispatch prim capture to mainDispatcher",
+                snapshotDispatchedToMain.await(5, TimeUnit.SECONDS),
+            )
+            assertFalse(
+                "snapshotProject() must not complete while mainDispatcher is still mutating state",
+                snapshotDeferred.isCompleted,
+            )
+            onMainDispatch.set(null)
+            releaseMain.countDown()
+            mainEditJob.join()
+            val snapshot = snapshotDeferred.await()
+            val snappedPrim = snapshot.prims.single()
+            assertEquals("Prim-${prim.localId}-v2", snappedPrim.name)
+            assertEquals(listOf("Script-${prim.localId}-v2"), snappedPrim.taskInventory.map { it.name })
+
+            // 2. exportPfs() must capture prims on mainDispatcher and serialize bytes on ioDispatcher.
+            val writeThreads = ConcurrentHashMap.newKeySet<String>()
+            val backingBytes = ByteArrayOutputStream()
+            val recordingOut = object : OutputStream() {
+                override fun write(b: Int) {
+                    val _ = writeThreads.add(Thread.currentThread().name)
+                    backingBytes.write(b)
+                }
+
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    val _ = writeThreads.add(Thread.currentThread().name)
+                    backingBytes.write(b, off, len)
+                }
+            }
+            mainDispatchCount.set(0)
+            val exportResult = controller.exportPfs(recordingOut, projectName = "Export Confined")
+            assertEquals(1, exportResult.primCount)
+            assertTrue(
+                "Expected exportPfs() to dispatch prim capture to mainDispatcher",
+                mainDispatchCount.get() >= 1,
+            )
+            assertTrue("Expected exportPfs() to write archive bytes", writeThreads.isNotEmpty())
+            assertTrue(
+                "Expected exportPfs() serialization to run on ioDispatcher, saw $writeThreads",
+                writeThreads.all { it.startsWith(ioThreadName) },
+            )
+            val decodedExport = PrimforgeProjectCodec.read(ByteArrayInputStream(backingBytes.toByteArray())).project
+            assertEquals("Prim-${prim.localId}-v2", decodedExport.prims.single().name)
+
+            // 3. flushPendingAutosaveNow() must dispatch prim capture to mainDispatcher and persist on ioDispatcher.
+            withContext(trackingMainDispatcher) {
+                val _ = controller.state.updatePosition(prim.localId, Vec3(135f, 129f, 27f))
+            }
+            mainDispatchCount.set(0)
+            val flushed = controller.flushPendingAutosaveNow()
+            assertNotNull("Expected flushPendingAutosaveNow() to save pending edits", flushed)
+            assertTrue(
+                "Expected flushPendingAutosaveNow() to dispatch prim capture to mainDispatcher",
+                mainDispatchCount.get() >= 1,
+            )
+            val persisted = OfflineBuildStudioController.studioProjectStore(tempFilesDir).openWithRecovery().project
+            assertNotNull(persisted)
+            assertEquals(135f, persisted!!.prims.single().x, 1e-4f)
+            assertEquals("Prim-${prim.localId}-v2", persisted.prims.single().name)
+        } finally {
+            controllerScope.cancel()
+            rawMainDispatcher.close()
+            rawIoDispatcher.close()
+        }
+    }
+
+    @Test
+    fun concurrentMainThreadEditsAndIoSnapshotsNeverThrowOrProduceTornState() = runBlocking {
+        val rawMainDispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "offline-studio-stress-main").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val rawIoDispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "offline-studio-stress-io").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val controllerScope = CoroutineScope(SupervisorJob() + rawIoDispatcher)
+        try {
+            val controller = OfflineBuildStudioController(
+                filesDir = tempFilesDir,
+                studioLocalAssetStore = newAssetStore(),
+                tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+                scope = controllerScope,
+                ioDispatcher = rawIoDispatcher,
+                mainDispatcher = rawMainDispatcher,
+                autosaveDebounceMs = 60_000L,
+            )
+            controller.ensureLoaded()
+
+            fun setPairedMetadata(localId: Long, fullId: UUID, version: Int) {
+                val _ = controller.state.commitMutation(
+                    kind = OfflineSceneEditKind.METADATA,
+                    affectedLocalIds = listOf(localId),
+                ) {
+                    controller.state.setInspectInfoInternal(
+                        localId,
+                        ObjectInspectInfo(
+                            objectId = fullId,
+                            baseMask = InventoryPermissions.PERM_ALL,
+                            ownerMask = InventoryPermissions.PERM_ALL,
+                            nextOwnerMask = InventoryPermissions.PERM_COPY,
+                            name = "Prim-$localId-v$version",
+                            description = "version-$version",
+                        ),
+                    )
+                    controller.state.setTaskInventoryInternal(
+                        localId,
+                        listOf(
+                            TaskInventoryItem(
+                                itemId = UUID(localId, version.toLong()),
+                                parentId = fullId,
+                                assetId = UUID(localId, 1_000L + version),
+                                name = "Script-$localId-v$version",
+                                description = "version-$version",
+                                assetType = 10,
+                                invType = 10,
+                            ),
+                        ),
+                    )
+                }
+            }
+
+            fun assertProjectNotTorn(project: PrimforgeProject) {
+                val seenIds = HashSet<Long>(project.prims.size)
+                for (prim in project.prims) {
+                    assertTrue("Duplicate localId ${prim.localId} in snapshot", seenIds.add(prim.localId))
+                    if (prim.name.startsWith("Prim-${prim.localId}-v")) {
+                        val versionSuffix = prim.name.removePrefix("Prim-${prim.localId}-v")
+                        assertEquals(
+                            "Torn snapshot: inspect metadata and task inventory version mismatch for prim ${prim.localId}",
+                            listOf("Script-${prim.localId}-v$versionSuffix"),
+                            prim.taskInventory.map { it.name },
+                        )
+                    }
+                }
+            }
+
+            withContext(rawMainDispatcher) {
+                repeat(3) { idx ->
+                    val created = controller.state.createPrim(position = Vec3(128f + idx, 128f, 25f))
+                    setPairedMetadata(created.localId, created.fullId!!, version = 0)
+                }
+            }
+
+            val editingActive = AtomicBoolean(true)
+            val snapshotsTaken = AtomicInteger(0)
+            val exportsTaken = AtomicInteger(0)
+            val flushesAttempted = AtomicInteger(0)
+
+            val editorJob = launch(rawMainDispatcher) {
+                try {
+                    for (step in 1..40) {
+                        val created = controller.state.createPrim(
+                            preset = OfflinePrimShapePreset.entries[step % OfflinePrimShapePreset.entries.size],
+                            position = Vec3(128f + (step % 10), 128f + (step / 10), 25f),
+                        )
+                        setPairedMetadata(created.localId, created.fullId!!, version = step)
+
+                        val existing = controller.state.primsSnapshot().firstOrNull()
+                        if (existing != null) {
+                            setPairedMetadata(existing.localId, existing.fullId!!, version = step)
+                        }
+
+                        if (step % 4 == 0 && controller.state.primsSnapshot().size > 2) {
+                            val victim = controller.state.primsSnapshot().last()
+                            controller.state.selectPrim(victim.localId)
+                            val _ = controller.state.deleteSelectedPrims()
+                        }
+
+                        if (step % 5 == 0) {
+                            val _ = controller.state.undo()
+                            val _ = controller.state.redo()
+                        }
+                    }
+                } finally {
+                    editingActive.set(false)
+                }
+            }
+
+            val ioJob = launch(rawIoDispatcher) {
+                while (editingActive.get() || snapshotsTaken.get() < 3) {
+                    val snapshot = controller.snapshotProject("Concurrent Snapshot")
+                    assertProjectNotTorn(snapshot)
+                    val _ = snapshotsTaken.incrementAndGet()
+
+                    val out = ByteArrayOutputStream()
+                    val _ = controller.exportPfs(out, projectName = "Concurrent Export")
+                    val decoded = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray())).project
+                    assertProjectNotTorn(decoded)
+                    val _ = exportsTaken.incrementAndGet()
+
+                    val _ = controller.flushPendingAutosaveNow()
+                    val _ = flushesAttempted.incrementAndGet()
+                }
+            }
+
+            editorJob.join()
+            ioJob.join()
+
+            assertTrue("Expected at least 3 concurrent snapshots", snapshotsTaken.get() >= 3)
+            assertTrue("Expected at least 3 concurrent exports", exportsTaken.get() >= 3)
+            assertTrue("Expected at least 3 concurrent flushes", flushesAttempted.get() >= 3)
+
+            // Final flush after all edits must persist the exact final main-thread state.
+            val _ = controller.flushPendingAutosaveNow()
+            val expectedPrims = withContext(rawMainDispatcher) { controller.state.buildLocalScenePrims() }
+            val persisted = OfflineBuildStudioController.studioProjectStore(tempFilesDir).openWithRecovery().project
+            assertNotNull("Expected persisted .pfs after concurrent session", persisted)
+            assertProjectNotTorn(persisted!!)
+            assertEquals(expectedPrims, persisted.prims)
+        } finally {
+            controllerScope.cancel()
+            rawMainDispatcher.close()
+            rawIoDispatcher.close()
+        }
     }
 }
