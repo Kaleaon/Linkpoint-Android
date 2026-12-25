@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -29,7 +30,7 @@ class PerformanceDeckScreenComposeRobolectricTest {
         val host = app.host
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 PerformanceDeckScreen(host = host)
             }
         }
@@ -73,7 +74,7 @@ class PerformanceDeckScreenComposeRobolectricTest {
         )
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 PerformanceDeckScreen(host = host)
             }
         }
