@@ -1,0 +1,1 @@
+build_studio_script_recompile_sheet|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='Start Recompile'
