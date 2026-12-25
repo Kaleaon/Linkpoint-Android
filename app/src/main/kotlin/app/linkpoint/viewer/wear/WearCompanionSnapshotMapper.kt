@@ -21,24 +21,66 @@ import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.core.wear.WearSavedOutfitItem
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
 import java.util.UUID
+
+/**
+ * Effective privacy redaction policy for phone-to-watch Wear OS companion snapshots.
+ *
+ * - [privacyShieldActive] suppresses unread IM threads, nearby avatars, and pending offers while
+ *   keeping the watch connected so stale watch caches are cleared immediately.
+ * - [hideNames] redacts resident names via [PrivacyShieldPolicy.redactName] when RLVa `@shownames`
+ *   (or Privacy Shield) forbids names.
+ * - [hideLocation] redacts location details in teleport lure and teleport request previews via
+ *   [PrivacyShieldPolicy.redactLocation] when RLVa `@showloc` (or Privacy Shield) forbids location.
+ */
+internal data class WearCompanionPrivacyPolicy(
+    val privacyShieldActive: Boolean = false,
+    val hideNames: Boolean = false,
+    val hideLocation: Boolean = false,
+) {
+    companion object {
+        val UNRESTRICTED = WearCompanionPrivacyPolicy()
+
+        fun resolve(
+            privacyShieldActive: Boolean,
+            canShowNames: Boolean = true,
+            canShowLocation: Boolean = true,
+        ): WearCompanionPrivacyPolicy {
+            val notificationPolicy = PrivacyShieldPolicy.resolveNotificationPrivacy(
+                privacyShieldActive = privacyShieldActive,
+                canShowNames = canShowNames,
+                canShowLocation = canShowLocation,
+            )
+            return WearCompanionPrivacyPolicy(
+                privacyShieldActive = privacyShieldActive,
+                hideNames = notificationPolicy.hideNames,
+                hideLocation = notificationPolicy.hideLocation,
+            )
+        }
+    }
+}
 
 /**
  * Pure mappers from live phone `ViewerSession` / `QuickRoutineRunner` state into bounded
  * Wear OS companion snapshots.
  */
 internal object WearCompanionSnapshotMapper {
+    internal const val DEFAULT_REDACTED_RESIDENT_LABEL = "Resident"
+
     fun mapUnreadIms(
         connectionState: ConnectionState,
         chatEntries: List<ChatEntry>,
         unreadImCounts: Map<UUID, Int>,
         knownNameLookup: (UUID) -> String? = { null },
+        privacyPolicy: WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
+        redactedResidentLabel: String = DEFAULT_REDACTED_RESIDENT_LABEL,
     ): WearImUnreadSnapshot {
         if (connectionState != ConnectionState.CONNECTED) {
             return WearImUnreadSnapshot.EMPTY
         }
-        if (unreadImCounts.isEmpty()) {
+        if (privacyPolicy.privacyShieldActive || unreadImCounts.isEmpty()) {
             return WearImUnreadSnapshot(connected = true, threads = emptyList())
         }
         val latestBySession = HashMap<UUID, ChatEntry>()
@@ -55,10 +97,14 @@ internal object WearCompanionSnapshotMapper {
             val peerUuid = entry.fromId ?: return@mapNotNull null
             val unread = unreadImCounts[sessionId] ?: return@mapNotNull null
             if (unread <= 0) return@mapNotNull null
-            val resolvedName = entry.peerName?.trim()?.takeIf { it.isNotEmpty() }
+            val rawName = entry.peerName?.trim()?.takeIf { it.isNotEmpty() }
                 ?: entry.fromName.trim().takeIf { it.isNotEmpty() }
                 ?: knownNameLookup(peerUuid)?.trim()?.takeIf { it.isNotEmpty() }
-                ?: return@mapNotNull null
+            val resolvedName = PrivacyShieldPolicy.redactName(
+                rawName = rawName,
+                hideNames = privacyPolicy.hideNames,
+                fallback = if (privacyPolicy.hideNames) redactedResidentLabel else null,
+            ) ?: return@mapNotNull null
             WearImPreview(
                 peerId = peerUuid.toString(),
                 peerName = resolvedName,
@@ -77,14 +123,28 @@ internal object WearCompanionSnapshotMapper {
         connectionState: ConnectionState,
         nearby: List<NearbyAvatar>,
         knownNameLookup: (UUID) -> String? = { null },
+        privacyPolicy: WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
+        redactedResidentLabel: String = DEFAULT_REDACTED_RESIDENT_LABEL,
     ): WearRadarSnapshot {
         if (connectionState != ConnectionState.CONNECTED) {
             return WearRadarSnapshot.EMPTY
         }
+        if (privacyPolicy.privacyShieldActive) {
+            return WearRadarSnapshot(
+                connected = true,
+                avatars = emptyList(),
+                totalCount = 0,
+            )
+        }
         val avatars = nearby.mapNotNull { av ->
-            val resolvedName = av.name?.trim()?.takeIf { it.isNotEmpty() }
+            val rawName = av.name?.trim()?.takeIf { it.isNotEmpty() }
                 ?: knownNameLookup(av.id)?.trim()?.takeIf { it.isNotEmpty() }
                 ?: av.id.toString().take(8)
+            val resolvedName = PrivacyShieldPolicy.redactName(
+                rawName = rawName,
+                hideNames = privacyPolicy.hideNames,
+                fallback = redactedResidentLabel,
+            ) ?: redactedResidentLabel
             WearNearbyAvatar(
                 id = av.id.toString(),
                 displayName = resolvedName,
@@ -225,57 +285,96 @@ internal object WearCompanionSnapshotMapper {
     fun mapPendingOffers(
         connectionState: ConnectionState,
         offers: List<PendingOffer>,
+        privacyPolicy: WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
+        redactedResidentLabel: String = DEFAULT_REDACTED_RESIDENT_LABEL,
     ): WearOffersSnapshot {
         if (connectionState != ConnectionState.CONNECTED) {
             return WearOffersSnapshot.EMPTY
         }
+        if (privacyPolicy.privacyShieldActive) {
+            return WearOffersSnapshot(
+                connected = true,
+                offers = emptyList(),
+                totalCount = 0,
+            )
+        }
+        fun redactSenderName(rawName: String): String = PrivacyShieldPolicy.redactName(
+            rawName = rawName,
+            hideNames = privacyPolicy.hideNames,
+            fallback = if (privacyPolicy.hideNames) redactedResidentLabel else null,
+        ).orEmpty()
+
         val items = offers.map { offer ->
             when (offer) {
                 is PendingOffer.Lure -> WearPendingOfferItem(
                     id = offer.id.toString(),
                     kind = WearOfferKind.LURE,
-                    fromName = offer.fromName,
-                    messagePreview = offer.text,
+                    fromName = redactSenderName(offer.fromName),
+                    messagePreview = PrivacyShieldPolicy.redactLocation(
+                        rawLocation = offer.text,
+                        hideLocation = privacyPolicy.hideLocation,
+                    ).orEmpty(),
                 )
 
                 is PendingOffer.Friend -> WearPendingOfferItem(
                     id = offer.id.toString(),
                     kind = WearOfferKind.FRIEND,
-                    fromName = offer.fromName,
+                    fromName = redactSenderName(offer.fromName),
                     messagePreview = offer.text,
                 )
 
                 is PendingOffer.InventoryOffer -> WearPendingOfferItem(
                     id = offer.id.toString(),
                     kind = WearOfferKind.INVENTORY,
-                    fromName = offer.fromName,
+                    fromName = redactSenderName(offer.fromName),
                     messagePreview = offer.text,
                     detailLabel = offer.assetTypeLabel,
                 )
 
-                is PendingOffer.GroupInvitation -> WearPendingOfferItem(
-                    id = offer.id.toString(),
-                    kind = WearOfferKind.GROUP_INVITE,
-                    fromName = offer.groupName.ifBlank { offer.fromName },
-                    messagePreview = offer.text,
-                    detailLabel = offer.fromName.takeIf { it.isNotBlank() && it != offer.groupName },
-                    membershipFee = offer.membershipFee,
-                )
+                is PendingOffer.GroupInvitation -> {
+                    val resolvedGroupTitle = offer.groupName.trim()
+                    val redactedSender = redactSenderName(offer.fromName)
+                    val detail = when {
+                        resolvedGroupTitle.isEmpty() -> null
+                        privacyPolicy.hideNames -> redactedSender.takeIf { offer.fromName.isNotBlank() }
+                        else -> offer.fromName.trim().takeIf { it.isNotEmpty() && it != resolvedGroupTitle }
+                    }
+                    WearPendingOfferItem(
+                        id = offer.id.toString(),
+                        kind = WearOfferKind.GROUP_INVITE,
+                        fromName = resolvedGroupTitle.ifEmpty { redactedSender },
+                        messagePreview = offer.text,
+                        detailLabel = detail,
+                        membershipFee = offer.membershipFee,
+                    )
+                }
 
                 is PendingOffer.TeleportRequest -> WearPendingOfferItem(
                     id = offer.id.toString(),
                     kind = WearOfferKind.TELEPORT_REQUEST,
-                    fromName = offer.fromName,
-                    messagePreview = offer.text,
+                    fromName = redactSenderName(offer.fromName),
+                    messagePreview = PrivacyShieldPolicy.redactLocation(
+                        rawLocation = offer.text,
+                        hideLocation = privacyPolicy.hideLocation,
+                    ).orEmpty(),
                 )
 
-                is PendingOffer.ConferenceInvitation -> WearPendingOfferItem(
-                    id = offer.id.toString(),
-                    kind = WearOfferKind.CONFERENCE_INVITE,
-                    fromName = offer.sessionName.ifBlank { offer.fromName },
-                    messagePreview = offer.text,
-                    detailLabel = offer.fromName.takeIf { it.isNotBlank() && it != offer.sessionName },
-                )
+                is PendingOffer.ConferenceInvitation -> {
+                    val resolvedSessionTitle = offer.sessionName.trim()
+                    val redactedSender = redactSenderName(offer.fromName)
+                    val detail = when {
+                        resolvedSessionTitle.isEmpty() -> null
+                        privacyPolicy.hideNames -> redactedSender.takeIf { offer.fromName.isNotBlank() }
+                        else -> offer.fromName.trim().takeIf { it.isNotEmpty() && it != resolvedSessionTitle }
+                    }
+                    WearPendingOfferItem(
+                        id = offer.id.toString(),
+                        kind = WearOfferKind.CONFERENCE_INVITE,
+                        fromName = resolvedSessionTitle.ifEmpty { redactedSender },
+                        messagePreview = offer.text,
+                        detailLabel = detail,
+                    )
+                }
             }
         }
         return WearOffersSnapshot(

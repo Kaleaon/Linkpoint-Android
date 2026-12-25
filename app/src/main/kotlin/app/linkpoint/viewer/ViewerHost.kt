@@ -446,6 +446,7 @@ import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.voice.dispatchHardwarePttMediaButtonEvent
+import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -5072,6 +5073,12 @@ class ViewerHost(
         canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
     )
 
+    internal fun currentWearCompanionPrivacyPolicy(): WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.resolve(
+        privacyShieldActive = privacyShieldState.value.isActive,
+        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
+        canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
+    )
+
     private fun stopSessionForegroundService() {
         if (companionSessionManager.hasActiveCompanionSessions()) {
             syncForegroundService()
@@ -8186,34 +8193,65 @@ class ViewerHost(
                 )
             }
         }
+        val wearPrivacyPolicyFlow = kotlinx.coroutines.flow.combine(
+            privacyShieldState.map { it.isActive }.distinctUntilChanged(),
+            rlvaEnabled,
+            session.rlvaRestrictions,
+        ) { shieldActive, rlvaOn, _ ->
+            WearCompanionPrivacyPolicy.resolve(
+                privacyShieldActive = shieldActive,
+                canShowNames = !rlvaOn || session.rlva.canShowNames(),
+                canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+            )
+        }.distinctUntilChanged()
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.chat,
                 session.unreadImCounts,
-            ) { state, chat, unreadCounts ->
-                WearCompanionSnapshotMapper.mapUnreadIms(
+                wearPrivacyPolicyFlow,
+            ) { state, chat, unreadCounts, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapUnreadIms(
                     connectionState = state,
                     chatEntries = chat,
                     unreadImCounts = unreadCounts,
                     knownNameLookup = { id -> session.knownName(id) },
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishUnreadIms(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishUnreadIms(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.nearby,
-            ) { state, nearby ->
-                WearCompanionSnapshotMapper.mapNearbyRadar(
+                wearPrivacyPolicyFlow,
+            ) { state, nearby, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapNearbyRadar(
                     connectionState = state,
                     nearby = nearby,
                     knownNameLookup = { id -> session.knownName(id) },
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishNearbyRadar(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishNearbyRadar(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
@@ -8246,16 +8284,26 @@ class ViewerHost(
             }
         }
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.offers,
-            ) { state, offers ->
-                WearCompanionSnapshotMapper.mapPendingOffers(
+                wearPrivacyPolicyFlow,
+            ) { state, offers, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapPendingOffers(
                     connectionState = state,
                     offers = offers,
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishPendingOffers(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishPendingOffers(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
