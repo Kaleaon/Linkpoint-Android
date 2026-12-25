@@ -707,4 +707,56 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG).performClick()
         composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
     }
+
+    @Test
+    fun quickMuteDismissesWhenSelectedSourceDisappearsAndDoesNotReviveOnReplacement() {
+        val oldSource = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000099")
+        val newSource = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000099")
+        val original = SoundRadarBlip(
+            id = "sound:reused",
+            kind = SoundRadarBlipKind.OBJECT_SOUND,
+            azimuthRad = 0f,
+            elevationRad = 0f,
+            distanceMeters = 4f,
+            intensity = 0.8f,
+            label = "Previous source",
+            sourceId = oldSource,
+            mixerSourceKey = oldSource,
+        )
+        val blipsFlow = MutableStateFlow(listOf(original))
+        val actions = mutableListOf<UUID>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
+                        onToggleSessionMute = { actions += it },
+                    )
+                }
+            }
+        }
+        val _ = composeRule.onNodeWithTag("sound_radar_blip_hit_$oldSource").performClick()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+
+        // A reused display identifier with a different mixer identity cannot inherit selection.
+        composeRule.runOnIdle {
+            blipsFlow.value = listOf(original.copy(sourceId = newSource, mixerSourceKey = newSource, label = "Replacement"))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("sound_radar_blip_hit_$newSource").performClick()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+
+        // Disconnect/region transitions publish an empty list.
+        composeRule.runOnIdle { blipsFlow.value = emptyList() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        composeRule.runOnIdle { blipsFlow.value = listOf(original.copy(sourceId = newSource, mixerSourceKey = newSource)) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        assertTrue(actions.isEmpty())
+    }
 }

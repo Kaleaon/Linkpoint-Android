@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1035,10 +1036,19 @@ internal fun SoundRadarOverlayContent(
     val interactiveBlipsEnabled = onSetSourceGain != null || onToggleSessionMute != null || onOpenMixer != null
     var selectedBlipSnapshot by remember { mutableStateOf<SoundRadarBlip?>(null) }
     val activeSelectedBlip = selectedBlipSnapshot?.let { snapshot ->
+        val selectedKey = snapshot.mixerSourceKey ?: snapshot.sourceId
         blips.firstOrNull {
-            it.id == snapshot.id ||
-                (it.mixerSourceKey != null && it.mixerSourceKey == snapshot.mixerSourceKey)
-        } ?: snapshot
+            it.kind != SoundRadarBlipKind.VOICE &&
+                selectedKey != null &&
+                (it.mixerSourceKey ?: it.sourceId) == selectedKey
+        }
+    }
+    // Disconnect and region change clear published radar sources. Do not keep prior
+    // source labels or permit a reused display identifier to inherit selection.
+    LaunchedEffect(activeSelectedBlip == null, interactiveBlipsEnabled) {
+        if (activeSelectedBlip == null || !interactiveBlipsEnabled) {
+            selectedBlipSnapshot = null
+        }
     }
 
     val startPad = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH
