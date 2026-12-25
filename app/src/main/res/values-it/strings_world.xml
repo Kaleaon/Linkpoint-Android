@@ -925,6 +925,8 @@
         <item quantity="other">Consegnato da %1$s (%2$d elementi).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Scatola restituita all\'inventario.</string>
+    <string name="unpack_fallback_item">Elemento estratto</string>
+    <string name="unpack_fallback_object">Oggetto estratto</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d elemento</item>
         <item quantity="many">%1$d elementi</item>
@@ -1058,12 +1060,14 @@
     <string name="world_action_drop_desc">Lascia sul terreno nel mondo</string>
     <string name="world_action_error_request_failed">Richiesta non riuscita</string>
     <string name="world_action_inspect_attachments">Ispeziona allegati</string>
+    <string name="world_action_inspect_picked_attachment">Ispeziona allegato</string>
     <string name="world_action_object_blocked">Oggetto bloccato</string>
     <string name="world_action_object_unblocked">Oggetto sbloccato</string>
     <string name="world_action_owner_fallback">Proprietario</string>
     <string name="world_action_render_override_always_render">Renderizza sempre</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Azioni residente</string>
     <string name="world_action_resident_blocked">Residente bloccato</string>
     <string name="world_action_resident_unblocked">Residente sbloccato</string>
     <string name="world_action_scan_sign">Scansiona cartello</string>
@@ -1892,6 +1896,16 @@
     <string name="world_build_studio_features_physics_density">Densità (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Attrito</string>
     <string name="world_build_studio_features_physics_gravity">Moltiplicatore gravità</string>
+    <string name="world_build_studio_features_physics_material">Materiale fisico</string>
+    <string name="world_build_studio_features_physics_material_current">Materiale attuale: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Carne</string>
+    <string name="world_build_studio_features_physics_material_glass">Vetro</string>
+    <string name="world_build_studio_features_physics_material_metal">Metallo</string>
+    <string name="world_build_studio_features_physics_material_plastic">Plastica</string>
+    <string name="world_build_studio_features_physics_material_rubber">Gomma</string>
+    <string name="world_build_studio_features_physics_material_stone">Pietra</string>
+    <string name="world_build_studio_features_physics_material_updated">Materiale fisico aggiornato</string>
+    <string name="world_build_studio_features_physics_material_wood">Legno</string>
     <string name="world_build_studio_features_physics_restitution">Restituzione</string>
     <string name="world_build_studio_features_physics_shape">Tipo forma fisica</string>
     <string name="world_build_studio_features_physics_shape_convex">Involucro convesso</string>
@@ -3305,6 +3319,7 @@
     <string name="world_map_enter_valid_destination">Inserisci un nome regione valido, Regione/x/y/z o SLurl</string>
     <string name="world_map_find">Trova</string>
     <string name="world_map_friend_dismiss">Chiudi</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · griglia %4$s, %5$s</string>
     <string name="world_map_friend_locating">Localizzazione di %1$s sulla mappa…</string>
     <string name="world_map_friend_refresh">Aggiorna</string>
     <string name="world_map_friend_teleport">Teletrasporta da %1$s</string>
@@ -4289,8 +4304,10 @@
     <string name="world_radial_pie_cancel">ANNULLA</string>
     <string name="world_radial_pie_cancel_cd">Annulla azioni per %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Chiudi menu radiale</string>
+    <string name="world_radial_pie_inspect_attachment">Ispeziona allegato</string>
     <string name="world_radial_pie_menu_cd">Azioni oggetto per %1$s</string>
     <string name="world_radial_pie_more_actions">Altre azioni</string>
+    <string name="world_radial_pie_resident">Residente</string>
     <string name="world_radial_pie_slice_inspect">ISPEZIONA</string>
     <string name="world_radial_pie_slice_mute">SILENZIA</string>
     <string name="world_radial_pie_slice_pay">PAGA</string>

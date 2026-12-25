@@ -1751,6 +1751,9 @@
     <string name="shell_more_username_id_or_address">사용자 이름, ID 또는 주소</string>
     <string name="shell_more_visual_game_controller_key_mapping">시각적 게임 컨트롤러 및 키 매핑 (SL 기본값)</string>
     <string name="shell_more_where_region_slurl">(반사/SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="other">주변 %1$s명</item>
+    </plurals>
     <string name="shell_notification_badge_new">신규</string>
     <string name="shell_notification_bell_do_not_disturb_cd">방해 금지 켜짐</string>
     <string name="shell_notification_bell_security_warning_cd">보안 경고 대기 중</string>
@@ -1938,6 +1941,7 @@
     <string name="shell_subview_people_offline_short">오프</string>
     <string name="shell_subview_people_online_short">접속</string>
     <string name="shell_subview_search_classifieds_short">광고</string>
+    <string name="shell_subview_search_destinations_short">추천</string>
     <string name="shell_subview_search_events_short">행사</string>
     <string name="shell_subview_search_people_short">사람</string>
     <string name="shell_subview_search_places_short">장소</string>

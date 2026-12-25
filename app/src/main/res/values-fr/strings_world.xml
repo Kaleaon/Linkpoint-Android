@@ -925,6 +925,8 @@
         <item quantity="other">Livré par %1$s (%2$d éléments).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Boîte renvoyée dans l\'inventaire.</string>
+    <string name="unpack_fallback_item">Élément déballé</string>
+    <string name="unpack_fallback_object">Objet déballé</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d élément</item>
         <item quantity="many">%1$d éléments</item>
@@ -1058,12 +1060,14 @@
     <string name="world_action_drop_desc">Déposer sur le terrain dans le monde</string>
     <string name="world_action_error_request_failed">Échec de la requête</string>
     <string name="world_action_inspect_attachments">Inspecter les objets attachés</string>
+    <string name="world_action_inspect_picked_attachment">Inspecter l\'objet attaché</string>
     <string name="world_action_object_blocked">Objet bloqué</string>
     <string name="world_action_object_unblocked">Objet débloqué</string>
     <string name="world_action_owner_fallback">Propriétaire</string>
     <string name="world_action_render_override_always_render">Toujours afficher</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Actions du résident</string>
     <string name="world_action_resident_blocked">Résident bloqué</string>
     <string name="world_action_resident_unblocked">Résident débloqué</string>
     <string name="world_action_scan_sign">Scanner le panneau</string>
@@ -1892,6 +1896,16 @@
     <string name="world_build_studio_features_physics_density">Densité (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Frottement</string>
     <string name="world_build_studio_features_physics_gravity">Multiplicateur de gravité</string>
+    <string name="world_build_studio_features_physics_material">Matériau physique</string>
+    <string name="world_build_studio_features_physics_material_current">Matériau actuel : %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Chair</string>
+    <string name="world_build_studio_features_physics_material_glass">Verre</string>
+    <string name="world_build_studio_features_physics_material_metal">Métal</string>
+    <string name="world_build_studio_features_physics_material_plastic">Plastique</string>
+    <string name="world_build_studio_features_physics_material_rubber">Caoutchouc</string>
+    <string name="world_build_studio_features_physics_material_stone">Pierre</string>
+    <string name="world_build_studio_features_physics_material_updated">Matériau physique mis à jour</string>
+    <string name="world_build_studio_features_physics_material_wood">Bois</string>
     <string name="world_build_studio_features_physics_restitution">Rebond</string>
     <string name="world_build_studio_features_physics_shape">Type de forme physique</string>
     <string name="world_build_studio_features_physics_shape_convex">Enveloppe convexe</string>
@@ -3305,6 +3319,7 @@
     <string name="world_map_enter_valid_destination">Saisissez un nom de région valide, Région/x/y/z ou une SLurl</string>
     <string name="world_map_find">Rechercher</string>
     <string name="world_map_friend_dismiss">Rejeter</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · grille %4$s, %5$s</string>
     <string name="world_map_friend_locating">Localiser %1$s sur la carte…</string>
     <string name="world_map_friend_refresh">Rafraîchir</string>
     <string name="world_map_friend_teleport">Téléporter vers %1$s</string>
@@ -4289,8 +4304,10 @@
     <string name="world_radial_pie_cancel">ANNULER</string>
     <string name="world_radial_pie_cancel_cd">Annuler les actions pour %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Fermer le menu radial</string>
+    <string name="world_radial_pie_inspect_attachment">Inspecter l\'objet attaché</string>
     <string name="world_radial_pie_menu_cd">Actions d’objet pour %1$s</string>
     <string name="world_radial_pie_more_actions">Plus d’actions</string>
+    <string name="world_radial_pie_resident">Résident</string>
     <string name="world_radial_pie_slice_inspect">INSPECTER</string>
     <string name="world_radial_pie_slice_mute">BLOQUER</string>
     <string name="world_radial_pie_slice_pay">PAYER</string>
