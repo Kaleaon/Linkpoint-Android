@@ -366,6 +366,16 @@ class BoxUnpackCoordinatorTest {
             ),
             unconfirmed.reason,
         )
+        // Structurally equal data copied from an old card must not authorize recovery.
+        var recovered = false
+        coordinator.recoverUnconfirmed(unconfirmed.copy()) { recovered = true }
+        assertFalse(recovered)
+        assertTrue(coordinator.unpackProgress.value === unconfirmed)
+        // Same local/full object IDs in a new simulator session are insufficient.
+        gateway.circuitMarker = Any()
+        coordinator.recoverUnconfirmed(unconfirmed) { recovered = true }
+        assertFalse(recovered)
+        assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Error)
     }
 
     @Test

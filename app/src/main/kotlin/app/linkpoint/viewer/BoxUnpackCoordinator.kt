@@ -52,6 +52,7 @@ sealed class UnpackProgressState {
         val reason: UiText,
         val boxLocalId: Long,
         val hasNoCopyContents: Boolean = false,
+        val recoveryFence: TaskInventoryTransferFence? = null,
     ) : UnpackProgressState()
     data class Error(val itemName: String, val reason: UiText) : UnpackProgressState()
 }
@@ -168,6 +169,22 @@ internal class BoxUnpackCoordinator(
             if (activeJob?.isActive == true) return
         }
         _unpackProgress.value = UnpackProgressState.Idle
+    }
+
+    /** Consume only the displayed recovery card, and never act on an expired simulator handle. */
+    fun recoverUnconfirmed(expected: UnpackProgressState.Unconfirmed, action: (Long) -> Unit) {
+        if (_unpackProgress.value !== expected || isBusy()) return
+        val fence = expected.recoveryFence
+        if (fence?.isCurrent() != true) {
+            val _ = _unpackProgress.compareAndSet(
+                expected,
+                UnpackProgressState.Error(expected.itemName, UiText.StringResource(R.string.unpack_copy_delivery_unverified, expected.itemName)),
+            )
+            return
+        }
+        if (!_unpackProgress.compareAndSet(expected, UnpackProgressState.Idle)) return
+        // Recheck immediately before handing off to the existing target validation.
+        if (fence.isCurrent()) action(expected.boxLocalId)
     }
 
     fun reset() {
@@ -496,11 +513,8 @@ internal class BoxUnpackCoordinator(
             val expectedCount = eligibleContents.size
             val movedItemCount = eligibility.movableCount
             val skippedItemCount = eligibility.skippedNotOwnerCount + eligibility.skippedNoCopyCount
-            val moveFence = if (movedItemCount > 0) {
-                resolvedFullId?.let { gateway.captureTaskInventoryTransferFence(targetObj.localId, it) }
-            } else {
-                null
-            }
+            val recoveryFence = resolvedFullId?.let { gateway.captureTaskInventoryTransferFence(targetObj.localId, it) }
+            val moveFence = recoveryFence.takeIf { movedItemCount > 0 }
             moveBatchPlanned = movedItemCount > 0
             moveFenceForCleanup = moveFence
             if (!approveBulkMove(boxName, movedItemCount, targetObj.localId, resolvedFullId, moveFence)) {
@@ -659,6 +673,7 @@ internal class BoxUnpackCoordinator(
                     ),
                     boxLocalId = targetObj.localId,
                     hasNoCopyContents = hasNoCopyContents,
+                    recoveryFence = recoveryFence,
                 )
             }
         } catch (err: CancellationException) {

@@ -19764,19 +19764,17 @@ class ViewerHost(
     }
 
     /** Manual safe recovery invoked when the resident taps Take Box on the unconfirmed banner. */
-    fun takeUnpackedBox(localId: Long) {
-        if (session.state.value == ConnectionState.CONNECTED) {
+    fun takeUnpackedBox(expected: UnpackProgressState.Unconfirmed) {
+        boxUnpackCoordinator.recoverUnconfirmed(expected) { localId ->
             val _ = runCatching { session.takeObject(localId) }
         }
-        boxUnpackCoordinator.dismiss()
     }
 
     /** Manual cleanup invoked only when the resident explicitly confirms box deletion. */
-    fun deleteUnpackedBox(localId: Long) {
-        if (session.state.value == ConnectionState.CONNECTED) {
+    fun deleteUnpackedBox(expected: UnpackProgressState.Unconfirmed) {
+        boxUnpackCoordinator.recoverUnconfirmed(expected) { localId ->
             val _ = runCatching { session.deleteObject(localId) }
         }
-        boxUnpackCoordinator.dismiss()
     }
 
     /**
