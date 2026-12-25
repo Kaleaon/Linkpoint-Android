@@ -90,7 +90,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.Executor
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.round
 import kotlin.math.sin
 
 /**
@@ -370,6 +372,179 @@ internal object StudioFloorGridGeometry {
             indices = indices.toIntArray(),
         )
     }
+}
+
+internal const val BUILD_STUDIO_STAGE_CAMERA_REANCHOR_DISTANCE_METERS: Float = 5.0f
+
+/**
+ * Pure-Kotlin stage anchor placing the Offline Build Studio floor grid, shadow-catcher ground
+ * plane, and fill/rim studio point lights in world space around the active build bounds (or
+ * camera focus target when the scene has no active prims).
+ */
+internal data class BuildStudioStageAnchor(
+    val floorOrigin: Vec3,
+    val lightCenter: Vec3,
+    val hasActivePrims: Boolean,
+) {
+    val shadowFloorZ: Float
+        get() = floorOrigin.z + BUILD_STUDIO_SHADOW_FLOOR_Z
+}
+
+private fun snapBuildStudioGridCoord(value: Float, snapIncrementMeters: Float): Float {
+    if (!value.isFinite()) return 0f
+    val step = if (snapIncrementMeters.isFinite() && snapIncrementMeters > 0f) {
+        snapIncrementMeters
+    } else {
+        StudioFloorGridGeometry.DEFAULT_MAJOR_INTERVAL_METERS.toFloat()
+    }
+    val snapped = (round(value.toDouble() / step.toDouble()) * step.toDouble()).toFloat()
+    return if (!snapped.isFinite() || snapped == 0f) 0f else snapped
+}
+
+private fun normalizeZeroFloat(value: Float): Float = if (value == 0f) 0f else value
+
+/**
+ * Computes a [BuildStudioStageAnchor] from active `PCode.PRIM` bounds in [scene], falling back
+ * to [cameraTarget] when the scene contains no valid finite prims.
+ *
+ * The floor grid XY anchor snaps to [snapIncrementMeters] (defaulting to major 5m region grid
+ * increments) so minor and major grid lines align with Second Life region coordinates and stay
+ * stable during small prim drags. The floor Z sits at the lowest active prim bottom elevation.
+ */
+internal fun resolveBuildStudioStageAnchor(
+    scene: SceneStore,
+    cameraTarget: Vec3,
+    snapIncrementMeters: Float = StudioFloorGridGeometry.DEFAULT_MAJOR_INTERVAL_METERS.toFloat(),
+): BuildStudioStageAnchor {
+    var minX = Float.POSITIVE_INFINITY
+    var minY = Float.POSITIVE_INFINITY
+    var minZ = Float.POSITIVE_INFINITY
+    var maxX = Float.NEGATIVE_INFINITY
+    var maxY = Float.NEGATIVE_INFINITY
+    var maxZ = Float.NEGATIVE_INFINITY
+    var foundPrim = false
+
+    for (obj in scene.snapshot()) {
+        if (obj.isAvatar || obj.pcode != PCode.PRIM) continue
+        val (worldPos, worldRot) = scene.worldTransform(obj) ?: (obj.position to obj.rotation)
+        if (!worldPos.x.isFinite() || !worldPos.y.isFinite() || !worldPos.z.isFinite()) continue
+
+        val hx = if (obj.scale.x.isFinite() && obj.scale.x > 0f) obj.scale.x * 0.5f else 0f
+        val hy = if (obj.scale.y.isFinite() && obj.scale.y > 0f) obj.scale.y * 0.5f else 0f
+        val hz = if (obj.scale.z.isFinite() && obj.scale.z > 0f) obj.scale.z * 0.5f else 0f
+
+        val rotFinite = worldRot.x.isFinite() &&
+            worldRot.y.isFinite() &&
+            worldRot.z.isFinite() &&
+            worldRot.w.isFinite()
+        val worldHx: Float
+        val worldHy: Float
+        val worldHz: Float
+        if (rotFinite) {
+            val ex = worldRot.rotate(Vec3(1f, 0f, 0f))
+            val ey = worldRot.rotate(Vec3(0f, 1f, 0f))
+            val ez = worldRot.rotate(Vec3(0f, 0f, 1f))
+            val rotatedHx = abs(ex.x) * hx + abs(ey.x) * hy + abs(ez.x) * hz
+            val rotatedHy = abs(ex.y) * hx + abs(ey.y) * hy + abs(ez.y) * hz
+            val rotatedHz = abs(ex.z) * hx + abs(ey.z) * hy + abs(ez.z) * hz
+            worldHx = if (rotatedHx.isFinite()) rotatedHx else hx
+            worldHy = if (rotatedHy.isFinite()) rotatedHy else hy
+            worldHz = if (rotatedHz.isFinite()) rotatedHz else hz
+        } else {
+            worldHx = hx
+            worldHy = hy
+            worldHz = hz
+        }
+
+        val pMinX = worldPos.x - worldHx
+        val pMaxX = worldPos.x + worldHx
+        val pMinY = worldPos.y - worldHy
+        val pMaxY = worldPos.y + worldHy
+        val pMinZ = worldPos.z - worldHz
+        val pMaxZ = worldPos.z + worldHz
+        if (
+            !pMinX.isFinite() || !pMaxX.isFinite() ||
+            !pMinY.isFinite() || !pMaxY.isFinite() ||
+            !pMinZ.isFinite() || !pMaxZ.isFinite()
+        ) {
+            continue
+        }
+
+        if (pMinX < minX) minX = pMinX
+        if (pMinY < minY) minY = pMinY
+        if (pMinZ < minZ) minZ = pMinZ
+        if (pMaxX > maxX) maxX = pMaxX
+        if (pMaxY > maxY) maxY = pMaxY
+        if (pMaxZ > maxZ) maxZ = pMaxZ
+        foundPrim = true
+    }
+
+    if (foundPrim) {
+        val centerX = normalizeZeroFloat((minX + maxX) * 0.5f)
+        val centerY = normalizeZeroFloat((minY + maxY) * 0.5f)
+        val centerZ = normalizeZeroFloat((minZ + maxZ) * 0.5f)
+        val floorZ = normalizeZeroFloat(minZ)
+        return BuildStudioStageAnchor(
+            floorOrigin = Vec3(
+                x = snapBuildStudioGridCoord(centerX, snapIncrementMeters),
+                y = snapBuildStudioGridCoord(centerY, snapIncrementMeters),
+                z = floorZ,
+            ),
+            lightCenter = Vec3(centerX, centerY, centerZ),
+            hasActivePrims = true,
+        )
+    }
+
+    val safeTargetX = normalizeZeroFloat(if (cameraTarget.x.isFinite()) cameraTarget.x else 0f)
+    val safeTargetY = normalizeZeroFloat(if (cameraTarget.y.isFinite()) cameraTarget.y else 0f)
+    val safeTargetZ = normalizeZeroFloat(if (cameraTarget.z.isFinite()) cameraTarget.z else 0f)
+    return BuildStudioStageAnchor(
+        floorOrigin = Vec3(
+            x = snapBuildStudioGridCoord(safeTargetX, snapIncrementMeters),
+            y = snapBuildStudioGridCoord(safeTargetY, snapIncrementMeters),
+            z = safeTargetZ,
+        ),
+        lightCenter = Vec3(safeTargetX, safeTargetY, safeTargetZ),
+        hasActivePrims = false,
+    )
+}
+
+internal fun shouldMarkBuildStudioStageAnchorDirtyForCamera(
+    currentAnchor: BuildStudioStageAnchor,
+    cameraTarget: Vec3,
+    reanchorDistanceMeters: Float = BUILD_STUDIO_STAGE_CAMERA_REANCHOR_DISTANCE_METERS,
+): Boolean {
+    if (!cameraTarget.x.isFinite() || !cameraTarget.y.isFinite() || !cameraTarget.z.isFinite()) {
+        return false
+    }
+    if (!currentAnchor.hasActivePrims) return true
+    val threshold = if (reanchorDistanceMeters.isFinite() && reanchorDistanceMeters > 0f) {
+        reanchorDistanceMeters
+    } else {
+        BUILD_STUDIO_STAGE_CAMERA_REANCHOR_DISTANCE_METERS
+    }
+    val dx = cameraTarget.x - currentAnchor.floorOrigin.x
+    val dy = cameraTarget.y - currentAnchor.floorOrigin.y
+    val dz = cameraTarget.z - currentAnchor.floorOrigin.z
+    return dx * dx + dy * dy + dz * dz >= threshold * threshold
+}
+
+internal fun applyBuildStudioStageAnchorUpdate(
+    currentAnchor: BuildStudioStageAnchor,
+    nextAnchor: BuildStudioStageAnchor,
+    updateGridTransform: (FloatArray) -> Unit,
+    updateShadowFloor: (centerX: Float, centerY: Float, floorZ: Float) -> Unit,
+    updatePointLightCenter: (Vec3) -> Unit,
+): Boolean {
+    if (nextAnchor == currentAnchor) return false
+    updateGridTransform(composeTrsMatrix(nextAnchor.floorOrigin, Quat.IDENTITY, 1f))
+    updateShadowFloor(
+        nextAnchor.floorOrigin.x,
+        nextAnchor.floorOrigin.y,
+        nextAnchor.shadowFloorZ,
+    )
+    updatePointLightCenter(nextAnchor.lightCenter)
+    return true
 }
 
 /**
@@ -842,6 +1017,7 @@ internal fun resolveBuildStudioFaceDecision(
     pbrBaseColorAlpha: Float = 1f,
     transmissionFactor: Float = 0f,
     allowLitRefraction: Boolean = false,
+    isUnlit: Boolean = false,
 ): BuildStudioFaceDecision {
     val effectiveAlpha = (faceApp.color.getOrElse(3) { 1f } * pbrBaseColorAlpha).coerceIn(0f, 1f)
     val resolvedAlpha = AlphaResolver.resolve(
@@ -861,6 +1037,7 @@ internal fun resolveBuildStudioFaceDecision(
         hud = false,
         allowLitBlend = true,
         allowLit = allowLit,
+        isUnlit = isUnlit,
         transmissionFactor = transmissionFactor,
         allowLitRefraction = allowLitRefraction,
     )
@@ -872,6 +1049,59 @@ internal fun resolveBuildStudioFaceDecision(
 }
 
 private const val BUILD_STUDIO_ALPHA_MASK_CUTOFF = 0.5f
+
+/**
+ * Pure-Kotlin unlit [Materials.face] argument bundle for Offline Build Studio faces.
+ */
+internal data class BuildStudioUnlitFaceArgs<T>(
+    val app: FaceAppearance,
+    val texture: T?,
+    val blend: Boolean,
+    val light: Lighting,
+    val doubleSided: Boolean,
+    val outputLinear: Boolean,
+    val pbr: ResolvedPbr?,
+    val khr: TextureTransform?,
+    val masked: Boolean,
+    val cutoff: Float,
+    val baseTextureRequiresShaderSrgbDecode: Boolean,
+    val emissiveTexture: T?,
+    val emissiveKhr: TextureTransform?,
+    val emissiveTextureRequiresShaderSrgbDecode: Boolean,
+)
+
+internal fun <T> resolveBuildStudioUnlitFaceArgs(
+    faceApp: FaceAppearance,
+    decision: BuildStudioFaceDecision,
+    baseTex: T?,
+    baseNeedsSrgbDecode: Boolean,
+    lighting: Lighting,
+    outputLinear: Boolean,
+    pbr: ResolvedPbr? = null,
+    khr: TextureTransform? = null,
+    emissiveTex: T? = null,
+    emissiveKhr: TextureTransform? = null,
+    emissiveNeedsSrgbDecode: Boolean = false,
+): BuildStudioUnlitFaceArgs<T> {
+    val masked = decision.shader == WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK
+    val blend = decision.shader == WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND
+    return BuildStudioUnlitFaceArgs(
+        app = faceApp,
+        texture = baseTex,
+        blend = blend,
+        light = lighting,
+        doubleSided = pbr?.doubleSided == true,
+        outputLinear = outputLinear,
+        pbr = pbr,
+        khr = khr,
+        masked = masked,
+        cutoff = if (masked) decision.resolvedAlpha.alphaCutoff else BUILD_STUDIO_ALPHA_MASK_CUTOFF,
+        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+        emissiveTexture = emissiveTex,
+        emissiveKhr = emissiveKhr,
+        emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+    )
+}
 
 /**
  * Converts a decoded [TextureData] (top-down or bottom-up RGBA8) to top-row-first RGBA8
@@ -1445,6 +1675,14 @@ class OfflineBuildStudioRenderer(
     @Volatile
     private var sceneTransformsDirty: Boolean = false
 
+    @Volatile
+    private var stageAnchorDirty: Boolean = true
+
+    private var stageAnchor: BuildStudioStageAnchor = resolveBuildStudioStageAnchor(
+        scene = session.scene,
+        cameraTarget = cameraState.target,
+    )
+
     private var appliedCoreLitMaterialGeneration: Int = -1
 
     private val pendingTrim = PendingTrimSignal()
@@ -1527,7 +1765,9 @@ class OfflineBuildStudioRenderer(
     private val shadowCatcherFloor = OfflineStudioShadowCatcherFloor(
         context = context,
         sizeMeters = OfflineStudioShadowCatcherFloor.BUILD_STUDIO_FLOOR_SIZE_METERS,
-        initialFloorZ = BUILD_STUDIO_SHADOW_FLOOR_Z,
+        initialFloorZ = stageAnchor.shadowFloorZ,
+        initialCenterX = stageAnchor.floorOrigin.x,
+        initialCenterY = stageAnchor.floorOrigin.y,
     )
 
     private val supportsSrgbTextureUpload: Boolean = runCatching {
@@ -1656,6 +1896,9 @@ class OfflineBuildStudioRenderer(
     override fun updateCamera(next: BuildStudioCameraState) {
         if (cameraState == next) return
         cameraState = next
+        if (shouldMarkBuildStudioStageAnchorDirtyForCamera(stageAnchor, next.target)) {
+            stageAnchorDirty = true
+        }
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
@@ -2026,8 +2269,13 @@ class OfflineBuildStudioRenderer(
                 val activeRenderer = r ?: return@onDoFrame false
                 val activeView = v ?: return@onDoFrame false
 
+                val needsStageAnchorRefresh = stageAnchorDirty || sceneGeometryDirty || sceneTransformsDirty
                 if (lightingDirty) {
                     lightingDirty = false
+                    if (needsStageAnchorRefresh) {
+                        stageAnchorDirty = false
+                        syncStageAnchorInPlace(updateLightingRig = false)
+                    }
                     applyStudioLighting(lightingPreset)
                 }
                 val currentCoreLitGeneration = materials?.coreLitMaterialGeneration
@@ -2044,9 +2292,15 @@ class OfflineBuildStudioRenderer(
                     sceneGeometryDirty = false
                     sceneTransformsDirty = false
                     rebuildPrimScene()
+                    stageAnchorDirty = true
                 } else if (sceneTransformsDirty) {
                     sceneTransformsDirty = false
                     syncPrimTransformsInPlace()
+                    stageAnchorDirty = true
+                }
+                if (stageAnchorDirty) {
+                    stageAnchorDirty = false
+                    syncStageAnchorInPlace(updateLightingRig = true)
                 }
 
                 updateCameraTransform()
@@ -2109,7 +2363,54 @@ class OfflineBuildStudioRenderer(
             castKeyShadows = activeProfile.shadowsEnabled,
             shadowMapSize = activeProfile.shadowMapSize,
             shadowFarMeters = BUILD_STUDIO_SHADOW_FAR_METERS,
+            pointLightCenterX = stageAnchor.lightCenter.x,
+            pointLightCenterY = stageAnchor.lightCenter.y,
+            pointLightCenterZ = stageAnchor.lightCenter.z,
         )
+    }
+
+    private fun syncStageAnchorInPlace(updateLightingRig: Boolean) {
+        val nextAnchor = resolveBuildStudioStageAnchor(
+            scene = session.scene,
+            cameraTarget = cameraState.target,
+        )
+        val previousAnchor = stageAnchor
+        stageAnchor = nextAnchor
+        val _ = applyBuildStudioStageAnchorUpdate(
+            currentAnchor = previousAnchor,
+            nextAnchor = nextAnchor,
+            updateGridTransform = ::syncFloorGridTransformInPlace,
+            updateShadowFloor = { centerX, centerY, floorZ ->
+                shadowCatcherFloor.setFloorCenter(
+                    engine = engine,
+                    nextCenterX = centerX,
+                    nextCenterY = centerY,
+                    nextFloorZ = floorZ,
+                )
+            },
+            updatePointLightCenter = { lightCenter ->
+                if (updateLightingRig) {
+                    lightingRig.setPointLightCenter(
+                        engine = engine,
+                        preset = lightingPreset,
+                        centerX = lightCenter.x,
+                        centerY = lightCenter.y,
+                        centerZ = lightCenter.z,
+                    )
+                }
+            },
+        )
+    }
+
+    private fun syncFloorGridTransformInPlace(transform: FloatArray) {
+        if (gridEntities.isEmpty()) return
+        val tm = engine.transformManager
+        for (entity in gridEntities) {
+            val ti = tm.getInstance(entity)
+            if (ti != 0) {
+                tm.setTransform(ti, transform)
+            }
+        }
     }
 
     private fun buildFloorGrid() {
@@ -2118,13 +2419,13 @@ class OfflineBuildStudioRenderer(
         clearFloorGrid()
 
         val gridMeshes = StudioFloorGridGeometry.build()
-        val identity = composeTrsMatrix(Vec3.ZERO, Quat.IDENTITY, 1f)
+        val floorTransform = composeTrsMatrix(stageAnchor.floorOrigin, Quat.IDENTITY, 1f)
         val lighting = currentLighting()
 
-        addGridMesh(sc, mats, gridMeshes.minorLines, GRID_MINOR_COLOR, lighting, identity)
-        addGridMesh(sc, mats, gridMeshes.majorLines, GRID_MAJOR_COLOR, lighting, identity)
-        addGridMesh(sc, mats, gridMeshes.xAxis, GRID_X_AXIS_COLOR, lighting, identity)
-        addGridMesh(sc, mats, gridMeshes.yAxis, GRID_Y_AXIS_COLOR, lighting, identity)
+        addGridMesh(sc, mats, gridMeshes.minorLines, GRID_MINOR_COLOR, lighting, floorTransform)
+        addGridMesh(sc, mats, gridMeshes.majorLines, GRID_MAJOR_COLOR, lighting, floorTransform)
+        addGridMesh(sc, mats, gridMeshes.xAxis, GRID_X_AXIS_COLOR, lighting, floorTransform)
+        addGridMesh(sc, mats, gridMeshes.yAxis, GRID_Y_AXIS_COLOR, lighting, floorTransform)
     }
 
     private fun addGridMesh(
@@ -2295,6 +2596,7 @@ class OfflineBuildStudioRenderer(
                     allowLitRefraction = postProcessingSupported &&
                         RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
                         mats.primLitRefract != null,
+                    isUnlit = pbr?.unlit == true,
                 )
                 if (decision.isHidden) return@forEachIndexed
 
@@ -2536,41 +2838,40 @@ class OfflineBuildStudioRenderer(
                 occlusionKhr = occlusionKhr,
             )
 
-        WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
-            mats.face(
-                app = faceApp,
-                texture = baseTex,
-                blend = false,
-                light = lighting,
-                doubleSided = pbr?.doubleSided == true,
-                outputLinear = postProcessingSupported,
-                masked = true,
-                cutoff = decision.resolvedAlpha.alphaCutoff,
-                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-            )
-
-        WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->
-            mats.face(
-                app = faceApp,
-                texture = baseTex,
-                blend = true,
-                light = lighting,
-                doubleSided = pbr?.doubleSided == true,
-                outputLinear = postProcessingSupported,
-                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-            )
-
+        WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+        WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
         WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
         WorldRenderOptimization.FilamentFaceShader.HIDDEN,
-        -> mats.face(
-            app = faceApp,
-            texture = baseTex,
-            blend = false,
-            light = lighting,
-            doubleSided = pbr?.doubleSided == true,
+        -> resolveBuildStudioUnlitFaceArgs(
+            faceApp = faceApp,
+            decision = decision,
+            baseTex = baseTex,
+            baseNeedsSrgbDecode = baseNeedsSrgbDecode,
+            lighting = lighting,
             outputLinear = postProcessingSupported,
-            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-        )
+            pbr = pbr,
+            khr = khr,
+            emissiveTex = emissiveTex,
+            emissiveKhr = emissiveKhr,
+            emissiveNeedsSrgbDecode = emissiveNeedsSrgbDecode,
+        ).let { args ->
+            mats.face(
+                app = args.app,
+                texture = args.texture,
+                blend = args.blend,
+                light = args.light,
+                doubleSided = args.doubleSided,
+                outputLinear = args.outputLinear,
+                pbr = args.pbr,
+                khr = args.khr,
+                masked = args.masked,
+                cutoff = args.cutoff,
+                baseTextureRequiresShaderSrgbDecode = args.baseTextureRequiresShaderSrgbDecode,
+                emissiveTexture = args.emissiveTexture,
+                emissiveKhr = args.emissiveKhr,
+                emissiveTextureRequiresShaderSrgbDecode = args.emissiveTextureRequiresShaderSrgbDecode,
+            )
+        }
     }
 
     private fun createRenderableEntity(
@@ -2835,6 +3136,7 @@ class OfflineBuildStudioRenderer(
                 )
                 assetResolver.clearAll()
                 activeRequiredColorSpaces = emptyMap()
+                true
             },
             abandonResourcesCpuOnly = {
                 abandonBuildStudioResourcesCpuOnly()

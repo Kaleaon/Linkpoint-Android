@@ -528,6 +528,8 @@ class PinnedModalFootersWeightedListsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val sheetBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("im_compose_tab_nearby").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("im_compose_search_input").assertIsDisplayed()
         val listBounds = composeRule.onNodeWithTag("im_compose_resident_list").getBoundsInRoot()
         assertTrue(

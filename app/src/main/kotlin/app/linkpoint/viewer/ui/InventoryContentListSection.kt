@@ -18,11 +18,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.BulkInventoryResult
@@ -95,6 +98,7 @@ internal fun ColumnScope.InventoryContentListSection(
     onMoveSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
     onCopySelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
     onLinkSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    onBulkActionBarHeightChanged: ((Dp) -> Unit)? = null,
 ) {
     val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
     val bulkVerbWearing = stringResource(R.string.inventory_bulk_verb_wearing)
@@ -415,7 +419,20 @@ internal fun ColumnScope.InventoryContentListSection(
                 }
             }
         }
-        if (selectionState.isMultiSelectMode && selectedTargets.isNotEmpty()) {
+        val density = LocalDensity.current
+        val currentOnBulkActionBarHeightChanged by rememberUpdatedState(onBulkActionBarHeightChanged)
+        val showBulkActionBar = selectionState.isMultiSelectMode && selectedTargets.isNotEmpty()
+        DisposableEffect(showBulkActionBar) {
+            if (!showBulkActionBar) {
+                currentOnBulkActionBarHeightChanged?.invoke(0.dp)
+            }
+            onDispose {
+                if (showBulkActionBar) {
+                    currentOnBulkActionBarHeightChanged?.invoke(0.dp)
+                }
+            }
+        }
+        if (showBulkActionBar) {
             val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
             InventoryBulkActionBar(
                 capabilities = bulkCaps,
@@ -505,6 +522,13 @@ internal fun ColumnScope.InventoryContentListSection(
                 onLinkToOtherPane = otherPaneTarget?.let { target ->
                     onLinkSelectionToOtherPane?.let { cb -> { cb(target) } }
                 },
+                modifier = if (onBulkActionBarHeightChanged != null) {
+                    Modifier.onSizeChanged { size ->
+                        currentOnBulkActionBarHeightChanged?.invoke(with(density) { size.height.toDp() })
+                    }
+                } else {
+                    Modifier
+                },
             )
         } else if (isTargetForOtherPane && !currentFolderName.isNullOrBlank()) {
             InventoryTargetFolderBanner(folderName = currentFolderName)
@@ -575,13 +599,14 @@ internal fun InventoryBulkActionBar(
     onMoveToOtherPane: (() -> Unit)? = null,
     onCopyToOtherPane: (() -> Unit)? = null,
     onLinkToOtherPane: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         useDefaultBorder = false,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .shellOverlayBottomPadding()
             .testTag("inventory_bulk_action_bar"),

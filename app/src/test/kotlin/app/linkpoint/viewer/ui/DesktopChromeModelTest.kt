@@ -802,6 +802,56 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun resolveDesktopFloaterPillSoundCoversFocusedMinimizedAndUnfocusedAcrossModes() {
+        val destinationFloaterIds = listOf(
+            "chat",
+            "radar",
+            "map",
+            "parcel",
+            "objects",
+            "friends",
+            "inventory",
+            "outfits",
+            "transactions",
+            "mute_list",
+        )
+        val nonDestinationFloaterIds = defaultDesktopFloaters()
+            .map { it.id }
+            .filterNot { it in destinationFloaterIds }
+        assertTrue(nonDestinationFloaterIds.isNotEmpty())
+
+        for (floaterId in destinationFloaterIds) {
+            val focused = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_chat, isOpen = true, isMinimized = false, isFocused = true)
+            val minimized = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_chat, isOpen = true, isMinimized = true, isFocused = false)
+            val unfocused = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_chat, isOpen = true, isMinimized = false, isFocused = false)
+
+            // Focused pill minimizes in both modes -> DRAWER_CLOSE
+            assertEquals(UiInteractionSound.DRAWER_CLOSE, resolveDesktopFloaterPillSound(focused, isDesktopFloatersMode = false))
+            assertEquals(UiInteractionSound.DRAWER_CLOSE, resolveDesktopFloaterPillSound(focused, isDesktopFloatersMode = true))
+
+            // Outside floaters mode, unfocused/minimized destination pills route via onSelectDestination -> suppressed (null)
+            assertNull(resolveDesktopFloaterPillSound(minimized, isDesktopFloatersMode = false))
+            assertNull(resolveDesktopFloaterPillSound(unfocused, isDesktopFloatersMode = false))
+
+            // In desktop floaters mode, minimized -> DRAWER_OPEN and open unfocused -> SELECTION_TICK
+            assertEquals(UiInteractionSound.DRAWER_OPEN, resolveDesktopFloaterPillSound(minimized, isDesktopFloatersMode = true))
+            assertEquals(UiInteractionSound.SELECTION_TICK, resolveDesktopFloaterPillSound(unfocused, isDesktopFloatersMode = true))
+        }
+
+        for (floaterId in nonDestinationFloaterIds) {
+            val focused = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_settings, isOpen = true, isMinimized = false, isFocused = true)
+            val minimized = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_settings, isOpen = true, isMinimized = true, isFocused = false)
+            val unfocused = DesktopFloaterEntry(id = floaterId, titleRes = R.string.shell_desktop_floater_settings, isOpen = true, isMinimized = false, isFocused = false)
+
+            for (floatersMode in listOf(false, true)) {
+                assertEquals(UiInteractionSound.DRAWER_CLOSE, resolveDesktopFloaterPillSound(focused, isDesktopFloatersMode = floatersMode))
+                assertEquals(UiInteractionSound.DRAWER_OPEN, resolveDesktopFloaterPillSound(minimized, isDesktopFloatersMode = floatersMode))
+                assertEquals(UiInteractionSound.SELECTION_TICK, resolveDesktopFloaterPillSound(unfocused, isDesktopFloatersMode = floatersMode))
+            }
+        }
+    }
+
+    @Test
     fun resolveDesktopMenuActionSoundCoversAllActionsAndDeduplicationRules() {
         val floaters = defaultDesktopFloaters().map { floater ->
             when (floater.id) {
@@ -813,37 +863,14 @@ class DesktopChromeModelTest {
             }
         }
 
-        // Destination-backed direct actions suppress audio because handleSelectDestination emits TAB_SWITCH,
-        // and OpenCommandPalette suppresses audio because activeTool transition emits DRAWER_OPEN.
-        val suppressedDirectActions = listOf(
+        // Always-suppressed actions: destinations, world tools, and modal/More subscreen triggers
+        val alwaysSuppressedActions = listOf(
             DesktopMenuAction.OpenOutfits,
             DesktopMenuAction.ToggleWorldMap,
             DesktopMenuAction.OpenParcel,
             DesktopMenuAction.OpenCommandPalette,
-        )
-        for (action in suppressedDirectActions) {
-            assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = false))
-            assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true))
-            assertNull(resolveDesktopDropdownItemSound(action))
-        }
-
-        // All other non-ToggleFloater actions emit BUTTON_TAP in both modes
-        val standardActions = listOf(
-            DesktopMenuAction.UploadAsset,
             DesktopMenuAction.TakeSnapshot,
-            DesktopMenuAction.OpenPreferences,
-            DesktopMenuAction.OpenAppearance,
-            DesktopMenuAction.Logout,
-            DesktopMenuAction.Undo,
-            DesktopMenuAction.Redo,
-            DesktopMenuAction.OpenMyProfile,
             DesktopMenuAction.OpenAo,
-            DesktopMenuAction.OpenGestures,
-            DesktopMenuAction.TeleportHome,
-            DesktopMenuAction.ToggleMiniMap,
-            DesktopMenuAction.OpenPlaces,
-            DesktopMenuAction.ToggleFly,
-            DesktopMenuAction.ToggleSit,
             DesktopMenuAction.OpenEnvironment,
             DesktopMenuAction.OpenVoice,
             DesktopMenuAction.ToggleBuildTools,
@@ -852,12 +879,60 @@ class DesktopChromeModelTest {
             DesktopMenuAction.BuildModeRotate,
             DesktopMenuAction.BuildModeStretch,
             DesktopMenuAction.OpenScriptDebug,
-            DesktopMenuAction.OpenAreaSearch,
-            DesktopMenuAction.ShowKeyboardShortcuts,
-            DesktopMenuAction.OpenDiagnostics,
             DesktopMenuAction.OpenAvatarHealth,
-            DesktopMenuAction.OpenCache,
+            DesktopMenuAction.OpenAppearance,
+            DesktopMenuAction.UploadAsset,
             DesktopMenuAction.OpenAbout,
+            DesktopMenuAction.OpenGestures,
+            DesktopMenuAction.ShowKeyboardShortcuts,
+        )
+        for (action in alwaysSuppressedActions) {
+            assertTrue("Expected $action suppressed outside floaters mode", shouldSuppressDesktopMenuActionSound(action, isDesktopFloatersMode = false))
+            assertTrue("Expected $action suppressed in floaters mode", shouldSuppressDesktopMenuActionSound(action, isDesktopFloatersMode = true))
+            assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = false))
+            assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true))
+            assertNull(resolveDesktopDropdownItemSound(action, isDesktopFloatersMode = false))
+            assertNull(resolveDesktopDropdownItemSound(action, isDesktopFloatersMode = true))
+        }
+
+        // Mode-dependent actions: suppressed outside floaters mode (downstream More/worldTool owns audio),
+        // emit BUTTON_TAP in desktop floaters mode (opens workspace floater directly).
+        val modeDependentActions = listOf(
+            DesktopMenuAction.OpenPreferences,
+            DesktopMenuAction.OpenMyProfile,
+            DesktopMenuAction.OpenPlaces,
+            DesktopMenuAction.OpenAreaSearch,
+            DesktopMenuAction.OpenDiagnostics,
+            DesktopMenuAction.OpenCache,
+        )
+        for (action in modeDependentActions) {
+            assertTrue("Expected $action suppressed outside floaters mode", shouldSuppressDesktopMenuActionSound(action, isDesktopFloatersMode = false))
+            assertFalse("Expected $action unsuppressed in floaters mode", shouldSuppressDesktopMenuActionSound(action, isDesktopFloatersMode = true))
+            assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = false))
+            assertEquals(
+                "Expected BUTTON_TAP for $action in desktop floaters mode",
+                UiInteractionSound.BUTTON_TAP,
+                resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true),
+            )
+            assertNull(resolveDesktopDropdownItemSound(action, isDesktopFloatersMode = false))
+            assertEquals(
+                "Expected pointer dropdown BUTTON_TAP for $action in desktop floaters mode",
+                UiInteractionSound.BUTTON_TAP,
+                resolveDesktopDropdownItemSound(action, isDesktopFloatersMode = true),
+            )
+        }
+
+        // All other non-ToggleFloater actions emit BUTTON_TAP in both modes
+        val standardActions = listOf(
+            DesktopMenuAction.Logout,
+            DesktopMenuAction.Undo,
+            DesktopMenuAction.Redo,
+            DesktopMenuAction.TeleportHome,
+            DesktopMenuAction.ToggleMiniMap,
+            DesktopMenuAction.ToggleFly,
+            DesktopMenuAction.ToggleSit,
+            DesktopMenuAction.CycleWindowOrPaneForward,
+            DesktopMenuAction.CycleWindowOrPaneBackward,
         )
         for (action in standardActions) {
             assertEquals(
@@ -871,9 +946,14 @@ class DesktopChromeModelTest {
                 resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true),
             )
             assertEquals(
-                "Expected pointer dropdown BUTTON_TAP for $action",
+                "Expected pointer dropdown BUTTON_TAP for $action outside floaters mode",
                 UiInteractionSound.BUTTON_TAP,
-                resolveDesktopDropdownItemSound(action),
+                resolveDesktopDropdownItemSound(action, isDesktopFloatersMode = false),
+            )
+            assertEquals(
+                "Expected pointer dropdown BUTTON_TAP for $action in floaters mode",
+                UiInteractionSound.BUTTON_TAP,
+                resolveDesktopDropdownItemSound(action, isDesktopFloatersMode = true),
             )
         }
 
@@ -1022,18 +1102,11 @@ class DesktopChromeModelTest {
                     )
                 }
 
-                DesktopDockButtonId.MAP -> {
-                    // Direct destination action: suppressed in both modes for open and close
-                    for (floatersMode in listOf(false, true)) {
-                        val mapSound = resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = floatersMode)
-                        assertNotNull("Expected suppression lambda for MAP when floatersMode=$floatersMode", mapSound)
-                        assertNull(mapSound!!.invoke(true))
-                        assertNull(mapSound.invoke(false))
-                    }
-                }
-
-                else -> {
-                    // All other dock buttons use default Modifier.audioToggleable cues in both modes
+                DesktopDockButtonId.FLY,
+                DesktopDockButtonId.SIT,
+                DesktopDockButtonId.MINI,
+                -> {
+                    // Stateful dock toggles delegate to default Modifier.audioToggleable cues (TOGGLE_ON / TOGGLE_OFF)
                     assertNull(
                         "Expected default audioToggleable cues for $buttonId outside floaters mode",
                         resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = false),
@@ -1042,6 +1115,32 @@ class DesktopChromeModelTest {
                         "Expected default audioToggleable cues for $buttonId in desktop floaters mode",
                         resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = true),
                     )
+                }
+
+                DesktopDockButtonId.HOME -> {
+                    // One-shot dock action emits BUTTON_TAP instead of default TOGGLE_ON
+                    for (floatersMode in listOf(false, true)) {
+                        val homeSound = resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = floatersMode)
+                        assertNotNull("Expected BUTTON_TAP lambda for HOME when floatersMode=$floatersMode", homeSound)
+                        assertEquals(UiInteractionSound.BUTTON_TAP, homeSound!!.invoke(true))
+                        assertEquals(UiInteractionSound.BUTTON_TAP, homeSound.invoke(false))
+                    }
+                }
+
+                DesktopDockButtonId.SNAP,
+                DesktopDockButtonId.AO,
+                DesktopDockButtonId.SUN,
+                DesktopDockButtonId.BUILD,
+                DesktopDockButtonId.MAP,
+                DesktopDockButtonId.VOICE,
+                -> {
+                    // Downstream-owned world-tool and destination actions stay silent in both modes
+                    for (floatersMode in listOf(false, true)) {
+                        val suppressedSound = resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = floatersMode)
+                        assertNotNull("Expected suppression lambda for $buttonId when floatersMode=$floatersMode", suppressedSound)
+                        assertNull(suppressedSound!!.invoke(true))
+                        assertNull(suppressedSound.invoke(false))
+                    }
                 }
             }
         }
@@ -1076,7 +1175,7 @@ class DesktopChromeModelTest {
         assertTrue(cycled)
         assertEquals(listOf("sound:TAB_SWITCH", "cycle"), events)
 
-        // 2. Non-destination global shortcut (Ctrl+B -> ToggleBuildTools) emits BUTTON_TAP before dispatch
+        // 2. World-tool shortcut (Ctrl+B -> ToggleBuildTools) suppresses pre-transition audio
         events.clear()
         val buildHandled = dispatchRootPreviewKeyEvent(
             key = Key.B,
@@ -1094,7 +1193,27 @@ class DesktopChromeModelTest {
             onDispatchDesktopMenuAction = { events += "action:$it" },
         )
         assertTrue(buildHandled)
-        assertEquals(listOf("sound:BUTTON_TAP", "action:${DesktopMenuAction.ToggleBuildTools}"), events)
+        assertEquals(listOf("action:${DesktopMenuAction.ToggleBuildTools}"), events)
+
+        // 2b. Non-suppressed global shortcut (Ctrl+Shift+H -> TeleportHome) emits BUTTON_TAP before dispatch
+        events.clear()
+        val homeHandled = dispatchRootPreviewKeyEvent(
+            key = Key.H,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = true,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = false,
+            floaters = floaters,
+            isDesktopFloatersMode = true,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertTrue(homeHandled)
+        assertEquals(listOf("sound:BUTTON_TAP", "action:${DesktopMenuAction.TeleportHome}"), events)
 
         // 3. Destination-backed global shortcut (Ctrl+M -> ToggleWorldMap) does not emit duplicate audio
         events.clear()
@@ -1902,6 +2021,105 @@ class DesktopChromeModelTest {
                 "METRO/${palette.key} taskbar focus indicator must be RectangleShape",
                 RectangleShape,
                 resolveDesktopTaskbarFocusIndicatorShape(look),
+            )
+        }
+    }
+
+    @Test
+    fun resolveDesktopTaskbarWidthCaps_scalesMonotonicallyAndFitsEightDockButtonsAt1000And1024Dp() {
+        val sampleWidths = listOf(
+            400.dp,
+            600.dp,
+            720.dp,
+            840.dp,
+            960.dp,
+            1000.dp,
+            1023.dp,
+            1024.dp,
+            1100.dp,
+            1200.dp,
+            1360.dp,
+            1440.dp,
+        )
+        val capsByWidth = sampleWidths.map { width -> width to resolveDesktopTaskbarWidthCaps(width) }
+
+        // Monotonic non-decreasing progression across all widths (no upward jump below 1024.dp).
+        for (i in 1 until capsByWidth.size) {
+            val (prevWidth, prev) = capsByWidth[i - 1]
+            val (currWidth, curr) = capsByWidth[i]
+            assertTrue(
+                "chatMinWidth must not decrease from $prevWidth (${prev.chatMinWidth}) to $currWidth (${curr.chatMinWidth})",
+                curr.chatMinWidth >= prev.chatMinWidth,
+            )
+            assertTrue(
+                "chatMaxWidth must not decrease from $prevWidth (${prev.chatMaxWidth}) to $currWidth (${curr.chatMaxWidth})",
+                curr.chatMaxWidth >= prev.chatMaxWidth,
+            )
+            assertTrue(
+                "dockMaxWidth must not decrease from $prevWidth (${prev.dockMaxWidth}) to $currWidth (${curr.dockMaxWidth})",
+                curr.dockMaxWidth >= prev.dockMaxWidth,
+            )
+            assertTrue(
+                "chatMinWidth (${curr.chatMinWidth}) must not exceed chatMaxWidth (${curr.chatMaxWidth}) at $currWidth",
+                curr.chatMinWidth <= curr.chatMaxWidth,
+            )
+        }
+
+        // Mac Aqua inner width (1000.dp) and default 1024.dp must fit all 8 default dock buttons (>= 412.dp)
+        // while still reserving at least DESKTOP_FLOATER_PILLS_MIN_WIDTH (120.dp) for floater pills.
+        val caps1000 = resolveDesktopTaskbarWidthCaps(1000.dp)
+        assertTrue(
+            "Expected chatMaxWidth <= 260.dp at 1000.dp (no upward jump below 1024.dp), got ${caps1000.chatMaxWidth}",
+            caps1000.chatMaxWidth <= DESKTOP_CHAT_INPUT_MIN_WIDTH,
+        )
+        assertTrue(
+            "Expected dockMaxWidth >= 412.dp at 1000.dp, got ${caps1000.dockMaxWidth}",
+            caps1000.dockMaxWidth >= 412.dp,
+        )
+        assertTrue(
+            "Expected at least 120.dp reserved for floater pills at 1000.dp",
+            1000.dp - caps1000.chatMaxWidth - caps1000.dockMaxWidth - 120.dp - 48.dp >= DESKTOP_FLOATER_PILLS_MIN_WIDTH,
+        )
+
+        val caps1024 = resolveDesktopTaskbarWidthCaps(1024.dp)
+        assertEquals(260.dp, caps1024.chatMinWidth)
+        assertEquals(260.dp, caps1024.chatMaxWidth)
+        assertTrue(
+            "Expected dockMaxWidth >= 412.dp at 1024.dp, got ${caps1024.dockMaxWidth}",
+            caps1024.dockMaxWidth >= 412.dp,
+        )
+        assertTrue(
+            "Expected at least 120.dp reserved for floater pills at 1024.dp",
+            1024.dp - caps1024.chatMaxWidth - caps1024.dockMaxWidth - 120.dp - 48.dp >= DESKTOP_FLOATER_PILLS_MIN_WIDTH,
+        )
+
+        // Existing 1440.dp behavior stays intact.
+        val caps1440 = resolveDesktopTaskbarWidthCaps(1440.dp)
+        assertEquals(340.dp, caps1440.chatMaxWidth)
+        assertEquals(702.dp, caps1440.dockMaxWidth)
+
+        // Narrow widths clamp cleanly at 160.dp minimum.
+        val capsNarrow = resolveDesktopTaskbarWidthCaps(400.dp)
+        assertEquals(160.dp, capsNarrow.dockMaxWidth)
+        assertEquals(140.dp, capsNarrow.chatMinWidth)
+        assertEquals(160.dp, capsNarrow.chatMaxWidth)
+
+        // Font scale reserve reductions (+21.dp at 1.35f, +30.dp at 1.5f) preserved at 720.dp, 1000.dp, and 1024.dp.
+        for (width in listOf(720.dp, 1000.dp, 1024.dp)) {
+            val base = resolveDesktopTaskbarWidthCaps(width, fontScale = 1.0f)
+            val largeType = resolveDesktopTaskbarWidthCaps(width, fontScale = 1.35f)
+            val os15x = resolveDesktopTaskbarWidthCaps(width, fontScale = 1.5f)
+            assertEquals(
+                "Expected 21.dp dockMaxWidth reduction at 1.35f for $width",
+                21f,
+                (base.dockMaxWidth - largeType.dockMaxWidth).value,
+                0.01f,
+            )
+            assertEquals(
+                "Expected 30.dp dockMaxWidth reduction at 1.5f for $width",
+                30f,
+                (base.dockMaxWidth - os15x.dockMaxWidth).value,
+                0.01f,
             )
         }
     }

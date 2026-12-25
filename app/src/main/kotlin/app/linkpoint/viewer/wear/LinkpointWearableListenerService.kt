@@ -253,8 +253,7 @@ class LinkpointWearableListenerService : WearableListenerService() {
                 if (activeHost.quickRoutineRunner.status.value is QuickRoutineStatus.Running) {
                     return@execute false
                 }
-                activeHost.startQuickRoutine(routine)
-                true
+                activeHost.startQuickRoutine(routine) is app.linkpoint.viewer.QuickRoutineStartResult.Started
             },
             onStopQuickRoutine = {
                 val activeHost = host ?: return@execute false

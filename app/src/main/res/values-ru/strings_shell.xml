@@ -487,6 +487,7 @@
     <string name="offline_build_collada_format_single_dae">Один файл .dae</string>
     <string name="offline_build_collada_format_title">Формат</string>
     <string name="offline_build_collada_inspecting_faces">Проверка лимитов граней примов…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Недостаточно свободного места для экспорта COLLADA (требуется не менее %1$s, доступно %2$s). Освободите место на устройстве или очистите кеш приложения и повторите попытку.</string>
     <string name="offline_build_collada_policy_fail">Ошибка (&gt;8 граней)</string>
     <string name="offline_build_collada_policy_remap">Переназначить избыток</string>
     <string name="offline_build_collada_policy_split">Разделить меши</string>
@@ -612,10 +613,10 @@
     <string name="offline_grid_iar_limit_entries">Архив превышает лимит записей (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Запись архива превышает лимит размера (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">Архив превышает лимит папок (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">Архив превышает лимит предметов (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">Архив превышает лимит распакованного объёма (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">Достигнут предел объёма локального хранилища ресурсов (%1$s); существующие ресурсы сохранены</string>
     <string name="offline_grid_iar_limit_imported_asset_count">Достигнут предел количества локальных ресурсов (%1$s); существующие ресурсы сохранены</string>
+    <string name="offline_grid_iar_limit_items">Архив превышает лимит предметов (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">Архив превышает лимит распакованного объёма (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">Архив содержит небезопасный или некорректный путь.</string>
     <string name="offline_grid_iar_open_failed">Не удалось открыть выбранный архив .iar.</string>
     <string name="offline_grid_iar_select_folders">Выберите папки для импорта</string>
@@ -1706,6 +1707,11 @@
     <string name="shell_login_biometric_failed_lockout">слишком много попыток. Подождите немного или введите пароль вручную.</string>
     <string name="shell_login_biometric_failed_timeout">время запроса истекло. Попробуйте снова или введите пароль вручную.</string>
     <string name="shell_login_biometric_not_found">Сохранённый пароль для этого аккаунта не найден. Введите пароль вручную.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Биометрическая разблокировка не настроена</string>
+    <string name="shell_login_biometric_readiness_off">Биометрическая разблокировка отключена</string>
+    <string name="shell_login_biometric_readiness_ready">Биометрическая разблокировка готова</string>
+    <string name="shell_login_biometric_readiness_security_update">Требуется обновление безопасности биометрии</string>
+    <string name="shell_login_biometric_readiness_unavailable">Биометрическая разблокировка недоступна</string>
     <string name="shell_login_biometric_subtitle">Подтвердите личность, чтобы подставить сохранённый пароль для %1$s</string>
     <string name="shell_login_biometric_title">Разблокировка сохранённого аккаунта</string>
     <string name="shell_login_biometric_unavailable">Биометрическая разблокировка недоступна. Введите пароль вручную.</string>
@@ -1752,6 +1758,7 @@
     <string name="shell_login_handoff_banner_tab">Продолжение передачи (вкладка %1$s).</string>
     <string name="shell_login_hide_password_cd">Скрыть пароль</string>
     <string name="shell_login_home">Дом</string>
+    <string name="shell_login_idle_status_last_session">Последний вход: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Введите корректный URI входа http:// или https://</string>
     <string name="shell_login_language_cd">Язык: %1$s</string>
     <string name="shell_login_last_location">Последнее место</string>
@@ -1800,6 +1807,9 @@
     <string name="shell_login_remove_profile">Удалить</string>
     <string name="shell_login_reset_password">Сбросить пароль</string>
     <string name="shell_login_save_password_encrypted">Сохранить пароль (зашифровано)</string>
+    <string name="shell_login_save_profile">Сохранить профиль</string>
+    <string name="shell_login_save_profile_name_required">Введите имя резидента перед сохранением профиля.</string>
+    <string name="shell_login_save_profile_saved">Профиль для %1$s на %2$s сохранён.</string>
     <string name="shell_login_saved_accounts">Сохранённые аккаунты</string>
     <string name="shell_login_send_bug_report_cd">Отправить отчёт об ошибке на GitHub или открыть сохранённые отчёты о сбоях</string>
     <plurals name="shell_login_send_bug_report_saved">

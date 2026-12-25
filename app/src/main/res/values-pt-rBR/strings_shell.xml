@@ -475,6 +475,7 @@
     <string name="offline_build_collada_format_single_dae">Arquivo .dae único</string>
     <string name="offline_build_collada_format_title">Formato</string>
     <string name="offline_build_collada_inspecting_faces">Verificando limites de faces dos prims…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Não há espaço livre suficiente para exportar COLLADA (é necessário pelo menos %1$s livres, %2$s disponíveis). Libere espaço no dispositivo ou limpe o cache do app e tente novamente.</string>
     <string name="offline_build_collada_policy_fail">Falhar (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Remapear excesso</string>
     <string name="offline_build_collada_policy_split">Dividir malhas</string>
@@ -593,10 +594,10 @@
     <string name="offline_grid_iar_limit_entries">O arquivo excede o limite de entradas (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Uma entrada excede o limite de tamanho (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">O arquivo excede o limite de pastas (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">O arquivo excede o limite de itens (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">O arquivo excede o limite total descompactado (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">Capacidade do armazenamento local de recursos atingida (%1$s); recursos existentes preservados</string>
     <string name="offline_grid_iar_limit_imported_asset_count">Limite de recursos locais atingido (%1$s); recursos existentes preservados</string>
+    <string name="offline_grid_iar_limit_items">O arquivo excede o limite de itens (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">O arquivo excede o limite total descompactado (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">O arquivo contém um caminho inseguro ou inválido.</string>
     <string name="offline_grid_iar_open_failed">Não foi possível abrir o arquivo .iar selecionado.</string>
     <string name="offline_grid_iar_select_folders">Selecione pastas para importar</string>
@@ -1651,6 +1652,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_biometric_failed_lockout">muitas tentativas. Aguarde um momento ou digite sua senha manualmente.</string>
     <string name="shell_login_biometric_failed_timeout">a solicitação expirou. Tente novamente ou digite sua senha manualmente.</string>
     <string name="shell_login_biometric_not_found">Nenhuma senha salva foi encontrada para esta conta. Digite sua senha manualmente.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Desbloqueio biométrico não cadastrado</string>
+    <string name="shell_login_biometric_readiness_off">Desbloqueio biométrico desativado</string>
+    <string name="shell_login_biometric_readiness_ready">Desbloqueio biométrico pronto</string>
+    <string name="shell_login_biometric_readiness_security_update">Atualização de segurança biométrica necessária</string>
+    <string name="shell_login_biometric_readiness_unavailable">Desbloqueio biométrico indisponível</string>
     <string name="shell_login_biometric_subtitle">Verifique sua identidade para preencher a senha salva de %1$s</string>
     <string name="shell_login_biometric_title">Desbloquear conta salva</string>
     <string name="shell_login_biometric_unavailable">O desbloqueio biométrico não está disponível. Digite sua senha manualmente.</string>
@@ -1696,6 +1702,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_handoff_banner_tab">Continuando transferência (aba %1$s).</string>
     <string name="shell_login_hide_password_cd">Ocultar senha</string>
     <string name="shell_login_home">Casa</string>
+    <string name="shell_login_idle_status_last_session">Último: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Digite um URI de login http:// ou https:// válido</string>
     <string name="shell_login_language_cd">Idioma: %1$s</string>
     <string name="shell_login_last_location">Última localização.</string>
@@ -1744,6 +1751,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_remove_profile">Remover</string>
     <string name="shell_login_reset_password">Reinicie a senha</string>
     <string name="shell_login_save_password_encrypted">Salvar senha (criptografada)</string>
+    <string name="shell_login_save_profile">Salvar perfil</string>
+    <string name="shell_login_save_profile_name_required">Digite um nome de residente antes de salvar um perfil.</string>
+    <string name="shell_login_save_profile_saved">Perfil salvo para %1$s em %2$s.</string>
     <string name="shell_login_saved_accounts">Contas salvas</string>
     <string name="shell_login_send_bug_report_cd">Enviar relatório de erro para o GitHub ou ver relatórios de falha salvos</string>
     <plurals name="shell_login_send_bug_report_saved">

@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -50,9 +53,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -84,6 +89,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ContainerTone
@@ -110,6 +116,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -764,7 +771,6 @@ internal fun LureCard(
             if (lure.text.isNotBlank()) {
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
-                    containerColor = cs.surfaceContainerHigh.copy(alpha = 0.75f),
                     border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1526,8 +1532,9 @@ internal fun GroupRosterPanel(
 
 /**
  * Bottom sheet for starting a new 1-to-1 IM directly from the Messages tab.
- * Reuses [buildResidentSuggestions] and [parseFallbackUuid] to search friends, nearby avatars,
- * and grid directory people while excluding the resident's own avatar.
+ * Presents dedicated `FRIENDS`, `NEARBY`, and `SEARCH` tabs with online status dots,
+ * distance-sorted meter pills, inline friendship controls (`FRIEND`, pending, `OFFERED`, `ADD`),
+ * and direct UUID fallback while excluding the resident's own avatar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1537,16 +1544,25 @@ internal fun ImComposeResidentSheet(
     onDismiss: () -> Unit,
     onSelectResident: (peerId: UUID, peerName: String) -> Unit,
 ) {
+    val context = LocalContext.current
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
+    val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
+
+    var selectedTab by remember { mutableStateOf(ImComposeTab.FRIENDS) }
     var searchQuery by remember { mutableStateOf("") }
+    var sendingFriendRequests by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
+
     val trimmedQuery = searchQuery.trim()
     val fallbackUuid = remember(trimmedQuery, selfId) {
         parseFallbackUuid(trimmedQuery)?.takeIf { it != selfId }
     }
+    val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
 
     LaunchedEffect(friends, nearby) {
         val unknownIds = buildList {
@@ -1564,51 +1580,94 @@ internal fun ImComposeResidentSheet(
         }
     }
 
-    LaunchedEffect(trimmedQuery, isConnected, fallbackUuid) {
-        if (isConnected && trimmedQuery.length >= 2 && fallbackUuid == null) {
+    LaunchedEffect(selectedTab, trimmedQuery, isConnected, fallbackUuid) {
+        if (selectedTab == ImComposeTab.SEARCH && isConnected && trimmedQuery.length >= 2 && fallbackUuid == null) {
             delay(250)
             host.session.searchPeople(trimmedQuery)
         }
     }
 
-    val directUuidSource = stringResource(R.string.chat_im_compose_uuid_source)
-    val residentSourceLabels = residentSuggestionSourceLabels()
-    val suggestions = remember(
+    val tabEntries = remember {
+        listOf(
+            SubViewEntry(
+                id = ImComposeTab.FRIENDS.id,
+                code = "01",
+                labelRes = R.string.chat_im_compose_tab_friends,
+                shortLabelRes = R.string.chat_im_compose_tab_friends,
+            ),
+            SubViewEntry(
+                id = ImComposeTab.NEARBY.id,
+                code = "02",
+                labelRes = R.string.chat_im_compose_tab_nearby,
+                shortLabelRes = R.string.chat_im_compose_tab_nearby,
+            ),
+            SubViewEntry(
+                id = ImComposeTab.SEARCH.id,
+                code = "03",
+                labelRes = R.string.chat_im_compose_tab_search,
+                shortLabelRes = R.string.chat_im_compose_tab_search,
+            ),
+        )
+    }
+
+    val rows = remember(
+        selectedTab,
         trimmedQuery,
-        gridSearch.people,
-        nearby,
         friends,
+        nearby,
+        gridSearch.people,
         knownNames,
         selfId,
         fallbackUuid,
-        directUuidSource,
-        residentSourceLabels,
+        context,
     ) {
-        val merged = buildResidentSuggestions(
-            query = trimmedQuery,
-            directoryPeople = gridSearch.people,
-            nearbyAvatars = nearby,
-            friends = friends,
-            knownNames = knownNames,
-            selfId = selfId,
-            sourceLabels = residentSourceLabels,
-        )
-        if (fallbackUuid != null && merged.none { it.agentId == fallbackUuid }) {
-            val resolvedName = resolveResidentDisplayName(knownNames[fallbackUuid], null)
+        val baseRows = when (selectedTab) {
+            ImComposeTab.FRIENDS -> buildImComposeFriends(
+                query = trimmedQuery,
+                friends = friends,
+                knownNames = knownNames,
+                selfId = selfId,
+                context = context,
+            )
+
+            ImComposeTab.NEARBY -> buildImComposeNearby(
+                query = trimmedQuery,
+                nearbyAvatars = nearby,
+                friends = friends,
+                knownNames = knownNames,
+                selfId = selfId,
+                context = context,
+            )
+
+            ImComposeTab.SEARCH -> buildImComposeSearchResults(
+                query = trimmedQuery,
+                directoryPeople = gridSearch.people,
+                friends = friends,
+                selfId = selfId,
+                context = context,
+            )
+        }
+        if (fallbackUuid != null && baseRows.none { it.agentId == fallbackUuid }) {
+            val resolvedName = resolveResidentDisplayName(knownNames[fallbackUuid], null, context)
             listOf(
-                ResidentSuggestion(
+                ImComposeResidentItem(
                     agentId = fallbackUuid,
                     name = resolvedName,
-                    source = directUuidSource,
+                    isFriend = fallbackUuid in friendIds,
+                    isDirectUuid = true,
                 ),
-            ) + merged
+            ) + baseRows
         } else {
-            merged
+            baseRows
         }
     }
 
+    val disconnectedAddMessage = stringResource(R.string.chat_im_compose_disconnected_add_friend)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -1623,15 +1682,41 @@ internal fun ImComposeResidentSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
-                .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                .padding(horizontal = density.sectionSpacing)
+                .padding(bottom = density.controlHorizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(listSpacing),
         ) {
+            ThemedSegmentedSubViewBar(
+                entries = tabEntries,
+                selectedId = selectedTab.id,
+                onSelect = { selectedId ->
+                    ImComposeTab.entries.firstOrNull { it.id == selectedId }?.let { nextTab ->
+                        selectedTab = nextTab
+                        statusMessage = null
+                    }
+                },
+                scrollable = false,
+                rowTestTag = "im_compose_tab_bar",
+                testTagProvider = { entry -> "im_compose_tab_${entry.id}" },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            val searchPlaceholderRes = when (selectedTab) {
+                ImComposeTab.FRIENDS,
+                ImComposeTab.NEARBY,
+                -> R.string.chat_im_compose_filter_placeholder
+
+                ImComposeTab.SEARCH -> R.string.chat_im_compose_search_people_placeholder
+            }
+
             ThemedTextField(
                 value = searchQuery,
-                onValueChange = { searchQuery = it },
+                onValueChange = {
+                    searchQuery = it
+                    statusMessage = null
+                },
                 placeholder = {
-                    Text(stringResource(R.string.chat_im_compose_search_placeholder))
+                    Text(stringResource(searchPlaceholderRes))
                 },
                 leadingIcon = {
                     Icon(LinkpointIcons.Action.Search, contentDescription = null)
@@ -1639,7 +1724,10 @@ internal fun ImComposeResidentSheet(
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         ThemedIconButton(
-                            onClick = { searchQuery = "" },
+                            onClick = {
+                                searchQuery = ""
+                                statusMessage = null
+                            },
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(
@@ -1656,20 +1744,47 @@ internal fun ImComposeResidentSheet(
                     .testTag("im_compose_search_input"),
             )
 
-            if (suggestions.isEmpty()) {
-                Text(
-                    text = stringResource(
+            statusMessage?.let { feedback ->
+                ThemedInlineStatusBanner(
+                    message = feedback,
+                    tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("im_compose_status_message"),
+                )
+            }
+
+            if (rows.isEmpty()) {
+                val emptyText = when (selectedTab) {
+                    ImComposeTab.FRIENDS -> stringResource(
                         if (trimmedQuery.isEmpty()) {
-                            R.string.chat_im_compose_empty_initial
+                            R.string.chat_im_compose_empty_friends
                         } else {
-                            R.string.chat_im_compose_empty
+                            R.string.chat_im_compose_empty_friends_filtered
                         },
-                    ),
+                    )
+
+                    ImComposeTab.NEARBY -> stringResource(
+                        if (trimmedQuery.isEmpty()) {
+                            R.string.chat_im_compose_empty_nearby
+                        } else {
+                            R.string.chat_im_compose_empty_nearby_filtered
+                        },
+                    )
+
+                    ImComposeTab.SEARCH -> when {
+                        trimmedQuery.length < 2 -> stringResource(R.string.chat_im_compose_empty_search_prompt)
+                        gridSearch.searching -> stringResource(R.string.chat_im_compose_searching)
+                        else -> stringResource(R.string.chat_im_compose_empty_search_no_results)
+                    }
+                }
+                Text(
+                    text = emptyText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = LocalLinkpointDensity.current.cardPadding)
+                        .padding(vertical = density.cardPadding)
                         .testTag("im_compose_empty_state"),
                 )
             } else {
@@ -1679,46 +1794,314 @@ internal fun ImComposeResidentSheet(
                         .weight(1f, fill = false)
                         .heightIn(max = 360.dp)
                         .testTag("im_compose_resident_list"),
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
-                    items(suggestions, key = { it.agentId }) { suggestion ->
-                        ThemedClickableSurface(
-                            onClick = {
-                                onSelectResident(suggestion.agentId, suggestion.name)
+                    items(rows.indices.toList(), key = { idx -> rows[idx].agentId }) { index ->
+                        val item = rows[index]
+                        val relationship = resolvePeopleSearchRelationship(
+                            agentId = item.agentId,
+                            selfId = selfId,
+                            friendIds = friendIds,
+                            outgoingFriendRequests = outgoingFriendRequests,
+                        )
+                        val friendActionState = when {
+                            item.isDirectUuid -> ImComposeFriendActionState.NONE
+
+                            selectedTab == ImComposeTab.SEARCH -> resolveImComposeFriendActionState(
+                                relationship = relationship,
+                                isSending = item.agentId in sendingFriendRequests,
+                                showFriendBadge = true,
+                            )
+
+                            selectedTab == ImComposeTab.NEARBY -> resolveImComposeFriendActionState(
+                                relationship = relationship,
+                                isSending = item.agentId in sendingFriendRequests,
+                                showFriendBadge = false,
+                            )
+
+                            else -> ImComposeFriendActionState.NONE
+                        }
+                        ImComposeResidentCard(
+                            item = item,
+                            tab = selectedTab,
+                            friendActionState = friendActionState,
+                            highlightImAction = index == 0 && (item.online == true || selectedTab == ImComposeTab.FRIENDS),
+                            onOpenIm = { onSelectResident(item.agentId, item.name) },
+                            onAddFriend = {
+                                if (!isConnected) {
+                                    statusMessage = disconnectedAddMessage
+                                    statusIsError = true
+                                } else if (item.agentId != selfId && item.agentId !in sendingFriendRequests) {
+                                    statusMessage = null
+                                    sendingFriendRequests = sendingFriendRequests + item.agentId
+                                    try {
+                                        val dispatched = runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedAddMessage,
+                                            onDisconnected = {
+                                                statusMessage = it
+                                                statusIsError = true
+                                            },
+                                        ) {
+                                            host.session.sendFriendRequest(item.agentId)
+                                        }
+                                        if (dispatched) {
+                                            statusMessage = context.getString(
+                                                R.string.group_member_friend_request_sent,
+                                                LocaleFormatters.isolateBidi(item.name),
+                                            )
+                                            statusIsError = false
+                                        }
+                                    } finally {
+                                        sendingFriendRequests = sendingFriendRequests - item.agentId
+                                    }
+                                }
                             },
-                            color = Color.Transparent,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImComposeResidentCard(
+    item: ImComposeResidentItem,
+    tab: ImComposeTab,
+    friendActionState: ImComposeFriendActionState,
+    highlightImAction: Boolean,
+    onOpenIm: () -> Unit,
+    onAddFriend: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val distanceLabel = remember(item.distanceMeters) {
+        formatImComposeDistancePill(item.distanceMeters)
+    }
+    val subtitle = when {
+        item.isDirectUuid -> stringResource(R.string.chat_im_compose_uuid_source)
+
+        tab == ImComposeTab.FRIENDS -> when (item.online) {
+            true -> stringResource(R.string.chat_im_compose_meta_friend_online)
+            false -> stringResource(R.string.chat_im_compose_meta_friend_offline)
+            null -> stringResource(R.string.social_people_badge_friend)
+        }
+
+        tab == ImComposeTab.NEARBY -> if (item.isFriend) {
+            stringResource(R.string.chat_im_compose_meta_friend_nearby)
+        } else {
+            stringResource(R.string.chat_im_compose_meta_nearby_resident)
+        }
+
+        else -> when (item.online) {
+            true -> stringResource(R.string.presence_status_online)
+            false -> stringResource(R.string.presence_status_offline)
+            null -> stringResource(R.string.social_people_status_unknown)
+        }
+    }
+    val showStatusDot = !item.isDirectUuid && (tab == ImComposeTab.FRIENDS || item.online != null)
+    val isOnline = item.online == true
+    val showMonogram = item.isFriend || tab == ImComposeTab.FRIENDS
+    val monogram = remember(item.name) { residentMonogramInitials(item.name) }
+    val imActionLabel = stringResource(R.string.social_profile_action_im)
+    val imActionCd = stringResource(R.string.chat_im_compose_action_im_cd, item.name)
+    val addActionLabel = stringResource(R.string.chat_im_compose_action_add)
+    val addActionCd = stringResource(R.string.chat_im_compose_action_add_cd, item.name)
+    val pendingLabel = stringResource(R.string.chat_im_compose_action_pending)
+    val pendingCd = stringResource(R.string.chat_im_compose_action_pending_cd, item.name)
+    val offeredLabel = stringResource(R.string.chat_im_compose_action_offered)
+    val friendBadgeLabel = stringResource(R.string.chat_im_compose_action_friend)
+
+    ThemedClickableSurface(
+        onClick = onOpenIm,
+        shape = look.cardShape,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("im_compose_resident_row_${item.agentId}"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier.size(40.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(cs.surfaceContainerHigh)
+                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (showMonogram) {
+                        Text(
+                            text = monogram,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isOnline) cs.onSurface else cs.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = LinkpointIcons.Avatar.Profile,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                if (showStatusDot) {
+                    val dotCd = stringResource(
+                        if (isOnline) R.string.presence_status_online else R.string.presence_status_offline,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(11.dp)
+                            .clip(CircleShape)
+                            .background(if (isOnline) lp.ok else cs.outline)
+                            .border(2.dp, cs.surfaceContainerLow, CircleShape)
+                            .semantics { contentDescription = dotCd }
+                            .testTag(
+                                if (isOnline) {
+                                    "im_compose_online_dot_${item.agentId}"
+                                } else {
+                                    "im_compose_offline_dot_${item.agentId}"
+                                },
+                            ),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (distanceLabel != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(look.badgeShape)
+                            .background(cs.surfaceContainer)
+                            .border(1.dp, cs.outlineVariant, look.badgeShape)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("im_compose_distance_pill_${item.agentId}"),
+                    ) {
+                        Text(
+                            text = distanceLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                when (friendActionState) {
+                    ImComposeFriendActionState.FRIEND -> {
+                        ThemedStatusBadge(
+                            label = friendBadgeLabel,
+                            tone = StatusBadgeTone.POSITIVE,
+                            stateDescriptionText = friendBadgeLabel,
+                            modifier = Modifier.testTag("im_compose_friend_badge_${item.agentId}"),
+                        )
+                    }
+
+                    ImComposeFriendActionState.PENDING -> {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("im_compose_resident_row_${suggestion.agentId}"),
+                                .clip(look.badgeShape)
+                                .background(cs.surfaceContainerHigh)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .semantics { contentDescription = pendingCd }
+                                .testTag("im_compose_pending_badge_${item.agentId}"),
                         ) {
-                            SafeListItem(
-                                containerColor = Color.Transparent,
-                                leadingContent = {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Avatar.Profile,
-                                        contentDescription = null,
-                                        tint = cs.primary,
-                                    )
-                                },
-                                headlineContent = {
-                                    Text(
-                                        text = suggestion.name,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = suggestion.source,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
+                            Text(
+                                text = pendingLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
                             )
                         }
-                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     }
+
+                    ImComposeFriendActionState.OFFERED -> {
+                        ThemedStatusBadge(
+                            label = offeredLabel,
+                            tone = StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = offeredLabel,
+                            modifier = Modifier.testTag("im_compose_offered_badge_${item.agentId}"),
+                        )
+                    }
+
+                    ImComposeFriendActionState.ADD -> {
+                        ThemedButton(
+                            onClick = onAddFriend,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = addActionCd }
+                                .testTag("im_compose_add_friend_button_${item.agentId}"),
+                        ) {
+                            Text(
+                                text = addActionLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+
+                    ImComposeFriendActionState.NONE -> Unit
+                }
+
+                ThemedButton(
+                    onClick = onOpenIm,
+                    variant = if (highlightImAction) {
+                        ThemedButtonVariant.PRIMARY
+                    } else {
+                        ThemedButtonVariant.OUTLINED
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = imActionCd }
+                        .testTag("im_compose_im_button_${item.agentId}"),
+                ) {
+                    Text(
+                        text = imActionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -1776,6 +2159,19 @@ internal fun ConferenceParticipantPickerSheet(
     var searchQuery by remember { mutableStateOf("") }
     var selectedMap by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
     val trimmedQuery = searchQuery.trim()
+    val eligibleSelection = remember(selectedMap, excludedIds) {
+        if (excludedIds.isEmpty()) {
+            selectedMap
+        } else {
+            selectedMap.filterKeys { it !in excludedIds }
+        }
+    }
+
+    LaunchedEffect(excludedIds) {
+        if (excludedIds.isNotEmpty() && selectedMap.keys.any { it in excludedIds }) {
+            selectedMap = selectedMap - excludedIds
+        }
+    }
 
     LaunchedEffect(friends, nearby) {
         val unknownIds = buildList {
@@ -1819,10 +2215,10 @@ internal fun ConferenceParticipantPickerSheet(
 
     fun toggleResident(id: UUID, name: String) {
         if (isSubmitting) return
-        selectedMap = if (id in selectedMap) {
-            selectedMap - id
-        } else {
-            selectedMap + (id to name)
+        if (id in selectedMap) {
+            selectedMap = selectedMap - id
+        } else if (id !in excludedIds) {
+            selectedMap = selectedMap + (id to name)
         }
     }
 
@@ -1840,15 +2236,15 @@ internal fun ConferenceParticipantPickerSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {
             ThemedButton(
-                onClick = { onConfirm(selectedMap.keys.toList()) },
-                enabled = selectedMap.isNotEmpty() && !isSubmitting,
+                onClick = { onConfirm(eligibleSelection.keys.toList()) },
+                enabled = eligibleSelection.isNotEmpty() && !isSubmitting,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("conference_picker_confirm_button"),
             ) {
                 Text(
-                    text = confirmLabel(selectedMap.size),
+                    text = confirmLabel(eligibleSelection.size),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1907,8 +2303,8 @@ internal fun ConferenceParticipantPickerSheet(
                     .testTag("conference_picker_search_input"),
             )
 
-            if (selectedMap.isNotEmpty()) {
-                val selectedEntries = selectedMap.entries.toList()
+            if (eligibleSelection.isNotEmpty()) {
+                val selectedEntries = eligibleSelection.entries.toList()
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1971,7 +2367,7 @@ internal fun ConferenceParticipantPickerSheet(
                         .testTag("conference_picker_list"),
                 ) {
                     items(suggestions, key = { it.agentId }) { suggestion ->
-                        val isSelected = suggestion.agentId in selectedMap
+                        val isSelected = suggestion.agentId in eligibleSelection
                         ThemedClickableSurface(
                             onClick = { toggleResident(suggestion.agentId, suggestion.name) },
                             color = Color.Transparent,

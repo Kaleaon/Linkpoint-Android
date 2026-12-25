@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -443,21 +442,6 @@ internal fun resolveTextOnlyPackRailBaseWidth(packGeometry: LpPackGeometry): Dp 
         SHELL_TEXT_RAIL_MAX_BASE_WIDTH,
     )
 }
-
-/**
- * Resolves the adaptive wide navigation rail width for [packGeometry], honoring both the pack's
- * geometry contract and font-scale / viewport caps via [rememberAdaptiveRailWidth].
- */
-@Composable
-internal fun rememberPackRailWidth(
-    packGeometry: LpPackGeometry,
-    maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
-    maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
-): Dp = rememberAdaptiveRailWidth(
-    baseWidth = resolvePackRailBaseWidth(packGeometry),
-    maxWidth = maxWidth,
-    maxViewportFraction = maxViewportFraction,
-)
 
 /**
  * Resolves shell chrome elevation from [shadowPolicy], [cardElevation], [surfaceTreatment],
@@ -1411,38 +1395,6 @@ internal fun formatCyberpunkRailTelemetryAccessibility(
 }
 
 /**
- * Composable wrapper around [formatCyberpunkRailTelemetryAccessibility] using localized string
- * resources so [CyberpunkRailTelemetryStrip] recomposes automatically on locale changes.
- */
-@Composable
-internal fun formatCyberpunkRailTelemetryContentDescription(
-    telemetry: ShellTelemetrySummary?,
-): String {
-    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
-    val isConnected = connectionState == ConnectionState.CONNECTED
-    val unavailable = stringResource(R.string.shell_cyberpunk_telemetry_unavailable)
-    val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
-    val spokenFps = if (fpsValue != null) {
-        stringResource(R.string.shell_cyberpunk_telemetry_fps_value, fpsValue)
-    } else {
-        unavailable
-    }
-    val statusToken = resolveCyberpunkRailTelemetryStatusToken(telemetry)
-    val statusRes = resolveCyberpunkRailTelemetryStatusRes(statusToken)
-    val spokenStatus = if (statusRes != null) stringResource(statusRes) else statusToken
-    val spokenRegion = telemetry?.regionName
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() && it != "—" && isConnected }
-        ?: unavailable
-    return stringResource(
-        R.string.shell_cyberpunk_telemetry_summary_cd,
-        spokenFps,
-        spokenStatus,
-        spokenRegion,
-    )
-}
-
-/**
  * Observes lightweight, distinct-filtered HUD telemetry (integer FPS, coarse sim/connection
  * status, and region name) only when [enabled] is true so high-frequency render stats never
  * trigger unnecessary recompositions on non-Cyberpunk shells or narrow viewports.
@@ -1773,6 +1725,41 @@ internal fun Modifier.compactTabFullLabelSemantics(
 }
 
 /**
+ * Returns true when [destination]'s [NavDestination.railLabelRes] is an abbreviated or symbolic
+ * form of [NavDestination.labelRes] (such as `Inv`, `Muted`, or `L$`) that needs the full
+ * localized name attached for TalkBack, as opposed to longer or distinct rail labels such as
+ * `3D World` or `Friends`.
+ */
+internal fun hasAbbreviatedRailLabel(destination: NavDestination): Boolean = when (destination) {
+    NavDestination.INVENTORY,
+    NavDestination.MUTE_LIST,
+    NavDestination.TRANSACTIONS,
+    -> destination.railLabelRes != destination.labelRes
+
+    else -> false
+}
+
+/**
+ * Preserves the full localized destination name ([NavDestination.labelRes]) in TalkBack semantics
+ * whenever a navigation rail tab displays an abbreviated [NavDestination.railLabelRes], while
+ * leaving non-abbreviated rail labels (`3D World`, `Friends`) and child badge semantics intact.
+ */
+@Composable
+internal fun Modifier.railTabFullLabelSemantics(
+    destination: NavDestination,
+): Modifier {
+    if (!hasAbbreviatedRailLabel(destination)) {
+        return this
+    }
+    val railLabel = stringResource(destination.railLabelRes)
+    val fullLabel = stringResource(destination.labelRes)
+    if (railLabel.equals(fullLabel, ignoreCase = true)) {
+        return this
+    }
+    return semantics { contentDescription = fullLabel }
+}
+
+/**
  * Resolves a [NavDestination]'s localized label from `strings_shell.xml` and applies [casing].
  *
  * Non-scrollable narrow compact bars (`< 400.dp`, or `< 480.dp` for monospace/Terminal bars)
@@ -1852,8 +1839,40 @@ internal fun ShellTabBadge(
     }
 }
 
+private val SHELL_TAB_BADGE_MIN_HEIGHT: Dp = 16.dp
+private val SHELL_TAB_BADGE_BASE_TOP_CLEARANCE: Dp = 5.dp
+private val SHELL_TAB_BADGE_END_CLEARANCE: Dp = 8.dp
+
+/**
+ * Reserved clearance inside [ShellBadgedTabIcon] so [ShellTabBadge] stays within the icon container
+ * and clipped [ShellTabSurface] boundaries without relying on unguarded negative offsets.
+ */
+@Immutable
+internal data class ShellTabBadgeClearance(
+    val top: Dp,
+    val end: Dp,
+)
+
+/**
+ * Computes reserved top and end clearance for [ShellTabBadge], scaling top clearance with effective
+ * [fontScale] as the badge grows taller than its `16.dp` minimum height.
+ */
+internal fun resolveShellTabBadgeClearance(
+    fontScale: Float = 1f,
+): ShellTabBadgeClearance {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val badgeHeightGrowth = (SHELL_TAB_BADGE_MIN_HEIGHT * (safeFontScale - 1f)).coerceAtLeast(0.dp)
+    return ShellTabBadgeClearance(
+        top = SHELL_TAB_BADGE_BASE_TOP_CLEARANCE + badgeHeightGrowth * 0.5f,
+        end = SHELL_TAB_BADGE_END_CLEARANCE,
+    )
+}
+
 /**
  * Renders a primary navigation tab icon with an optional top-end [ShellTabBadge] overlay.
+ *
+ * When [badgeCount] is positive, top and end clearance is reserved inside the container so the
+ * badge remains inside clipped [ShellTabSurface] boundaries across default and enlarged font scales.
  */
 @Composable
 internal fun ShellBadgedTabIcon(
@@ -1864,6 +1883,12 @@ internal fun ShellBadgedTabIcon(
     iconSize: Dp = 20.dp,
     active: Boolean = false,
 ) {
+    val showBadge = badgeCount > 0
+    val clearance = if (showBadge) {
+        resolveShellTabBadgeClearance(currentEffectiveFontScale())
+    } else {
+        null
+    }
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
@@ -1872,16 +1897,22 @@ internal fun ShellBadgedTabIcon(
             imageVector = destination.icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(iconSize),
+            modifier = Modifier
+                .then(
+                    if (clearance != null) {
+                        Modifier.padding(top = clearance.top, end = clearance.end)
+                    } else {
+                        Modifier
+                    },
+                )
+                .size(iconSize),
         )
-        if (badgeCount > 0) {
+        if (showBadge) {
             ShellTabBadge(
                 count = badgeCount,
                 destination = destination,
                 active = active,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 8.dp, y = (-5).dp),
+                modifier = Modifier.align(Alignment.TopEnd),
             )
         }
     }
@@ -2475,6 +2506,7 @@ private fun resolveRailScrollContentPadding(
 internal fun DecoratedScrollableShellRail(
     color: Color,
     modifier: Modifier = Modifier,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     railModifier: Modifier = Modifier,
     baseWidth: Dp? = null,
     packGeometry: LpPackGeometry? = null,
@@ -2508,7 +2540,7 @@ internal fun DecoratedScrollableShellRail(
 ) {
     DecoratedChromeSurface(
         color = color,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = contentColor,
         shape = shape,
         border = border,
         tonalElevation = tonalElevation,
@@ -3008,24 +3040,19 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
 internal val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
 
 /**
- * Shared rail-header action section for wide compact-height viewports (`state.isWide &&
- * state.isCompactHeight`) where the top header bar is omitted and global header actions
- * (Balance, Notifications, Theme & Layout, My Profile, Log Out) fold into the start rail.
- *
- * When [topContent] is provided, it renders centered above the overflow trigger inside a single
- * semantic heading [Column] so narrow slim rails (such as LCARS `76.dp`) give badges the full
- * rail width while keeping the `48.dp` overflow touch target intact.
+ * Shared overflow action button (`>= 48.dp` touch target) exposing all five global header actions
+ * (Balance, Notifications, Theme & Layout, My Profile, Log Out) plus the logout confirmation dialog
+ * whenever a shell omits its top header bar (either merged into a start rail or collapsed into a
+ * compact bottom bar).
  */
 @Composable
-internal fun ShellCompactRailHeaderSection(
+internal fun ShellCompactHeaderOverflowMenu(
     state: ShellChromeState,
     modifier: Modifier = Modifier,
-    headerTestTag: String = "shell_compact_rail_header",
     triggerTestTag: String = "shell_rail_header_actions_button",
     menuTestTag: String = "shell_rail_header_actions_menu",
-    leadingContent: (@Composable RowScope.() -> Unit)? = null,
-    topContent: (@Composable ColumnScope.() -> Unit)? = null,
-    topContentSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    iconTint: Color = LocalContentColor.current,
+    triggerMinSize: Dp = 48.dp,
 ) {
     val unreadCount by state.host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
@@ -3035,7 +3062,7 @@ internal fun ShellCompactRailHeaderSection(
     } else {
         stringResource(R.string.shell_notification_center_notifications)
     }
-    val railHeaderActions = listOf(
+    val headerActions = listOf(
         OverflowMenuAction(
             label = state.balance,
             icon = LinkpointIcons.System.Wallet,
@@ -3074,57 +3101,15 @@ internal fun ShellCompactRailHeaderSection(
         ),
     )
 
-    if (topContent != null) {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .linkpointHeading()
-                .testTag(headerTestTag),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(topContentSpacing),
-        ) {
-            topContent()
-            if (leadingContent != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    leadingContent()
-                    ThemedOverflowActionMenu(
-                        actions = railHeaderActions,
-                        contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                        triggerTestTag = triggerTestTag,
-                        menuTestTag = menuTestTag,
-                    )
-                }
-            } else {
-                ThemedOverflowActionMenu(
-                    actions = railHeaderActions,
-                    contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                    triggerTestTag = triggerTestTag,
-                    menuTestTag = menuTestTag,
-                )
-            }
-        }
-    } else {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .linkpointHeading()
-                .testTag(headerTestTag),
-            horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            leadingContent?.invoke(this)
-            ThemedOverflowActionMenu(
-                actions = railHeaderActions,
-                contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                triggerTestTag = triggerTestTag,
-                menuTestTag = menuTestTag,
-            )
-        }
-    }
+    ThemedOverflowActionMenu(
+        actions = headerActions,
+        modifier = modifier,
+        contentDescription = stringResource(R.string.inventory_preview_more_actions),
+        iconTint = iconTint,
+        triggerTestTag = triggerTestTag,
+        menuTestTag = menuTestTag,
+        triggerMinSize = triggerMinSize,
+    )
 
     if (showLogoutConfirm) {
         ConfirmDestructiveDialog(
@@ -3142,8 +3127,79 @@ internal fun ShellCompactRailHeaderSection(
 }
 
 /**
+ * Shared rail-header action section for viewports where the top header bar is omitted and global
+ * header actions (Balance, Notifications, Theme & Layout, My Profile, Log Out) fold into the start
+ * rail.
+ *
+ * When [topContent] is provided, it renders centered above the overflow trigger inside a single
+ * semantic heading [Column] so narrow slim rails (such as LCARS `76.dp`) give badges the full
+ * rail width while keeping the `48.dp` overflow touch target intact.
+ */
+@Composable
+internal fun ShellCompactRailHeaderSection(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+    headerTestTag: String = "shell_compact_rail_header",
+    triggerTestTag: String = "shell_rail_header_actions_button",
+    menuTestTag: String = "shell_rail_header_actions_menu",
+    leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    topContent: (@Composable ColumnScope.() -> Unit)? = null,
+    topContentSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+) {
+    if (topContent != null) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(topContentSpacing),
+        ) {
+            topContent()
+            if (leadingContent != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    leadingContent()
+                    ShellCompactHeaderOverflowMenu(
+                        state = state,
+                        triggerTestTag = triggerTestTag,
+                        menuTestTag = menuTestTag,
+                    )
+                }
+            } else {
+                ShellCompactHeaderOverflowMenu(
+                    state = state,
+                    triggerTestTag = triggerTestTag,
+                    menuTestTag = menuTestTag,
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leadingContent?.invoke(this)
+            ShellCompactHeaderOverflowMenu(
+                state = state,
+                triggerTestTag = triggerTestTag,
+                menuTestTag = menuTestTag,
+            )
+        }
+    }
+}
+
+/**
  * Preserves [ErrorRecoveryBanner] at the top of the shell body whenever the top bar is omitted
- * because header actions were merged into the start rail.
+ * (whether header actions were merged into the start rail or collapsed into the compact bottom
+ * bar).
  */
 @Composable
 internal fun ShellCompactMergedHeaderContent(
