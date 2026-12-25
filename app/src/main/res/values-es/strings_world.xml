@@ -1596,7 +1596,7 @@
     <string name="world_build_default_perms_category_gestures">Gestos</string>
     <string name="world_build_default_perms_category_notecards">Tarjetas de notas</string>
     <string name="world_build_default_perms_category_objects">Objetos</string>
-    <string name="world_build_default_perms_category_scripts">Scripts</string>
+    <string name="world_build_default_perms_category_scripts">Scripts de programación</string>
     <string name="world_build_default_perms_category_uploads">Archivos subidos</string>
     <string name="world_build_default_perms_category_wearables">Elementos vestibles</string>
     <string name="world_build_default_perms_chip">Permisos predeterminados</string>

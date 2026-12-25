@@ -1538,7 +1538,7 @@
     <string name="world_build_default_perms_category_notecards">Notizkarten</string>
     <string name="world_build_default_perms_category_objects">Objekte</string>
     <string name="world_build_default_perms_category_scripts">Skripte</string>
-    <string name="world_build_default_perms_category_uploads">Uploads</string>
+    <string name="world_build_default_perms_category_uploads">Hochgeladene Dateien</string>
     <string name="world_build_default_perms_category_wearables">Tragbare Elemente</string>
     <string name="world_build_default_perms_chip">Standardberechtigungen</string>
     <string name="world_build_default_perms_copy">Kopieren</string>
