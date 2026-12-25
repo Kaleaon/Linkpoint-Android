@@ -566,6 +566,8 @@ data class ResolvedDensityTokens(
     val cardPadding: Dp,
     val sectionSpacing: Dp,
     val minTouchTarget: Dp = MIN_TOUCH_TARGET,
+    val hudChipHorizontalPadding: Dp = 6.dp,
+    val hudChipIconGap: Dp = 4.dp,
 ) {
     val itemSpacing: Dp
         get() = compactSpacing
@@ -1799,6 +1801,8 @@ object LookResolver {
             cardPadding = 8.dp,
             sectionSpacing = 12.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
+            hudChipHorizontalPadding = 5.dp,
+            hudChipIconGap = 3.dp,
         )
 
         DensityProfile.STANDARD -> ResolvedDensityTokens(
@@ -1816,6 +1820,8 @@ object LookResolver {
             cardPadding = 12.dp,
             sectionSpacing = 16.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
+            hudChipHorizontalPadding = 6.dp,
+            hudChipIconGap = 4.dp,
         )
 
         DensityProfile.COMFORTABLE -> ResolvedDensityTokens(
@@ -1833,6 +1839,8 @@ object LookResolver {
             cardPadding = 16.dp,
             sectionSpacing = 20.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
+            hudChipHorizontalPadding = 7.dp,
+            hudChipIconGap = 5.dp,
         )
     }
 

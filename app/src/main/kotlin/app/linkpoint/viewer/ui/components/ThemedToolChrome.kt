@@ -4008,12 +4008,12 @@ fun ThemedHudChip(
                 )
                 .then(topPivotBarModifier)
                 .padding(
-                    horizontal = densityTokens.menuItemHorizontalPadding,
+                    horizontal = densityTokens.hudChipHorizontalPadding,
                     vertical = densityTokens.menuItemVerticalPadding,
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(
-                (densityTokens.listSpacing * 0.6f).coerceAtLeast(4.dp),
+                densityTokens.hudChipIconGap,
                 Alignment.CenterHorizontally,
             ),
         ) {

@@ -49,6 +49,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -134,10 +135,12 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             complexityXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
-        val singleRowTopEssentials = maxWidth < 360.dp ||
+        val effectiveFontScale = currentEffectiveFontScale()
+        val densityProfile = LocalLinkpointDensity.current.densityProfile
+        val singleRowTopEssentials = maxWidth <= 360.dp ||
             maxHeight < 520.dp ||
-            currentEffectiveFontScale() > 1.3f ||
-            (maxWidth < 420.dp && currentEffectiveFontScale() >= 1.75f)
+            effectiveFontScale >= 1.2f ||
+            (!isTabletViewport && densityProfile == DensityProfile.COMFORTABLE)
         val chipsContent: @Composable () -> Unit = {
             if (!isTabletViewport && audioSettings.masterMuted) {
                 AudioMuteHudChip(
@@ -584,7 +587,12 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             topHudHeightPx = topEndHudHeightPx
                         }
                     }
-                    val topEssentialsTopPadPx = with(density) { (8.dp + extraHudPadTop).roundToPx() }
+                    val topEssentialsInsets = resolveTopEssentialsContainerInsets(
+                        densityTokens = LocalLinkpointDensity.current,
+                        extraHudPadH = extraHudPadH,
+                        extraHudPadTop = extraHudPadTop,
+                    )
+                    val topEssentialsTopPadPx = with(density) { topEssentialsInsets.topPadding.roundToPx() }
                     WorldHud2dClusterSlot(
                         boxScope = boxScope,
                         metrics = metrics,
@@ -595,7 +603,11 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             topEssentialsHeightPx = measuredHeightPx
                             topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else measuredHeightPx, topEndHudHeightPx)
                         },
-                        defaultModeModifier = Modifier.padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH, top = LocalLinkpointDensity.current.menuItemVerticalPadding + extraHudPadTop, end = topStartEndPadding),
+                        defaultModeModifier = Modifier.padding(
+                            start = topEssentialsInsets.startPadding,
+                            top = topEssentialsInsets.topPadding,
+                            end = topStartEndPadding,
+                        ),
                     ) {
                         if (hudVisibility.showTopEssentialsBar) {
                             WorldHudTopEssentialsChips(metrics = metrics)

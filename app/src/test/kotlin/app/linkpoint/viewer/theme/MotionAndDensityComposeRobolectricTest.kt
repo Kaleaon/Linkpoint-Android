@@ -286,6 +286,7 @@ class MotionAndDensityComposeRobolectricTest {
                         label = "HUD",
                         onClick = {},
                         selected = true,
+                        trailingContent = { Box(Modifier.size(24.dp)) },
                         modifier = Modifier.testTag("themed_hud_chip"),
                     )
                     ThemedHudChip(
@@ -350,7 +351,10 @@ class MotionAndDensityComposeRobolectricTest {
         )
         assertTrue("Standard FilterChip width > compact", standardFilterChip.width > compactFilterChip.width)
         assertTrue("Standard AssistChip width > compact", standardAssistChip.width > compactAssistChip.width)
-        assertTrue("Standard HudChip width > compact", standardHudChip.width > compactHudChip.width)
+        assertTrue(
+            "Standard HudChip width (${standardHudChip.width}) > compact (${compactHudChip.width})",
+            standardHudChip.width > compactHudChip.width,
+        )
 
         // Switch to COMFORTABLE
         activePack = LayoutPacks.DEFAULT.copy(key = "density_test_comfortable", densityProfile = DensityProfile.COMFORTABLE)
