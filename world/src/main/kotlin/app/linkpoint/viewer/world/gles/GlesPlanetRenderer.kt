@@ -145,7 +145,19 @@ internal class GlesSurfaceScaleState {
     var fixedSizeApplied: Boolean = false
         private set
 
-    fun onSurfaceChanged(width: Int, height: Int) {
+    fun onLayoutSizeChanged(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        nativeWidth = width
+        nativeHeight = height
+    }
+
+    fun onSurfaceChanged(width: Int, height: Int, layoutWidth: Int = 0, layoutHeight: Int = 0) {
+        // SurfaceHolder callbacks describe buffer dimensions, including delayed echoes of
+        // earlier governor sizes. Prefer the SurfaceView's independent layout dimensions.
+        if (layoutWidth > 0 && layoutHeight > 0) {
+            onLayoutSizeChanged(layoutWidth, layoutHeight)
+            return
+        }
         val clampedW = width.coerceAtLeast(1)
         val clampedH = height.coerceAtLeast(1)
         if (!fixedSizeApplied || clampedW != appliedFixedWidth || clampedH != appliedFixedHeight) {
@@ -154,11 +166,18 @@ internal class GlesSurfaceScaleState {
         }
     }
 
+    /** Actual buffer scale, not a requested size awaiting surfaceChanged. */
+    fun observedScale(bufferWidth: Int, bufferHeight: Int): Float {
+        if (nativeWidth <= 0 || nativeHeight <= 0 || bufferWidth <= 0 || bufferHeight <= 0) return 1.0f
+        return minOf(bufferWidth.toFloat() / nativeWidth, bufferHeight.toFloat() / nativeHeight).coerceIn(0.50f, 1.0f)
+    }
+
     fun resolveAction(
         deviceTier: DeviceTier,
         batterySaverEnabled: Boolean,
         pictureInPictureMode: Boolean,
         thermalTier: ThermalHeadroomTier,
+        governorMaxScale: Float = 1.0f,
     ): GlesSurfaceScaleAction {
         if (nativeWidth <= 0 || nativeHeight <= 0) return GlesSurfaceScaleAction.NO_OP
         val scale = resolveGlesSurfaceScale(
@@ -166,6 +185,7 @@ internal class GlesSurfaceScaleState {
             batterySaverEnabled = batterySaverEnabled,
             pictureInPictureMode = pictureInPictureMode,
             thermalTier = thermalTier,
+            governorMaxScale = governorMaxScale,
         )
         if (scale >= 0.999f) {
             if (!fixedSizeApplied) return GlesSurfaceScaleAction.NO_OP
