@@ -749,7 +749,7 @@ fun attachmentPointLabelUiText(pointId: Int): UiText {
 fun attachmentPointLabel(context: Context?, pointId: Int): String = if (context != null) {
     attachmentPointLabelUiText(pointId).asString(context)
 } else {
-    AttachmentPoints.ALL.firstOrNull { it.first == pointId }?.second ?: "Point $pointId"
+    AttachmentPoints.ALL.firstOrNull { it.first == pointId }?.second ?: pointId.toString()
 }
 
 /**

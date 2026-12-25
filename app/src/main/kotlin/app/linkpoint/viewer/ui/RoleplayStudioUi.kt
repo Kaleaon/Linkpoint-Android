@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.DiceRollSpec
 import app.linkpoint.core.chat.DiceRoller
 import app.linkpoint.core.chat.OocBracketStyle
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersonaChatRange
@@ -179,6 +180,7 @@ internal fun RoleplayChatStrip(
                                 fontWeight = if (!oocMode) FontWeight.Bold else FontWeight.Medium,
                                 color = if (!oocMode) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Box(
@@ -202,6 +204,7 @@ internal fun RoleplayChatStrip(
                                 fontWeight = if (oocMode) FontWeight.Bold else FontWeight.Medium,
                                 color = if (oocMode) cs.onSecondaryContainer else cs.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -230,7 +233,7 @@ internal fun RoleplayChatStrip(
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Box(
                             modifier = Modifier
@@ -280,6 +283,7 @@ internal fun RoleplayChatStrip(
                                 fontWeight = FontWeight.SemiBold,
                                 color = diceColors.content,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -337,6 +341,7 @@ internal fun RoleplayChatStrip(
                             placeholder = { Text(stringResource(R.string.roleplay_dice_expression_hint)) },
                             singleLine = true,
                             isError = diceError != null,
+                            errorMessage = diceError,
                             modifier = Modifier
                                 .weight(1f)
                                 .worldTextInputFocus(host.worldInput)
@@ -410,7 +415,7 @@ internal fun PersonaStudioSheet(
         } else {
             inventory.folders.values
                 .filter { it.parentId == myOutfitsId }
-                .sortedBy { it.name.lowercase() }
+                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
         }
     }
 
@@ -421,6 +426,7 @@ internal fun PersonaStudioSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.roleplay_persona_studio_title),
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("persona_studio_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -521,7 +527,9 @@ internal fun PersonaStudioSheet(
                     )
                 } else if (personas.isEmpty()) {
                     Box(
-                        modifier = listModifier.padding(vertical = 24.dp),
+                        modifier = listModifier.padding(
+                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                        ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
@@ -903,8 +911,7 @@ private fun PersonaEditorForm(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing, Alignment.End),
         ) {
             ThemedButton(
