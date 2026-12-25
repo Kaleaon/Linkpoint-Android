@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -60,7 +59,7 @@ import java.util.UUID
  * destination folder and move selected clutter items (and optional copyable spent boxes) to Trash
  * in a single reversible batch.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PostUnpackTriageSheet(
     host: ViewerHost,
@@ -482,6 +481,7 @@ private fun NoCopyBadge(
             style = MaterialTheme.typography.labelSmall,
             color = warningColors.content,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = 2.dp),
         )
     }

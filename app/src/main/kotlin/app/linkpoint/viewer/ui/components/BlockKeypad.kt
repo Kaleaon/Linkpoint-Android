@@ -90,6 +90,49 @@ internal fun mapBlockKeypadHardwareKey(key: Key): BlockKeypadHardwareKey? = when
     else -> null
 }
 
+internal fun dispatchBlockKeypadHardwareKey(
+    key: Key,
+    type: KeyEventType,
+    allowDecimal: Boolean,
+    canConfirm: () -> Boolean,
+    onDigit: (Int) -> Unit,
+    onBackspace: () -> Unit,
+    onDecimal: () -> Unit,
+    onConfirm: () -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit = {},
+): Boolean {
+    if (type != KeyEventType.KeyDown) return false
+    return when (val action = mapBlockKeypadHardwareKey(key)) {
+        is BlockKeypadHardwareKey.Digit -> {
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+            onDigit(action.value)
+            true
+        }
+
+        BlockKeypadHardwareKey.Backspace -> {
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+            onBackspace()
+            true
+        }
+
+        BlockKeypadHardwareKey.Decimal -> {
+            if (!allowDecimal) return false
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+            onDecimal()
+            true
+        }
+
+        BlockKeypadHardwareKey.Confirm -> {
+            if (!canConfirm()) return false
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+            onConfirm()
+            true
+        }
+
+        null -> false
+    }
+}
+
 private fun Modifier.blockKeypadHardwareKeys(
     allowDecimal: Boolean,
     canConfirm: () -> Boolean,
@@ -97,33 +140,19 @@ private fun Modifier.blockKeypadHardwareKeys(
     onBackspace: () -> Unit,
     onDecimal: () -> Unit,
     onConfirm: () -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit = {},
 ): Modifier = onPreviewKeyEvent { keyEvent ->
-    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-    when (val action = mapBlockKeypadHardwareKey(keyEvent.key)) {
-        is BlockKeypadHardwareKey.Digit -> {
-            onDigit(action.value)
-            true
-        }
-
-        BlockKeypadHardwareKey.Backspace -> {
-            onBackspace()
-            true
-        }
-
-        BlockKeypadHardwareKey.Decimal -> {
-            if (!allowDecimal) return@onPreviewKeyEvent false
-            onDecimal()
-            true
-        }
-
-        BlockKeypadHardwareKey.Confirm -> {
-            if (!canConfirm()) return@onPreviewKeyEvent false
-            onConfirm()
-            true
-        }
-
-        null -> false
-    }
+    dispatchBlockKeypadHardwareKey(
+        key = keyEvent.key,
+        type = keyEvent.type,
+        allowDecimal = allowDecimal,
+        canConfirm = canConfirm,
+        onDigit = onDigit,
+        onBackspace = onBackspace,
+        onDecimal = onDecimal,
+        onConfirm = onConfirm,
+        performUiAudio = performUiAudio,
+    )
 }
 
 enum class BlockKeypadUnitPosition {
@@ -395,8 +424,8 @@ object BlockKeypadLogic {
 }
 
 /**
- * General-purpose touch-friendly numeric keypad modal supporting configurable titles, optional
- * system codes, prefix/suffix units (such as `L$`), min/max bounds validation or clamping,
+ * General-purpose touch-friendly numeric keypad modal supporting configurable titles,
+ * prefix/suffix units (such as `L$`), min/max bounds validation or clamping,
  * quick presets, and a 3x4 numeric digit matrix.
  */
 @Composable
@@ -406,7 +435,6 @@ fun BlockKeypadDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    systemCode: String? = null,
     unit: String = "L$",
     unitPosition: BlockKeypadUnitPosition = BlockKeypadUnitPosition.PREFIX,
     minValue: Int = 0,
@@ -422,9 +450,9 @@ fun BlockKeypadDialog(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val monoFont = look.monoFontFamily
     val locale = Locale.getDefault()
     val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val performUiAudio = rememberUiAudioPerformer()
 
     var draft by rememberSaveable(title, initialValue) {
         mutableStateOf(initialValue?.takeIf { it >= 0 }?.toString().orEmpty())
@@ -505,6 +533,7 @@ fun BlockKeypadDialog(
                     )
                 },
                 onConfirm = confirmDraft,
+                performUiAudio = performUiAudio,
             ),
         softKeyLeft = SoftKeyAction(
             label = stringResource(R.string.teleport_keypad_clear),
@@ -557,18 +586,6 @@ fun BlockKeypadDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(bodySpacing),
         ) {
-            if (!systemCode.isNullOrBlank()) {
-                Text(
-                    text = systemCode,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = monoFont,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = cs.primary,
-                    modifier = Modifier.testTag("block_keypad_system_code"),
-                )
-            }
-
             BlockKeypadReadoutWell(
                 displayValue = BlockKeypadLogic.formatNumericDisplay(draft, locale),
                 unit = unit,
@@ -578,7 +595,7 @@ fun BlockKeypadDialog(
                 compact = keypadActive,
             )
 
-            if (presets.isNotEmpty()) {
+            if (presets.isNotEmpty() && !(keypadActive && showOnScreenKeypad)) {
                 BlockKeypadPresetRow(
                     presets = presets,
                     activeDraft = draft,
@@ -731,6 +748,7 @@ fun BlockKeypadDialog(
         null
     }
 
+    val performUiAudio = rememberUiAudioPerformer()
     val bodySpacing = if (keypadActive) density.listSpacing.coerceAtMost(4.dp) else density.listSpacing
     val actionButtonPadding = if (keypadActive) {
         PaddingValues(horizontal = 12.dp, vertical = 8.dp)
@@ -753,6 +771,7 @@ fun BlockKeypadDialog(
                 onBackspace = { updateActiveDraft(BlockKeypadLogic.backspace(activeDraft())) },
                 onDecimal = {},
                 onConfirm = confirmCoordinates,
+                performUiAudio = performUiAudio,
             ),
         softKeyLeft = SoftKeyAction(
             label = stringResource(R.string.block_keypad_next_axis),

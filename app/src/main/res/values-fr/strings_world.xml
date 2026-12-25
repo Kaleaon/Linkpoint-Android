@@ -438,9 +438,9 @@
     <string name="hud_layout_edit_2d_nudge_left">Déplacer %1$s d\'une case vers la gauche</string>
     <string name="hud_layout_edit_2d_nudge_right">Déplacer %1$s d\'une case vers la droite</string>
     <string name="hud_layout_edit_2d_nudge_up">Déplacer %1$s d\'une case vers le haut</string>
-    <string name="hud_layout_edit_2d_reset_button">Réinitialiser la disposition</string>
+    <string name="hud_layout_edit_2d_reset_button">Réinitialiser les positions (%1$s)</string>
     <string name="hud_layout_edit_2d_reset_cluster">Réinitialiser %1$s à sa position par défaut</string>
-    <string name="hud_layout_edit_2d_reset_undo">Positions des groupes HUD 2D réinitialisées par défaut</string>
+    <string name="hud_layout_edit_2d_reset_undo">Positions HUD 2D (%1$s) réinitialisées par défaut</string>
     <string name="hud_layout_global_scale_label">Échelle globale des HUD</string>
     <string name="hud_layout_global_scale_summary">S\'applique à toutes les superpositions HUD portées en plus du zoom par pincement propre à chaque HUD.</string>
     <string name="hud_layout_one_handed_label">Arc du pouce à une main</string>
@@ -448,6 +448,8 @@
     <string name="hud_layout_one_handed_off">Désactivé</string>
     <string name="hud_layout_one_handed_right">Pouce droit</string>
     <string name="hud_layout_one_handed_summary">Ancrer déplacement, actions, outils et bannières dans un coin inférieur en mode portrait</string>
+    <string name="hud_layout_orientation_landscape">Paysage</string>
+    <string name="hud_layout_orientation_portrait">Portrait</string>
     <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
     <string name="hud_layout_padding_custom_badge">Personnalisé</string>
     <string name="hud_layout_padding_horizontal_label">Marge horizontale</string>
@@ -459,9 +461,9 @@
     <string name="hud_layout_padding_top_label">Marge supérieure</string>
     <string name="hud_layout_panel_subtitle">Échelle %1$d%% · Marge H %2$d%% · Ht %3$d%% · Bs %4$d%%</string>
     <string name="hud_layout_panel_summary">Redimensionnez globalement les HUD portés et ajustez les marges des bords de la vue pour éviter les encoches, bords incurvés et commandes inférieures.</string>
-    <string name="hud_layout_preview_cd">Aperçu de la disposition des superpositions HUD affichant une échelle de %1$d%% et des marges horizontale %2$d%%, supérieure %3$d%% et inférieure %4$d%%</string>
-    <string name="hud_layout_reset_button">Réinitialiser la disposition HUD</string>
-    <string name="hud_layout_reset_undo">Disposition du HUD réinitialisée par défaut</string>
+    <string name="hud_layout_preview_cd">Aperçu de la disposition des superpositions HUD (%1$s, %2$d/6 visibles) affichant une échelle de %3$d%% et des marges horizontale %4$d%%, supérieure %5$d%% et inférieure %6$d%%</string>
+    <string name="hud_layout_reset_button">Réinitialiser toutes les échelles, marges et positions</string>
+    <string name="hud_layout_reset_undo">Toutes les échelles, marges et positions portrait et paysage du HUD réinitialisées par défaut</string>
     <string name="hud_layout_section_title">Superpositions HUD et marges</string>
     <string name="hud_visibility_action_cluster_summary">Commandes de vol, caméra et HUD porté</string>
     <string name="hud_visibility_action_cluster_title">Groupe d\'actions</string>
@@ -476,7 +478,7 @@
     <string name="hud_visibility_performance_summary">Statistiques de rendu, moniteur FPS et indicateur de latence</string>
     <string name="hud_visibility_performance_title">Superpositions de performances</string>
     <string name="hud_visibility_section_title">Visibilité du HUD 2D</string>
-    <string name="hud_visibility_show_all_button">Tout afficher</string>
+    <string name="hud_visibility_show_all_button">Afficher le HUD principal</string>
     <string name="hud_visibility_top_bar_summary">Boutons audio, voix, réglages rapides et outils</string>
     <string name="hud_visibility_top_bar_title">Barre supérieure essentielle</string>
     <string name="land_watchdog_action_calendar">Calendrier</string>
@@ -1476,6 +1478,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Cette parcelle ne vous autorise pas à créer des objets ici.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnectez-vous à une région avant de rezzer un plan studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Ce plan studio ne contient aucun prim à rezzer.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">L’envergure du linkset (%1$.1f m) dépasse le maximum autorisé (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Le nombre de prims du linkset (%1$d) dépasse le maximum autorisé (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">En attente de votre position dans la région avant de créer l\'objet.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">En attente des informations de la parcelle active du simulateur.</string>
@@ -1551,7 +1554,11 @@
     <string name="world_build_rez_studio_plan_error_open_file">Impossible d\'ouvrir le fichier sélectionné.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Le fichier de plan Studio dépasse la limite de %1$d Mo.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Le rez du prim « %1$s » a été bloqué par la session du viewer.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Le rez s’est arrêté avant tout envoi ou prim : %1$d données d’assets intégrés référencés sont manquantes. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">Le rez s’est arrêté avant tout envoi ou prim : %1$d fichier de données d’asset intégré référencé est manquant. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</item>
+        <item quantity="many">Le rez s’est arrêté avant tout envoi ou prim : %1$d fichiers de données d’assets intégrés référencés sont manquants. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</item>
+        <item quantity="other">Le rez s’est arrêté avant tout envoi ou prim : %1$d fichiers de données d’assets intégrés référencés sont manquants. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Délai dépassé en attendant ObjectUpdate du simulateur pour « %1$s ».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Échec du rez (%2$s). %1$d prim a déjà été rezzé dans le monde.</item>
@@ -1677,7 +1684,6 @@
     <string name="world_build_studio_alpha_mode_mask">Masquage alpha</string>
     <string name="world_build_studio_alpha_mode_none">Aucun</string>
     <string name="world_build_studio_apply_shape_parameters">Appliquer les paramètres de forme</string>
-    <string name="world_build_studio_apply_texture_color">Appliquer la texture et la couleur</string>
     <string name="world_build_studio_apply_texture_material">Appliquer texture et matériau</string>
     <string name="world_build_studio_apply_transform">Appliquer Transformer</string>
     <string name="world_build_studio_base_material_load_failed">Échec du chargement de la ressource de matériau de base.</string>
@@ -1872,7 +1878,14 @@
     <string name="world_build_studio_grid_units_label">Unités (m)</string>
     <string name="world_build_studio_grid_units_range_error">Entrez une valeur entre 0,01 et 5,0</string>
     <string name="world_build_studio_hide_uuid">Cacher UUID</string>
+    <string name="world_build_studio_hole_size_x">Taille du trou X</string>
+    <string name="world_build_studio_hole_size_y">Taille du trou Y</string>
     <string name="world_build_studio_hollow">Creux</string>
+    <string name="world_build_studio_hollow_shape">Forme du creux</string>
+    <string name="world_build_studio_hollow_shape_circle">Cercle</string>
+    <string name="world_build_studio_hollow_shape_default">Par défaut</string>
+    <string name="world_build_studio_hollow_shape_square">Carré</string>
+    <string name="world_build_studio_hollow_shape_triangle">Triangle</string>
     <string name="world_build_studio_inspect">Inspecter</string>
     <string name="world_build_studio_invalid_number_error">Nombre non valide</string>
     <string name="world_build_studio_invalid_uuid_error">Entrez un UUID valide de 36 caractères ou choisissez parmi l\'inventaire.</string>
@@ -2089,9 +2102,11 @@
     <string name="world_build_studio_prev_part">Partie précédente</string>
     <string name="world_build_studio_price_l">Prix (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Sculpté</string>
     <string name="world_build_studio_profile_cut_begin">Début coupe de profil</string>
     <string name="world_build_studio_profile_cut_end">Fin coupe de profil</string>
     <string name="world_build_studio_quick_permissions">Autorisations rapides</string>
+    <string name="world_build_studio_radius_offset">Décalage du rayon</string>
     <string name="world_build_studio_read">Lire</string>
     <string name="world_build_studio_region_pos_section">Position région (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Position région %1$s, %2$s, %3$s</string>
@@ -2099,6 +2114,7 @@
     <string name="world_build_studio_remove_from_object_title">Supprimer de l\'objet ?</string>
     <string name="world_build_studio_repeat_u">Répéter U</string>
     <string name="world_build_studio_repeat_v">Répéter V</string>
+    <string name="world_build_studio_revolutions">Tours</string>
     <string name="world_build_studio_rgb_channels">R %1$d  V %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Tour X</string>
     <string name="world_build_studio_rot_y">Roulement Y</string>
@@ -2184,6 +2200,18 @@
         <item quantity="many">%1$d scripts arrêtés dans %2$s</item>
         <item quantity="other">%1$d scripts arrêtés dans %2$s</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Appliquer les paramètres de sculpture</string>
+    <string name="world_build_studio_sculpt_invert">Inverser</string>
+    <string name="world_build_studio_sculpt_map_label">Texture de sculpture</string>
+    <string name="world_build_studio_sculpt_map_pick">Choisir une texture</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Choisir une texture de sculpture</string>
+    <string name="world_build_studio_sculpt_mirror">Miroir</string>
+    <string name="world_build_studio_sculpt_status_updated">Mise à jour des paramètres de sculpture envoyée</string>
+    <string name="world_build_studio_sculpt_stitching">Type de raccordement</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Cylindre</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Plan</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Sphère</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Tore</string>
     <string name="world_build_studio_select_movable_only_label">Sélectionner uniquement les objets déplaçables</string>
     <string name="world_build_studio_select_movable_only_summary">Ignorer les objets verrouillés ou non déplaçables</string>
     <string name="world_build_studio_select_owned_only_label">Sélectionner uniquement mes objets</string>
@@ -2195,6 +2223,7 @@
         <item quantity="other">Prims %1$d sélectionnés · Racine #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Ensemble de ventes</string>
+    <string name="world_build_studio_shape_mesh_read_only">La géométrie des objets maillés importés est en lecture seule et ne peut pas être modifiée ici.</string>
     <string name="world_build_studio_shininess">Brillance</string>
     <string name="world_build_studio_shininess_high">Élevée</string>
     <string name="world_build_studio_shininess_low">Faible</string>
@@ -2215,6 +2244,7 @@
     <string name="world_build_studio_size_x">Taille X</string>
     <string name="world_build_studio_size_y">Taille Y</string>
     <string name="world_build_studio_size_z">Taille Z</string>
+    <string name="world_build_studio_skew">Inclinaison</string>
     <string name="world_build_studio_specular_color">Couleur spéculaire</string>
     <string name="world_build_studio_specular_map">Carte spéculaire</string>
     <string name="world_build_studio_specular_uv">UV spéculaire</string>
@@ -2372,7 +2402,6 @@
     <string name="world_command_palette_category_routines">Routines</string>
     <string name="world_command_palette_category_settings">Paramètres</string>
     <string name="world_command_palette_category_social">Social</string>
-    <string name="world_command_palette_chip_cd">Ouvrir la palette de commandes</string>
     <string name="world_command_palette_chip_label">Commandes</string>
     <string name="world_command_palette_clear_cd">Effacer la recherche</string>
     <string name="world_command_palette_confirm_title">Confirmation requise : %1$s</string>
@@ -2381,8 +2410,14 @@
     <string name="world_command_palette_kill_switch_banner">L\'arrêt d\'urgence est activé. Toute exécution de commande est désactivée jusqu\'à sa réactivation dans le Centre de contrôle des agents.</string>
     <string name="world_command_palette_listening">Écoute… prononcez une commande</string>
     <string name="world_command_palette_listening_muted_voice">Écoute… voix spatiale temporairement coupée</string>
-    <string name="world_command_palette_matches_announcement">%1$d résultats. Meilleur résultat : %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d résultat. Meilleur résultat : %2$s</item>
+        <item quantity="many">%1$d résultats. Meilleur résultat : %2$s</item>
+        <item quantity="other">%1$d résultats. Meilleur résultat : %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Aucune commande correspondante</string>
+    <string name="world_command_palette_routine_busy">Une autre routine est déjà en cours. Arrêtez-la ou attendez qu\'elle se termine.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s est déjà en cours. Arrêtez-la ou attendez qu\'elle se termine.</string>
     <string name="world_command_palette_routine_started">Routine lancée : %1$s</string>
     <string name="world_command_palette_run">Exécuter</string>
     <string name="world_command_palette_run_cd">Exécuter %1$s</string>
@@ -2393,6 +2428,8 @@
     <string name="world_command_palette_section_recent">Récentes</string>
     <string name="world_command_palette_shortcut_triggered">Ouvert : %1$s</string>
     <string name="world_command_palette_title">Palette de commandes</string>
+    <string name="world_command_palette_tool_failed">Échec de l\'exécution de %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Échec de l\'exécution de %1$s : %2$s</string>
     <string name="world_command_palette_undo">Annuler</string>
     <string name="world_command_palette_undone">Environnement et paramètres précédents restaurés.</string>
     <string name="world_command_palette_voice_cd">Commande vocale</string>
@@ -2989,11 +3026,15 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Profondeur maximale de #include (%1$d) dépassée lors de l\'inclusion de \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Nombre maximal total d\'expansions #include (%1$d) dépassé lors de l\'inclusion de \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Nombre maximal d\'expansions de macro (%1$d) dépassé lors de l\'expansion de %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">La taille du script prétraité (%1$d octets) dépasse la limite de téléversement de %2$d octets (64 Kio)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">La taille du script prétraité (%1$d octet) dépasse la limite de téléversement de %2$d octets (64 Kio)</item>
+        <item quantity="many">La taille du script prétraité (%1$d octets) dépasse la limite de téléversement de %2$d octets (64 Kio)</item>
+        <item quantity="other">La taille du script prétraité (%1$d octets) dépasse la limite de téléversement de %2$d octets (64 Kio)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Étiquette default: en double dans switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">\'{\' attendu après switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Bloc switch non terminé (\'}\' manquant)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expression switch(...) non terminée</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expression switch(…) non terminée</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">#elif inattendu sans #if correspondant</string>
     <string name="world_lsl_preproc_diag_unexpected_else">#else inattendu sans #if correspondant</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">#endif inattendu sans #if correspondant</string>
@@ -3524,7 +3565,17 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Type de ressource non pris en charge pour .oxp</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Exportation arrêtée : %1$s dépasse la limite de %2$d Mo par ressource de cet appareil.</string>
     <string name="world_oxp_backup_export_button">Exporter .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">%1$d ressources et %2$d éléments de contenu n\'ont pas pu être téléchargés.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">%1$d ressource n’a pas pu être téléchargée</item>
+        <item quantity="many">%1$d ressources n’ont pas pu être téléchargées</item>
+        <item quantity="other">%1$d ressources n’ont pas pu être téléchargées</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">%1$d élément de contenu n’a pas pu être téléchargé</item>
+        <item quantity="many">%1$d éléments de contenu n’ont pas pu être téléchargés</item>
+        <item quantity="other">%1$d éléments de contenu n’ont pas pu être téléchargés</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s ; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Échec de l\'exportation (%1$d sur %2$d ressources téléchargées) : %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Inclure les scripts, notes, sons et animations autorisés</string>
     <string name="world_oxp_backup_include_contents_title">Inclure le contenu de l\'objet</string>

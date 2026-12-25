@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -120,6 +121,7 @@ internal fun WearableTextureThumbnail(
     loadingTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val validId =
         textureId?.takeUnless {
             AvatarTextureSlots.isUnsetTexture(it) || it == Messages.NULL_UUID ||
@@ -175,7 +177,7 @@ internal fun WearableTextureThumbnail(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(cs.surface.copy(alpha = 0.65f))
+                    .background(cs.hudOverlaySurface(look))
                     .let { base -> if (loadingTestTag != null) base.testTag(loadingTestTag) else base },
             ) {
                 CrystalLoader(

@@ -19,7 +19,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1228,7 +1227,6 @@ private fun PbrParamSliderRow(
  * dominant palette swatches, toggling front/rear camera and torch, and degrades gracefully when
  * camera permission is denied or camera hardware is unavailable.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CameraColorEyedropperDialog(
     hasCameraHardware: Boolean,

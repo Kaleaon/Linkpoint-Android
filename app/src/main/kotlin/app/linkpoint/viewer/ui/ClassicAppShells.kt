@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.FrutigerAeroGlossWeights
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -59,12 +59,13 @@ import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
-import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossWeights
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -957,6 +958,52 @@ internal fun resolveFrutigerAeroChromeBase(
     glassEnabled: Boolean,
 ): Color = color.copy(alpha = if (glassEnabled) glassAlpha else 1f)
 
+@Immutable
+internal data class FrutigerAeroStartOrbColors(
+    val orbCoreColor: Color,
+    val orbGlowColor: Color,
+    val orbHighlight: Color,
+    val glossWeights: FrutigerAeroGlossWeights,
+    val iconTint: Color,
+)
+
+/**
+ * Resolves the Frutiger Aero Start orb core color, luminance-clamped gloss weights, and
+ * WCAG 2.2 AA icon tint against both the unglossed base and worst-case peak-glossed surface.
+ */
+internal fun resolveFrutigerAeroStartOrbColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    selected: Boolean,
+    glassEnabled: Boolean,
+): FrutigerAeroStartOrbColors {
+    val orbCoreColor = resolveFrutigerAeroChromeBase(
+        color = if (selected) colorScheme.primary else colorScheme.primaryContainer,
+        glassAlpha = if (selected) 0.96f else 0.90f,
+        glassEnabled = glassEnabled,
+    )
+    val orbGlowColor = if (selected) colorScheme.primary else colorScheme.tertiary
+    val glossWeights = resolveFrutigerAeroGlossWeights(
+        base = orbCoreColor,
+        accent = orbGlowColor,
+        glassEnabled = glassEnabled,
+    )
+    val iconTint = ColorContrast.bestOnGlossedColor(
+        base = glossWeights.effectiveBase,
+        highlight = specularHighlight,
+        preferred = if (selected) colorScheme.onPrimary else colorScheme.onPrimaryContainer,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return FrutigerAeroStartOrbColors(
+        orbCoreColor = orbCoreColor,
+        orbGlowColor = orbGlowColor,
+        orbHighlight = specularHighlight,
+        glossWeights = glossWeights,
+        iconTint = iconTint,
+    )
+}
+
 @Composable
 internal fun FrutigerAeroStartOrb(
     selected: Boolean,
@@ -971,15 +1018,12 @@ internal fun FrutigerAeroStartOrb(
     val orbShape = LocalLinkpointLook.current.badgeShape
     val interactionSource = remember { MutableInteractionSource() }
     val startMenuCd = stringResource(R.string.shell_classic_start_menu)
-    val orbCoreColor = resolveFrutigerAeroChromeBase(
-        color = if (selected) cs.primary else cs.primaryContainer,
-        glassAlpha = if (selected) 0.96f else 0.90f,
+    val orbColors = resolveFrutigerAeroStartOrbColors(
+        colorScheme = cs,
+        specularHighlight = lp.specularHighlight,
+        selected = selected,
         glassEnabled = glassEnabled,
     )
-    val orbGlowColor = if (selected) cs.primary else cs.tertiary
-    val orbRimColor = resolveFrutigerAeroOuterRimColor(orbCoreColor, cs.primary)
-    val orbHighlight = lp.specularHighlight
-    val iconTint = if (selected) cs.onPrimary else cs.onPrimaryContainer
     val iconSize = if (size < 40.dp) 16.dp else 18.dp
 
     Box(
@@ -1011,8 +1055,8 @@ internal fun FrutigerAeroStartOrb(
                     drawCircle(
                         brush = Brush.radialGradient(
                             colorStops = arrayOf(
-                                0.0f to orbGlowColor.copy(alpha = haloAlpha),
-                                0.72f to orbGlowColor.copy(alpha = haloAlpha * 0.45f),
+                                0.0f to orbColors.orbGlowColor.copy(alpha = haloAlpha),
+                                0.72f to orbColors.orbGlowColor.copy(alpha = haloAlpha * 0.45f),
                                 1.0f to Color.Transparent,
                             ),
                             center = center,
@@ -1022,30 +1066,14 @@ internal fun FrutigerAeroStartOrb(
                         center = center,
                     )
                 }
-                drawCircle(
-                    color = orbCoreColor,
-                    radius = orbRadius,
+                drawFrutigerAeroOrbGloss(
                     center = center,
-                )
-                drawCircle(
-                    brush = Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to orbHighlight.copy(alpha = if (selected) 0.56f else 0.44f),
-                            0.48f to orbHighlight.copy(alpha = 0.10f),
-                            0.52f to Color.Transparent,
-                            1.0f to orbGlowColor.copy(alpha = if (selected) 0.28f else 0.16f),
-                        ),
-                        startY = center.y - orbRadius,
-                        endY = center.y + orbRadius,
-                    ),
                     radius = orbRadius,
-                    center = center,
-                )
-                drawCircle(
-                    color = orbRimColor,
-                    radius = orbRadius,
-                    center = center,
-                    style = Stroke(width = rimWidth.toPx()),
+                    base = orbColors.orbCoreColor,
+                    accent = orbColors.orbGlowColor,
+                    highlight = orbColors.orbHighlight,
+                    glassEnabled = glassEnabled,
+                    borderWidthPx = rimWidth.toPx(),
                 )
             }
             .testTag("aero_start_orb_button"),
@@ -1054,7 +1082,7 @@ internal fun FrutigerAeroStartOrb(
         Icon(
             imageVector = LinkpointIcons.Nav.TilesGrid,
             contentDescription = null,
-            tint = iconTint,
+            tint = orbColors.iconTint,
             modifier = Modifier.size(iconSize),
         )
     }
@@ -1545,7 +1573,7 @@ internal fun FrutigerAeroShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .safeBottomBarPadding()
-                        .padding(horizontal = panelGap, vertical = 2.dp)
+                        .padding(horizontal = panelGap, vertical = 1.dp)
                         .heightIn(min = dockBarHeight)
                         .shadow(chromeElevation, railContainerShape)
                         .clip(railContainerShape)
@@ -1565,7 +1593,7 @@ internal fun FrutigerAeroShell(
                         // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = 2.dp,
+                            vertical = 1.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
@@ -1713,6 +1741,12 @@ internal fun PspXmbShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val activeHaloShape = RoundedCornerShape(layout.cornerLarge)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railBaseGap = panelGap.coerceIn(6.dp, 12.dp)
+    val railBudget = resolveCompactDockRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
 
     Box(
         modifier = Modifier
@@ -1727,6 +1761,7 @@ internal fun PspXmbShell(
             if (compactPolicy.useStartRail) {
                 DecoratedScrollableShellRail(
                     color = cs.surfaceContainerLow,
+                    contentColor = chromeColors.primaryForeground,
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
                     border = chromeBorder,
                     tonalElevation = chromeElevation,
@@ -1740,10 +1775,13 @@ internal fun PspXmbShell(
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    baseGap = panelGap.coerceIn(6.dp, 12.dp),
+                    baseGap = railBaseGap,
                     baseItemHeight = 71.dp,
+                    baseHeaderHeight = railBudget.baseHeaderHeight,
                     primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    minHeaderHeight = railBudget.minHeaderHeight,
                     secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    extraFixedHeight = railBudget.extraFixedHeight,
                 ) {
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
@@ -2193,6 +2231,7 @@ internal fun MacAquaShell(
                             .padding(vertical = if (isCompressed) 2.dp else 5.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}")
                         if (isCompressed) {
+                            val badgeCount = state.badgeCount(dest)
                             Row(
                                 modifier = itemModifier,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2209,7 +2248,7 @@ internal fun MacAquaShell(
                                 }
                                 ShellBadgedTabIcon(
                                     destination = dest,
-                                    badgeCount = state.badgeCount(dest),
+                                    badgeCount = 0,
                                     tint = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
@@ -2224,6 +2263,13 @@ internal fun MacAquaShell(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
+                                if (badgeCount > 0) {
+                                    ShellTabBadge(
+                                        count = badgeCount,
+                                        destination = dest,
+                                        active = active,
+                                    )
+                                }
                             }
                         } else {
                             Column(
@@ -2322,6 +2368,7 @@ internal fun MacAquaShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
+                            overflowFadeColor = cs.surfaceContainerHigh,
                             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
