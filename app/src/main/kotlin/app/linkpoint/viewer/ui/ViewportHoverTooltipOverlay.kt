@@ -357,13 +357,3 @@ internal fun resolveMinimapResidentCalloutChrome(
         look.panelBorder ?: look.borderStroke(color = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f))
     },
 )
-
-@Composable
-internal fun rememberMinimapResidentCalloutChrome(): MinimapResidentCalloutChrome {
-    val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
-    val look = LocalLinkpointLook.current
-    return remember(layout, look, cs) {
-        resolveMinimapResidentCalloutChrome(layout = layout, look = look, colorScheme = cs)
-    }
-}

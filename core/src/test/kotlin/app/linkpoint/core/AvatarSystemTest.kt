@@ -479,6 +479,52 @@ class AvatarSystemTest {
         assertEquals(6, AvatarTextureSlots.LOWER_BODYPAINT)
         assertEquals(18, AvatarTextureSlots.SKIRT)
 
+        // Remaining official ETextureIndex values (shoes/socks/jacket/
+        // gloves/undershirt/underpants, alpha, tattoo, universal) and
+        // NUM_INDICES: symbolic-only use would let two constants swap
+        // values without any test noticing.
+        assertEquals(7, AvatarTextureSlots.LOWER_SHOES)
+        assertEquals(12, AvatarTextureSlots.LOWER_SOCKS)
+        assertEquals(13, AvatarTextureSlots.UPPER_JACKET)
+        assertEquals(14, AvatarTextureSlots.LOWER_JACKET)
+        assertEquals(15, AvatarTextureSlots.UPPER_GLOVES)
+        assertEquals(16, AvatarTextureSlots.UPPER_UNDERSHIRT)
+        assertEquals(17, AvatarTextureSlots.LOWER_UNDERPANTS)
+        assertEquals(21, AvatarTextureSlots.LOWER_ALPHA)
+        assertEquals(22, AvatarTextureSlots.UPPER_ALPHA)
+        assertEquals(23, AvatarTextureSlots.HEAD_ALPHA)
+        assertEquals(24, AvatarTextureSlots.EYES_ALPHA)
+        assertEquals(25, AvatarTextureSlots.HAIR_ALPHA)
+        assertEquals(26, AvatarTextureSlots.HEAD_TATTOO)
+        assertEquals(27, AvatarTextureSlots.UPPER_TATTOO)
+        assertEquals(28, AvatarTextureSlots.LOWER_TATTOO)
+        assertEquals(29, AvatarTextureSlots.HEAD_UNIVERSAL_TATTOO)
+        assertEquals(30, AvatarTextureSlots.UPPER_UNIVERSAL_TATTOO)
+        assertEquals(31, AvatarTextureSlots.LOWER_UNIVERSAL_TATTOO)
+        assertEquals(32, AvatarTextureSlots.SKIRT_UNIVERSAL_TATTOO)
+        assertEquals(33, AvatarTextureSlots.HAIR_UNIVERSAL_TATTOO)
+        assertEquals(34, AvatarTextureSlots.EYES_UNIVERSAL_TATTOO)
+        assertEquals(35, AvatarTextureSlots.LEFT_ARM_UNIVERSAL_TATTOO)
+        assertEquals(36, AvatarTextureSlots.LEFT_LEG_UNIVERSAL_TATTOO)
+        assertEquals(37, AvatarTextureSlots.AUX1_UNIVERSAL_TATTOO)
+        assertEquals(38, AvatarTextureSlots.AUX2_UNIVERSAL_TATTOO)
+        assertEquals(39, AvatarTextureSlots.AUX3_UNIVERSAL_TATTOO)
+        assertEquals(45, AvatarTextureSlots.NUM_INDICES)
+
+        // Official EBakedTextureIndex values 0..10 (AgentCachedTexture /
+        // AgentSetAppearance.WearableData), distinct from TE face slots.
+        assertEquals(0, AvatarTextureSlots.BAKED_HEAD)
+        assertEquals(1, AvatarTextureSlots.BAKED_UPPER)
+        assertEquals(2, AvatarTextureSlots.BAKED_LOWER)
+        assertEquals(3, AvatarTextureSlots.BAKED_EYES)
+        assertEquals(4, AvatarTextureSlots.BAKED_SKIRT)
+        assertEquals(5, AvatarTextureSlots.BAKED_HAIR)
+        assertEquals(6, AvatarTextureSlots.BAKED_LEFTARM)
+        assertEquals(7, AvatarTextureSlots.BAKED_LEFTLEG)
+        assertEquals(8, AvatarTextureSlots.BAKED_AUX1)
+        assertEquals(9, AvatarTextureSlots.BAKED_AUX2)
+        assertEquals(10, AvatarTextureSlots.BAKED_AUX3)
+
         // Verify AvatarAppearanceResolver resolves extended baked slots 19, 20, and 40..44.
         val avatarId = UUID.randomUUID()
         val extendedBomCases = listOf(
