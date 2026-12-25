@@ -552,6 +552,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 main_args = gradle_calls[0].split()
                 for expected in (
                     "spotlessCheck",
+                    ":build-logic:test",
                     ":core:test",
                     ":core:settingsTest",
                     ":core:compileBenchmarkTestKotlin",

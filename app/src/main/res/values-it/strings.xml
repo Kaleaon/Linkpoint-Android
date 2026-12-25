@@ -361,6 +361,7 @@
     <string name="core_notice_no_copy_permission">Impossibile copiare %1$s perché non è copiabile.</string>
     <string name="core_notice_no_modify_object">Non hai i permessi per modificare questo oggetto.</string>
     <string name="core_notice_no_modify_script">Non hai i permessi per modificare questo script.</string>
+    <string name="core_notice_no_transfer_object_drop">Impossibile aggiungere %1$s a un oggetto che non possiedi perché non è trasferibile.</string>
     <string name="core_notice_not_connected">Non connesso a un simulatore.</string>
     <string name="core_notice_outfit_folder_load_failed">Impossibile caricare la cartella dell\'outfit.</string>
     <string name="core_notice_outfit_op_in_progress">Un altro cambio di outfit è già in corso.</string>
@@ -1133,8 +1134,10 @@
         <item quantity="many">Sposta %1$d elementi</item>
         <item quantity="other">Sposta %1$d elementi</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copiati</string>
     <string name="inventory_bulk_past_deleted">Eliminati definitivamente</string>
     <string name="inventory_bulk_past_detached">Staccati</string>
+    <string name="inventory_bulk_past_linked">Collegati</string>
     <string name="inventory_bulk_past_moved">Spostati</string>
     <string name="inventory_bulk_past_permissions">Aggiornati</string>
     <string name="inventory_bulk_past_restored">Ripristinati</string>
@@ -1218,8 +1221,10 @@
         <item quantity="many">Condividi %1$d elementi</item>
         <item quantity="other">Condividi %1$d elementi</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copia</string>
     <string name="inventory_bulk_verb_deleting">Spostamento nel Cestino</string>
     <string name="inventory_bulk_verb_detaching">Distacco</string>
+    <string name="inventory_bulk_verb_linking">Collegamento</string>
     <string name="inventory_bulk_verb_moving">Spostamento</string>
     <string name="inventory_bulk_verb_permissions">Aggiornamento permessi</string>
     <string name="inventory_bulk_verb_purging">Eliminazione definitiva</string>

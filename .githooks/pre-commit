@@ -173,6 +173,7 @@ fi
 echo "[pre-commit] Running Kotlin style check (Spotless), design token parity, native texcomp, J2K & Vorbis tests, unit tests, instrumentation test compilation, AAR metadata, and Android Lint guardrails..."
 PRECOMMIT_GRADLE_TASKS=(
     spotlessCheck
+    :build-logic:test
     :core:test
     :core:settingsTest
     :core:compileBenchmarkTestKotlin

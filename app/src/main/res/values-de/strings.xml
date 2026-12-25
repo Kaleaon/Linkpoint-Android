@@ -352,6 +352,7 @@
     <string name="core_notice_no_copy_permission">%1$s kann nicht kopiert werden, da es nicht kopierbar ist.</string>
     <string name="core_notice_no_modify_object">Du hast keine Berechtigung, dieses Objekt zu ändern.</string>
     <string name="core_notice_no_modify_script">Du hast keine Berechtigung, dieses Skript zu ändern.</string>
+    <string name="core_notice_no_transfer_object_drop">%1$s kann keinem Objekt hinzugefügt werden, das dir nicht gehört, da es nicht übertragbar ist.</string>
     <string name="core_notice_not_connected">Nicht mit einem Simulator verbunden.</string>
     <string name="core_notice_outfit_folder_load_failed">Outfit-Ordner konnte nicht geladen werden.</string>
     <string name="core_notice_outfit_op_in_progress">Ein anderer Outfit-Wechsel läuft bereits.</string>
@@ -1104,8 +1105,10 @@
         <item quantity="one">%1$d-Element verschieben</item>
         <item quantity="other">%1$d-Elemente verschieben</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Kopiert</string>
     <string name="inventory_bulk_past_deleted">Dauerhaft gelöscht</string>
     <string name="inventory_bulk_past_detached">Abgeschieden</string>
+    <string name="inventory_bulk_past_linked">Verknüpft</string>
     <string name="inventory_bulk_past_moved">Bewegt</string>
     <string name="inventory_bulk_past_permissions">Aktualisiert</string>
     <string name="inventory_bulk_past_restored">Wiederhergestellt</string>
@@ -1180,8 +1183,10 @@
         <item quantity="one">Anteil %1$d-Position</item>
         <item quantity="other">Aktien %1$d-Positionen</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Kopieren</string>
     <string name="inventory_bulk_verb_deleting">Umzug nach Trash</string>
     <string name="inventory_bulk_verb_detaching">Lösen</string>
+    <string name="inventory_bulk_verb_linking">Verknüpfen</string>
     <string name="inventory_bulk_verb_moving">Umzug</string>
     <string name="inventory_bulk_verb_permissions">Berechtigungen werden aktualisiert</string>
     <string name="inventory_bulk_verb_purging">Wird dauerhaft gelöscht</string>

@@ -93,6 +93,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -108,6 +109,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
+import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
@@ -117,6 +119,7 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossBase
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
@@ -1064,10 +1067,22 @@ internal fun WorldRadialPieMenuContent(
 
         val look = LocalLinkpointLook.current
         val glassEnabled = LocalGlassEffectsEnabled.current
+        val isPipBoy = isPipBoyRadialPieLook(look)
         val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
         val useFrostedGlass = isFrostedSurface && glassEnabled
         val isGlossSurface = look.surfaceTreatment == SurfaceTreatment.GLOSS
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
+        val pipBoyTokens = remember(isPipBoy, cs, lp) {
+            if (isPipBoy) {
+                resolvePipBoyRuntimeContrastTokens(
+                    colorScheme = cs,
+                    isLight = lp.isLight,
+                    trackOutline = lp.trackFill,
+                )
+            } else {
+                null
+            }
+        }
         val stateTokens = rememberThemedControlStateTokens()
         val sliceColors = remember(cs, lp, look, glassEnabled, stateTokens) {
             resolveRadialPieSliceColors(
@@ -1087,6 +1102,15 @@ internal fun WorldRadialPieMenuContent(
         val disabledSliceColor = sliceColors.disabledFill
         val disabledSliceStroke = sliceColors.disabledStroke
         val disabledSliceText = sliceColors.disabledText
+        val sliceStrokeWidthPx = with(density) { 1.dp.toPx() }
+        val sliceStroke = remember(sliceStrokeWidthPx) { Stroke(width = sliceStrokeWidthPx) }
+        val pipBoyReticleHaloStroke = remember(sliceStrokeWidthPx) {
+            Stroke(width = sliceStrokeWidthPx * 3.0f)
+        }
+        val pipBoyReticleRimStroke = remember(sliceStrokeWidthPx) {
+            Stroke(width = sliceStrokeWidthPx * 1.25f)
+        }
+        val sliceFocusRingShape = if (isPipBoy) look.buttonShape else CircleShape
         val wedgePath = remember { Path() }
 
         Box(
@@ -1152,7 +1176,6 @@ internal fun WorldRadialPieMenuContent(
                 val ringCenter = Offset(cx, cy)
                 val outerRect = Rect(cx - outerRadiusPx, cy - outerRadiusPx, cx + outerRadiusPx, cy + outerRadiusPx)
                 val innerRect = Rect(cx - innerRadiusPx, cy - innerRadiusPx, cx + innerRadiusPx, cy + innerRadiusPx)
-                val strokeWidthPx = 1.dp.toPx()
 
                 if (isGlossSurface) {
                     drawFrutigerAeroOrbGloss(
@@ -1164,7 +1187,7 @@ internal fun WorldRadialPieMenuContent(
                         highlight = aeroGlossColors.highlight,
                         glassEnabled = glassEnabled,
                         borderColor = inactiveSliceStroke,
-                        borderWidthPx = strokeWidthPx,
+                        borderWidthPx = sliceStrokeWidthPx,
                         drawBase = true,
                         drawRim = false,
                         drawOuterRim = false,
@@ -1221,7 +1244,7 @@ internal fun WorldRadialPieMenuContent(
                             color = borderColor,
                             start = Offset(cx + innerRadiusPx * startCos, cy + innerRadiusPx * startSin),
                             end = Offset(cx + outerRadiusPx * startCos, cy + outerRadiusPx * startSin),
-                            strokeWidth = strokeWidthPx,
+                            strokeWidth = sliceStrokeWidthPx,
                         )
                         drawArc(
                             color = borderColor,
@@ -1230,11 +1253,33 @@ internal fun WorldRadialPieMenuContent(
                             useCenter = false,
                             topLeft = innerRect.topLeft,
                             size = innerRect.size,
-                            style = Stroke(width = strokeWidthPx),
+                            style = sliceStroke,
                         )
                     } else {
-                        drawPath(path = wedgePath, color = borderColor, style = Stroke(width = strokeWidthPx))
+                        drawPath(path = wedgePath, color = borderColor, style = sliceStroke)
                     }
+                }
+
+                if (isPipBoy && pipBoyTokens != null) {
+                    drawCircle(
+                        color = pipBoyTokens.scopeHalo,
+                        radius = outerRadiusPx,
+                        center = ringCenter,
+                        style = pipBoyReticleHaloStroke,
+                    )
+                    drawCircle(
+                        color = inactiveSliceStroke,
+                        radius = outerRadiusPx,
+                        center = ringCenter,
+                        style = pipBoyReticleRimStroke,
+                    )
+                    drawPipBoyPeripheralCompassReticle(
+                        center = ringCenter,
+                        radius = outerRadiusPx,
+                        primaryTickColor = pipBoyTokens.scopeCardinalTick,
+                        secondaryTickColor = pipBoyTokens.scopeMinorTick,
+                        haloColor = pipBoyTokens.scopeHalo,
+                    )
                 }
 
                 if (isGlossSurface) {
@@ -1254,7 +1299,7 @@ internal fun WorldRadialPieMenuContent(
                         highlight = aeroGlossColors.highlight,
                         glassEnabled = glassEnabled,
                         borderColor = inactiveSliceStroke,
-                        borderWidthPx = strokeWidthPx,
+                        borderWidthPx = sliceStrokeWidthPx,
                         drawBase = false,
                         drawRim = true,
                         drawOuterRim = true,
@@ -1280,7 +1325,7 @@ internal fun WorldRadialPieMenuContent(
                     slice.label
                 }
 
-                CompositionLocalProvider(LocalFocusRingShape provides CircleShape) {
+                CompositionLocalProvider(LocalFocusRingShape provides sliceFocusRingShape) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -1336,7 +1381,7 @@ internal fun WorldRadialPieMenuContent(
                 onClick = handleDismiss,
                 playInteractionSound = false,
                 applySurfaceTreatment = !useFrostedGlass,
-                role = ThemedSurfaceRole.CARD,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.buttonShape,
                 color = cs.hudOverlaySurface(look),
                 contentColor = cs.onSurface,
@@ -1440,7 +1485,7 @@ internal fun WorldRadialPieMenuContent(
             ) {
                 ThemedClickableSurface(
                     onClick = onMoreActions,
-                    role = ThemedSurfaceRole.CARD,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     shape = look.buttonShape,
                     color = cs.hudOverlaySurface(look),
                     contentColor = cs.onSurface,
@@ -1482,7 +1527,7 @@ internal fun WorldRadialPieMenuContent(
                 }
                 ThemedClickableSurface(
                     onClick = onSecondaryPillClick,
-                    role = ThemedSurfaceRole.CARD,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     shape = look.buttonShape,
                     color = cs.hudOverlaySurface(look),
                     contentColor = cs.onSurface,
@@ -1518,7 +1563,7 @@ internal fun WorldRadialPieMenuContent(
         } else {
             ThemedClickableSurface(
                 onClick = onMoreActions,
-                role = ThemedSurfaceRole.CARD,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.buttonShape,
                 color = cs.hudOverlaySurface(look),
                 contentColor = cs.onSurface,
@@ -1599,11 +1644,17 @@ internal data class RadialPieSliceColors(
 internal const val RADIAL_PIE_FROSTED_BACKDROP_ALPHA: Float = 0.74f
 internal const val RADIAL_PIE_FROSTED_BACKDROP_REFRACTION: Float = 0.85f
 
+internal fun isPipBoyRadialPieLook(look: ResolvedLook): Boolean = look.navChrome == NavChrome.PIP_BOY || look.look.card == CardStyle.CRT
+
 /**
  * Resolves [WorldRadialPieMenuContent] slice fills, borders, and label ink for [look].
  * Under [SurfaceTreatment.GLOSS], enforces opaque fills when [glassEnabled] is `false`, derives
  * WCAG-verified outer rims via [resolveFrutigerAeroOuterRimColor], and calibrates active/inactive
  * slice labels via [ColorContrast.bestOnGlossedColor].
+ * Under Pip-Boy CRT chrome ([NavChrome.PIP_BOY] or [CardStyle.CRT]), derives active and inactive
+ * slice borders from [resolvePipBoyRuntimeContrastTokens] and clamps both via
+ * [ColorContrast.ensureMinContrastAgainstAll] to at least [ColorContrast.WCAG_AA_CHROME] (`3.0:1`)
+ * across `hudOverlaySurface`, `primaryContainer`, and composited black/white 3D viewport backdrops.
  * Under [SurfaceTreatment.FROSTED], routes inactive slice dividers and labels through the
  * [ResolvedLook.liquidGlassRimBorder] and [ResolvedLook.liquidGlassForeground] tokens calibrated
  * against the radial backdrop's [ColorContrast.liquidGlassCompositeEnvelope] when [glassEnabled]
@@ -1650,6 +1701,44 @@ internal fun resolveRadialPieSliceColors(
                 minRatio = ColorContrast.WCAG_AA_TEXT,
             ),
             disabledFill = disabledFill,
+            disabledStroke = stateTokens.hudDisabledBorderColor,
+            disabledText = stateTokens.hudDisabledContentColor,
+        )
+    }
+    if (isPipBoyRadialPieLook(look)) {
+        val pipBoyTokens = resolvePipBoyRuntimeContrastTokens(
+            colorScheme = colorScheme,
+            isLight = extra.isLight,
+            trackOutline = extra.trackFill,
+        )
+        val inactiveFill = colorScheme.hudOverlaySurface(look)
+        val activeFill = colorScheme.primaryContainer
+        val sliceBackdrops = listOf(
+            inactiveFill.copy(alpha = 1f),
+            ColorContrast.compositeOver(inactiveFill, Color.Black),
+            ColorContrast.compositeOver(inactiveFill, Color.White),
+            activeFill.copy(alpha = 1f),
+            ColorContrast.compositeOver(activeFill, Color.Black),
+            ColorContrast.compositeOver(activeFill, Color.White),
+        )
+        val activeStroke = ColorContrast.ensureMinContrastAgainstAll(
+            fg = pipBoyTokens.outgoingLiveRowBorder,
+            backgrounds = sliceBackdrops,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        val inactiveStroke = ColorContrast.ensureMinContrastAgainstAll(
+            fg = pipBoyTokens.inactiveBorder,
+            backgrounds = sliceBackdrops,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        return RadialPieSliceColors(
+            activeFill = activeFill,
+            activeStroke = activeStroke,
+            activeText = colorScheme.onPrimaryContainer,
+            inactiveFill = inactiveFill,
+            inactiveStroke = inactiveStroke,
+            inactiveText = colorScheme.onSurface,
+            disabledFill = stateTokens.hudDisabledContainerColor,
             disabledStroke = stateTokens.hudDisabledBorderColor,
             disabledText = stateTokens.hudDisabledContentColor,
         )

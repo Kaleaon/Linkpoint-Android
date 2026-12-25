@@ -51,6 +51,11 @@ import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
+import app.linkpoint.viewer.QuickReplySendResult
+import app.linkpoint.viewer.QuickReplyToastCandidate
+import app.linkpoint.viewer.QuickReplyToastContext
+import app.linkpoint.viewer.QuickReplyToastController
+import app.linkpoint.viewer.QuickReplyToastKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
@@ -70,6 +75,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.QuickReplyToastHost
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -78,6 +84,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.HudStableKey
+import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.RenderBackendStatus
 import com.github.takahirom.roborazzi.RoborazziOptions
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,6 +117,8 @@ object MetroVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpMetroPivotSubViewDark",
         "compactPhone360dpMetroShellWorldDark",
         "compactPhone360dpMetroShellWorldLight",
+        "compactPhone360dpMetroViewportOverlaysAndToastsDark",
+        "compactPhone360dpMetroViewportOverlaysAndToastsLight",
         "compactPhone360dpMetroWorldHudDark",
         "compactPhone360dpMetroWorldToolsSheetDark",
         "tablet1024dpMetroDesktopChromeDark",
@@ -418,6 +428,73 @@ class MetroVisualSnapshotTest {
     }
 
     @Composable
+    private fun MetroViewportOverlaysAndToastsFixture(
+        light: Boolean,
+        host: ViewerHost,
+        quickReplyController: QuickReplyToastController,
+    ) {
+        val macros = remember {
+            listOf(
+                HudTapMacro(
+                    id = "macro-ao-sit",
+                    label = "AO Sit",
+                    hudKey = HudStableKey.ObjectUuid(CHAT_SENDER_ID),
+                    hudLabel = "AO HUD",
+                ),
+                HudTapMacro(
+                    id = "macro-alpha-feet",
+                    label = "Alpha: Feet",
+                    hudKey = HudStableKey.ObjectUuid(AVATAR_GUIDE_ID),
+                    hudLabel = "Body HUD",
+                ),
+            )
+        }
+        MetroThemeFixture(light = light) {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                        .padding(12.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        AlertToastHost(
+                            host = host,
+                            applyTopInsetPadding = false,
+                        )
+                        QuickReplyToastHost(
+                            controller = quickReplyController,
+                            onSend = { _, _ -> QuickReplySendResult.Sent },
+                            onOpen = {},
+                            applyTopInsetPadding = false,
+                        )
+                        DiagnosticPickModeBanner(
+                            onInspectReticle = {},
+                            onCancel = {},
+                        )
+                        WorldFrozenBanner(
+                            onResume = {},
+                        )
+                    }
+                    HudMacroStripOverlay(
+                        macros = macros,
+                        canShowHuds = true,
+                        recordModeEnabled = false,
+                        onTriggerMacro = {},
+                        onToggleRecordMode = {},
+                        onCollapse = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
     private fun MetroDropdownFixture(light: Boolean) {
         MetroThemeFixture(light = light) {
             Box(
@@ -658,6 +735,69 @@ class MetroVisualSnapshotTest {
             MetroOverlaysFixture(light = true)
         }
         captureRootSnapshot(frameCount = 6, settleTimeMs = 500L)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMetroViewportOverlaysAndToastsDark() {
+        captureMetroViewportOverlaysAndToasts(light = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMetroViewportOverlaysAndToastsLight() {
+        captureMetroViewportOverlaysAndToasts(light = true)
+    }
+
+    private fun captureMetroViewportOverlaysAndToasts(light: Boolean) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val alertId = "metro-viewport-overlay-alert-$light"
+        host.notificationPresentation.reset()
+        host.notificationPresentation.onLiveNotification(
+            NotificationRecord(
+                id = alertId,
+                category = NotificationCategory.ALERTS,
+                kind = NotificationKind.SIMULATOR_ALERT,
+                title = "Region Notice",
+                body = "Ahern rolling restart in 15 minutes.",
+                timestampMs = FIXED_TIMESTAMP_MS,
+                modal = false,
+            ),
+        )
+        val quickReplyController = QuickReplyToastController()
+        val nowMs = System.currentTimeMillis() + 60_000L
+        val _ = quickReplyController.offer(
+            candidate = QuickReplyToastCandidate(
+                kind = QuickReplyToastKind.PRIVATE_IM,
+                conversationKey = "im:$CHAT_SENDER_ID",
+                senderId = CHAT_SENDER_ID.toString(),
+                messageTimestampMs = nowMs,
+            ),
+            title = "Alice Resident",
+            text = "Meet by the sandbox plaza fountain?",
+            context = QuickReplyToastContext(
+                nowMs = nowMs,
+                appInForeground = true,
+                doNotDisturb = false,
+            ),
+            replyTargetId = CHAT_SENDER_ID,
+            replyPeerName = "Alice Resident",
+        )
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                MetroViewportOverlaysAndToastsFixture(
+                    light = light,
+                    host = host,
+                    quickReplyController = quickReplyController,
+                )
+            }
+            captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
+        } finally {
+            host.dismissAlertToast(alertId)
+            host.notificationPresentation.reset()
+        }
     }
 
     @Test
