@@ -96,8 +96,8 @@ class RezAndDeRezUiContractTest {
             "InventoryScreen must wire onRezItem through InventoryItemActionController to " +
                 "host.session.rezInventoryItemResult(item)",
             infoSrc.contains("onRezItem = { item ->") &&
-                infoSrc.contains("itemActionController.rezItem(item") &&
-                infoSrc.contains("gateway.rezInventoryItemResult(item)") &&
+                "itemActionController.rezItem(item" in infoSrc &&
+                "gateway.rezInventoryItemResult(item)" in infoSrc &&
                 infoSrc.contains("host.session.rezInventoryItemResult(item)"),
         )
         assertEquals(

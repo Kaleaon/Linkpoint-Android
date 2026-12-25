@@ -97,12 +97,12 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.consumeModalSurfaceTaps
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
@@ -1247,12 +1247,21 @@ internal fun SoundRadarOverlayContent(
                 val laneBorder = colors.guideRingActive.copy(alpha = 0.72f)
                 val cornerPx = previewLaneStyle.cornerRadius.toPx()
                 val corner = CornerRadius(cornerPx, cornerPx)
-                if (obstacleLayout.leftEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
-                    val wPx = obstacleLayout.leftEdgeMaxPillWidthDp.dp.toPx()
-                    for (interval in obstacleLayout.leftEdgeSafeIntervals) {
-                        val hPx = interval.heightDp.dp.toPx()
-                        if (hPx < 24.dp.toPx()) continue
-                        val topLeft = Offset(edgeMarginPx, interval.topDp.dp.toPx())
+                val chamferCutPx = pillFrameStyle.cornerSizeDp.toPx()
+                val drawPreviewLane: (Float, Float, Float, Float) -> Unit = { leftPx, topPx, wPx, hPx ->
+                    if (pillFrameStyle.cornerStyle == HudOverlayCornerStyle.CHAMFER) {
+                        buildChamferedRectPath(
+                            path = pillPath,
+                            left = leftPx,
+                            top = topPx,
+                            width = wPx,
+                            height = hPx,
+                            cutPx = chamferCutPx,
+                        )
+                        drawPath(path = pillPath, color = laneFill)
+                        drawPath(path = pillPath, color = laneBorder, style = laneStroke)
+                    } else {
+                        val topLeft = Offset(leftPx, topPx)
                         val rectSize = Size(wPx, hPx)
                         drawRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
                         drawRoundRect(
@@ -1264,22 +1273,21 @@ internal fun SoundRadarOverlayContent(
                         )
                     }
                 }
+                if (obstacleLayout.leftEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
+                    val wPx = obstacleLayout.leftEdgeMaxPillWidthDp.dp.toPx()
+                    for (interval in obstacleLayout.leftEdgeSafeIntervals) {
+                        val hPx = interval.heightDp.dp.toPx()
+                        if (hPx < 24.dp.toPx()) continue
+                        drawPreviewLane(edgeMarginPx, interval.topDp.dp.toPx(), wPx, hPx)
+                    }
+                }
                 if (obstacleLayout.rightEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
                     val wPx = obstacleLayout.rightEdgeMaxPillWidthDp.dp.toPx()
                     val leftPx = (size.width - edgeMarginPx - wPx).coerceAtLeast(edgeMarginPx)
                     for (interval in obstacleLayout.rightEdgeSafeIntervals) {
                         val hPx = interval.heightDp.dp.toPx()
                         if (hPx < 24.dp.toPx()) continue
-                        val topLeft = Offset(leftPx, interval.topDp.dp.toPx())
-                        val rectSize = Size(wPx, hPx)
-                        drawRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
-                        drawRoundRect(
-                            color = laneBorder,
-                            topLeft = topLeft,
-                            size = rectSize,
-                            cornerRadius = corner,
-                            style = laneStroke,
-                        )
+                        drawPreviewLane(leftPx, interval.topDp.dp.toPx(), wPx, hPx)
                     }
                 }
             }
