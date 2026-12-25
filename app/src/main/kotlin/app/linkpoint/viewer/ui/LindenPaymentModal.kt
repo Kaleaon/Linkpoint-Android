@@ -2118,7 +2118,6 @@ internal fun BalanceAndPaymentsDialogContent(
                     }
                 }
             }
-
         }
     }
 
