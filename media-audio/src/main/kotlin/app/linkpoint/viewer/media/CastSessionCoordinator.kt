@@ -22,6 +22,7 @@ import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -390,6 +391,7 @@ class CastSessionCoordinator(
     private var released = false
     private var backend: CastSessionBackend? = null
     private var wasConnected = false
+    private var mediaRequestGeneration = 0L
 
     private val disconnectListeners = mutableListOf<() -> Unit>()
 
@@ -455,9 +457,19 @@ class CastSessionCoordinator(
         domainFilterEvaluator: ((String) -> MediaDomainEvaluation)? = null,
     ): PreCastValidationResult {
         initializeIfAvailable()
+        val requestGeneration = synchronized(lock) {
+            if (released || !_routeState.value.isConnected || backend?.castPlayer == null) {
+                return PreCastValidationResult.Rejected(
+                    reason = PreCastRejectionReason.NETWORK_OR_HTTP_ERROR,
+                    detail = "No active Cast session",
+                )
+            }
+            ++mediaRequestGeneration
+        }
         val validation = withContext(ioDispatcher) {
             urlValidator.validate(rawUrl, domainFilterEvaluator)
         }
+        ensureCurrentMediaRequest(requestGeneration)
         if (validation is PreCastValidationResult.Rejected) {
             _routeState.update {
                 it.copy(lastError = validation.detail ?: validation.reason.name)
@@ -492,28 +504,45 @@ class CastSessionCoordinator(
             .setMediaMetadata(mediaMetadata)
             .build()
 
-        withContext(mainDispatcher) {
+        return withContext(mainDispatcher) {
+            // Route callbacks and Cast SDK operations are dispatched on Main. Revalidate
+            // after the dispatcher hop, not only before asynchronous URL validation.
+            ensureCurrentMediaRequest(requestGeneration)
             handle.setStateListener { playing ->
                 _routeState.update { current ->
                     if (current.isConnected) current.copy(isRemotePlaying = playing) else current
                 }
             }
+            ensureCurrentMediaRequest(requestGeneration)
             handle.setMediaItem(mediaItem)
+            ensureCurrentMediaRequest(requestGeneration)
             handle.prepare()
+            ensureCurrentMediaRequest(requestGeneration)
             handle.play()
+            ensureCurrentMediaRequest(requestGeneration)
+            audioFocusCoordinator?.setRemoteCastingActive(true)
+            _routeState.update {
+                it.copy(
+                    activeSource = source,
+                    activeMediaUrl = allowed.resolvedUrl,
+                    activeMediaTitle = resolvedTitle,
+                    activeMediaSubtitle = resolvedSubtitle,
+                    isRemotePlaying = true,
+                    lastError = null,
+                )
+            }
+            allowed
         }
-        audioFocusCoordinator?.setRemoteCastingActive(true)
-        _routeState.update {
-            it.copy(
-                activeSource = source,
-                activeMediaUrl = allowed.resolvedUrl,
-                activeMediaTitle = resolvedTitle,
-                activeMediaSubtitle = resolvedSubtitle,
-                isRemotePlaying = true,
-                lastError = null,
-            )
+    }
+
+    private fun ensureCurrentMediaRequest(generation: Long) {
+        synchronized(lock) {
+            if (released || !_routeState.value.isConnected || generation != mediaRequestGeneration) {
+                // Supersession is cancellation, not a validation rejection; a stale caller
+                // must not clear/stop a newer successful request in its error handler.
+                throw CancellationException("Cast media request superseded")
+            }
         }
-        return allowed
     }
 
     /** Resumes remote playback on the connected Cast receiver. */
@@ -526,7 +555,10 @@ class CastSessionCoordinator(
 
     /** Pauses remote playback on the connected Cast receiver. */
     fun pauseRemote() {
-        val handle = synchronized(lock) { backend?.castPlayer } ?: return
+        val handle = synchronized(lock) {
+            mediaRequestGeneration++
+            backend?.castPlayer
+        } ?: return
         if (!_routeState.value.isConnected) return
         handle.pause()
         _routeState.update { it.copy(isRemotePlaying = false) }
@@ -543,7 +575,10 @@ class CastSessionCoordinator(
 
     /** Stops remote media playback without necessarily ending the Cast session. */
     fun stopRemote() {
-        val handle = synchronized(lock) { backend?.castPlayer }
+        val handle = synchronized(lock) {
+            mediaRequestGeneration++
+            backend?.castPlayer
+        }
         handle?.stop()
         _routeState.update {
             it.copy(
@@ -572,7 +607,10 @@ class CastSessionCoordinator(
 
     /** Disconnects from the active Cast receiver and releases remote casting focus state. */
     fun disconnect(stopCasting: Boolean = true) {
-        val b = synchronized(lock) { backend }
+        val b = synchronized(lock) {
+            mediaRequestGeneration++
+            backend
+        }
         b?.castPlayer?.stop()
         b?.disconnect(stopCasting)
         handleDisconnectedTransition()
@@ -592,6 +630,7 @@ class CastSessionCoordinator(
         val toRelease: CastSessionBackend?
         synchronized(lock) {
             released = true
+            mediaRequestGeneration++
             toRelease = backend
             backend = null
             disconnectListeners.clear()
@@ -604,7 +643,13 @@ class CastSessionCoordinator(
     private fun applyBackendSnapshot(snapshot: CastBackendSnapshot) {
         val disconnectedNow: Boolean
         synchronized(lock) {
+            if (released) return
             disconnectedNow = wasConnected && !snapshot.isConnected
+            if (wasConnected != snapshot.isConnected ||
+                _routeState.value.deviceName != snapshot.deviceName
+            ) {
+                mediaRequestGeneration++
+            }
             wasConnected = snapshot.isConnected
         }
         audioFocusCoordinator?.setRemoteCastingActive(snapshot.isConnected)
@@ -647,6 +692,7 @@ class CastSessionCoordinator(
         val wasActive: Boolean
         synchronized(lock) {
             wasActive = wasConnected || _routeState.value.isConnected
+            mediaRequestGeneration++
             wasConnected = false
         }
         audioFocusCoordinator?.setRemoteCastingActive(false)
