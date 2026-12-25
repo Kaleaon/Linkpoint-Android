@@ -496,8 +496,6 @@
     <string name="settings_audio_voice_3d_ambient_title">Suoni ambientali 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Spazializzazione stereo fissa senza tracciamento della testa</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Audio spaziale con tracciamento della testa attivo per cuffie compatibili</string>
-    <string name="settings_audio_voice_listen_only_summary">Ascolta i canali vocali senza trasmettere il microfono</string>
-    <string name="settings_audio_voice_listen_only_title">Modalità solo ascolto</string>
     <string name="settings_audio_voice_master_note">Controlla audio del mondo, musica e media della parcella.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principale</string>
     <string name="settings_audio_voice_open_mixer_button">Apri mixer audio dal vivo</string>
@@ -719,6 +717,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Progetti di Build Studio</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Area temporanea caricamenti multipli</string>
     <string name="settings_cache_shared_chat_logs_label">Trascrizioni chat precedenti</string>
+    <string name="settings_cache_shared_collada_export_stage_label">Area temporanea di esportazione COLLADA</string>
     <string name="settings_cache_shared_exports_label">Esportazioni condivise</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiali shader compilati</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerari di salto</string>
@@ -2674,6 +2673,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Consenti Ignora Non disturbare</string>
     <string name="sound_notif_vip_dnd_status_off">Ignora Non disturbare: Disattivo — attiva nelle impostazioni del canale Android</string>
     <string name="sound_notif_vip_dnd_status_on">Ignora Non disturbare: Attivo</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Ignora Non disturbare: —</string>
     <string name="sound_ui_categories_section">Categorie audio</string>
     <string name="sound_ui_category_camera_summary">Scatto otturatore foto 2D e 360°</string>
     <string name="sound_ui_category_camera_title">Fotocamera e UI</string>

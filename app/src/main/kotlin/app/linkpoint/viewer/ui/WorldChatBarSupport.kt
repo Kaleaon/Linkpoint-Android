@@ -23,9 +23,11 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastBorderPolicy
+import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.NearbyChatToastSurfacePolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.ui.components.MacAquaGelStyle
 import app.linkpoint.viewer.ui.components.macAquaGelSpecularPeak
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
@@ -125,6 +127,57 @@ internal fun resolveWorldChatBarSurfaceConfig(
         liquidGlassBorderColor = liquidGlassBorderColor,
     )
 }
+
+/**
+ * Returns `true` when [barChromeStyle] delegates its primary surface chrome to
+ * `ThemedSurface(applySurfaceTreatment = true)` instead of stacking an outer chrome modifier.
+ */
+internal fun worldChatBarChromeDelegatesToSurfaceTreatment(
+    barChromeStyle: WorldChatBarChromeStyle,
+): Boolean = when (barChromeStyle) {
+    WorldChatBarChromeStyle.FRUTIGER_AERO_GLOSS,
+    WorldChatBarChromeStyle.BEVEL_3D,
+    WorldChatBarChromeStyle.STANDARD,
+    -> true
+
+    WorldChatBarChromeStyle.FROSTED_GLASS,
+    WorldChatBarChromeStyle.PSP_XMB_FROSTED,
+    WorldChatBarChromeStyle.TOP_PIVOT_ACCENT,
+    WorldChatBarChromeStyle.SKEUOMORPH_BEVEL,
+    WorldChatBarChromeStyle.PIP_BOY_BRACKETS,
+    WorldChatBarChromeStyle.STARGATE_FRAME,
+    WorldChatBarChromeStyle.CYBERPUNK_TICKS,
+    WorldChatBarChromeStyle.ART_DECO_STEPPED,
+    -> false
+}
+
+/**
+ * Returns `true` when [toastChromeStyle] delegates its primary surface chrome to
+ * `ThemedSurface(applySurfaceTreatment = true)` instead of stacking an outer chrome modifier.
+ */
+internal fun nearbyChatToastChromeDelegatesToSurfaceTreatment(
+    toastChromeStyle: NearbyChatToastChromeStyle,
+): Boolean = when (toastChromeStyle) {
+    NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS,
+    NearbyChatToastChromeStyle.STANDARD,
+    -> true
+
+    NearbyChatToastChromeStyle.BEVEL_3D,
+    NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL,
+    NearbyChatToastChromeStyle.PSP_XMB_FROSTED,
+    NearbyChatToastChromeStyle.MAC_AQUA_GEL,
+    NearbyChatToastChromeStyle.PIP_BOY_BRACKETS,
+    NearbyChatToastChromeStyle.STARGATE_FRAME,
+    NearbyChatToastChromeStyle.CYBERPUNK_TICKS,
+    NearbyChatToastChromeStyle.ART_DECO_STEPPED,
+    -> false
+}
+
+/** Returns whether [NearbyChatOverlayStrip] delegates surface treatment to `ThemedSurface`. */
+internal fun resolveNearbyChatToastApplySurfaceTreatment(
+    navChrome: NavChrome,
+    toastChromeStyle: NearbyChatToastChromeStyle = LookResolver.worldChatChromeFor(navChrome).toastChromeStyle,
+): Boolean = navChrome != NavChrome.SKEUOMORPH && toastChromeStyle != NearbyChatToastChromeStyle.MAC_AQUA_GEL
 
 /**
  * Returns the contrast-verified opaque fill for the nested chat channel badge inside [WorldChatBar]

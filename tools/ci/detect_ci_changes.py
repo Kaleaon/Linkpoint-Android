@@ -88,6 +88,7 @@ CORE_RE = re.compile(
     r"core/"
     r"|test-vectors/"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
+    r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r")"
 )
 
@@ -99,6 +100,7 @@ MOCKGRID_RE = re.compile(
     r"|core/src/testFixtures/"
     r"|core/build\.gradle"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
+    r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r")"
 )
 
@@ -120,6 +122,7 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|tools/ci/filament_matc\.sha256$"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
+    r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r"|compose_stability\.conf$"
     r")"
 )
@@ -216,7 +219,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|core/build\.gradle"
     r"|\.github/actions/setup-(android-(sdk|gmd)|ccache|filament-matc)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager|MemoryBudgetProfile|BoundedBitmapDecoder|CacheOperationCoordinator|TerrainTileBitmapPipeline|ReactivePreloadingPolicy|ViewerHostCacheMaintenance|ViewerReconnect)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/(diagnostics|input|media|net|notifications|search|tiles|ui|voice|widgets|xr)/"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(diagnostics|input|mediaaudio|net|notifications|search|tiles|ui|voice|widgets|xr)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/audio/(AndroidVorbisAudioTranscoder|NativeVorbisEncoder)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/data/(OfflineInventorySnapshotStore|.*CacheController)\.kt$"
@@ -671,11 +674,6 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and app unit tests.")
         else:
             lines.append("Running Android SDK setup, Filament matc setup, and Android app unit tests.")
-    elif job == "lib-lint-debug":
-        if not flags["app"]:
-            lines.append("No app, core main, or material changes detected; skipping Android SDK and library debug lint.")
-        else:
-            lines.append("Running Android SDK setup and Android library debug lint.")
     elif job == "app-lint-debug":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and debug lint.")
@@ -957,7 +955,6 @@ def main(argv: list[str] | None = None) -> int:
             "core-and-mockgrid",
             "app-checks",
             "app-unit-tests",
-            "lib-lint-debug",
             "app-lint-debug",
             "app-lint-release",
             "app-build",

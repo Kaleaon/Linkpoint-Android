@@ -480,8 +480,6 @@
     <string name="settings_audio_voice_3d_ambient_title">3D 环境音效</string>
     <string name="settings_audio_voice_head_tracked_summary_off">不使用头部追踪的固定立体声空间音频</string>
     <string name="settings_audio_voice_head_tracked_summary_on">为受支持的耳机启用头部追踪空间音频</string>
-    <string name="settings_audio_voice_listen_only_summary">收听语音频道而不发送麦克风音频</string>
-    <string name="settings_audio_voice_listen_only_title">仅收听模式</string>
     <string name="settings_audio_voice_master_note">控制世界音效、音乐和地块媒体音量。</string>
     <string name="settings_audio_voice_master_volume_label">主音量</string>
     <string name="settings_audio_voice_open_mixer_button">打开实时混音器</string>
@@ -681,6 +679,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">构建工作室项目</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">批量上传暂存区</string>
     <string name="settings_cache_shared_chat_logs_label">旧版聊天记录</string>
+    <string name="settings_cache_shared_collada_export_stage_label">COLLADA 导出暂存</string>
     <string name="settings_cache_shared_exports_label">共享导出文件</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
@@ -2560,6 +2559,7 @@
     <string name="sound_notif_vip_dnd_open_settings">允许忽略勿扰模式</string>
     <string name="sound_notif_vip_dnd_status_off">忽略勿扰模式：关闭 — 请在 Android 通知渠道设置中开启</string>
     <string name="sound_notif_vip_dnd_status_on">忽略勿扰模式：已开启</string>
+    <string name="sound_notif_vip_dnd_status_unknown">忽略勿扰模式：—</string>
     <string name="sound_ui_categories_section">音效类别</string>
     <string name="sound_ui_category_camera_summary">2D 与 360° 快照快门声</string>
     <string name="sound_ui_category_camera_title">相机与界面</string>

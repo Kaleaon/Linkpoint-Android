@@ -984,4 +984,72 @@ class PlanarMirrorAndLocalProbeTest {
         captureAndPrefilter(1L, expectedLevels = 9, token = "probe1_256")
         assertEquals("probe1_256", scheduler.readyTextureFor(1L))
     }
+
+    @Test
+    fun localProbeSchedulerSelectNextCandidateAmortizesAcrossFourActiveProbes() {
+        val scheduler = LocalProbeCaptureScheduler<String>(
+            maxCachedStaticProbes = 4,
+            prefilterMipLevels = 7,
+        )
+        val candidates = listOf(
+            LocalProbeCaptureScheduler.ProbeCaptureCandidate(localId = 10L, isDynamic = false),
+            LocalProbeCaptureScheduler.ProbeCaptureCandidate(localId = 20L, isDynamic = false),
+            LocalProbeCaptureScheduler.ProbeCaptureCandidate(localId = 30L, isDynamic = false),
+            LocalProbeCaptureScheduler.ProbeCaptureCandidate(localId = 40L, isDynamic = false),
+        )
+
+        val captureOrder = mutableListOf<Long>()
+        var frames = 0
+        while (frames < 200) {
+            val next = scheduler.selectNextCandidate(
+                candidates = candidates,
+                structuralVersion = 1L,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ) ?: break
+            val action = scheduler.step(
+                probeLocalId = next.localId,
+                isDynamic = next.isDynamic,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            )
+            when (action) {
+                is LocalProbeCaptureScheduler.StepAction.CaptureFace -> {
+                    if (action.isFirstFace) captureOrder += action.probeLocalId
+                    val _ = scheduler.onFaceRendered(action.probeLocalId, action.faceIndex, promotedTexture = null)
+                }
+
+                is LocalProbeCaptureScheduler.StepAction.PrefilterMip -> {
+                    val _ = scheduler.onPrefilterMipRendered(
+                        probeLocalId = action.probeLocalId,
+                        mipLevel = action.mipLevel,
+                        promotedTexture = if (action.isLastMip) "tex_${action.probeLocalId}" else null,
+                    )
+                }
+
+                is LocalProbeCaptureScheduler.StepAction.Idle -> Unit
+            }
+            frames++
+        }
+
+        // All 4 probes captured in priority order, each taking 6 capture + 7 prefilter = 13 frames (52 total).
+        assertEquals(listOf(10L, 20L, 30L, 40L), captureOrder)
+        assertEquals(52, frames)
+        assertEquals(4, scheduler.cachedCount)
+        assertEquals("tex_10", scheduler.readyTextureFor(10L))
+        assertEquals("tex_20", scheduler.readyTextureFor(20L))
+        assertEquals("tex_30", scheduler.readyTextureFor(30L))
+        assertEquals("tex_40", scheduler.readyTextureFor(40L))
+        // Once all 4 static probes are fresh, selectNextCandidate returns null (no wasted work).
+        assertNull(
+            scheduler.selectNextCandidate(
+                candidates = candidates,
+                structuralVersion = 1L,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+    }
 }
