@@ -1783,14 +1783,17 @@ internal class ViewerSessionNotificationMuteHandler(
     /**
      * Step 2 of `NewFileAgentInventory`: transmit encoded [payload] bytes to [quote.uploaderUrl],
      * validate completion state and returned UUIDs, optimistically insert `new_inventory_item`
-     * into [_inventory], reconcile the target folder via [fetchInventoryFolder], and call
-     * [refreshBalance] so the resident's L$ balance reflects any fee charged. Throws
+     * into [_inventory], optionally reconcile the target folder via [fetchInventoryFolder] when
+     * [syncFolder] is true, and optionally call [refreshBalance] when [refreshBalanceAfter] is
+     * true so the resident's L$ balance reflects any fee charged. Throws
      * [UploadQuoteExpiredException] if the one-time uploader URL has expired (HTTP 404/410 or
      * expired-uploader simulator error).
      */
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
         payload: ByteArray,
+        syncFolder: Boolean = true,
+        refreshBalanceAfter: Boolean = true,
     ): AssetUploadResult {
         with(session) {
             requireConnected()
@@ -1859,20 +1862,24 @@ internal class ViewerSessionNotificationMuteHandler(
                     index[resolvedItemId] = quote.folderId
                     st.copy(items = st.items + (quote.folderId to (existing + createdItem)))
                 }
+                if (syncFolder) {
+                    try {
+                        fetchInventoryFolder(quote.folderId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Keep the optimistic inventory entry if the follow-up folder sync transiently fails.
+                    }
+                }
+            }
+            if (refreshBalanceAfter) {
                 try {
-                    fetchInventoryFolder(quote.folderId)
+                    refreshBalance()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    // Keep the optimistic inventory entry if the follow-up folder sync transiently fails.
+                    // Do not fail a completed upload if the follow-up balance refresh fails.
                 }
-            }
-            try {
-                refreshBalance()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Do not fail a completed upload if the follow-up balance refresh fails.
             }
             system("Uploaded ${quote.assetType} \"${quote.name}\"")
             return AssetUploadResult(
