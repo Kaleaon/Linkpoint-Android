@@ -58,4 +58,19 @@ class SceneStoreAuthoritativeBakeGenerationTest {
         assertTrue(store.withAuthoritativeBakeGeneration(avatar, third) { published++ })
         assertEquals(1, published)
     }
+    @Test
+    fun removedAndRecreatedAvatarCannotReusePriorGeneration() {
+        val store = SceneStore()
+        val avatar = UUID.randomUUID()
+        val params = byteArrayOf(11, 22)
+        assertTrue(store.applyAvatarAppearance(avatar, byteArrayOf(), params, 2, 3))
+        val previous = requireNotNull(store.avatarAppearance(avatar)).authoritativeBakeGeneration
+        store.clear()
+        assertTrue(store.applyAvatarAppearance(avatar, byteArrayOf(), params, 2, 3))
+        val recreated = requireNotNull(store.avatarAppearance(avatar)).authoritativeBakeGeneration
+        assertTrue(recreated > previous)
+        assertFalse(store.withAuthoritativeBakeGeneration(avatar, previous) { error("obsolete generation") })
+        assertTrue(store.withAuthoritativeBakeGeneration(avatar, recreated) {})
+    }
+
 }
