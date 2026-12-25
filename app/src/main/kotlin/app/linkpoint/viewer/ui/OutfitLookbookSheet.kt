@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
@@ -88,24 +90,28 @@ import java.util.UUID
 /**
  * Resolves the remote Second Life texture asset UUID for an outfit folder in Official Viewer
  * priority order (`lloutfitgallery.cpp:L1320-L1371`):
- * 1. Server-synced `folder.thumbnailId` (`thumbnail.asset_id`), when non-null and non-nil.
+ * 1. Server-synced `folder.thumbnailId` (`thumbnail.asset_id`), when non-null, non-nil, and
+ *    not a BoM sentinel (`IMG_USE_BAKED_*` names no thumbnail texture; blank/invisible stay real).
  * 2. Legacy texture link inside `inv.items[folder.id]` (an item whose resolved asset type is
- *    `ASSET_TEXTURE = 0` with a non-nil `assetId`).
+ *    `ASSET_TEXTURE = 0` with a non-nil, non-BoM `assetId`).
  * 3. `null` when neither is present.
  */
 internal fun resolveOutfitRemoteTextureId(
     folder: InventoryFolder,
     inv: InventoryState,
 ): UUID? {
-    val synced = folder.thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+    val synced = folder.thumbnailId?.takeUnless {
+        it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
+    }
     if (synced != null) return synced
     val children = inv.items[folder.id].orEmpty()
     for (item in children) {
         val resolved = inv.resolveItem(item)
         if (resolved.assetType == InventoryActionLogic.ASSET_LINK) continue
         if (inv.effectiveAssetTypeForResolved(resolved) == InventoryActionLogic.ASSET_TEXTURE) {
-            val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
+            val candidate = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
                 ?: item.assetId?.takeUnless { it == Messages.NULL_UUID }
+            val assetId = candidate?.takeUnless { AvatarTextureSlots.isBomSentinel(it) }
             if (assetId != null) return assetId
         }
     }
@@ -306,7 +312,7 @@ fun OutfitLookbookSheet(
     var showColorMatcher by remember { mutableStateOf(false) }
     var hygieneOpen by rememberSaveable { mutableStateOf(false) }
     var isHygieneCleaning by remember { mutableStateOf(false) }
-    var hygieneRefreshRevision by remember { mutableStateOf(0) }
+    var hygieneRefreshRevision by remember { mutableIntStateOf(0) }
     var editTagsTarget by remember { mutableStateOf<InventoryFolder?>(null) }
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     val outfitColorsByFolder by host.outfitColorsByFolder.collectAsStateWithLifecycle()
@@ -925,7 +931,7 @@ fun OutfitLookbookSheet(
                         try {
                             val res = host.session.deleteInventoryLinksAsync(entries.map { it.linkItem })
                             status = if (res.failedCount == 0) {
-                                OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleaned_broken, res.succeededCount), isError = false)
+                                OutfitStatusMessage(ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_broken, res.succeededCount, res.succeededCount), isError = false)
                             } else {
                                 OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleanup_failed), isError = true)
                             }
@@ -956,7 +962,7 @@ fun OutfitLookbookSheet(
                                 }
                             }
                             status = if (failedCount == 0) {
-                                OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleaned_empty, deletedCount), isError = false)
+                                OutfitStatusMessage(ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_empty, deletedCount, deletedCount), isError = false)
                             } else {
                                 OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleanup_failed), isError = true)
                             }
@@ -994,7 +1000,11 @@ fun OutfitLookbookSheet(
                             }
                             status = if (failed == 0) {
                                 OutfitStatusMessage(
-                                    ctx.getString(R.string.outfits_hygiene_cleaned_combined, brokenCleaned, emptyDeleted),
+                                    ctx.getString(
+                                        R.string.outfits_hygiene_cleaned_combined,
+                                        ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_broken_fragment, brokenCleaned, brokenCleaned),
+                                        ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_empty_fragment, emptyDeleted, emptyDeleted),
+                                    ),
                                     isError = false,
                                 )
                             } else {

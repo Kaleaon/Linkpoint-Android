@@ -2231,7 +2231,11 @@ internal class ViewerSessionNotificationMuteHandler(
     }
 
     /** Save an EEP settings XML asset (`asset_type = settings`) to inventory via `NewFileAgentInventory`. */
-    suspend fun saveSettingsAsset(name: String, settingsXml: String): UploadedAssetResult {
+    suspend fun saveSettingsAsset(
+        name: String,
+        settingsXml: String,
+        targetFolderId: UUID? = null,
+    ): UploadedAssetResult {
         with(session) {
             val quote = requestAssetUploadQuote(
                 assetType = "settings",
@@ -2242,6 +2246,7 @@ internal class ViewerSessionNotificationMuteHandler(
                 name = name,
                 description = "EEP Environment Settings",
                 expectedCost = 0,
+                targetFolderId = targetFolderId,
             )
             val res = confirmAssetUpload(quote, settingsXml.toByteArray(Charsets.UTF_8))
             return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)

@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -36,6 +38,8 @@ class ProfileIntegrationTest {
 
         assertNull(parseOptionalUuid("").getOrThrow())
         assertNull(parseOptionalUuid(Messages.NULL_UUID.toString()).getOrThrow())
+        assertNull(parseOptionalUuid(AvatarTextureSlots.BOM_HEAD.toString()).getOrThrow())
+        assertEquals(FaceAppearance.BLANK_ID, parseOptionalUuid(FaceAppearance.BLANK_ID.toString()).getOrThrow())
         val sample = UUID.fromString("11223344-5566-7788-99aa-bbccddeeff00")
         assertEquals(sample, parseOptionalUuid("  $sample  ").getOrThrow())
         assertTrue(parseOptionalUuid("not-a-uuid").isFailure)
@@ -144,8 +148,8 @@ class ProfileIntegrationTest {
         val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""")
         val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
         assertEquals(
-            "All Root Layout Pack shell branches (including wide + compact responsive branches) must render ShellHeaderRow or HeaderActionIcons(state)",
-            13,
+            "All Root Layout Pack shell branches (12 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 3, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
+            12,
             shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
         val designShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()

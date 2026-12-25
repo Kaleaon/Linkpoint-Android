@@ -1,7 +1,11 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
@@ -112,6 +116,18 @@ class CompanionSessionManagerTest {
         primaryScope: () -> String = { "secondlife|primary.resident" },
         listener: CompanionEventListener = RecordingListener(),
         createdSessions: MutableMap<String, ViewerSession> = LinkedHashMap(),
+        isAltActivelyViewed: (String) -> Boolean = { false },
+        maxCompanionSessionsProvider: () -> Int = { CompanionSessionManager.MAX_COMPANION_SESSIONS },
+        deviceTierProvider: () -> DeviceTier = { DeviceTier.STANDARD },
+        loginAction: suspend (
+            grid: Grid,
+            profile: SavedAccountProfile,
+            password: String,
+            mfaHash: String,
+            endpointPolicy: EndpointPolicy,
+        ) -> LoginResult = { _, _, _, _, _ ->
+            kotlinx.coroutines.awaitCancellation()
+        },
     ): CompanionSessionManager = CompanionSessionManager(
         parentScope = testScope.backgroundScope,
         activePrimaryAccountScope = primaryScope,
@@ -126,11 +142,12 @@ class CompanionSessionManagerTest {
             createdSessions[accountScope] = session
             session
         },
-        loginAction = { _, _, _, _, _ ->
-            kotlinx.coroutines.awaitCancellation()
-        },
+        loginAction = loginAction,
         listener = listener,
         clock = { 1_700_000_000_000L },
+        isAltActivelyViewed = isAltActivelyViewed,
+        maxCompanionSessionsProvider = maxCompanionSessionsProvider,
+        deviceTierProvider = deviceTierProvider,
     )
 
     @Test
@@ -336,6 +353,445 @@ class CompanionSessionManagerTest {
         assertTrue(third is CompanionStartResult.Started)
         assertEquals(2, manager.activeSessionCount())
         assertNotNull(manager.companionAlts.value.firstOrNull { it.accountScope == profileNova.normalizedIdentity() })
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun startCompanionEnforcesConstrainedDeviceTierCapOfOne() = runTest(UnconfinedTestDispatcher()) {
+        val manager = createManager(
+            testScope = this,
+            maxCompanionSessionsProvider = { DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED).maxCompanionSessions },
+            deviceTierProvider = { DeviceTier.CONSTRAINED },
+        )
+
+        assertEquals(1, manager.maxCompanionSessions())
+
+        val first = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertTrue(first is CompanionStartResult.Started)
+        assertEquals(1, manager.activeSessionCount())
+
+        val second = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        assertEquals(CompanionStartResult.LimitReached, second)
+        assertEquals(1, manager.activeSessionCount())
+
+        val clampedManager = createManager(
+            testScope = this,
+            maxCompanionSessionsProvider = { 99 },
+        )
+        assertEquals(CompanionSessionManager.MAX_COMPANION_SESSIONS, clampedManager.maxCompanionSessions())
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun boundedDeduplicationSetsEvictOldestIdsAcrossAllInboxCategories() = runTest(UnconfinedTestDispatcher()) {
+        val bounded = CompanionSessionManager.BoundedDeduplicationSet<Int>(maxSize = 3)
+        assertTrue(bounded.add(1))
+        assertTrue(bounded.add(2))
+        assertTrue(bounded.add(3))
+        assertFalse(bounded.add(2))
+        assertEquals(3, bounded.size)
+
+        assertTrue(bounded.add(4))
+        assertEquals(3, bounded.size)
+        assertFalse(1 in bounded)
+        assertTrue(2 in bounded)
+        assertTrue(3 in bounded)
+        assertTrue(4 in bounded)
+        assertTrue(bounded.add(1))
+        assertFalse(2 in bounded)
+
+        val listener = RecordingListener()
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            createdSessions = sessions,
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        setSessionFlow(ariaSession, "_state", ConnectionState.CONNECTED)
+
+        val cap = CompanionSessionManager.MAX_SEEN_IDS_PER_CATEGORY
+        val total = cap + 5
+
+        // IM deduplication bound
+        for (i in 1L..total.toLong()) {
+            setSessionFlow(
+                ariaSession,
+                "_chat",
+                listOf(
+                    ChatEntry(
+                        id = i,
+                        fromId = UUID(0L, i),
+                        fromName = "Peer$i",
+                        text = "msg $i",
+                        kind = ChatKind.IM,
+                        timestampMs = 1_700_000_000_000L + i,
+                    ),
+                ),
+            )
+        }
+        assertEquals(total, listener.incomingIms.size)
+        // Most recent ID is still deduplicated; oldest ID (1L) was evicted and re-accepted.
+        setSessionFlow(
+            ariaSession,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = total.toLong(),
+                    fromId = UUID(0L, total.toLong()),
+                    fromName = "Peer$total",
+                    text = "dup latest",
+                    kind = ChatKind.IM,
+                    timestampMs = 1_700_000_000_000L + total,
+                ),
+            ),
+        )
+        assertEquals(total, listener.incomingIms.size)
+        setSessionFlow(
+            ariaSession,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    fromId = UUID(0L, 1L),
+                    fromName = "Peer1",
+                    text = "re-seen after eviction",
+                    kind = ChatKind.IM,
+                    timestampMs = 1_700_000_009_000L,
+                ),
+            ),
+        )
+        assertEquals(total + 1, listener.incomingIms.size)
+
+        // Payment deduplication bound
+        for (i in 1L..total.toLong()) {
+            setSessionFlow(
+                ariaSession,
+                "_paymentNotices",
+                listOf(
+                    PaymentNotice(
+                        id = i,
+                        direction = PaymentDirection.INCOMING,
+                        status = PaymentStatus.RECEIVED,
+                        targetId = UUID(1L, i),
+                        targetName = "Payer$i",
+                        isResident = true,
+                        amount = 10,
+                        description = "pay $i",
+                        timestampMs = 1_700_000_000_000L + i,
+                    ),
+                ),
+            )
+        }
+        assertEquals(total, listener.payments.size)
+        setSessionFlow(
+            ariaSession,
+            "_paymentNotices",
+            listOf(
+                PaymentNotice(
+                    id = 1L,
+                    direction = PaymentDirection.INCOMING,
+                    status = PaymentStatus.RECEIVED,
+                    targetId = UUID(1L, 1L),
+                    targetName = "Payer1",
+                    isResident = true,
+                    amount = 10,
+                    description = "re-seen",
+                    timestampMs = 1_700_000_009_000L,
+                ),
+            ),
+        )
+        assertEquals(total + 1, listener.payments.size)
+
+        // Offer deduplication bound
+        val firstOfferId = UUID(2L, 1L)
+        for (i in 1L..total.toLong()) {
+            setSessionFlow(
+                ariaSession,
+                "_offers",
+                listOf<PendingOffer>(
+                    PendingOffer.InventoryOffer(
+                        id = UUID(2L, i),
+                        fromName = "Sender$i",
+                        text = "offer $i",
+                        fromId = UUID(3L, i),
+                        assetType = 6,
+                    ),
+                ),
+            )
+        }
+        assertEquals(total, listener.offers.size)
+        setSessionFlow(
+            ariaSession,
+            "_offers",
+            listOf<PendingOffer>(
+                PendingOffer.InventoryOffer(
+                    id = firstOfferId,
+                    fromName = "Sender1",
+                    text = "offer 1 again",
+                    fromId = UUID(3L, 1L),
+                    assetType = 6,
+                ),
+            ),
+        )
+        assertEquals(total + 1, listener.offers.size)
+
+        // Group notice deduplication bound
+        val firstNoticeId = UUID(4L, 1L)
+        for (i in 1L..total.toLong()) {
+            setSessionFlow(
+                ariaSession,
+                "_groupNotices",
+                listOf(
+                    GroupNotice(
+                        id = UUID(4L, i),
+                        groupId = UUID(5L, 1L),
+                        groupName = "Guild",
+                        senderName = "Mod",
+                        subject = "Notice $i",
+                        body = "Body $i",
+                        timestampMs = 1_700_000_000_000L + i,
+                    ),
+                ),
+            )
+        }
+        assertEquals(total, listener.groupNotices.size)
+        setSessionFlow(
+            ariaSession,
+            "_groupNotices",
+            listOf(
+                GroupNotice(
+                    id = firstNoticeId,
+                    groupId = UUID(5L, 1L),
+                    groupName = "Guild",
+                    senderName = "Mod",
+                    subject = "Notice 1 again",
+                    body = "Body 1",
+                    timestampMs = 1_700_000_009_000L,
+                ),
+            ),
+        )
+        assertEquals(total + 1, listener.groupNotices.size)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun trimMemoryModerateAndNormalKeepCompanionsConnectedWhileAggressiveDisconnectsNonViewedConstrained() = runTest(UnconfinedTestDispatcher()) {
+        val listener = RecordingListener()
+        var viewedScope: String? = null
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            isAltActivelyViewed = { it == viewedScope },
+            maxCompanionSessionsProvider = { DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED).maxCompanionSessions },
+            deviceTierProvider = { DeviceTier.CONSTRAINED },
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertEquals(1, manager.activeSessionCount())
+
+        manager.trimMemory(MemoryTrimTier.MODERATE)
+        assertEquals(1, manager.activeSessionCount())
+        assertTrue(listener.detachedScopes.isEmpty())
+
+        manager.trimMemory(MemoryTrimTier.NORMAL)
+        assertEquals(1, manager.activeSessionCount())
+        assertTrue(listener.detachedScopes.isEmpty())
+
+        // Actively viewed companion on CONSTRAINED stays connected on AGGRESSIVE.
+        viewedScope = ariaScope
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(1, manager.activeSessionCount())
+        assertTrue(listener.detachedScopes.isEmpty())
+
+        // Non-viewed companion on CONSTRAINED disconnects cleanly on AGGRESSIVE.
+        viewedScope = null
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(0, manager.activeSessionCount())
+        assertTrue(manager.companionAlts.value.isEmpty())
+        assertEquals(listOf(ariaScope), listener.detachedScopes)
+        assertEquals(0, listener.activeCounts.last())
+    }
+
+    @Test
+    fun trimMemoryAggressiveDisconnectsExcessCompanionsWhenCapShrinks() = runTest(UnconfinedTestDispatcher()) {
+        val listener = RecordingListener()
+        var dynamicCap = 2
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            isAltActivelyViewed = { it == kaiScope },
+            maxCompanionSessionsProvider = { dynamicCap },
+            deviceTierProvider = { DeviceTier.STANDARD },
+        )
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        assertEquals(2, manager.activeSessionCount())
+
+        // Within cap on STANDARD, AGGRESSIVE keeps both connected.
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(2, manager.activeSessionCount())
+        assertTrue(listener.detachedScopes.isEmpty())
+
+        // Shrinking cap to 1 disconnects the non-viewed excess companion (Aria) and keeps Kai.
+        dynamicCap = 1
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(1, manager.activeSessionCount())
+        assertEquals(listOf(kaiScope), manager.companionAlts.value.map { it.accountScope })
+        assertEquals(listOf(ariaScope), listener.detachedScopes)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun reconnectCompanionRecoversAfterLoginFailureAndPreservesInbox() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        var loginAttempts = 0
+        var shouldFailLogin = true
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            loginAction = { _, _, _, _, _ ->
+                loginAttempts += 1
+                if (shouldFailLogin) {
+                    throw IllegalStateException("Grid temporarily unavailable")
+                }
+                kotlinx.coroutines.awaitCancellation()
+            },
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+
+        val initial = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertTrue(initial is CompanionStartResult.Started)
+        assertEquals(1, loginAttempts)
+
+        val failedState = manager.companionAlts.value.single { it.accountScope == ariaScope }
+        assertEquals(ConnectionState.DISCONNECTED, failedState.connectionState)
+        assertEquals("Grid temporarily unavailable", failedState.errorMessage)
+        assertEquals(0, manager.activeSessionCount())
+
+        // Seed an inbox IM on the tracked session to verify history survives reconnect.
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val lunaId = UUID.randomUUID()
+        setSessionFlow(
+            ariaSession,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 77L,
+                    fromId = lunaId,
+                    fromName = "Luna.Sterling",
+                    text = "Still there?",
+                    kind = ChatKind.IM,
+                    timestampMs = 1_700_000_050_000L,
+                ),
+            ),
+        )
+        assertEquals(1, manager.companionAlts.value.single().items.size)
+
+        // Retry in place: clears errorMessage, transitions to RECONNECTING, preserves inbox.
+        shouldFailLogin = false
+        val reconnect = manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertEquals(CompanionStartResult.Started(ariaScope), reconnect)
+        assertEquals(2, loginAttempts)
+
+        val reconnectingState = manager.companionAlts.value.single { it.accountScope == ariaScope }
+        assertEquals(ConnectionState.RECONNECTING, reconnectingState.connectionState)
+        assertNull(reconnectingState.errorMessage)
+        assertEquals(1, reconnectingState.items.size)
+        assertEquals(lunaId, reconnectingState.selectedReplyPeerId)
+        assertEquals(1, manager.activeSessionCount())
+
+        // Session reaches CONNECTED while keeping the prior inbox item.
+        setSessionFlow(ariaSession, "_state", ConnectionState.CONNECTED)
+        val connectedState = manager.companionAlts.value.single { it.accountScope == ariaScope }
+        assertEquals(ConnectionState.CONNECTED, connectedState.connectionState)
+        assertNull(connectedState.errorMessage)
+        assertEquals(1, connectedState.items.size)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun reconnectCompanionReturnsAlreadyActiveWithoutCancellingLiveJobs() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        var loginAttempts = 0
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            loginAction = { _, _, _, _, _ ->
+                loginAttempts += 1
+                kotlinx.coroutines.awaitCancellation()
+            },
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertEquals(1, loginAttempts)
+
+        // CONNECTING -> AlreadyActive without restarting login
+        assertEquals(
+            CompanionStartResult.AlreadyActive(ariaScope),
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", true),
+        )
+        assertEquals(1, loginAttempts)
+
+        // CONNECTED -> AlreadyActive without restarting login
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        setSessionFlow(ariaSession, "_state", ConnectionState.CONNECTED)
+        assertEquals(
+            CompanionStartResult.AlreadyActive(ariaScope),
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", true),
+        )
+        assertEquals(1, loginAttempts)
+
+        // RECONNECTING -> AlreadyActive without restarting login
+        setSessionFlow(ariaSession, "_state", ConnectionState.RECONNECTING)
+        assertEquals(
+            CompanionStartResult.AlreadyActive(ariaScope),
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", true),
+        )
+        assertEquals(1, loginAttempts)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun reconnectCompanionValidatesCredentialsTosAndPrimaryAccount() = runTest(UnconfinedTestDispatcher()) {
+        var primary = "secondlife|primary.resident"
+        val manager = createManager(
+            testScope = this,
+            primaryScope = { primary },
+            loginAction = { _, _, _, _, _ ->
+                throw IllegalStateException("Auth failed")
+            },
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertEquals(ConnectionState.DISCONNECTED, manager.companionAlts.value.single().connectionState)
+
+        assertEquals(
+            CompanionStartResult.MissingSavedPassword,
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "  ", "", true),
+        )
+        assertEquals(
+            CompanionStartResult.TermsNotAccepted,
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", false),
+        )
+
+        primary = ariaScope
+        assertEquals(
+            CompanionStartResult.MatchesPrimaryAccount,
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", true),
+        )
 
         manager.disconnectAll()
     }

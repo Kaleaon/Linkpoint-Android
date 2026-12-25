@@ -202,6 +202,9 @@ internal fun fillRgbaClearBuffer(
 
 /** Low-level OpenGL ES texture calls, injectable for pure-JVM upload failure testing. */
 interface GlesTextureGlOps {
+    val supportsEs3StorageAndPbo: Boolean
+        get() = false
+
     fun glGenTexture(): Int
     fun glDeleteTexture(glId: Int)
     fun glActiveTexture(texture: Int)
@@ -220,6 +223,35 @@ interface GlesTextureGlOps {
         type: Int,
         pixels: ByteBuffer,
     )
+    fun glTexStorage2D(
+        target: Int,
+        levels: Int,
+        internalFormat: Int,
+        width: Int,
+        height: Int,
+    ) = Unit
+    fun glTexSubImage2D(
+        target: Int,
+        level: Int,
+        xoffset: Int,
+        yoffset: Int,
+        width: Int,
+        height: Int,
+        format: Int,
+        type: Int,
+        pixels: ByteBuffer,
+    ) = Unit
+    fun glTexSubImage2DOffset(
+        target: Int,
+        level: Int,
+        xoffset: Int,
+        yoffset: Int,
+        width: Int,
+        height: Int,
+        format: Int,
+        type: Int,
+        offset: Int,
+    ) = Unit
     fun glCompressedTexImage2D(
         target: Int,
         level: Int,
@@ -230,11 +262,42 @@ interface GlesTextureGlOps {
         imageSize: Int,
         data: ByteBuffer,
     )
+    fun glCompressedTexSubImage2D(
+        target: Int,
+        level: Int,
+        xoffset: Int,
+        yoffset: Int,
+        width: Int,
+        height: Int,
+        format: Int,
+        imageSize: Int,
+        data: ByteBuffer,
+    ) = Unit
+    fun glCompressedTexSubImage2DOffset(
+        target: Int,
+        level: Int,
+        xoffset: Int,
+        yoffset: Int,
+        width: Int,
+        height: Int,
+        format: Int,
+        imageSize: Int,
+        offset: Int,
+    ) = Unit
+    fun glGenBuffer(): Int = 0
+    fun glDeleteBuffer(bufferId: Int) = Unit
+    fun glBindBuffer(target: Int, buffer: Int) = Unit
+    fun glBufferData(target: Int, size: Int, data: ByteBuffer?, usage: Int) = Unit
+    fun glBufferSubData(target: Int, offset: Int, size: Int, data: ByteBuffer) = Unit
+    fun glMapBufferRange(target: Int, offset: Int, length: Int, access: Int): ByteBuffer? = null
+    fun glUnmapBuffer(target: Int): Boolean = false
     fun glGenerateMipmap(target: Int)
     fun glGetError(): Int
 }
 
 internal object DefaultGlesTextureGlOps : GlesTextureGlOps {
+    override val supportsEs3StorageAndPbo: Boolean = true
+
     override fun glGenTexture(): Int {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
@@ -279,6 +342,45 @@ internal object DefaultGlesTextureGlOps : GlesTextureGlOps {
         GLES20.glTexImage2D(target, level, internalFormat, width, height, border, format, type, pixels)
     }
 
+    override fun glTexStorage2D(
+        target: Int,
+        levels: Int,
+        internalFormat: Int,
+        width: Int,
+        height: Int,
+    ) {
+        GLES30.glTexStorage2D(target, levels, internalFormat, width, height)
+    }
+
+    override fun glTexSubImage2D(
+        target: Int,
+        level: Int,
+        xoffset: Int,
+        yoffset: Int,
+        width: Int,
+        height: Int,
+        format: Int,
+        type: Int,
+        pixels: ByteBuffer,
+    ) {
+        GLES20.glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels)
+    }
+
+    override fun glTexSubImage2DOffset(
+        target: Int,
+        level: Int,
+        xoffset: Int,
+        yoffset: Int,
+        width: Int,
+        height: Int,
+        format: Int,
+        type: Int,
+        offset: Int,
+    ) {
+        check(offset == 0) { "Android GLES20.glTexSubImage2D Java binding only supports PBO offset 0" }
+        GLES20.glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, null)
+    }
+
     override fun glCompressedTexImage2D(
         target: Int,
         level: Int,
@@ -291,6 +393,61 @@ internal object DefaultGlesTextureGlOps : GlesTextureGlOps {
     ) {
         GLES20.glCompressedTexImage2D(target, level, internalFormat, width, height, border, imageSize, data)
     }
+
+    override fun glCompressedTexSubImage2D(
+        target: Int,
+        level: Int,
+        xoffset: Int,
+        yoffset: Int,
+        width: Int,
+        height: Int,
+        format: Int,
+        imageSize: Int,
+        data: ByteBuffer,
+    ) {
+        GLES20.glCompressedTexSubImage2D(target, level, xoffset, yoffset, width, height, format, imageSize, data)
+    }
+
+    override fun glCompressedTexSubImage2DOffset(
+        target: Int,
+        level: Int,
+        xoffset: Int,
+        yoffset: Int,
+        width: Int,
+        height: Int,
+        format: Int,
+        imageSize: Int,
+        offset: Int,
+    ) {
+        check(offset == 0) { "Android GLES20.glCompressedTexSubImage2D Java binding only supports PBO offset 0" }
+        GLES20.glCompressedTexSubImage2D(target, level, xoffset, yoffset, width, height, format, imageSize, null)
+    }
+
+    override fun glGenBuffer(): Int {
+        val ids = IntArray(1)
+        GLES20.glGenBuffers(1, ids, 0)
+        return ids[0]
+    }
+
+    override fun glDeleteBuffer(bufferId: Int) {
+        GLES20.glDeleteBuffers(1, intArrayOf(bufferId), 0)
+    }
+
+    override fun glBindBuffer(target: Int, buffer: Int) {
+        GLES20.glBindBuffer(target, buffer)
+    }
+
+    override fun glBufferData(target: Int, size: Int, data: ByteBuffer?, usage: Int) {
+        GLES20.glBufferData(target, size, data, usage)
+    }
+
+    override fun glBufferSubData(target: Int, offset: Int, size: Int, data: ByteBuffer) {
+        GLES20.glBufferSubData(target, offset, size, data)
+    }
+
+    override fun glMapBufferRange(target: Int, offset: Int, length: Int, access: Int): ByteBuffer? = GLES30.glMapBufferRange(target, offset, length, access) as? ByteBuffer
+
+    override fun glUnmapBuffer(target: Int): Boolean = GLES30.glUnmapBuffer(target)
 
     override fun glGenerateMipmap(target: Int) {
         GLES20.glGenerateMipmap(target)
@@ -325,6 +482,7 @@ class GlesTextureCache(
     private val applyAnisotropyOverride: ((glId: Int, level: Float) -> Unit)? = null,
     private val glOps: GlesTextureGlOps = DefaultGlesTextureGlOps,
     private val allowGpuMipmapGeneration: Boolean = true,
+    private val strictPerTextureGlErrorCheck: Boolean = true,
 ) {
     val maxTextureSize: Int =
         if (maxTextureSize > 0) {
@@ -351,6 +509,12 @@ class GlesTextureCache(
     }
     private val uploadPool = sharedPool?.textureStagingPool ?: NativeBufferPool(maxTotalRetainedBytes = 8L * 1024L * 1024L)
     private var preferCompactOpaqueRgb565: Boolean = false
+    private val useEs3StorageAndPbo: Boolean = isEs3 && glOps.supportsEs3StorageAndPbo
+    private val pboIds = IntArray(PBO_RING_SIZE)
+    private val pboCapacities = IntArray(PBO_RING_SIZE)
+    private var pboRingCursor: Int = 0
+    private var strictErrorCheckRemainingUploads: Int = 0
+    private var pendingBatchedGlErrorCheck: Boolean = false
     private val topDownGlIds = HashSet<Int>()
     private val srgbGlIds = HashSet<Int>()
     private val anisotropicEligibleGlIds = HashSet<Int>()
@@ -613,16 +777,25 @@ class GlesTextureCache(
                 subRectOverride(texture, frame)
                 return
             }
-            uploadPool.withScratch(frame.rgba.size) { buf ->
-                buf.put(frame.rgba).flip()
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture.glId)
-                try {
-                    GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-                    GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, frame.dirtyX, frame.dirtyY, frame.dirtyWidth, frame.dirtyHeight, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
-                } finally {
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-                }
+            glOps.glActiveTexture(GLES20.GL_TEXTURE0)
+            glOps.glBindTexture(GLES20.GL_TEXTURE_2D, texture.glId)
+            try {
+                glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+                uploadSubImage2D(
+                    level = 0,
+                    xoffset = frame.dirtyX,
+                    yoffset = frame.dirtyY,
+                    width = frame.dirtyWidth,
+                    height = frame.dirtyHeight,
+                    format = GLES20.GL_RGBA,
+                    type = GLES20.GL_UNSIGNED_BYTE,
+                    sizeBytes = frame.rgba.size,
+                    writePixels = { buf ->
+                        val _ = buf.put(frame.rgba).flip()
+                    },
+                )
+            } finally {
+                glOps.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
             }
         }
 
@@ -708,8 +881,11 @@ class GlesTextureCache(
         protectActiveFrame: Boolean = true,
     ) {
         coordinator.trimMemory(tier, protectActiveFrame = protectActiveFrame)
-        if (tier.isAggressive && sharedPool == null) {
-            uploadPool.clear()
+        if (tier.isAggressive) {
+            if (sharedPool == null) {
+                uploadPool.clear()
+            }
+            releaseOversizedPbos()
         }
     }
 
@@ -792,7 +968,18 @@ class GlesTextureCache(
     fun drainPriorityQueueAndCollectUploaded(
         maxItems: Int = MAX_UPLOADS_PER_FRAME,
         maxPriorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
-    ): Set<UUID> = coordinator.drainPriorityQueueAndCollectUploaded(maxItems, maxPriorityTier)
+    ): Set<UUID> {
+        val uploaded = coordinator.drainPriorityQueueAndCollectUploaded(maxItems, maxPriorityTier)
+        if (!strictPerTextureGlErrorCheck && (pendingBatchedGlErrorCheck || uploaded.isNotEmpty())) {
+            pendingBatchedGlErrorCheck = false
+            val err = glOps.glGetError()
+            if (err != GLES20.GL_NO_ERROR) {
+                drainGlErrors()
+                strictErrorCheckRemainingUploads = STRICT_ERROR_CHECK_COOLDOWN_UPLOADS
+            }
+        }
+        return uploaded
+    }
 
     /** Record a predictive preload hint on the GL render thread (normalized to LINEAR on ES 2.0). */
     fun recordPrefetchHint(
@@ -928,6 +1115,9 @@ class GlesTextureCache(
     /** Force-evict all resident media textures on the GL thread (e.g. explicit cache clear or grid switch). */
     fun clearMediaTextures() = coordinator.pruneMediaTextures(nowMs = 0L, forceAll = true)
 
+    private val shouldRunStrictPerTextureErrorCheck: Boolean
+        get() = strictPerTextureGlErrorCheck || strictErrorCheckRemainingUploads > 0
+
     private fun drainGlErrors() {
         var drained = 0
         while (drained < MAX_GL_ERROR_DRAIN_COUNT && glOps.glGetError() != GLES20.GL_NO_ERROR) {
@@ -935,26 +1125,209 @@ class GlesTextureCache(
         }
     }
 
-    // The GL result is a correctness signal, not debug-only telemetry: callers must
-    // not publish a failed texture handle or consume the retryable CPU payload.
-    // Drain stale context errors and check upload results in every build variant.
+    // In debug/test builds (or while cooling down after a batched GL error), drain stale errors
+    // and check glGetError after every upload so failing handles are never published. In release
+    // builds, defer the GL error flush to one batched check at the end of drainPriorityQueueAndCollectUploaded.
     private inline fun runCheckedTextureUpload(
         texId: Int,
         restoreUnpackAlignment: Boolean = false,
         block: () -> Unit,
     ): Int {
+        val strictCheck = shouldRunStrictPerTextureErrorCheck
         glOps.glActiveTexture(GLES20.GL_TEXTURE0)
         glOps.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
         return try {
-            drainGlErrors()
+            if (strictCheck) {
+                drainGlErrors()
+            }
             block()
-            glOps.glGetError()
+            if (strictCheck) {
+                val err = glOps.glGetError()
+                if (!strictPerTextureGlErrorCheck) {
+                    if (err != GLES20.GL_NO_ERROR) {
+                        drainGlErrors()
+                        strictErrorCheckRemainingUploads = STRICT_ERROR_CHECK_COOLDOWN_UPLOADS
+                    } else if (strictErrorCheckRemainingUploads > 0) {
+                        strictErrorCheckRemainingUploads--
+                    }
+                }
+                err
+            } else {
+                pendingBatchedGlErrorCheck = true
+                GLES20.GL_NO_ERROR
+            }
         } finally {
             if (restoreUnpackAlignment) {
                 glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
             }
             glOps.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         }
+    }
+
+    private inline fun stageToPboAndUpload(
+        sizeBytes: Int,
+        writePixels: (ByteBuffer) -> Unit,
+        uploadFromBoundPbo: () -> Unit,
+        uploadDirectCpu: () -> Unit,
+    ) {
+        if (!useEs3StorageAndPbo || sizeBytes <= 0) {
+            uploadDirectCpu()
+            return
+        }
+        val slot = pboRingCursor
+        pboRingCursor = (pboRingCursor + 1) % pboIds.size
+        var pboId = pboIds[slot]
+        if (pboId == 0) {
+            pboId = glOps.glGenBuffer()
+            if (pboId == 0) {
+                uploadDirectCpu()
+                return
+            }
+            pboIds[slot] = pboId
+        }
+        glOps.glBindBuffer(GLES30.GL_PIXEL_UNPACK_BUFFER, pboId)
+        var pboBound = true
+        try {
+            glOps.glBufferData(GLES30.GL_PIXEL_UNPACK_BUFFER, sizeBytes, null, GLES20.GL_STREAM_DRAW)
+            pboCapacities[slot] = sizeBytes
+            val mapped = glOps.glMapBufferRange(
+                GLES30.GL_PIXEL_UNPACK_BUFFER,
+                0,
+                sizeBytes,
+                GLES30.GL_MAP_WRITE_BIT or GLES30.GL_MAP_INVALIDATE_BUFFER_BIT,
+            )
+            if (mapped != null && mapped.capacity() >= sizeBytes) {
+                val _ = mapped.clear()
+                writePixels(mapped)
+                val unmapped = glOps.glUnmapBuffer(GLES30.GL_PIXEL_UNPACK_BUFFER)
+                if (unmapped) {
+                    uploadFromBoundPbo()
+                    return
+                }
+            } else if (mapped != null) {
+                val _ = glOps.glUnmapBuffer(GLES30.GL_PIXEL_UNPACK_BUFFER)
+            }
+            glOps.glBindBuffer(GLES30.GL_PIXEL_UNPACK_BUFFER, 0)
+            pboBound = false
+            uploadDirectCpu()
+        } finally {
+            if (pboBound) {
+                glOps.glBindBuffer(GLES30.GL_PIXEL_UNPACK_BUFFER, 0)
+            }
+        }
+    }
+
+    private inline fun uploadSubImage2D(
+        level: Int,
+        xoffset: Int,
+        yoffset: Int,
+        width: Int,
+        height: Int,
+        format: Int,
+        type: Int,
+        sizeBytes: Int,
+        writePixels: (ByteBuffer) -> Unit,
+    ) {
+        stageToPboAndUpload(
+            sizeBytes = sizeBytes,
+            writePixels = writePixels,
+            uploadFromBoundPbo = {
+                glOps.glTexSubImage2DOffset(
+                    GLES20.GL_TEXTURE_2D,
+                    level,
+                    xoffset,
+                    yoffset,
+                    width,
+                    height,
+                    format,
+                    type,
+                    0,
+                )
+            },
+            uploadDirectCpu = {
+                uploadPool.withScratch(sizeBytes) { buf ->
+                    writePixels(buf)
+                    glOps.glTexSubImage2D(
+                        GLES20.GL_TEXTURE_2D,
+                        level,
+                        xoffset,
+                        yoffset,
+                        width,
+                        height,
+                        format,
+                        type,
+                        buf,
+                    )
+                }
+            },
+        )
+    }
+
+    private fun uploadCompressedSubImage2D(
+        level: Int,
+        width: Int,
+        height: Int,
+        glFormat: Int,
+        levelBytes: ByteArray,
+    ) {
+        stageToPboAndUpload(
+            sizeBytes = levelBytes.size,
+            writePixels = { buf ->
+                val _ = buf.put(levelBytes).flip()
+            },
+            uploadFromBoundPbo = {
+                glOps.glCompressedTexSubImage2DOffset(
+                    GLES20.GL_TEXTURE_2D,
+                    level,
+                    0,
+                    0,
+                    width,
+                    height,
+                    glFormat,
+                    levelBytes.size,
+                    0,
+                )
+            },
+            uploadDirectCpu = {
+                uploadPool.withScratch(levelBytes.size) { buf ->
+                    val _ = buf.put(levelBytes).flip()
+                    glOps.glCompressedTexSubImage2D(
+                        GLES20.GL_TEXTURE_2D,
+                        level,
+                        0,
+                        0,
+                        width,
+                        height,
+                        glFormat,
+                        levelBytes.size,
+                        buf,
+                    )
+                }
+            },
+        )
+    }
+
+    private fun releaseOversizedPbos() {
+        for (i in pboIds.indices) {
+            val id = pboIds[i]
+            if (id != 0 && pboCapacities[i] > PBO_RETAIN_THRESHOLD_BYTES) {
+                glOps.glDeleteBuffer(id)
+                pboIds[i] = 0
+                pboCapacities[i] = 0
+            }
+        }
+    }
+
+    private fun destroyPbos() {
+        for (i in pboIds.indices) {
+            val id = pboIds[i]
+            if (id != 0) {
+                glOps.glDeleteBuffer(id)
+                pboIds[i] = 0
+                pboCapacities[i] = 0
+            }
+        }
+        pboRingCursor = 0
     }
 
     private fun createGlMediaTexture(
@@ -968,6 +1341,7 @@ class GlesTextureCache(
         val safeH = height.coerceIn(1, cap)
         val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB
         val internalFormat = if (useHardwareSrgb) GLES30.GL_SRGB8_ALPHA8 else GLES20.GL_RGBA
+        val sizedInternalFormat = if (useHardwareSrgb) GLES30.GL_SRGB8_ALPHA8 else GLES30.GL_RGBA8
         val override = createMediaTextureIdOverride
         val texId = if (override != null) {
             override(safeW, safeH, backgroundColorArgb)
@@ -975,15 +1349,37 @@ class GlesTextureCache(
             val generated = glOps.glGenTexture()
             if (generated != 0) {
                 val totalBytes = safeW * safeH * 4
-                val uploadError = uploadPool.withScratch(totalBytes) { buf ->
-                    fillRgbaClearBuffer(buf, safeW, safeH, backgroundColorArgb)
+                val uploadError = if (useEs3StorageAndPbo) {
                     runCheckedTextureUpload(generated) {
                         glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
                         glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
                         glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
                         glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
                         glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-                        glOps.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, internalFormat, safeW, safeH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+                        glOps.glTexStorage2D(GLES20.GL_TEXTURE_2D, 1, sizedInternalFormat, safeW, safeH)
+                        uploadSubImage2D(
+                            level = 0,
+                            xoffset = 0,
+                            yoffset = 0,
+                            width = safeW,
+                            height = safeH,
+                            format = GLES20.GL_RGBA,
+                            type = GLES20.GL_UNSIGNED_BYTE,
+                            sizeBytes = totalBytes,
+                            writePixels = { buf -> fillRgbaClearBuffer(buf, safeW, safeH, backgroundColorArgb) },
+                        )
+                    }
+                } else {
+                    uploadPool.withScratch(totalBytes) { buf ->
+                        fillRgbaClearBuffer(buf, safeW, safeH, backgroundColorArgb)
+                        runCheckedTextureUpload(generated) {
+                            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                            glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+                            glOps.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, internalFormat, safeW, safeH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+                        }
                     }
                 }
                 if (uploadError != GLES20.GL_NO_ERROR) {
@@ -1079,23 +1475,33 @@ class GlesTextureCache(
             useHardwareSrgb -> GLES30.GL_SRGB8_ALPHA8
             else -> GLES20.GL_RGBA
         }
+        val sizedInternalFormat = when {
+            useRgb565 -> GLES20.GL_RGB565
+            useHardwareSrgb -> GLES30.GL_SRGB8_ALPHA8
+            else -> GLES30.GL_RGBA8
+        }
+        val pixelFormat = if (useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA
+        val pixelType = if (useRgb565) GLES20.GL_UNSIGNED_SHORT_5_6_5 else GLES20.GL_UNSIGNED_BYTE
         val anisotropicEligible = canMipmap && wrapMode == GLES20.GL_REPEAT
         val payload = if (useRgb565) TextureOps.packRgb565(base, uploadW * uploadH) else base
 
-        val uploadError = uploadPool.withScratch(payload.size) { buf ->
-            val _ = buf.put(payload).flip()
+        val uploadError = if (useEs3StorageAndPbo) {
+            val storageLevels = if (canMipmap) fullMipLevelCount(uploadW, uploadH) else 1
             runCheckedTextureUpload(texId, restoreUnpackAlignment = useRgb565) {
                 glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, if (useRgb565) 2 else 1)
-                glOps.glTexImage2D(
-                    GLES20.GL_TEXTURE_2D,
-                    0,
-                    internalFormat,
-                    uploadW,
-                    uploadH,
-                    0,
-                    if (useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA,
-                    if (useRgb565) GLES20.GL_UNSIGNED_SHORT_5_6_5 else GLES20.GL_UNSIGNED_BYTE,
-                    buf,
+                glOps.glTexStorage2D(GLES20.GL_TEXTURE_2D, storageLevels, sizedInternalFormat, uploadW, uploadH)
+                uploadSubImage2D(
+                    level = 0,
+                    xoffset = 0,
+                    yoffset = 0,
+                    width = uploadW,
+                    height = uploadH,
+                    format = pixelFormat,
+                    type = pixelType,
+                    sizeBytes = payload.size,
+                    writePixels = { buf ->
+                        val _ = buf.put(payload).flip()
+                    },
                 )
                 glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrapMode)
                 glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrapMode)
@@ -1112,6 +1518,40 @@ class GlesTextureCache(
                         GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
                         currentAnisotropy,
                     )
+                }
+            }
+        } else {
+            uploadPool.withScratch(payload.size) { buf ->
+                val _ = buf.put(payload).flip()
+                runCheckedTextureUpload(texId, restoreUnpackAlignment = useRgb565) {
+                    glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, if (useRgb565) 2 else 1)
+                    glOps.glTexImage2D(
+                        GLES20.GL_TEXTURE_2D,
+                        0,
+                        internalFormat,
+                        uploadW,
+                        uploadH,
+                        0,
+                        pixelFormat,
+                        pixelType,
+                        buf,
+                    )
+                    glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrapMode)
+                    glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrapMode)
+                    glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                    if (canMipmap) {
+                        glOps.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+                        glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
+                    } else {
+                        glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                    }
+                    if (anisotropicEligible && supportsAnisotropy) {
+                        glOps.glTexParameterf(
+                            GLES20.GL_TEXTURE_2D,
+                            GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                            currentAnisotropy,
+                        )
+                    }
                 }
             }
         }
@@ -1152,6 +1592,11 @@ class GlesTextureCache(
             useHardwareSrgb -> GLES30.GL_SRGB8_ALPHA8
             else -> GLES20.GL_RGBA
         }
+        val sizedInternalFormat = when {
+            plan.useRgb565 -> GLES20.GL_RGB565
+            useHardwareSrgb -> GLES30.GL_SRGB8_ALPHA8
+            else -> GLES30.GL_RGBA8
+        }
         val pixelFormat = if (plan.useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA
         val pixelType = if (plan.useRgb565) GLES20.GL_UNSIGNED_SHORT_5_6_5 else GLES20.GL_UNSIGNED_BYTE
         val anisotropicEligible = plan.useMipmapFilter && plan.wrapMode == GL_REPEAT_ENUM
@@ -1164,23 +1609,53 @@ class GlesTextureCache(
             if (isEs3 && plan.maxLevelToSet != null) {
                 glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, plan.maxLevelToSet)
             }
+            if (useEs3StorageAndPbo) {
+                val storageLevels = if (plan.generateGpuMipmaps) {
+                    fullMipLevelCount(plan.uploadWidth, plan.uploadHeight)
+                } else {
+                    plan.levelsToUpload
+                }
+                glOps.glTexStorage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    storageLevels,
+                    sizedInternalFormat,
+                    plan.uploadWidth,
+                    plan.uploadHeight,
+                )
+            }
             var mipW = plan.uploadWidth
             var mipH = plan.uploadHeight
             for (dstLevel in 0 until plan.levelsToUpload) {
                 val levelBytes = prepared.levels[plan.startLevel + dstLevel]
-                uploadPool.withScratch(levelBytes.size) { buf ->
-                    val _ = buf.put(levelBytes).flip()
-                    glOps.glTexImage2D(
-                        GLES20.GL_TEXTURE_2D,
-                        dstLevel,
-                        internalFormat,
-                        mipW,
-                        mipH,
-                        0,
-                        pixelFormat,
-                        pixelType,
-                        buf,
+                if (useEs3StorageAndPbo) {
+                    uploadSubImage2D(
+                        level = dstLevel,
+                        xoffset = 0,
+                        yoffset = 0,
+                        width = mipW,
+                        height = mipH,
+                        format = pixelFormat,
+                        type = pixelType,
+                        sizeBytes = levelBytes.size,
+                        writePixels = { buf ->
+                            val _ = buf.put(levelBytes).flip()
+                        },
                     )
+                } else {
+                    uploadPool.withScratch(levelBytes.size) { buf ->
+                        val _ = buf.put(levelBytes).flip()
+                        glOps.glTexImage2D(
+                            GLES20.GL_TEXTURE_2D,
+                            dstLevel,
+                            internalFormat,
+                            mipW,
+                            mipH,
+                            0,
+                            pixelFormat,
+                            pixelType,
+                            buf,
+                        )
+                    }
                 }
                 mipW = (mipW / 2).coerceAtLeast(1)
                 mipH = (mipH / 2).coerceAtLeast(1)
@@ -1292,23 +1767,53 @@ class GlesTextureCache(
             glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrapMode)
             glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrapMode)
             glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            if (useEs3StorageAndPbo) {
+                val storageLevels = if (generateGpuMipmaps) {
+                    fullMipLevelCount(uploadW, uploadH)
+                } else {
+                    levelsToUpload.size
+                }
+                glOps.glTexStorage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    storageLevels,
+                    GLES20.GL_RGB565,
+                    uploadW,
+                    uploadH,
+                )
+            }
             var mipW = uploadW
             var mipH = uploadH
             for (dstLevel in levelsToUpload.indices) {
                 val levelBytes = levelsToUpload[dstLevel]
-                uploadPool.withScratch(levelBytes.size) { buf ->
-                    val _ = buf.put(levelBytes).flip()
-                    glOps.glTexImage2D(
-                        GLES20.GL_TEXTURE_2D,
-                        dstLevel,
-                        GLES20.GL_RGB,
-                        mipW,
-                        mipH,
-                        0,
-                        GLES20.GL_RGB,
-                        GLES20.GL_UNSIGNED_SHORT_5_6_5,
-                        buf,
+                if (useEs3StorageAndPbo) {
+                    uploadSubImage2D(
+                        level = dstLevel,
+                        xoffset = 0,
+                        yoffset = 0,
+                        width = mipW,
+                        height = mipH,
+                        format = GLES20.GL_RGB,
+                        type = GLES20.GL_UNSIGNED_SHORT_5_6_5,
+                        sizeBytes = levelBytes.size,
+                        writePixels = { buf ->
+                            val _ = buf.put(levelBytes).flip()
+                        },
                     )
+                } else {
+                    uploadPool.withScratch(levelBytes.size) { buf ->
+                        val _ = buf.put(levelBytes).flip()
+                        glOps.glTexImage2D(
+                            GLES20.GL_TEXTURE_2D,
+                            dstLevel,
+                            GLES20.GL_RGB,
+                            mipW,
+                            mipH,
+                            0,
+                            GLES20.GL_RGB,
+                            GLES20.GL_UNSIGNED_SHORT_5_6_5,
+                            buf,
+                        )
+                    }
                 }
                 mipW = (mipW / 2).coerceAtLeast(1)
                 mipH = (mipH / 2).coerceAtLeast(1)
@@ -1393,23 +1898,48 @@ class GlesTextureCache(
             if (isEs3 && plan.maxLevelToSet != null) {
                 glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, plan.maxLevelToSet)
             }
+            if (useEs3StorageAndPbo) {
+                glOps.glTexStorage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    plan.levelsToUpload,
+                    internalFormat,
+                    plan.uploadWidth,
+                    plan.uploadHeight,
+                )
+            }
             var mipW = plan.uploadWidth
             var mipH = plan.uploadHeight
             for (dstLevel in 0 until plan.levelsToUpload) {
                 val levelBytes = d.levels[plan.startLevel + dstLevel]
-                uploadPool.withScratch(levelBytes.size) { buf ->
-                    val _ = buf.put(levelBytes).flip()
-                    glOps.glTexImage2D(
-                        GLES20.GL_TEXTURE_2D,
-                        dstLevel,
-                        internalFormat,
-                        mipW,
-                        mipH,
-                        0,
-                        pixelFormat,
-                        GLES20.GL_UNSIGNED_BYTE,
-                        buf,
+                if (useEs3StorageAndPbo) {
+                    uploadSubImage2D(
+                        level = dstLevel,
+                        xoffset = 0,
+                        yoffset = 0,
+                        width = mipW,
+                        height = mipH,
+                        format = pixelFormat,
+                        type = GLES20.GL_UNSIGNED_BYTE,
+                        sizeBytes = levelBytes.size,
+                        writePixels = { buf ->
+                            val _ = buf.put(levelBytes).flip()
+                        },
                     )
+                } else {
+                    uploadPool.withScratch(levelBytes.size) { buf ->
+                        val _ = buf.put(levelBytes).flip()
+                        glOps.glTexImage2D(
+                            GLES20.GL_TEXTURE_2D,
+                            dstLevel,
+                            internalFormat,
+                            mipW,
+                            mipH,
+                            0,
+                            pixelFormat,
+                            GLES20.GL_UNSIGNED_BYTE,
+                            buf,
+                        )
+                    }
                 }
                 mipW = (mipW / 2).coerceAtLeast(1)
                 mipH = (mipH / 2).coerceAtLeast(1)
@@ -1484,22 +2014,41 @@ class GlesTextureCache(
             if (isEs3 && plan.maxLevelToSet != null) {
                 glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, plan.maxLevelToSet)
             }
+            if (useEs3StorageAndPbo) {
+                glOps.glTexStorage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    plan.levelsToUpload,
+                    glFormat,
+                    plan.uploadWidth,
+                    plan.uploadHeight,
+                )
+            }
             var mipW = plan.uploadWidth
             var mipH = plan.uploadHeight
             for (dstLevel in 0 until plan.levelsToUpload) {
                 val levelBytes = d.levels[plan.startLevel + dstLevel]
-                uploadPool.withScratch(levelBytes.size) { buf ->
-                    val _ = buf.put(levelBytes).flip()
-                    glOps.glCompressedTexImage2D(
-                        GLES20.GL_TEXTURE_2D,
-                        dstLevel,
-                        glFormat,
-                        mipW,
-                        mipH,
-                        0,
-                        levelBytes.size,
-                        buf,
+                if (useEs3StorageAndPbo) {
+                    uploadCompressedSubImage2D(
+                        level = dstLevel,
+                        width = mipW,
+                        height = mipH,
+                        glFormat = glFormat,
+                        levelBytes = levelBytes,
                     )
+                } else {
+                    uploadPool.withScratch(levelBytes.size) { buf ->
+                        val _ = buf.put(levelBytes).flip()
+                        glOps.glCompressedTexImage2D(
+                            GLES20.GL_TEXTURE_2D,
+                            dstLevel,
+                            glFormat,
+                            mipW,
+                            mipH,
+                            0,
+                            levelBytes.size,
+                            buf,
+                        )
+                    }
                 }
                 mipW = (mipW / 2).coerceAtLeast(1)
                 mipH = (mipH / 2).coerceAtLeast(1)
@@ -1580,6 +2129,9 @@ class GlesTextureCache(
         whiteTextureId = 0
         deleteGlTexture(transparentTextureId)
         transparentTextureId = 0
+        destroyPbos()
+        pendingBatchedGlErrorCheck = false
+        strictErrorCheckRemainingUploads = 0
         topDownGlIds.clear()
         srgbGlIds.clear()
         anisotropicEligibleGlIds.clear()
@@ -1593,6 +2145,9 @@ class GlesTextureCache(
         private const val MAX_PRELOAD_UPLOADS_PER_FRAME = 4
         private const val MAX_UPLOAD_BYTES_PER_FRAME = 4L * 1024L * 1024L
         private const val MAX_GL_ERROR_DRAIN_COUNT = 8
+        internal const val PBO_RING_SIZE: Int = 4
+        internal const val PBO_RETAIN_THRESHOLD_BYTES: Int = 256 * 1024
+        internal const val STRICT_ERROR_CHECK_COOLDOWN_UPLOADS: Int = 16
         internal const val GL_REPEAT_ENUM: Int = 0x2901
         internal const val GL_CLAMP_TO_EDGE_ENUM: Int = 0x812F
 

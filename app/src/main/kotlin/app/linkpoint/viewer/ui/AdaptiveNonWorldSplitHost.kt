@@ -1132,11 +1132,16 @@ internal fun PersistentRadarMapPane(
         inChatCount,
     )
     val bothChipLabel = "$radarLabel · $mapLabel"
+    val paneBackground = if (LocalLinkpointLayout.current.navChrome == NavChrome.PSP_XMB) {
+        Color.Transparent
+    } else {
+        cs.surfaceContainerLow
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(cs.surfaceContainerLow)
+            .background(paneBackground)
             .testTag("persistent_radar_map_pane"),
     ) {
         val wideHeader = maxWidth.value >= PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP
@@ -1272,7 +1277,11 @@ internal fun PersistentRadarMapPane(
                                 availableHeightDp = maxHeight.value,
                             )
                         ) {
-                            Row(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .shellOverlayBottomPadding(),
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
@@ -1314,6 +1323,7 @@ internal fun PersistentRadarMapPane(
                                             Modifier
                                         },
                                     )
+                                    .shellOverlayBottomPadding()
                                     .padding(contentPadding),
                                 verticalArrangement = Arrangement.spacedBy(contentPadding),
                             ) {

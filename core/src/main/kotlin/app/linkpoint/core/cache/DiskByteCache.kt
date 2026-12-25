@@ -2433,6 +2433,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_INBOUND_SHARES: String = "inbound_shares"
         const val CONTRIBUTOR_BULK_UPLOAD_SPOOL: String = "bulk_upload_spool"
         const val CONTRIBUTOR_VIDEO_CLIP_TEMP: String = "video_clip_temp"
+        const val CONTRIBUTOR_COLLADA_EXPORT_STAGE: String = "collada_export_stage"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

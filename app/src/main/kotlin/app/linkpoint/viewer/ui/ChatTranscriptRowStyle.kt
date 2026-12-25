@@ -258,7 +258,7 @@ internal fun resolveTranscriptBubbleBorder(
 
     isOutgoing -> colorScheme.primary.copy(alpha = 0.35f)
 
-    else -> colorScheme.outlineVariant
+    else -> colorScheme.outlineVariant.copy(alpha = 0.45f)
 }
 
 internal fun resolveEffectiveTranscriptBodyColor(
