@@ -116,6 +116,13 @@ class AppearanceBakeCoordinator(
     private val pendingDeferredLegacyIndices = LinkedHashSet<Int>()
     private var ssaFallbackLegacySync: DeferredLegacySync? = null
 
+    internal fun currentRegionGeneration(): Long = regionGeneration.get()
+
+    /** Runs a short, non-suspending publication before region invalidation can proceed. */
+    internal fun withCurrentRegionGeneration(generation: Long, publish: () -> Boolean): Boolean = synchronized(scheduleLock) {
+        regionGeneration.get() == generation && publish()
+    }
+
     /**
      * Notify that the session is leaving the current region (teleport or region crossing).
      * Cancels any in-flight bake retries and clears the stale capability URL so it can never be reused.

@@ -840,6 +840,12 @@ class SceneStore(
             val hasAuthTextures = prevAuthoritativeTextures || (authoritative && parsedTe != null)
             val hasAuthAppearance = prevAuthoritativeAppearance || authoritative
             val nextCofVersion = if (!authoritative && prevAuthoritativeAppearance) prev.cofVersion else cofVersion
+            val authoritativeInputsChanged = authoritative && (
+                prev == null || !prev.authoritativeAppearanceReceived ||
+                    appearanceVersion != prev.appearanceVersion || nextCofVersion != prev.cofVersion ||
+                    !nextPersistedParams.contentEquals(prev.persistedVisualParams) ||
+                    (textureEntryBytes.isNotEmpty() && !textureEntryBytes.contentEquals(prev.textureEntryBytes))
+                )
             (prev ?: AvatarAppearanceState(avatarId)).copy(
                 textures = mergedTe,
                 textureEntryBytes = if (textureEntryBytes.isNotEmpty() && !keepPrevAuthoritative) textureEntryBytes.copyOf() else (prev?.textureEntryBytes ?: ByteArray(0)),
@@ -853,6 +859,8 @@ class SceneStore(
                 serverVisualParamsReceived = hasServerParams,
                 authoritativeTexturesReceived = hasAuthTextures,
                 authoritativeAppearanceReceived = hasAuthAppearance,
+                authoritativeBakeGeneration = (prev?.authoritativeBakeGeneration ?: 0L) +
+                    (if (authoritativeInputsChanged) 1L else 0L),
             )
         }
         if (applied) {
@@ -889,10 +897,14 @@ class SceneStore(
         previewVisualParams: ByteArray = persistedVisualParams,
         expectedAppearanceVersion: Int = Int.MIN_VALUE,
         expectedCofVersion: Int = Int.MIN_VALUE,
-    ) {
-        if (persistedVisualParams.isEmpty() && previewVisualParams.isEmpty()) return
+        expectedAuthoritativeBakeGeneration: Long? = null,
+    ): Boolean {
+        if (persistedVisualParams.isEmpty() && previewVisualParams.isEmpty()) return true
         var committed = false
         avatarStates.compute(avatarId) { _, prev ->
+            if (expectedAuthoritativeBakeGeneration != null &&
+                (prev?.authoritativeBakeGeneration ?: 0L) != expectedAuthoritativeBakeGeneration
+            ) return@compute prev
             if (expectedAppearanceVersion != Int.MIN_VALUE && prev != null &&
                 (prev.appearanceVersion != expectedAppearanceVersion || prev.cofVersion != expectedCofVersion)
             ) {
@@ -911,10 +923,24 @@ class SceneStore(
                 revision = base.revision + 1L,
             )
         }
-        if (!committed) return
+        if (!committed) return false
         _appearanceRevision.update { it + 1L }
         bumpStructuralVersion()
         version++
+        return true
+    }
+
+    /** Serialize a non-suspending publication with authoritative updates for this avatar only. */
+    internal fun withAuthoritativeBakeGeneration(avatarId: java.util.UUID, generation: Long, publish: () -> Unit): Boolean {
+        var accepted = false
+        avatarStates.compute(avatarId) { _, prev ->
+            if ((prev?.authoritativeBakeGeneration ?: 0L) == generation) {
+                publish()
+                accepted = true
+            }
+            prev
+        }
+        return accepted
     }
 
     /**
