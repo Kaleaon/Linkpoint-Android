@@ -154,6 +154,7 @@ data class ConnectionNotificationInfo(
     val nowPlaying: String? = null,
     val statusOverride: String? = null,
     val masterMuted: Boolean = false,
+    val hideLocation: Boolean = false,
 ) {
     fun formatTitle(
         appName: String = "Linkpoint",
@@ -184,8 +185,15 @@ data class ConnectionNotificationInfo(
     )
 
     fun formatContentText(strings: ConnectionNotificationStrings = ConnectionNotificationStrings()): String {
-        val cleanRegion = regionName?.trim()?.takeIf { it.isNotBlank() }
-        val cleanStatus = statusOverride?.trim()?.takeIf { it.isNotBlank() }
+        val cleanRegion = PrivacyShieldPolicy.redactLocation(
+            rawLocation = regionName,
+            hideLocation = hideLocation,
+        )
+        val cleanStatus = if (hideLocation) {
+            null
+        } else {
+            statusOverride?.trim()?.takeIf { it.isNotBlank() }
+        }
         val cleanNowPlaying = nowPlaying?.trim()?.takeIf { it.isNotBlank() }
         val primary = cleanStatus ?: when (connectionState) {
             ConnectionState.CONNECTED -> if (cleanRegion != null) strings.statusRegion(cleanRegion) else strings.statusConnected

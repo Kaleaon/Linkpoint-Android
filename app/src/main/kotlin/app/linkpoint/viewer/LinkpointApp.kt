@@ -213,7 +213,6 @@ open class LinkpointApp : Application() {
      */
     protected open fun initNativeGraphics() {
         val filamentError = NativeGraphicsLoader.initializeFilament(
-            initFilament = { com.google.android.filament.Filament.init() },
             onFilamentFailure = { error ->
                 val _ = bugReporter.captureException(
                     throwable = error,

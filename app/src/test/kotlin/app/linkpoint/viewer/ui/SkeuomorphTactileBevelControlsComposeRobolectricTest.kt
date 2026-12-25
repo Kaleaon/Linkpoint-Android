@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsNode
@@ -41,6 +42,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -146,6 +148,42 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
         }
 
         composeRule.waitForIdle()
+        val barNode = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val firstSegmentNode = composeRule.onNodeWithTag("seg_all", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val containerRoundedBevels = mutableListOf<RoundedTactileBevelElement>()
+        val containerSharpBevels = mutableListOf<Bevel3DFrameElement>()
+        var currentLayout: LayoutInfo? = firstSegmentNode.layoutInfo.parentInfo
+        while (currentLayout != null) {
+            currentLayout.getModifierInfo().forEach { info ->
+                info.modifier.foldIn(Unit) { _, element ->
+                    when (element) {
+                        is RoundedTactileBevelElement -> containerRoundedBevels += element
+                        is Bevel3DFrameElement -> containerSharpBevels += element
+                    }
+                }
+            }
+            if (currentLayout == barNode.layoutInfo) break
+            currentLayout = currentLayout.parentInfo
+        }
+        assertEquals(
+            "Segmented bar container subtree must install exactly one RoundedTactileBevelElement",
+            1,
+            containerRoundedBevels.size,
+        )
+        assertTrue(
+            "Segmented bar container bevel must be sunken (raised = false)",
+            !containerRoundedBevels.single().raised,
+        )
+        assertTrue(
+            "Segmented bar container subtree must install zero raised RoundedTactileBevelElements",
+            containerRoundedBevels.none { it.raised },
+        )
+        assertTrue(
+            "Skeuomorph segmented bar container subtree must install zero Bevel3DFrameElements",
+            containerSharpBevels.isEmpty(),
+        )
         val barBevels = collectRoundedBevels(composeRule.onNodeWithTag("themed_segmented_subview_bar").fetchSemanticsNode())
         assertTrue("Segmented bar track must apply recessed RoundedTactileBevelElement", barBevels.any { !it.raised })
 

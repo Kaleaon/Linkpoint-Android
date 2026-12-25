@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
@@ -788,6 +789,7 @@ internal fun BuildStudioAddItemDialog(
     onDismiss: () -> Unit,
     onRequestNoCopyMove: (InventoryItem) -> Unit,
     onStatus: (String, Boolean) -> Unit,
+    inspectInfo: ObjectInspectInfo? = backend.inspectInfoFor(selectedObject.localId),
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -795,9 +797,29 @@ internal fun BuildStudioAddItemDialog(
     val resources = context.resources
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val dropTarget = remember(inspectInfo, selectedObject.ownerId, backend.selfId) {
+        ObjectPermissionsLogic.classifyTaskDropTarget(
+            objectProperties = inspectInfo,
+            objectOwnerId = selectedObject.ownerId,
+            agentId = backend.selfId,
+        )
+    }
     val rlvaInventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !session.rlva.canOpenInventory()
     }
+    val rlvaDropEligibility = remember(rlvaEnabled, rlvaRestrictions, dropTarget) {
+        if (!rlvaEnabled) {
+            ObjectPermissionsLogic.TaskDropEligibility.ELIGIBLE
+        } else {
+            ObjectPermissionsLogic.evaluateTaskDropRlvaEligibility(
+                target = dropTarget,
+                rlvaAllowsRez = session.rlva.canRez(),
+                rlvaAllowsShare = session.rlva.canShare(dropTarget.recipientOwnerId),
+            )
+        }
+    }
+    val rlvaLocked = rlvaInventoryLocked || rlvaDropEligibility != ObjectPermissionsLogic.TaskDropEligibility.ELIGIBLE
+    val requireTransferable = dropTarget.requiresTransferPermission
     var filter by remember { mutableStateOf("") }
     val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -805,8 +827,8 @@ internal fun BuildStudioAddItemDialog(
     var candidates by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedCandidates by remember { mutableStateOf(false) }
     var lastCandidatesQuery by remember { mutableStateOf(filter) }
-    LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale, rlvaInventoryLocked) {
-        if (rlvaInventoryLocked) {
+    LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale, rlvaLocked, requireTransferable) {
+        if (rlvaLocked) {
             candidates = emptyList()
             hasLoadedCandidates = false
             return@LaunchedEffect
@@ -826,6 +848,7 @@ internal fun BuildStudioAddItemDialog(
             query = filter,
             dispatcher = Dispatchers.Default,
             locale = defaultLocale,
+            requireTransferable = requireTransferable,
         )
         hasLoadedCandidates = true
     }
@@ -842,7 +865,20 @@ internal fun BuildStudioAddItemDialog(
             }
         },
     ) {
-        if (rlvaInventoryLocked) {
+        if (rlvaLocked) {
+            val lockTitle = if (rlvaInventoryLocked) {
+                stringResource(R.string.more_inventory_label)
+            } else {
+                stringResource(R.string.world_build_studio_add_item_title)
+            }
+            val lockMessage = when {
+                rlvaInventoryLocked -> stringResource(R.string.world_rlva_inventory_locked_message)
+
+                rlvaDropEligibility == ObjectPermissionsLogic.TaskDropEligibility.RLVA_REZ_RESTRICTED ->
+                    stringResource(R.string.core_notice_rlva_rez_restricted)
+
+                else -> stringResource(R.string.core_notice_rlva_share_restricted)
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -850,8 +886,8 @@ internal fun BuildStudioAddItemDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 RlvaLockedModalPlaceholder(
-                    title = stringResource(R.string.more_inventory_label),
-                    message = stringResource(R.string.world_rlva_inventory_locked_message),
+                    title = lockTitle,
+                    message = lockMessage,
                     onEmergencyClear = { session.clearRlvaRestrictions() },
                     onDisableRlva = { host.setRlvaEnabled(false) },
                     modifier = Modifier.testTag("contents_add_item_rlva_locked"),
@@ -863,6 +899,14 @@ internal fun BuildStudioAddItemDialog(
             modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            if (requireTransferable) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_add_item_transferable_only_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("contents_add_item_transferable_only_hint"),
+                )
+            }
             ThemedTextField(
                 value = filter,
                 onValueChange = { filter = it },
@@ -876,7 +920,13 @@ internal fun BuildStudioAddItemDialog(
             )
             if (candidates.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.world_build_studio_add_item_empty),
+                    text = stringResource(
+                        if (requireTransferable) {
+                            R.string.world_build_studio_add_item_empty_transferable
+                        } else {
+                            R.string.world_build_studio_add_item_empty
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )

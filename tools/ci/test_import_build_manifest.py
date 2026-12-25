@@ -71,7 +71,10 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         )
         self.assertEqual(
             manifest.IMPORT_BUILD_EXCLUDED_PREFIXES,
-            ("app/src/main/design-tokens/", "build-logic/src/test/"),
+            (
+                "app/src/main/design-tokens/",
+                "build-logic/src/test/",
+            ),
         )
         self.assertEqual(
             manifest.IMPORT_BUILD_EXCLUDED_EXACT_FILES,
@@ -139,6 +142,8 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         excluded = [
             "app/src/main/design-tokens/canonical-tokens.json",
             "app/src/main/design-tokens/skin-contracts.v1.json",
+            "build-logic/src/test/kotlin/app/linkpoint/buildlogic/TestShardPartitionTest.kt",
+            r"build-logic\src\test\kotlin\app\linkpoint\buildlogic\TestShardPartitionTest.kt",
             "materials/README.md",
             "./materials/README.md",
             r"app\src\main\design-tokens\canonical-tokens.json",

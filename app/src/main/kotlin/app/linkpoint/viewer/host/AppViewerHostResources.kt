@@ -802,6 +802,9 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_DONE -> R.string.roleplay_persona_switch_done
         ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_PARTIAL -> R.string.roleplay_persona_switch_partial
         ViewerHostStringKey.SHORTCUT_FALLBACK_FAVORITE_LANDMARK -> R.string.shortcut_fallback_favorite_landmark
+        ViewerHostStringKey.SOCIAL_INFO_MY_INVENTORY -> R.string.social_info_my_inventory
+        ViewerHostStringKey.SOCIAL_INFO_NOTICE_COPIED_ITEM -> R.string.social_info_notice_copied_item
+        ViewerHostStringKey.SOCIAL_INFO_NOTICE_CREATED_LINK -> R.string.social_info_notice_created_link
         ViewerHostStringKey.UNPACK_FALLBACK_ITEM -> R.string.unpack_fallback_item
         ViewerHostStringKey.UNPACK_FALLBACK_OBJECT -> R.string.unpack_fallback_object
     }
@@ -814,6 +817,9 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.CHAT_AI_CATCHUP_UNREAD -> R.plurals.chat_ai_catchup_unread
         ViewerHostPluralKey.CHAT_AI_DIGEST_MENTIONS_BADGE -> R.plurals.chat_ai_digest_mentions_badge
         ViewerHostPluralKey.CHAT_AI_DIGEST_SLURLS_BADGE -> R.plurals.chat_ai_digest_slurls_badge
+        ViewerHostPluralKey.INVENTORY_CLIPBOARD_PASTED_LINK_MANY -> R.plurals.inventory_clipboard_pasted_link_many
+        ViewerHostPluralKey.INVENTORY_CLIPBOARD_PASTED_LINK_PARTIAL -> R.plurals.inventory_clipboard_pasted_link_partial
+        ViewerHostPluralKey.INVENTORY_CLIPBOARD_PASTED_MANY -> R.plurals.inventory_clipboard_pasted_many
         ViewerHostPluralKey.LOGIN_LOCAL_REGION_START_TIMEOUT -> R.plurals.login_local_region_start_timeout
         ViewerHostPluralKey.MCP_APPROVAL_NOTIF_QUEUED_BADGE -> R.plurals.mcp_approval_notif_queued_badge
         ViewerHostPluralKey.NOTIF_CONVERSATIONS_COUNT -> R.plurals.notif_conversations_count

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -81,6 +82,7 @@ import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
+import app.linkpoint.viewer.ui.safeAreaChromeInsets
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
@@ -555,7 +557,7 @@ fun ThemedDockedSheetSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .themedChromeSurfaceDecoration(
+                .rememberThemedChromeSurfaceDecoration(
                     pack = pack,
                     accentColor = accentColor,
                     colorScheme = cs,
@@ -1024,23 +1026,31 @@ private fun ThemedBottomSheetImpl(
                     containerColor = Color.Transparent,
                     contentColor = tokens.contentColor,
                     dragHandle = null,
+                    contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
                     properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss || onDismissBlocked != null),
                     modifier = modifier,
                 ) {
                     SyncDialogWindowSystemBars()
+                    val topSafeInsetDp = with(density) { safeAreaChromeInsets().getTop(density).toDp() }
                     val bottomSheetHeightBound = if (windowHeightDp > 0.dp) {
-                        Modifier.heightIn(max = windowHeightDp)
+                        Modifier.heightIn(max = (windowHeightDp - topSafeInsetDp).coerceAtLeast(0.dp))
                     } else {
                         Modifier
                     }
                     CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
-                        sheetSurfaceContent(
-                            bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
-                            showDragHandle,
-                            null,
-                            true,
-                            true,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .safeAreaChromePadding(WindowInsetsSides.Top),
+                        ) {
+                            sheetSurfaceContent(
+                                bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
+                                showDragHandle,
+                                null,
+                                true,
+                                true,
+                            )
+                        }
                     }
                 }
             } else {
@@ -1072,11 +1082,16 @@ private fun ThemedBottomSheetImpl(
                         },
                         paneTestTag = "hinge_safe_bottom_sheet_pane",
                     ) { activePane ->
+                        val topSafeInsetPx = safeAreaChromeInsets().getTop(density)
+                        val remainingTopClearanceDp = with(density) {
+                            (topSafeInsetPx - activePane.safePanePx.topPx).coerceAtLeast(0f).toDp()
+                        }
+                        val foldableMaxHeightDp = (activePane.paneHeightDp - remainingTopClearanceDp).coerceAtLeast(0.dp)
                         Box(
                             modifier = modifier
                                 .widthIn(max = activePane.paneWidthDp)
                                 .fillMaxWidth()
-                                .heightIn(max = activePane.paneHeightDp)
+                                .heightIn(max = foldableMaxHeightDp)
                                 .pointerInput(Unit) {
                                     detectTapGestures {}
                                 },

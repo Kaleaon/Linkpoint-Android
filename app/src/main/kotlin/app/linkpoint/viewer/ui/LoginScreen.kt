@@ -3186,7 +3186,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = LinkpointIcons.System.Fingerprint,
+                imageVector = LinkpointIcons.System.AuthKey,
                 contentDescription = null,
                 tint = if (biometricReadiness == LoginBiometricReadiness.READY) cs.primary else cs.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),

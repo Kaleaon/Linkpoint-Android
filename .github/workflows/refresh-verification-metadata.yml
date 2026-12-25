@@ -186,6 +186,7 @@ jobs:
             spotlessCheck \
             -PspotlessRatchetFrom=HEAD \
             :build-logic:compileKotlin \
+            :build-logic:compileTestKotlin \
             :core:compileTestKotlin \
             :core:compileSettingsTestKotlin \
             :core:compileBenchmarkTestKotlin \
@@ -250,6 +251,7 @@ jobs:
             --stacktrace
           ./gradlew \
             :build-logic:compileKotlin \
+            :build-logic:compileTestKotlin \
             :core:compileTestKotlin \
             :core:settingsTest \
             :core:compileBenchmarkTestKotlin \

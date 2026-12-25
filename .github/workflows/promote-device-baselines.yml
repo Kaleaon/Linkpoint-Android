@@ -13,6 +13,7 @@ on:
         default: 'emulator-and-profile'
         type: choice
         options:
+          - jvm
           - emulator-macrobenchmark
           - emulator
           - profile
@@ -20,6 +21,11 @@ on:
           - physical
           - opensim
           - all
+      jvm_benchmark_run_id:
+        description: 'Optional GitHub Actions run ID for Benchmark Baseline Refresh (defaults to latest successful main run)'
+        required: false
+        default: ''
+        type: string
       macrobenchmark_run_id:
         description: 'Optional GitHub Actions run ID for Macrobenchmark Baseline Refresh (defaults to latest successful main run)'
         required: false
@@ -172,7 +178,7 @@ jobs:
           else
             SCOPE="${INPUT_SCOPE}"
             case "${SCOPE}" in
-              emulator-macrobenchmark|emulator|profile|emulator-and-profile|physical|opensim|all) ;;
+              jvm|emulator-macrobenchmark|emulator|profile|emulator-and-profile|physical|opensim|all) ;;
               *)
                 echo "::error::Invalid promotion scope '${SCOPE}'."
                 exit 1
@@ -212,6 +218,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SCOPE: ${{ matrix.scope }}
+          JVM_BENCHMARK_RUN_ID: ${{ inputs.jvm_benchmark_run_id }}
           MACROBENCHMARK_RUN_ID: ${{ inputs.macrobenchmark_run_id }}
           PSS_SOAK_RUN_ID: ${{ inputs.pss_soak_run_id }}
           THERMAL_STABILITY_RUN_ID: ${{ inputs.thermal_stability_run_id }}
@@ -297,6 +304,7 @@ jobs:
 
           archive, dest, suite, run_id, sha, workflow = sys.argv[1:]
           names = {
+              "jvm": ["benchmark_baseline_candidate.json"],
               "macrobenchmark": ["macrobenchmark_baseline_candidate.json"],
               "pss-soak": ["pss_soak_baseline_candidate.json"],
               "thermal-stability": ["thermal_stability_baseline_candidate.json"],
@@ -326,6 +334,7 @@ jobs:
                   if name.endswith(".json"):
                       document = json.loads(content)
                       uses_commit = suite in {
+                          "jvm",
                           "macrobenchmark",
                           "physical-macrobenchmark",
                           "opensim-live-latency",
@@ -343,6 +352,10 @@ jobs:
               >> "${CANDIDATES_DIR}/verified-artifact-identities.txt"
             rm -f "${archive}"
           }
+
+          if [ "${SCOPE}" = "jvm" ] || [ "${SCOPE}" = "all" ]; then
+            download_latest_artifact "benchmark-baseline-refresh.yml" "${JVM_BENCHMARK_RUN_ID}" "benchmark-baseline-candidate-" "jvm"
+          fi
 
           if [ "${SCOPE}" = "emulator-macrobenchmark" ] || [ "${SCOPE}" = "emulator" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
             download_latest_artifact "macrobenchmark-baseline-refresh.yml" "${MACROBENCHMARK_RUN_ID}" "macrobenchmark-baseline-candidate-" "macrobenchmark"
@@ -461,6 +474,7 @@ jobs:
 
           git checkout -B "${BRANCH}"
           git add \
+            tools/ci/benchmark_baseline.json \
             tools/ci/macrobenchmark_baseline.json \
             tools/ci/macrobenchmark_baseline_physical.json \
             tools/ci/pss_soak_baseline.json \

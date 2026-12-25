@@ -465,13 +465,20 @@ object LpLayoutModel {
     }
 
     /** Clamp a floating rect fully inside the viewport; a rect larger
-     *  than the viewport shrinks to it (A-O1-13). */
-    fun clampFloatRect(rect: LpRect, viewport: LpViewport): LpRect {
+     *  than the viewport shrinks to it (A-O1-13). When [effectiveHeightDp]
+     *  is smaller than `rect.heightDp` (e.g. a shaded title bar), `yDp` is
+     *  clamped against the visible height while preserving `heightDp`. */
+    fun clampFloatRect(
+        rect: LpRect,
+        viewport: LpViewport,
+        effectiveHeightDp: Int = rect.heightDp,
+    ): LpRect {
         val w = rect.widthDp.coerceIn(1, viewport.width)
         val h = rect.heightDp.coerceIn(1, viewport.height)
+        val clampedEffectiveH = effectiveHeightDp.coerceIn(1, viewport.height)
         return LpRect(
             xDp = rect.xDp.coerceIn(0, (viewport.width - w).coerceAtLeast(0)),
-            yDp = rect.yDp.coerceIn(0, (viewport.height - h).coerceAtLeast(0)),
+            yDp = rect.yDp.coerceIn(0, (viewport.height - clampedEffectiveH).coerceAtLeast(0)),
             widthDp = w,
             heightDp = h,
         )
@@ -599,10 +606,15 @@ object LpLayoutModel {
     }
 
     /** Float a panel at a rect (clamped to the viewport, A-O1-13). */
-    fun floatPanel(state: LpLayoutState, id: String, rect: LpRect): LpLayoutState {
+    fun floatPanel(
+        state: LpLayoutState,
+        id: String,
+        rect: LpRect,
+        effectiveHeightDp: Int = rect.heightDp,
+    ): LpLayoutState {
         val panelDef = def(id) ?: return state
         if (!panelDef.canFloat || panelDef.id == "world_3d") return state
-        val clamped = clampFloatRect(rect, state.viewport)
+        val clamped = clampFloatRect(rect, state.viewport, effectiveHeightDp = effectiveHeightDp)
         val current = state.panels[id] ?: if (isSecondaryInventoryPanelId(id)) {
             LpPanelState(
                 open = false,

@@ -151,19 +151,15 @@ class QuickReplyToastWiring(
             chat.collect { entries ->
                 if (firstEmission) {
                     firstEmission = false
-                    entries.filterNot { it.isHistorical }
-                        .maxOfOrNull { it.id }?.let { lastChatId = it }
+                    entries.latestLiveChatId()?.let { lastChatId = it }
                     return@collect
                 }
                 if (entries.isEmpty()) {
                     lastChatId = -1L
                     return@collect
                 }
-                val live = entries.filterNot { it.isHistorical }
-                val fresh = live.filter { it.id > lastChatId }
-                live.maxOfOrNull { it.id }?.let { lastChatId = maxOf(lastChatId, it) }
                 val nowMs = clock()
-                for (entry in fresh) {
+                lastChatId = entries.forEachNewLiveChatEntry(lastChatId) { entry ->
                     QuickReplyToastArrivalMapper.fromChatEntry(
                         entry,
                         fallbacksProvider(),
@@ -184,8 +180,7 @@ class QuickReplyToastWiring(
                 if (firstEmission) {
                     firstEmission = false
                     for ((gid, list) in byGroup) {
-                        list.filterNot { it.isHistorical }
-                            .maxOfOrNull { it.id }?.let { lastIdsByGroup[gid] = it }
+                        list.latestLiveGroupChatId()?.let { lastIdsByGroup[gid] = it }
                     }
                     return@collect
                 }
@@ -196,15 +191,12 @@ class QuickReplyToastWiring(
                 lastIdsByGroup.keys.retainAll(byGroup.keys)
                 val nowMs = clock()
                 for ((gid, list) in byGroup) {
-                    val live = list.filterNot { it.isHistorical }
-                    if (live.isEmpty()) {
+                    if (list.latestLiveGroupChatId() == null) {
                         lastIdsByGroup.remove(gid)
                         continue
                     }
                     val lastId = lastIdsByGroup[gid] ?: -1L
-                    val fresh = live.filter { it.id > lastId }
-                    lastIdsByGroup[gid] = maxOf(lastId, live.maxOf { it.id })
-                    for (entry in fresh) {
+                    lastIdsByGroup[gid] = list.forEachNewLiveGroupChatEntry(lastId) { entry ->
                         QuickReplyToastArrivalMapper.fromGroupChatEntry(
                             entry,
                             groupNameProvider(gid),
@@ -227,9 +219,7 @@ class QuickReplyToastWiring(
                 if (firstEmission) {
                     firstEmission = false
                     for ((sid, list) in byConference) {
-                        if (list.isNotEmpty()) {
-                            lastIdsByConference[sid] = list.maxOf { it.id }
-                        }
+                        list.latestConferenceChatId()?.let { lastIdsByConference[sid] = it }
                     }
                     return@collect
                 }
@@ -245,9 +235,7 @@ class QuickReplyToastWiring(
                         continue
                     }
                     val lastId = lastIdsByConference[sid] ?: -1L
-                    val fresh = list.filter { it.id > lastId }
-                    lastIdsByConference[sid] = maxOf(lastId, list.maxOf { it.id })
-                    for (entry in fresh) {
+                    lastIdsByConference[sid] = list.forEachNewConferenceChatEntry(lastId) { entry ->
                         QuickReplyToastArrivalMapper.fromConferenceChatEntry(
                             entry,
                             conferenceTitleProvider(sid),
