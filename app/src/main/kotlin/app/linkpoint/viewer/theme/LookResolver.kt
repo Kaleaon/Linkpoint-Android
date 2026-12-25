@@ -5092,7 +5092,7 @@ object LookResolver {
                 )
         ) {
             ring = ColorContrast.ensureMinContrast(preferred, cardSurface, HIGH_CONTRAST_TEXT_FLOOR)
-            halo = if (ColorContrast.relativeLuminance(ring) > 0.5) Color.Black else Color.White
+            halo = if (ColorContrast.relativeLuminance(ring) > 0.5) ColorContrast.BLACK else ColorContrast.WHITE
         }
         return ring to halo
     }

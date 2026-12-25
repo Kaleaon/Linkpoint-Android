@@ -150,6 +150,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                                 LinkpointIcons.Media.Play
                             },
                             active = deckState.isSetActive,
+                            checked = deckState.isSetActive,
                             onClick = { host.togglePerformanceSetActive() },
                             modifier = Modifier.testTag("performance_deck_set_toggle"),
                         )
@@ -198,6 +199,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                             label = stringResource(R.string.performance_deck_announcer_settings),
                             icon = LinkpointIcons.System.Sliders,
                             active = showAnnouncerSettings,
+                            checked = showAnnouncerSettings,
                             onClick = { showAnnouncerSettings = !showAnnouncerSettings },
                             modifier = Modifier.testTag("performance_deck_announcer_settings_toggle"),
                         )
@@ -422,6 +424,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                             },
                             icon = LinkpointIcons.Action.Edit,
                             active = editingCueId != null,
+                            checked = editingCueId != null,
                             onClick = {
                                 if (editingCueId != null) {
                                     editingCueId = null
