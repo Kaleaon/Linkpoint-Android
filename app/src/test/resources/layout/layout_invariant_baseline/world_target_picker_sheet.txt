@@ -1,1 +1,0 @@
-world_target_picker_sheet|overlay_catalog_foldable_book_600dp|collapsed_node|tag='world_target_picker_title_1042'

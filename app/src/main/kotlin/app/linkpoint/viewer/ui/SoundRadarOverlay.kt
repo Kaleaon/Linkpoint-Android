@@ -1111,6 +1111,8 @@ internal fun SoundRadarOverlayContent(
         } ?: snapshot
     }
 
+    // Fixed outer inset (pack-invariant footprint): do not derive from the
+    // density-varying textButtonHorizontalPadding button-interior token.
     val startPad = 8.dp + extraHudPadH
     val endPad = maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
     BoxWithConstraints(
