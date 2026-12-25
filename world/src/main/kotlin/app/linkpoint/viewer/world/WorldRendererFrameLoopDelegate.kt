@@ -1128,7 +1128,7 @@ internal class WorldRendererFrameLoopDelegate(
                             },
                         )
                     } else {
-                        materials.unbindLocalBoxProbeToWhiteCubemap()
+                        materials.unbindLocalBoxProbeIfBound()
                         detachLocalProbeFromIbl()
                         if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
                                 dynamicSkyIbl = effectiveDynamicSkyIbl,
