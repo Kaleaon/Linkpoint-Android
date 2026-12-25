@@ -330,6 +330,7 @@ internal class WorldRendererHudDelegate(
             ssrEnabled = ssrEnabled,
             maxTextureDimension = textureFetcherRef.maxDimension.takeIf { it > 0 }
                 ?: WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
+            avatarPhysicsDetail = avatarRenderer.avatarPhysicsDetail,
         )
     }
 

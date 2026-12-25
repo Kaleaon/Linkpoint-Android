@@ -156,24 +156,16 @@ class ViewportTouchController(
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val idx = e.actionIndex
-                val pointerId = e.getPointerId(idx)
-                val x = e.getX(idx)
-                val y = e.getY(idx)
-                val toolType = e.getToolType(idx)
-                val buttonState = e.buttonState
-                if (isStylusPrimaryButtonEvent(toolType, buttonState) ||
-                    !dispatchMouseDown(v, pointerId, x, y, buttonState, e.metaState)
-                ) {
-                    dispatchDown(
-                        v = v,
-                        pointerId = pointerId,
-                        x = x,
-                        y = y,
-                        eventTimeMs = e.eventTime,
-                        toolType = toolType,
-                        buttonState = buttonState,
-                    )
-                }
+                dispatchActionDown(
+                    v = v,
+                    pointerId = e.getPointerId(idx),
+                    x = e.getX(idx),
+                    y = e.getY(idx),
+                    eventTimeMs = e.eventTime,
+                    toolType = e.getToolType(idx),
+                    buttonState = e.buttonState,
+                    metaState = e.metaState,
+                )
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
@@ -199,13 +191,16 @@ class ViewportTouchController(
             }
 
             MotionEvent.ACTION_POINTER_UP -> {
-                if (activeMouseGesture != ActiveMouseGesture.NONE) return true
                 val idx = e.actionIndex
+                val pointerId = e.getPointerId(idx)
+                val x = e.getX(idx)
+                val y = e.getY(idx)
+                if (dispatchMousePointerUp(v, pointerId, x, y)) return true
                 dispatchPointerUp(
                     v = v,
-                    pointerId = e.getPointerId(idx),
-                    x = e.getX(idx),
-                    y = e.getY(idx),
+                    pointerId = pointerId,
+                    x = x,
+                    y = y,
                     eventTimeMs = e.eventTime,
                     syncOwned = { syncOwnedPointerCoords(e) },
                 ) {
@@ -235,6 +230,40 @@ class ViewportTouchController(
     }
 
     /**
+     * Pure JVM-testable `ACTION_DOWN` entry point combining desktop mouse-button routing,
+     * viewport mode guards, and touch/primary-click fallback via [dispatchDown].
+     */
+    fun dispatchActionDown(
+        v: View,
+        pointerId: Int,
+        x: Float,
+        y: Float,
+        eventTimeMs: Long,
+        toolType: Int = MotionEvent.TOOL_TYPE_FINGER,
+        buttonState: Int = 0,
+        metaState: Int = 0,
+    ) {
+        if (touchInputSuppressed) return
+        if (!isStylusPrimaryButtonEvent(toolType, buttonState)) {
+            if (dispatchMouseDown(v, pointerId, x, y, buttonState, metaState)) {
+                return
+            }
+            if (isMouseGestureBlockedByMode() && resolveMouseGesture(buttonState, metaState) != null) {
+                return
+            }
+        }
+        dispatchDown(
+            v = v,
+            pointerId = pointerId,
+            x = x,
+            y = y,
+            eventTimeMs = eventTimeMs,
+            toolType = toolType,
+            buttonState = buttonState,
+        )
+    }
+
+    /**
      * Pure JVM-testable mouse button gesture starter. Returns `true` if a desktop mouse-button
      * gesture (`BUTTON_SECONDARY`, `BUTTON_TERTIARY`, `Alt` / `Ctrl+Alt` / `Ctrl+Alt+Shift` +
      * `BUTTON_PRIMARY`, or a primary mouse click consumed for mouselook pointer recapture)
@@ -248,7 +277,7 @@ class ViewportTouchController(
         buttonState: Int,
         metaState: Int,
     ): Boolean {
-        if (touchInputSuppressed) return false
+        if (touchInputSuppressed || isMouseGestureBlockedByMode()) return false
         val gesture = resolveMouseGesture(buttonState, metaState)
             ?: if (isPlainPrimaryMouseClick(buttonState, metaState) && shouldConsumePrimaryMouseClickForRecapture(v)) {
                 ActiveMouseGesture.POINTER_RECAPTURE_CLICK
@@ -296,6 +325,10 @@ class ViewportTouchController(
         metaState: Int? = null,
     ) {
         if (touchInputSuppressed) return
+        if (isMouseGestureBlockedByMode()) {
+            resetMouseGestureState()
+            return
+        }
         var gesture = activeMouseGesture
         if (gesture == ActiveMouseGesture.NONE) return
         if (metaState != null && gesture.isAltPrimary && (metaState and KeyEvent.META_ALT_ON) != 0) {
@@ -342,6 +375,29 @@ class ViewportTouchController(
         }
     }
 
+    /**
+     * Pure JVM-testable mouse pointer-up handler for `ACTION_POINTER_UP` events. Returns `true`
+     * when an active desktop mouse gesture consumed the pointer lift, completing it via
+     * [dispatchMouseUp] only when [pointerId] matches [mousePointerId] so concurrent touch lifts
+     * do not cancel the active mouse gesture.
+     */
+    fun dispatchMousePointerUp(
+        v: View,
+        pointerId: Int,
+        x: Float,
+        y: Float,
+    ): Boolean {
+        if (touchInputSuppressed || activeMouseGesture == ActiveMouseGesture.NONE) return false
+        if (isMouseGestureBlockedByMode()) {
+            resetMouseGestureState()
+            return true
+        }
+        if (pointerId == mousePointerId) {
+            dispatchMouseUp(v, pointerId, x, y)
+        }
+        return true
+    }
+
     /** Pure JVM-testable mouse button release handler for active desktop mouse gestures. */
     fun dispatchMouseUp(
         v: View,
@@ -350,6 +406,10 @@ class ViewportTouchController(
         y: Float,
     ) {
         if (touchInputSuppressed) return
+        if (isMouseGestureBlockedByMode()) {
+            resetMouseGestureState()
+            return
+        }
         val gesture = activeMouseGesture
         val movedBeyondSlop = mouseMovedBeyondSlop ||
             hypot((x - mouseDownX).toDouble(), (y - mouseDownY).toDouble()).toFloat() > touchSlopPx
@@ -359,6 +419,8 @@ class ViewportTouchController(
             onSecondaryClick(v, x, y)
         }
     }
+
+    private fun isMouseGestureBlockedByMode(): Boolean = isHudEditActive() || isCameraPassthroughActive() || isHudLoupeModeEnabled()
 
     private fun resolveMouseGesture(buttonState: Int, metaState: Int): ActiveMouseGesture? = when {
         (buttonState and MotionEvent.BUTTON_SECONDARY) != 0 -> ActiveMouseGesture.SECONDARY_CLICK

@@ -76,15 +76,6 @@
       "median": 24.0,
       "p95": 46.8
     },
-    "crowded-avatars::sculptDecodeTotalMs": {
-      "suite": "crowded-avatars",
-      "metric": "sculptDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 5,
-      "median": 1.0,
-      "p95": 1.8
-    },
     "crowded-avatars::streamSettleDurationMs": {
       "suite": "crowded-avatars",
       "metric": "streamSettleDurationMs",
@@ -193,15 +184,6 @@
       "median": 1476.0,
       "p95": 1577.6
     },
-    "sparse-baseline::meshDecodeTotalMs": {
-      "suite": "sparse-baseline",
-      "metric": "meshDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 5,
-      "median": 1.0,
-      "p95": 1.8
-    },
     "sparse-baseline::primGeometryBuildMs": {
       "suite": "sparse-baseline",
       "metric": "primGeometryBuildMs",
@@ -264,15 +246,6 @@
       "sampleCount": 5,
       "median": 34.0,
       "p95": 72.6
-    },
-    "teleport-churn::sculptDecodeTotalMs": {
-      "suite": "teleport-churn",
-      "metric": "sculptDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 5,
-      "median": 1.0,
-      "p95": 1.0
     },
     "teleport-churn::streamSettleDurationMs": {
       "suite": "teleport-churn",
