@@ -1826,6 +1826,11 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", roleplay_ui)
+        self.assertIn("LocalAdaptiveSheetSpec.current", roleplay_ui)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
 
         pose_dialog = (
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt"

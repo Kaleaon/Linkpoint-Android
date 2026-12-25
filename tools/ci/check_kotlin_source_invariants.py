@@ -337,7 +337,6 @@ CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset(
     {
         "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt",
     }
