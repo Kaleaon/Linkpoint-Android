@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshUploadEncoder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -561,6 +562,219 @@ class AssetUploadFlowTest {
                 val blankResult = session.confirmAssetUpload(quote, j2cPayload)
                 assertEquals(FaceAppearance.BLANK_ID, blankResult.assetId)
                 assertEquals(mintedItemId2, blankResult.inventoryItemId)
+            } finally {
+                try {
+                    session.logout()
+                } catch (_: Throwable) {
+                }
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun confirmAssetUploadDefersFolderSyncAndBalanceRefreshWhenDisabledAndPreservesDefaults(): Unit = runBlocking {
+        val rootFolderId = UUID.randomUUID()
+        val texturesFolderId = UUID.randomUUID()
+        val mintedAsset1 = UUID.randomUUID()
+        val mintedItem1 = UUID.randomUUID()
+        val mintedAsset2 = UUID.randomUUID()
+        val mintedItem2 = UUID.randomUUID()
+        val mintedAsset3 = UUID.randomUUID()
+        val mintedItem3 = UUID.randomUUID()
+
+        val fetchCapCalls = AtomicInteger(0)
+        val step2Calls = AtomicInteger(0)
+
+        val seedUrl = "https://fake.grid/seed"
+        val capUrl = "https://fake.grid/cap/new_file"
+        val fetchCapUrl = "https://fake.grid/cap/fetch_inventory"
+        val uploaderUrl = "https://fake.grid/cap/uploader/bulk-1"
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                seedUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "NewFileAgentInventory" to capUrl,
+                            "FetchInventoryDescendents2" to fetchCapUrl,
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                fetchCapUrl -> {
+                    val _ = fetchCapCalls.incrementAndGet()
+                    val req = Llsd.parseXml(body).asLlsdMap().orEmpty()
+                    val requested = req["folders"].asLlsdList().orEmpty()
+                    val folders = requested.mapNotNull { entry ->
+                        val fid = entry.asLlsdMap()?.get("folder_id") as? UUID ?: return@mapNotNull null
+                        val items = if (fid == texturesFolderId) {
+                            listOf(
+                                mapOf(
+                                    "item_id" to mintedItem1,
+                                    "parent_id" to texturesFolderId,
+                                    "name" to "Bulk Tex 1",
+                                    "desc" to "Bulk upload",
+                                    "asset_id" to mintedAsset1,
+                                    "type" to 0,
+                                    "inv_type" to 0,
+                                ),
+                                mapOf(
+                                    "item_id" to mintedItem2,
+                                    "parent_id" to texturesFolderId,
+                                    "name" to "Bulk Tex 2",
+                                    "desc" to "Bulk upload",
+                                    "asset_id" to mintedAsset2,
+                                    "type" to 0,
+                                    "inv_type" to 0,
+                                ),
+                            )
+                        } else {
+                            emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to fid,
+                            "version" to 2,
+                            "descendents" to items.size,
+                            "categories" to emptyList<Any>(),
+                            "items" to items,
+                        )
+                    }
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("folders" to folders)).toByteArray(Charsets.UTF_8),
+                    )
+                }
+
+                capUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "state" to "upload",
+                            "uploader" to uploaderUrl,
+                            "upload_price" to 10,
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                uploaderUrl -> {
+                    val call = step2Calls.incrementAndGet()
+                    val (assetId, itemId) = when (call) {
+                        1 -> mintedAsset1 to mintedItem1
+                        2 -> mintedAsset2 to mintedItem2
+                        else -> mintedAsset3 to mintedItem3
+                    }
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "new_asset" to assetId,
+                                "new_inventory_item" to itemId,
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                val login = LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = UUID.randomUUID().toString(),
+                    circuitCode = 44,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = seedUrl,
+                    firstName = "Bulk",
+                    lastName = "Resident",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = rootFolderId.toString(),
+                    mfaHash = null,
+                    raw = emptyMap(),
+                    inventorySkeleton = listOf(
+                        app.linkpoint.core.model.InventoryFolder(rootFolderId, null, "My Inventory", 8, 1),
+                        app.linkpoint.core.model.InventoryFolder(texturesFolderId, rootFolderId, "Textures", 0, 1),
+                    ),
+                )
+                session.connect(login)
+
+                val _ =
+                    session.capabilities.awaitState(what = "upload capability loaded") {
+                        session.hasUploadCapability()
+                    }
+                val j2cPayload = byteArrayOf(0xFF.toByte(), 0x4F, 0xFF.toByte(), 0x51, 0x00, 0x2F)
+                val quote1 = session.requestTextureUploadQuote(name = "Bulk Tex 1", targetFolderId = texturesFolderId)
+                val quote2 = session.requestTextureUploadQuote(name = "Bulk Tex 2", targetFolderId = texturesFolderId)
+
+                val balanceReqsBefore = sim.received.count { it == Msg.MoneyBalanceRequest }
+                val res1 = session.confirmAssetUpload(
+                    quote = quote1,
+                    payload = j2cPayload,
+                    syncFolder = false,
+                    refreshBalanceAfter = false,
+                )
+                val res2 = session.confirmAssetUpload(
+                    quote = quote2,
+                    payload = j2cPayload,
+                    syncFolder = false,
+                    refreshBalanceAfter = false,
+                )
+
+                assertEquals(mintedAsset1, res1.assetId)
+                assertEquals(mintedAsset2, res2.assetId)
+                // Optimistic inventory inserts still run even when per-item folder sync is deferred
+                val optimisticIds = session.inventory.value.items[texturesFolderId].orEmpty().map { it.id }.toSet()
+                assertTrue(mintedItem1 in optimisticIds)
+                assertTrue(mintedItem2 in optimisticIds)
+                assertEquals("Per-item folder sync must be skipped when syncFolder=false", 0, fetchCapCalls.get())
+                assertEquals(
+                    "Per-item balance refresh must be skipped when refreshBalanceAfter=false",
+                    balanceReqsBefore,
+                    sim.received.count { it == Msg.MoneyBalanceRequest },
+                )
+
+                // Coalesced batch folder sync hits FetchInventoryDescendents2 once
+                session.fetchInventoryFolders(listOf(texturesFolderId, texturesFolderId))
+                assertEquals("Batch fetchInventoryFolders must issue a single fetch", 1, fetchCapCalls.get())
+
+                // Default single-upload behavior still syncs folder and refreshes balance
+                val quote3 = session.requestTextureUploadQuote(name = "Single Tex 3", targetFolderId = texturesFolderId)
+                val res3 = session.confirmAssetUpload(quote3, j2cPayload)
+                assertEquals(mintedAsset3, res3.assetId)
+                assertEquals("Default confirmAssetUpload must still sync folder", 2, fetchCapCalls.get())
+                val _ =
+                    sim.awaitState(what = "MoneyBalanceRequest after default single upload") { fakeSim ->
+                        fakeSim.received.count { it == Msg.MoneyBalanceRequest }.takeIf { it > balanceReqsBefore }
+                    }
+                assertTrue(
+                    "Default confirmAssetUpload must still trigger refreshBalance()",
+                    sim.received.count { it == Msg.MoneyBalanceRequest } > balanceReqsBefore,
+                )
             } finally {
                 try {
                     session.logout()

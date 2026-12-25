@@ -361,6 +361,7 @@
     <string name="core_notice_no_copy_permission">No se puede copiar %1$s porque no permite copia.</string>
     <string name="core_notice_no_modify_object">No tienes permiso para modificar este objeto.</string>
     <string name="core_notice_no_modify_script">No tienes permiso para modificar este script.</string>
+    <string name="core_notice_no_transfer_object_drop">No se puede añadir %1$s a un objeto que no es tuyo porque no es transferible.</string>
     <string name="core_notice_not_connected">No estás conectado a un simulador.</string>
     <string name="core_notice_outfit_folder_load_failed">No se pudo cargar la carpeta del atuendo.</string>
     <string name="core_notice_outfit_op_in_progress">Ya hay otro cambio de atuendo en curso.</string>
@@ -1133,8 +1134,10 @@
         <item quantity="many">Mover elementos %1$d</item>
         <item quantity="other">Mover elementos %1$d</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copiado</string>
     <string name="inventory_bulk_past_deleted">Eliminados permanentemente</string>
     <string name="inventory_bulk_past_detached">Separados</string>
+    <string name="inventory_bulk_past_linked">Vinculado</string>
     <string name="inventory_bulk_past_moved">Muévete</string>
     <string name="inventory_bulk_past_permissions">Actualizados</string>
     <string name="inventory_bulk_past_restored">Restaurados</string>
@@ -1218,8 +1221,10 @@
         <item quantity="many">Compartir artículos %1$d</item>
         <item quantity="other">Compartir artículos %1$d</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copiando</string>
     <string name="inventory_bulk_verb_deleting">Mudanzas a Trash</string>
     <string name="inventory_bulk_verb_detaching">Desmontaje</string>
+    <string name="inventory_bulk_verb_linking">Vinculando</string>
     <string name="inventory_bulk_verb_moving">Moviendo</string>
     <string name="inventory_bulk_verb_permissions">Actualizando permisos</string>
     <string name="inventory_bulk_verb_purging">Eliminando permanentemente</string>
@@ -2423,6 +2428,7 @@
     <string name="settings_backup_security_note">Las contraseñas guardadas, los hashes de dispositivos MFA, los tokens MCP, los ID de dispositivo, los indicadores de TdS y los controles de seguridad (biometría, límites de gasto, confianza de RLVa y Lovense, MCP y puntos de enlace de envío de errores) permanecen locales en el dispositivo y nunca se exportan, sobrescriben ni restablecen.</string>
     <string name="settings_backup_select_all">Seleccionar todo</string>
     <string name="settings_backup_select_none">Deseleccionar todo</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Resumen de avisos de grupo</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Instantáneas de inventario sin conexión</string>
     <string name="settings_graphics_max_texture_res_summary">Limita el tamaño decodificado de texturas del mundo y avatares (ajustado a los límites de la GPU) para equilibrar nitidez y memoria</string>
     <string name="settings_graphics_max_texture_res_title">Resolución máxima de texturas</string>
