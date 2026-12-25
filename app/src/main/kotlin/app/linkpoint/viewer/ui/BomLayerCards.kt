@@ -50,7 +50,7 @@ internal fun BomChannelInspectorCard(
     val context = LocalContext.current
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        borderColor = cs.primary.copy(alpha = 0.45f),
+        borderColor = cs.primary,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
