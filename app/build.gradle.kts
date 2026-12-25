@@ -851,6 +851,7 @@ dependencies {
         androidTestImplementation(libs.filament.android)
         // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
         // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
+        // Its catalog version must match debugRuntimeClasspath (AGP consistent resolution).
         androidTestImplementation(libs.androidx.work.runtime) {
             isTransitive = false
         }
