@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -1362,6 +1363,164 @@ class Bevel3DFrameTest {
                     bitmap.pixelColor(probeX, trackTop),
                 )
             }
+        }
+    }
+
+    @Test
+    fun themedSurfaceTreatmentForwardsAsymmetricRadiiForAquaPorcelain() {
+        val palette = Palettes.byKey("aqua_pinstripe")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.MAC_AQUA)
+        val lp = buildLinkpointExtraColors(palette, LayoutPacks.MAC_AQUA)
+        val explicitRadii = SurfaceCornerRadii(
+            topStart = 12.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 12.dp,
+        )
+        val backdropColor = Color(0xFF000000)
+        val panelFill = Color(0xFF304050)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                    Column(
+                        modifier = Modifier
+                            .background(backdropColor)
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 80.dp, height = 48.dp)
+                                .background(panelFill)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
+                                    resolvedContainer = panelFill,
+                                    isLight = lp.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = 16.dp,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = false,
+                                    bottomCornerRadius = 8.dp,
+                                    cornerRadii = explicitRadii,
+                                )
+                                .testTag("aqua_porcelain_direct_asymmetric"),
+                        )
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = LayoutPacks.MAC_AQUA.topSheetShape(),
+                            containerColor = panelFill,
+                            border = null,
+                            useDefaultBorder = false,
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .size(width = 80.dp, height = 48.dp)
+                                .testTag("aqua_porcelain_top_sheet"),
+                        ) {
+                            Box(Modifier.size(80.dp, 48.dp).testTag("aqua_porcelain_top_sheet_content"))
+                        }
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = LayoutPacks.MAC_AQUA.startDockedDrawerShape(),
+                            containerColor = panelFill,
+                            border = null,
+                            useDefaultBorder = false,
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .size(width = 80.dp, height = 48.dp)
+                                .testTag("aqua_porcelain_start_drawer"),
+                        ) {
+                            Box(Modifier.size(80.dp, 48.dp).testTag("aqua_porcelain_start_drawer_content"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val directPorcelain = collectPorcelainModifierStrings(
+            composeRule.onNodeWithTag("aqua_porcelain_direct_asymmetric").fetchSemanticsNode(),
+        )
+        assertEquals("Expected single direct AQUA_PORCELAIN modifier", 1, directPorcelain.size)
+        assertTrue(
+            "Expected direct AQUA_PORCELAIN to forward cornerRadius=16.0.dp, bottomCornerRadius=8.0.dp, and explicit cornerRadii, got ${directPorcelain.single()}",
+            directPorcelain.single().contains("cornerRadius=16.0.dp") &&
+                directPorcelain.single().contains("bottomCornerRadius=8.0.dp") &&
+                directPorcelain.single().contains("cornerRadii=$explicitRadii"),
+        )
+
+        val topSheetPorcelain = collectPorcelainModifierStrings(
+            composeRule.onNodeWithTag("aqua_porcelain_top_sheet").fetchSemanticsNode(),
+        )
+        val expectedTopSheetRadii = SurfaceCornerRadii(
+            topStart = LayoutPacks.MAC_AQUA.cornerLarge,
+            topEnd = LayoutPacks.MAC_AQUA.cornerLarge,
+            bottomEnd = LayoutPacks.MAC_AQUA.cornerSmall,
+            bottomStart = LayoutPacks.MAC_AQUA.cornerSmall,
+        )
+        assertEquals("Expected single topSheet AQUA_PORCELAIN modifier", 1, topSheetPorcelain.size)
+        assertTrue(
+            "Expected topSheetShape() ThemedSurface to forward 16dp top / 8dp bottom radii, got ${topSheetPorcelain.single()}",
+            topSheetPorcelain.single().contains("cornerRadius=16.0.dp") &&
+                topSheetPorcelain.single().contains("bottomCornerRadius=8.0.dp") &&
+                topSheetPorcelain.single().contains("cornerRadii=$expectedTopSheetRadii"),
+        )
+
+        val drawerPorcelain = collectPorcelainModifierStrings(
+            composeRule.onNodeWithTag("aqua_porcelain_start_drawer").fetchSemanticsNode(),
+        )
+        assertEquals("Expected single startDockedDrawer AQUA_PORCELAIN modifier", 1, drawerPorcelain.size)
+        assertTrue(
+            "Expected startDockedDrawerShape() ThemedSurface to forward 12dp start / 0dp end radii, got ${drawerPorcelain.single()}",
+            drawerPorcelain.single().contains("cornerRadius=12.0.dp") &&
+                drawerPorcelain.single().contains("bottomCornerRadius=12.0.dp") &&
+                drawerPorcelain.single().contains("cornerRadii=$explicitRadii"),
+        )
+
+        // Behavioral pixel verification: on the direct asymmetric box (topStart=12dp, topEnd=0dp),
+        // the porcelain top hairline rim reaches the square top-right corner (width - 1, 0) while
+        // the rounded top-left corner (0, 0) remains unhighlighted panelFill.
+        val bitmap = captureNodeBitmap(rootView, "aqua_porcelain_direct_asymmetric")
+        val topLeftCorner = bitmap.pixelColor(0, 0)
+        val topRightCorner = bitmap.pixelColor(bitmap.width - 1, 0)
+        val topCenter = bitmap.pixelColor(bitmap.width / 2, 0)
+        assertColorClose(
+            "Rounded top-left corner (0, 0) must clip out the porcelain top hairline rim",
+            panelFill,
+            topLeftCorner,
+        )
+        assertColorClose(
+            "Square top-right corner must receive the same porcelain top hairline rim as top-center",
+            topCenter,
+            topRightCorner,
+        )
+        assertTrue(
+            "Square top-right porcelain rim must be visibly brighter than base panelFill",
+            ColorContrast.relativeLuminance(topRightCorner) > ColorContrast.relativeLuminance(panelFill) + 0.08,
+        )
+    }
+
+    private fun collectPorcelainModifierStrings(root: SemanticsNode): List<String> {
+        val visitedLayoutInfos = LinkedHashSet<androidx.compose.ui.layout.LayoutInfo>()
+        val rootLayoutInfo = root.layoutInfo
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            var current: androidx.compose.ui.layout.LayoutInfo? = node.layoutInfo
+            while (current != null && visitedLayoutInfos.add(current)) {
+                if (current === rootLayoutInfo) break
+                current = current.parentInfo
+            }
+            stack.addAll(node.children)
+        }
+        return visitedLayoutInfos.flatMap { layoutInfo ->
+            layoutInfo.getModifierInfo()
+                .filter { it.modifier.javaClass.simpleName == "ThemedMacAquaPorcelainSurfaceElement" }
+                .map { it.modifier.toString() }
         }
     }
 

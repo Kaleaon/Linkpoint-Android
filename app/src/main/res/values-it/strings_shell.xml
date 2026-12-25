@@ -422,6 +422,8 @@
     <string name="more_outfits_subtitle">Look, accessori e forma</string>
     <string name="more_parcel_label">Gestione terreno e lotto</string>
     <string name="more_parcel_subtitle">Info lotto, media e strumenti di accesso</string>
+    <string name="more_performance_deck_label">Console performance</string>
+    <string name="more_performance_deck_subtitle">Annunciatore DJ, barattolo mance, cue host e stream del locale</string>
     <string name="more_report_abuse_label">Segnala abuso</string>
     <string name="more_report_abuse_subtitle">Segnala molestie, griefing e violazioni dei TdS</string>
     <string name="more_section_social_and_grid">Social e Grid</string>
@@ -594,10 +596,10 @@
     <string name="offline_grid_iar_limit_entries">L\'archivio supera il limite di voci (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Una voce supera il limite di dimensione (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">L\'archivio supera il limite di cartelle (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">L\'archivio supera il limite di elementi (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">L\'archivio supera il limite totale decompresso (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">Capacità dell’archivio locale delle risorse raggiunta (%1$s); le risorse esistenti sono conservate</string>
     <string name="offline_grid_iar_limit_imported_asset_count">Limite delle risorse locali raggiunto (%1$s); le risorse esistenti sono conservate</string>
+    <string name="offline_grid_iar_limit_items">L\'archivio supera il limite di elementi (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">L\'archivio supera il limite totale decompresso (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">L\'archivio contiene un percorso non sicuro o non valido.</string>
     <string name="offline_grid_iar_open_failed">Impossibile aprire l\'archivio .iar selezionato.</string>
     <string name="offline_grid_iar_select_folders">Seleziona cartelle da importare</string>
@@ -1652,6 +1654,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_biometric_failed_lockout">troppi tentativi. Attendi un momento o inserisci la password manualmente.</string>
     <string name="shell_login_biometric_failed_timeout">la richiesta è scaduta. Riprova o inserisci la password manualmente.</string>
     <string name="shell_login_biometric_not_found">Nessuna password salvata trovata per questo account. Inserisci la password manualmente.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Sblocco biometrico non registrato</string>
+    <string name="shell_login_biometric_readiness_off">Sblocco biometrico disattivato</string>
+    <string name="shell_login_biometric_readiness_ready">Sblocco biometrico pronto</string>
+    <string name="shell_login_biometric_readiness_security_update">Aggiornamento di sicurezza biometrico richiesto</string>
+    <string name="shell_login_biometric_readiness_unavailable">Sblocco biometrico non disponibile</string>
     <string name="shell_login_biometric_subtitle">Verifica la tua identità per compilare la password salvata di %1$s</string>
     <string name="shell_login_biometric_title">Sblocca account salvato</string>
     <string name="shell_login_biometric_unavailable">Lo sblocco biometrico non è disponibile. Inserisci la password manualmente.</string>
@@ -1697,6 +1704,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_handoff_banner_tab">Continuazione del passaggio (scheda %1$s).</string>
     <string name="shell_login_hide_password_cd">Nascondi password</string>
     <string name="shell_login_home">Casa</string>
+    <string name="shell_login_idle_status_last_session">Ultimo: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Inserisci un URI di accesso http:// o https:// valido</string>
     <string name="shell_login_language_cd">Lingua: %1$s</string>
     <string name="shell_login_last_location">Ultima posizione</string>
@@ -1745,6 +1753,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_remove_profile">Rimuovi</string>
     <string name="shell_login_reset_password">Reimposta password</string>
     <string name="shell_login_save_password_encrypted">Salva password (crittografata)</string>
+    <string name="shell_login_save_profile">Salva profilo</string>
+    <string name="shell_login_save_profile_name_required">Inserisci un nome residente prima di salvare un profilo.</string>
+    <string name="shell_login_save_profile_saved">Profilo salvato per %1$s su %2$s.</string>
     <string name="shell_login_saved_accounts">Account salvati</string>
     <string name="shell_login_send_bug_report_cd">Invia segnalazione bug a GitHub o visualizza report di crash salvati</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1858,6 +1869,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nome utente, ID o indirizzo</string>
     <string name="shell_more_visual_game_controller_key_mapping">Mappatura visiva controller di gioco e tasti (predefiniti SL)</string>
     <string name="shell_more_where_region_slurl">Luogo (regione / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s nelle vicinanze</item>
+        <item quantity="many">%1$s nelle vicinanze</item>
+        <item quantity="other">%1$s nelle vicinanze</item>
+    </plurals>
     <string name="shell_notification_badge_new">NUOVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Non disturbare attivato</string>
     <string name="shell_notification_bell_security_warning_cd">avviso di sicurezza in attesa</string>
