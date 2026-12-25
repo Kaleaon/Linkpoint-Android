@@ -433,6 +433,16 @@ class LiveLatencyRecorder(
         return value
     }
 
+    /** Record both connection stages without truncating fast, already-ready handshakes to zero. */
+    fun recordSessionConnection(loginNanos: Long, handshakeNanos: Long, relogin: Boolean = false) {
+        recordOperationNanos(if (relogin) "relogin" else "login", loginNanos, budgets.loginMs)
+        recordOperationNanos(
+            if (relogin) "relogin_region_handshake" else "region_handshake",
+            handshakeNanos,
+            budgets.regionHandshakeMs,
+        )
+    }
+
     fun recordCircuit(circuit: Circuit?) {
         if (circuit == null) return
         recordCircuitMetrics(

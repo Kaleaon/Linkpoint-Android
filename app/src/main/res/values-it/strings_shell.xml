@@ -2199,7 +2199,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_empty_transactions">Seleziona una transazione per ispezionarne ricevuta e azioni.</string>
     <string name="split_detail_inventory_rename_failed">Impossibile rinominare \"%1$s\"</string>
     <string name="split_detail_inventory_renamed_notice">Rinominato in \"%1$s\"</string>
-    <string name="split_detail_inventory_restore_failed">Impossibile ripristinare \"%1$s\"</string>
     <string name="split_detail_inventory_restored_notice">\"%1$s\" ripristinato</string>
     <string name="split_detail_inventory_rez_failed">Impossibile creare \"%1$s\" nel mondo</string>
     <string name="split_detail_inventory_rezzed_notice">\"%1$s\" creato nel mondo</string>

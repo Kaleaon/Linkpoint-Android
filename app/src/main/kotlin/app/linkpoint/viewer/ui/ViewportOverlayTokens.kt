@@ -97,7 +97,9 @@ private fun compositeViewportOverlayOver(fg: Color, bg: Color): Color {
 
 /**
  * Resolves WCAG 2.1 AA contrast-verified viewport overlay scrim and control tokens from
- * [colorScheme], [extra], [look], and [controlStateTokens].
+ * [colorScheme], [extra], [look], and [controlStateTokens]. In [highContrast] mode the
+ * text floor rises to 7.0:1 and the chrome floor to 4.5:1, matching LookResolver and
+ * ThemedControlStateTokens.
  */
 internal fun resolveViewportOverlayScrimColors(
     colorScheme: ColorScheme,
@@ -116,6 +118,12 @@ internal fun resolveViewportOverlayScrimColors(
         Color(red = 184f / 255f, green = 220f / 255f, blue = 1f, alpha = 1f),
         Color(red = 1f, green = 1f, blue = 1f, alpha = 1f),
     )
+
+    // High contrast raises the floors to match LookResolver /
+    // ThemedControlStateTokens (text 7.0, chrome 4.5); the flag
+    // previously only reached the default control-state tokens.
+    val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+    val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
 
     val opaqueOverlay = look.hudOverlaySurfaceAlpha >= 1f
     val topScrimStrong = extra.overlayScrim.copy(
@@ -159,39 +167,39 @@ internal fun resolveViewportOverlayScrimColors(
     val onScrimText = ColorContrast.ensureMinContrastAgainstAll(
         fg = extra.onOverlayScrim,
         backgrounds = topComposited + bottomComposited,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val onScrimAccent = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = topComposited,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val glassPillContent = ColorContrast.ensureMinContrastAgainstAll(
         fg = extra.onOverlayScrim,
         backgrounds = glassComposited,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val glassPillBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = look.controlBorder,
         backgrounds = glassComposited,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val glassPillInactiveDot = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = glassComposited,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     val activeAccentPair = colorScheme.opaqueContainerColors(ContainerTone.PRIMARY)
     val shutterRingColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = extra.onOverlayScrim,
         backgrounds = bottomComposited,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val recordIndicatorColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.error,
         backgrounds = bottomComposited,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     return ViewportOverlayScrimColors(
