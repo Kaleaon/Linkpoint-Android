@@ -1635,6 +1635,17 @@
     <string name="settings_lovense_enable_title">Lovense標準APIを有効にする</string>
     <string name="settings_lovense_endpoint_host_invalid">ホストは 127.0.0.1、localhost、またはプライベート LAN IP / .lovense.club ホストである必要があります。</string>
     <string name="settings_lovense_endpoint_saved">エンドポイントを保存しました: %1$s</string>
+    <string name="settings_lovense_error_api_code">Lovense APIエラー (%1$d)。</string>
+    <string name="settings_lovense_error_api_code_detail">Lovense APIエラー (%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">Lovenseコマンドに失敗しました。</string>
+    <string name="settings_lovense_error_command_failed_detail">Lovenseコマンドに失敗しました: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">Lovenseコンパニオンアプリに接続できません。</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">Lovenseコンパニオンアプリに接続できません: %1$s</string>
+    <string name="settings_lovense_error_disabled">Lovense連携は無効です。</string>
+    <string name="settings_lovense_error_http_status">Lovenseコンパニオンアプリが HTTP %1$d を返しました。</string>
+    <string name="settings_lovense_error_status">エラー: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">テストパルスに失敗しました。</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">テストパルスに失敗しました: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="other">%1$d 個のトイが見つかりました: %2$s</item>
     </plurals>
@@ -1704,6 +1715,13 @@
     <string name="settings_maturity_desc_adult">一般、モデレート、アダルトのリージョンと検索結果。</string>
     <string name="settings_maturity_desc_general">一般レーティングのリージョン、区画、検索結果のみ。</string>
     <string name="settings_maturity_desc_moderate">一般およびモデレートのリージョン、イベント、検索結果。</string>
+    <string name="settings_maturity_error_disconnected">アカウントのレーティングを変更する前にグリッドへ接続してください。</string>
+    <string name="settings_maturity_error_exceeds_eligibility">要求されたレーティング (%1$s) はアカウントの利用資格 (%2$s) を超えています。</string>
+    <string name="settings_maturity_error_http_rejected">レーティング更新が拒否されました (HTTP %1$d)。</string>
+    <string name="settings_maturity_error_missing_grid_limit">このグリッドはアカウントのレーティング上限を通知していません。</string>
+    <string name="settings_maturity_error_unsupported_capabilities">このグリッドはレーティング設定の更新機能を提供していません。</string>
+    <string name="settings_maturity_error_update_failed">アカウントのレーティング更新に失敗しました。</string>
+    <string name="settings_maturity_error_update_failed_detail">アカウントのレーティング更新に失敗しました: %1$s</string>
     <string name="settings_maturity_ineligible">このアカウントでは利用できません（上限: %1$s）。</string>
     <string name="settings_maturity_notice_disconnected">サーバー同期されたアカウントのレーティングを表示・変更するにはグリッドに接続してください。</string>
     <string name="settings_maturity_notice_unsupported">このグリッドはレーティング設定の変更に対応していません。</string>
