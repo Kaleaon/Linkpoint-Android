@@ -141,6 +141,11 @@ class SystemHighContrastPropagationTest {
                     highContrast = true,
                 )
 
+                val expectedTreatment = when (defaultLook.surfaceTreatment) {
+                    SurfaceTreatment.FROSTED, SurfaceTreatment.GLOSS -> SurfaceTreatment.STANDARD
+                    else -> defaultLook.surfaceTreatment
+                }
+                assertEquals("$id rendered treatment must match high-contrast tokens", expectedTreatment, hcLook.surfaceTreatment)
                 assertEquals("$id cardSurface must be opaque", 1.0f, hcLook.cardSurface.alpha, 0.0001f)
                 assertEquals("$id panelSurface must be opaque", 1.0f, hcLook.panelSurface.alpha, 0.0001f)
                 assertEquals("$id viewportOverlaySurface must be opaque", 1.0f, hcLook.viewportOverlaySurface.alpha, 0.0001f)
