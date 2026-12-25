@@ -1397,11 +1397,11 @@ private fun RoutineBuilderSheet(
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
         Column(
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(
                     max = adaptiveSpec.maxWidth *
                         routinesStudioFormWidthFraction(adaptiveSpec.twoColumn),
                 )
+                .fillMaxWidth()
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2169,11 +2169,11 @@ private fun AutomationRuleEditorSheet(
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
         Column(
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(
                     max = adaptiveSpec.maxWidth *
                         routinesStudioFormWidthFraction(adaptiveSpec.twoColumn),
                 )
+                .fillMaxWidth()
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
