@@ -3280,6 +3280,7 @@ object LookResolver {
         desktopAdaptation: DesktopAdaptation,
         isSharpBevel: Boolean = false,
         isChamfer: Boolean = false,
+        flatOverlayChrome: Boolean = false,
     ): ResolvedDesktopMenuBarChrome {
         val menuBar = desktopAdaptation.menuBar
         val controlShape = resolveDesktopCornerShape(
@@ -3292,6 +3293,7 @@ object LookResolver {
             forceSharp = isSharpBevel,
             isChamfer = isChamfer,
         )
+        val suppressShadow = isSharpBevel || flatOverlayChrome
         return ResolvedDesktopMenuBarChrome(
             height = menuBar.height.coerceAtLeast(48.dp),
             fontSize = menuBar.fontSize,
@@ -3300,8 +3302,8 @@ object LookResolver {
             controlShape = controlShape,
             dropdownRadius = menuBar.dropdownRadius,
             dropdownShape = dropdownShape,
-            dropdownShadow = menuBar.dropdownShadow,
-            dropdownShadowElevation = if (isSharpBevel) {
+            dropdownShadow = if (flatOverlayChrome) DesktopShadowSpec.NONE else menuBar.dropdownShadow,
+            dropdownShadowElevation = if (suppressShadow) {
                 0.dp
             } else {
                 resolveDesktopShadowElevation(menuBar.dropdownShadow)
