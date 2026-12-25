@@ -72,7 +72,6 @@ class ObjectBuyPreviewStateTest {
         return field.get(session) as MutableStateFlow<Map<UUID, List<TaskInventoryItem>>>
     }
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun awaitFreshTaskInventoryStateIgnoresStaleCachedLoadedAndSurfacesFailuresImmediately() = runTest {
