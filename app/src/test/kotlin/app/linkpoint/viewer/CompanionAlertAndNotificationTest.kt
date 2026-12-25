@@ -1334,6 +1334,8 @@ class CompanionAlertAndNotificationTest {
         enqueue("private alt message", peerId, altScope)
         enqueue("muted after enqueue", altMutedId, altScope, bypassDnd = true)
         enqueue("allowed alt VIP", UUID.randomUUID(), altScope, bypassDnd = true)
+        enqueue("detached account speech", UUID.randomUUID(), "detached|resident")
+        coordinator.stopCompanionUtterances("detached|resident")
         altDnd = true
         altMutedIds = setOf(altMutedId)
         checkNotNull(ready).invoke(SpokenReadoutEngineStatus.READY)
@@ -1341,6 +1343,6 @@ class CompanionAlertAndNotificationTest {
         assertEquals(2, spoken.size)
         assertTrue(spoken.any { (text, locale) -> text.contains("primary message") && locale == "fr-FR" })
         assertTrue(spoken.any { (text, locale) -> text.contains("allowed alt VIP") && locale == null })
-        assertFalse(spoken.any { (text, _) -> text.contains("private alt message") || text.contains("muted after enqueue") })
+        assertFalse(spoken.any { (text, _) -> text.contains("private alt message") || text.contains("muted after enqueue") || text.contains("detached account speech") })
     }
 }

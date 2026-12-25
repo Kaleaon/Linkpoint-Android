@@ -1157,29 +1157,34 @@ class SpokenReadoutCoordinator(
      * Stops any active or queued explicit briefing utterances without disturbing unrelated live
      * readout items, and abandons spoken readout focus if no utterances remain.
      */
-    fun stopBriefingUtterances() {
+    fun stopBriefingUtterances() = stopMatchingUtterances { it.isExplicitBriefing }
+
+    /** Remove all queued or active speech for a detached companion, without affecting other accounts. */
+    fun stopCompanionUtterances(accountScope: String) = stopMatchingUtterances { it.accountScope == accountScope }
+
+    private fun stopMatchingUtterances(matches: (QueuedUtterance) -> Boolean) {
         if (released.get()) return
         val shouldStop: Boolean
         val shouldDrainNext: Boolean
         val shouldAbandonFocus: Boolean
         val interrupted = ArrayList<QueuedUtterance>()
         synchronized(lock) {
-            val activeIsBriefing = activeUtterance?.isExplicitBriefing == true
-            if (activeIsBriefing) {
+            val activeMatches = activeUtterance?.let(matches) == true
+            if (activeMatches) {
                 activeUtterance?.let { interrupted += it }
                 activeUtterance = null
             }
             val iterator = queue.iterator()
             while (iterator.hasNext()) {
                 val queued = iterator.next()
-                if (queued.isExplicitBriefing) {
+                if (matches(queued)) {
                     interrupted += queued
                     iterator.remove()
                 }
             }
-            shouldStop = activeIsBriefing
+            shouldStop = activeMatches
             val hasMore = activeUtterance == null && queue.isNotEmpty() && !sessionMuted && !dictationListening
-            shouldDrainNext = activeIsBriefing && hasMore
+            shouldDrainNext = activeMatches && hasMore
             shouldAbandonFocus = activeUtterance == null && !hasMore && focusHeld
             if (shouldAbandonFocus) {
                 focusHeld = false
