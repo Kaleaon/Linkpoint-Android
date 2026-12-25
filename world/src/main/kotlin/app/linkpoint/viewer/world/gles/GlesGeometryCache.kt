@@ -421,13 +421,14 @@ object GlesGeometryBuilder {
     fun uploadRigged(
         face: MeshFace,
         maxBoneIndex: Int,
+        dynamicUsage: Boolean = false,
         isEs3: Boolean = true,
         scratchPool: NativeBufferPool? = null,
         supportsUintIndices: Boolean = isEs3,
     ): GlesMeshBuffer? {
         if (scratchPool == null) {
             return packRigged(face, maxBoneIndex, isEs3 = isEs3, supportsUintIndices = supportsUintIndices)
-                ?.let { uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+                ?.let { uploadPacked(it, dynamicUsage = dynamicUsage, isEs3 = isEs3) }
         }
         val n = face.vertexCount
         if (n <= 0 || face.indices.size < 3) return null
@@ -440,7 +441,8 @@ object GlesGeometryBuilder {
             val writtenIndices = fillIndexBuffer(face, useUint, idxBuf)
             if (writtenIndices <= 0) return null
             val (center, half) = fillRiggedVertices(face, maxBoneIndex, vertBuf)
-            val vbo = createBuffer(GLES20.GL_ARRAY_BUFFER, vertBuf, GLES20.GL_STATIC_DRAW)
+            val usage = if (dynamicUsage) GLES20.GL_DYNAMIC_DRAW else GLES20.GL_STATIC_DRAW
+            val vbo = createBuffer(GLES20.GL_ARRAY_BUFFER, vertBuf, usage)
             if (vbo == 0) return null
             val ibo = createBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, idxBuf, GLES20.GL_STATIC_DRAW)
             if (ibo == 0) {
@@ -470,6 +472,7 @@ object GlesGeometryBuilder {
     fun uploadRiggedFaces(
         face: MeshFace,
         maxBoneIndex: Int,
+        dynamicUsage: Boolean = false,
         isEs3: Boolean = true,
         scratchPool: NativeBufferPool? = null,
         supportsUintIndices: Boolean = isEs3,
@@ -477,13 +480,14 @@ object GlesGeometryBuilder {
         uploadRigged(
             subFace,
             maxBoneIndex,
+            dynamicUsage = dynamicUsage,
             isEs3 = isEs3,
             scratchPool = scratchPool,
             supportsUintIndices = supportsUintIndices,
         )
     }
 
-    /** Re-upload morphed bind-pose vertices into an existing rigged VBO in place using a pooled staging slab. */
+    /** Re-upload morphed bind-pose vertices into an existing rigged VBO via buffer orphaning using a pooled staging slab. */
     fun updateRiggedVertices(
         buffer: GlesMeshBuffer,
         face: MeshFace,
@@ -494,8 +498,10 @@ object GlesGeometryBuilder {
         val pool = scratchPool ?: defaultScratchPool
         return pool.withScratch(face.vertexCount * RIGGED_STRIDE) { vertBuf ->
             val (center, half) = fillRiggedVertices(face, maxBoneIndex, vertBuf)
+            val byteCount = vertBuf.remaining()
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
-            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, vertBuf.remaining(), vertBuf)
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, null, GLES20.GL_STREAM_DRAW)
+            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, byteCount, vertBuf)
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
             buffer.boundsCenter = center
             buffer.boundsHalfExtents = half
@@ -503,7 +509,7 @@ object GlesGeometryBuilder {
         }
     }
 
-    /** Re-upload CPU-skinned or flex vertex positions/normals into an existing static VBO in place using a pooled staging slab. */
+    /** Re-upload CPU-skinned or flex vertex positions/normals into an existing static VBO via buffer orphaning using a pooled staging slab. */
     fun updateStaticVertices(
         buffer: GlesMeshBuffer,
         face: MeshFace,
@@ -513,8 +519,10 @@ object GlesGeometryBuilder {
         val pool = scratchPool ?: defaultScratchPool
         return pool.withScratch(face.vertexCount * STATIC_STRIDE) { vertBuf ->
             val (center, half) = packStaticVerticesInto(face, vertBuf)
+            val byteCount = vertBuf.remaining()
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
-            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, vertBuf.remaining(), vertBuf)
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, null, GLES20.GL_STREAM_DRAW)
+            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, byteCount, vertBuf)
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
             buffer.boundsCenter = center
             buffer.boundsHalfExtents = half
@@ -540,8 +548,10 @@ object GlesGeometryBuilder {
         val pool = scratchPool ?: defaultScratchPool
         return pool.withScratch(vertexCount * STATIC_STRIDE) { vertBuf ->
             packStaticVerticesInto(vertexCount, positions, normals, uvs, vertBuf, outBoundsMinMax)
+            val byteCount = vertBuf.remaining()
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
-            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, vertBuf.remaining(), vertBuf)
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, null, GLES20.GL_STREAM_DRAW)
+            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, byteCount, vertBuf)
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
             true
         }

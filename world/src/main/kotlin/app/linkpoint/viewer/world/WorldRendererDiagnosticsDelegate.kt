@@ -30,6 +30,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 gpuTextureBytes =
                 gpuTextures.textureBytesUsed +
                     splitSpecularGpuBytes() +
+                    splitTransmissionThicknessGpuBytes() +
                     terrain.estimatedGpuTextureBytes,
                 gpuGeometryBytes = geometryBytes,
                 pendingTrim = pendingTrim.isPending,
@@ -109,6 +110,9 @@ internal class WorldRendererDiagnosticsDelegate(
             gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
             if (splitSpecularGpuCacheLazy.isInitialized()) {
                 splitSpecularGpuCache.trimMemory(aggressive)
+            }
+            if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                splitTransmissionThicknessGpuCache.trimMemory(aggressive)
             }
             terrain.trimMemory(tier)
             materials.trimCaches(aggressive)
@@ -236,6 +240,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 gpuTextures.textureBytesUsed +
                     gpuTextures.mediaTextureBytesUsed +
                     splitSpecularGpuBytes() +
+                    splitTransmissionThicknessGpuBytes() +
                     terrain.estimatedGpuTextureBytes
             val geometryBytes = totalTrackedGeometryBytes()
             val shadowBufferBytes = estimateShadowAndPassBufferBytes()
@@ -408,6 +413,12 @@ internal class WorldRendererDiagnosticsDelegate(
                     newMaxBytes = budget.gpuSplitSpecularCacheBytes,
                 )
             }
+            if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                splitTransmissionThicknessGpuCache.resize(
+                    newMaxEntries = budget.gpuSplitSpecularCacheEntries,
+                    newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+                )
+            }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             materials.resizeCaches(
                 maxUnlit = minOf(budget.maxUnlitMaterials, tierPolicy.maxUnlitMaterialInstances),
@@ -467,6 +478,9 @@ internal class WorldRendererDiagnosticsDelegate(
                 if (splitSpecularGpuCacheLazy.isInitialized()) {
                     splitSpecularGpuCache.clear()
                 }
+                if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                    splitTransmissionThicknessGpuCache.clear()
+                }
                 terrain.resetPbrCaches()
                 terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
             }
@@ -518,6 +532,9 @@ internal class WorldRendererDiagnosticsDelegate(
             gpuTextures.evictInactiveOnRegionChange()
             if (splitSpecularGpuCacheLazy.isInitialized()) {
                 splitSpecularGpuCache.clear()
+            }
+            if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                splitTransmissionThicknessGpuCache.clear()
             }
             val activeFaces = collectActiveGpuFaces()
             val activeMorphBuffers = collectActiveMorphTargetBuffers()
@@ -580,6 +597,8 @@ internal class WorldRendererDiagnosticsDelegate(
                 for (id in d.appliedClearcoatNormal) if (id != null) active += id
                 for (id in d.appliedSheen) if (id != null) active += id
                 for (id in d.appliedAnisotropy) if (id != null) active += id
+                for (id in d.appliedTransmission) if (id != null) active += id
+                for (id in d.appliedThickness) if (id != null) active += id
             }
             staticInstancePool.collectActiveTextures(active)
             hudRenderer.collectActiveTextures(active)

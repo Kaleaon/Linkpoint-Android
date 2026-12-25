@@ -837,11 +837,15 @@
     <string name="group_preferences_subtitle">이 그룹에 대한 알림 및 프로필 목록 관리</string>
     <string name="group_preferences_title">계정 설정</string>
     <string name="group_role_abilities_clear">지우기</string>
-    <string name="group_role_abilities_count">%2$d개 중 %1$d개 사용 중</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="other">%2$d개 중 %1$d개 사용 중</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">사용 중만</string>
     <string name="group_role_abilities_heading">권한</string>
     <string name="group_role_abilities_no_matches">필터와 일치하는 권한이 없습니다.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d개 더</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="other">+%1$d개 더</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">권한 검색 지우기</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="other">%1$d개 권한 검색…</item>
@@ -1252,7 +1256,6 @@
     <string name="inventory_nav_back_cd">뒤로</string>
     <string name="inventory_nav_forward_cd">앞으로</string>
     <string name="inventory_nav_target_missing">이전 폴더를 더 이상 사용할 수 없습니다.</string>
-    <string name="inventory_new_window_short">새 창</string>
     <string name="inventory_open_folder_action">폴더 열기</string>
     <string name="inventory_open_item_action">항목 열기</string>
     <string name="inventory_picker_root_my_inventory">내 인벤토리</string>
@@ -1656,7 +1659,7 @@
     <string name="offline_grid_accounts_empty">생성된 로컬 거주민 계정이 아직 없습니다.</string>
     <string name="offline_grid_active_resident_label">활성 주민: %1$s</string>
     <string name="offline_grid_asset_add_btn">추가</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s(%2$s)을(를) Second Life에 업로드하면 NewFileAgentInventory를 통해 L$%3$d가 부과됩니다.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s(%2$s)을(를) Second Life에 업로드하면 인벤토리 업로드 서비스를 통해 L$%3$d가 부과됩니다.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">%1$s(%2$s)의 Second Life 업로드는 이 그리드에서 무료입니다(L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Second Life 업로드 확인</string>
     <string name="offline_grid_asset_quoting">Second Life 업로드 수수료 조회 중…</string>
@@ -1671,7 +1674,7 @@
     <string name="offline_grid_asset_type_sound">사운드</string>
     <string name="offline_grid_asset_type_texture">텍스처</string>
     <string name="offline_grid_asset_upload_btn">SL에 업로드</string>
-    <string name="offline_grid_asset_upload_cap_missing">현재 리전에서는 NewFileAgentInventory 업로드 기능을 제공하지 않습니다.</string>
+    <string name="offline_grid_asset_upload_cap_missing">현재 리전에서는 인벤토리 업로드 기능을 제공하지 않습니다.</string>
     <string name="offline_grid_asset_upload_center_subtitle">로컬 에셋을 준비하고 활성 Second Life 세션으로 업로드하세요</string>
     <string name="offline_grid_asset_upload_center_title">로컬 에셋 및 SL 업로드 센터</string>
     <string name="offline_grid_asset_upload_failed">에셋 업로드 실패: %1$s</string>
@@ -1834,20 +1837,42 @@
     <string name="outfits_hygiene_button_cd">옷장 정리 점검 열기</string>
     <string name="outfits_hygiene_cancel">취소</string>
     <string name="outfits_hygiene_clean_badge">문제 없음</string>
-    <string name="outfits_hygiene_cleaned_broken">제거한 끊어진 링크: %1$d개.</string>
-    <string name="outfits_hygiene_cleaned_combined">제거한 끊어진 링크: %1$d개, 삭제한 빈 폴더: %2$d개.</string>
-    <string name="outfits_hygiene_cleaned_empty">삭제한 빈 의상 폴더: %1$d개.</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="other">깨진 링크 %1$d개를 제거했습니다.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="other">깨진 링크 %1$d개를 제거했습니다</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s. 또한 %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="other">빈 의상 폴더 %1$d개를 삭제했습니다.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="other">빈 의상 폴더 %1$d개를 삭제했습니다</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">옷장 정리 중…</string>
     <string name="outfits_hygiene_cleanup_failed">일부 옷장 정리 작업을 완료하지 못했습니다.</string>
     <string name="outfits_hygiene_close_cd">옷장 정리 점검 닫기</string>
     <string name="outfits_hygiene_confirm_action">지금 정리</string>
-    <string name="outfits_hygiene_confirm_broken_body">내 의상에서 끊어진 링크를 제거할까요 (%1$d개)? 현재 활성 의상과 라이브러리 링크는 절대 변경하지 않습니다.</string>
-    <string name="outfits_hygiene_confirm_combined_body">끊어진 링크 (%1$d개)를 제거하고 빈 의상 폴더 (%2$d개)를 휴지통으로 이동할까요?</string>
-    <string name="outfits_hygiene_confirm_empty_body">빈 의상 폴더 (%1$d개)를 휴지통으로 이동할까요?</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="other">내 의상에서 깨진 링크 %1$d개를 제거하시겠습니까? 현재 착용 중인 의상과 라이브러리 링크는 수정되지 않습니다.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="other">깨진 링크 %1$d개를 제거하고</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="other">빈 의상 폴더 %1$d개를 휴지통으로 이동하시겠습니까?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="other">빈 의상 폴더 %1$d개를 휴지통으로 이동하시겠습니까</item>
+    </plurals>
     <string name="outfits_hygiene_confirm_title">옷장 정리 확인</string>
     <string name="outfits_hygiene_crawl_incomplete">인벤토리 동기화가 진행 중입니다. 잘못된 감지를 방지하기 위해 모든 폴더를 불러온 뒤 끊어진 링크를 검사합니다.</string>
     <string name="outfits_hygiene_delete_empty_folders">빈 폴더 삭제</string>
-    <string name="outfits_hygiene_duplicate_summary">일치하는 항목: %1$d개</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="other">일치하는 항목 %1$d개</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">중복 (%1$d)</string>
     <string name="outfits_hygiene_empty_category">이 범주에서 문제가 발견되지 않았습니다.</string>
     <string name="outfits_hygiene_empty_folders_row">빈 폴더 (%1$d)</string>

@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -797,6 +798,69 @@ class ChatScreenChromeAndDictationRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(
             "Compact world_chat_dictate dropdown item must not emit any interaction cue",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
+    }
+
+    @Test
+    fun worldChatBarDictateWithLongClickStaysSilentAndExposesCustomAccessibilityAction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val shadowPm = Shadows.shadowOf(app.packageManager)
+        val serviceInfo = ServiceInfo().apply {
+            packageName = app.packageName
+            name = "app.linkpoint.viewer.FakeRecognitionService"
+        }
+        shadowPm.addOrUpdateService(serviceInfo)
+        shadowPm.addIntentFilterForService(
+            ComponentName(serviceInfo.packageName, serviceInfo.name),
+            IntentFilter(RecognitionService.SERVICE_INTERFACE),
+        )
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var voicePaletteOpened = 0
+
+        composeRule.setContent {
+            val focusRequester = remember { FocusRequester() }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    WorldChatBar(
+                        host = app.host,
+                        focusRequester = focusRequester,
+                        onOpenFullChat = {},
+                        compactLayout = false,
+                        onOpenCommandPaletteVoice = { voicePaletteOpened++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        val dictateNode = composeRule.onNodeWithTag("world_chat_dictate").assertIsDisplayed()
+        val _ = dictateNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Tapping world_chat_dictate with long-click enabled must stay silent",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
+
+        val expectedLongClickLabel = app.getString(R.string.world_command_palette_voice_cd)
+        val customActions = dictateNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val voiceCommandAction = customActions.firstOrNull { it.label == expectedLongClickLabel }
+        assertTrue(
+            "world_chat_dictate must expose TalkBack custom action '$expectedLongClickLabel'",
+            voiceCommandAction != null,
+        )
+        composeRule.runOnUiThread {
+            assertTrue(voiceCommandAction!!.action())
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, voicePaletteOpened)
+        assertEquals(
+            "Invoking world_chat_dictate long-click custom action must stay silent",
             emptyList<UiInteractionSound>(),
             capturedSounds,
         )

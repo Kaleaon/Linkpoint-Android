@@ -4506,7 +4506,11 @@ class ViewerSession(
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadScriptAsset(name, scriptBytes, description, targetFolderId, nextOwnerMask, quote)
-    suspend fun saveSettingsAsset(name: String, settingsXml: String): UploadedAssetResult = notificationMuteHandler.saveSettingsAsset(name, settingsXml)
+    suspend fun saveSettingsAsset(
+        name: String,
+        settingsXml: String,
+        targetFolderId: UUID? = null,
+    ): UploadedAssetResult = notificationMuteHandler.saveSettingsAsset(name, settingsXml, targetFolderId)
     fun setPreviewDayCycle(dayCycle: Map<String, Any?>, dayLength: Double = 14400.0, scrubFraction: Double = 0.5) = notificationMuteHandler.setPreviewDayCycle(dayCycle, dayLength, scrubFraction)
     suspend fun applyEnvironmentToGrid(
         sky: Sky,
