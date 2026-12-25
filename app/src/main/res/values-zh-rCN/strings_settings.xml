@@ -58,6 +58,9 @@
     <plurals name="bom_layer_attachment_count">
         <item quantity="other">%1$d 个附着物</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">已附着</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM：%2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">返回穿搭</string>
     <string name="bom_layer_cat_all">全部</string>
     <string name="bom_layer_cat_attachments">附着物</string>
@@ -132,10 +135,16 @@
     <string name="bom_wardrobe_search_label">搜索名称、槽位或文件夹</string>
     <string name="bom_wardrobe_status_active">已启用</string>
     <string name="bom_wardrobe_status_synced_folders">已同步衣橱文件夹</string>
+    <string name="bom_wardrobe_type_body_part">身体部位</string>
+    <string name="bom_wardrobe_type_clothing">衣物</string>
+    <string name="bom_wardrobe_type_item">物品</string>
+    <string name="bom_wardrobe_type_mesh">网格</string>
+    <string name="bom_wardrobe_type_object">物体</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="other">尚有 %1$d 个衣橱文件夹未加载</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">获取服装、身体部位与对象以浏览全部内容</string>
+    <string name="bom_wardrobe_unnamed_item">未命名物品</string>
     <string name="bubble_chat_disconnected_banner">已断开 — 打开 Linkpoint 重新连接</string>
     <string name="bubble_chat_open_in_app">在 Linkpoint 中打开</string>
     <string name="bubble_chat_title_default">Linkpoint 聊天</string>
@@ -1318,6 +1327,10 @@
     <string name="settings_graphics_atmospheric_sky">大气 / 动态天空光照</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">天空、反射与 IBL 光照跟随区域的 EEP 日夜循环</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">关闭 — 使用纯色天空与传统环境光</string>
+    <string name="settings_graphics_avatar_physics_label">虚拟形象物理</string>
+    <string name="settings_graphics_avatar_physics_summary">虚拟形象物理穿戴物（胸部、腹部、臀部）的实时弹跳与晃动模拟。</string>
+    <string name="settings_graphics_avatar_physics_summary_off">已禁用 (0%) — 静态碰撞体积。</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">已启用 — 在省电模式或温控限制下自动降低细节。</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">带发光 3D 边缘轮廓，加载完成后自下而上平滑显现</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">菲涅尔显现</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">收到后直接显示虚拟形象部件和附着物</string>
@@ -1892,6 +1905,21 @@
     <string name="settings_outfits_appearance_no_inventory_textures">尚未装入目录的纹理。 打开您的纹理文件夹, 或者粘贴下面的纹理 UUID 。</string>
     <string name="settings_outfits_appearance_no_modify_hint">无修改项目 - 使用“ 另存为副本”</string>
     <string name="settings_outfits_appearance_outfits">装扮</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">腹部弹跳</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">胸部弹跳</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">胸部聚拢与晃动</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">臀部弹跳与晃动</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">收起 %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">展开 %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">已将物理滑块重置为默认值</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">已将物理滑块重置为默认值</string>
+    <string name="settings_outfits_appearance_physics_search_empty">没有匹配“%1$s”的物理滑块。</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="other">搜索 %1$d 个物理滑块…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="other">%1$d 个滑块</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">选择</string>
     <string name="settings_outfits_appearance_pick_texture_title">选择 %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s( 无修改)</string>

@@ -66,6 +66,9 @@
         <item quantity="many">%1$d collegati</item>
         <item quantity="other">%1$d collegati</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">Indossato</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">Torna agli outfit</string>
     <string name="bom_layer_cat_all">Tutti</string>
     <string name="bom_layer_cat_attachments">Oggetti collegati</string>
@@ -144,12 +147,18 @@
     <string name="bom_wardrobe_search_label">Cerca nome, slot o cartella</string>
     <string name="bom_wardrobe_status_active">Attivo</string>
     <string name="bom_wardrobe_status_synced_folders">Cartelle del guardaroba sincronizzate</string>
+    <string name="bom_wardrobe_type_body_part">Parte del corpo</string>
+    <string name="bom_wardrobe_type_clothing">Abbigliamento</string>
+    <string name="bom_wardrobe_type_item">Elemento</string>
+    <string name="bom_wardrobe_type_mesh">Mesh</string>
+    <string name="bom_wardrobe_type_object">Oggetto</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="one">%1$d cartella del guardaroba non ancora caricata</item>
         <item quantity="many">%1$d cartelle del guardaroba non ancora caricate</item>
         <item quantity="other">%1$d cartelle del guardaroba non ancora caricate</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">Recupera Abbigliamento, Parti del corpo e Oggetti per esplorare tutto</string>
+    <string name="bom_wardrobe_unnamed_item">Elemento senza nome</string>
     <string name="bubble_chat_disconnected_banner">Disconnesso — apri Linkpoint per riconnetterti</string>
     <string name="bubble_chat_open_in_app">Apri in Linkpoint</string>
     <string name="bubble_chat_title_default">Chat Linkpoint</string>
@@ -1378,6 +1387,10 @@
     <string name="settings_graphics_atmospheric_sky">Illuminazione atmosferica / dinamica del cielo</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Cielo, riflessi e illuminazione IBL seguono il ciclo giornaliero EEP della regione</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Disattivato — cielo piatto e luce ambientale classica</string>
+    <string name="settings_graphics_avatar_physics_label">Fisica dell\'avatar</string>
+    <string name="settings_graphics_avatar_physics_summary">Simulazione in tempo reale di rimbalzo e oscillazione per i wearable fisici dell\'avatar (seno, pancia, glutei).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Disattivata (0%) — volumi di collisione statici.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Attiva — ridotta automaticamente con risparmio energetico o limiti termici.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contorno 3D luminoso con transizione fluida dal basso verso l’alto al termine del caricamento</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Rivelazione Fresnel</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Mostra parti e allegati dell’avatar direttamente al loro arrivo</string>
@@ -1992,6 +2005,25 @@
     <string name="settings_outfits_appearance_no_inventory_textures">Nessuna texture caricata nell\'inventario. Apri la cartella Texture o incolla un UUID qui sotto.</string>
     <string name="settings_outfits_appearance_no_modify_hint">Elemento non modificabile — usa Salva come copia</string>
     <string name="settings_outfits_appearance_outfits">Outfit</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Rimbalzo pancia</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Rimbalzo seno</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Seno: décolleté e oscillazione</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Glutei: rimbalzo e oscillazione</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">Comprimi %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">Espandi %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Cursori fisica ripristinati ai valori predefiniti</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Cursori fisica ripristinati ai valori predefiniti</string>
+    <string name="settings_outfits_appearance_physics_search_empty">Nessun cursore fisica corrisponde a “%1$s”.</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">Cerca %1$d cursore fisica…</item>
+        <item quantity="many">Cerca %1$d cursori fisica…</item>
+        <item quantity="other">Cerca %1$d cursori fisica…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d cursore</item>
+        <item quantity="many">%1$d cursori</item>
+        <item quantity="other">%1$d cursori</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Scegli</string>
     <string name="settings_outfits_appearance_pick_texture_title">Scegli %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (Non modificabile)</string>

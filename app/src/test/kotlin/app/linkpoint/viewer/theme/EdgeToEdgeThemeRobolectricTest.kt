@@ -3,10 +3,12 @@ package app.linkpoint.viewer.theme
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewParent
 import android.view.Window
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.SideEffect
@@ -232,12 +234,26 @@ class EdgeToEdgeThemeRobolectricTest {
             controller.isAppearanceLightNavigationBars,
         )
         assertFalse(
+            "SyncDialogWindowSystemBars must disable status bar contrast enforcement",
+            dialogWindow.isStatusBarContrastEnforced,
+        )
+        assertFalse(
             "SyncDialogWindowSystemBars must disable navigation bar contrast enforcement",
             dialogWindow.isNavigationBarContrastEnforced,
         )
+        assertEquals(
+            "SyncDialogWindowSystemBars must configure LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS on API 30+",
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            dialogWindow.attributes.layoutInDisplayCutoutMode,
+        )
 
         // Switch to dark palette while dialog remains open.
+        dialogWindow.isStatusBarContrastEnforced = true
         dialogWindow.isNavigationBarContrastEnforced = true
+        dialogWindow.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(dialogWindow.attributes)
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
         activePalette = darkPalette
         composeRule.waitForIdle()
 
@@ -250,9 +266,102 @@ class EdgeToEdgeThemeRobolectricTest {
             controller.isAppearanceLightNavigationBars,
         )
         assertFalse(
+            "SyncDialogWindowSystemBars must keep status bar contrast enforcement disabled",
+            dialogWindow.isStatusBarContrastEnforced,
+        )
+        assertFalse(
             "SyncDialogWindowSystemBars must keep navigation bar contrast enforcement disabled",
             dialogWindow.isNavigationBarContrastEnforced,
         )
+        assertEquals(
+            "SyncDialogWindowSystemBars must preserve LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS after palette switch",
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            dialogWindow.attributes.layoutInDisplayCutoutMode,
+        )
+    }
+
+    @Test
+    fun configureDialogWindowSystemBarsUsesShortEdgesCutoutModeOnApi29() {
+        val window = composeRule.activity.window
+        window.isStatusBarContrastEnforced = true
+        window.isNavigationBarContrastEnforced = true
+        window.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(window.attributes)
+            flags = flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        val expectedFlags = window.attributes.flags
+
+        configureDialogWindowSystemBars(
+            window = window,
+            view = window.decorView,
+            isLightUi = true,
+            sdkInt = Build.VERSION_CODES.Q,
+        )
+
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        assertEquals(
+            "API 29 must configure LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES",
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+            window.attributes.layoutInDisplayCutoutMode,
+        )
+        assertEquals(
+            "Reassigning window.attributes must preserve existing WindowManager.LayoutParams flags",
+            expectedFlags,
+            window.attributes.flags,
+        )
+        assertFalse(
+            "API 29 must disable status bar contrast enforcement",
+            window.isStatusBarContrastEnforced,
+        )
+        assertFalse(
+            "API 29 must disable navigation bar contrast enforcement",
+            window.isNavigationBarContrastEnforced,
+        )
+        assertTrue(controller.isAppearanceLightStatusBars)
+        assertTrue(controller.isAppearanceLightNavigationBars)
+    }
+
+    @Test
+    fun configureDialogWindowSystemBarsUsesAlwaysCutoutModeOnApi30() {
+        val window = composeRule.activity.window
+        window.isStatusBarContrastEnforced = true
+        window.isNavigationBarContrastEnforced = true
+        window.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(window.attributes)
+            flags = flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        val expectedFlags = window.attributes.flags
+
+        configureDialogWindowSystemBars(
+            window = window,
+            view = window.decorView,
+            isLightUi = false,
+            sdkInt = Build.VERSION_CODES.R,
+        )
+
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        assertEquals(
+            "API 30+ must configure LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS",
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            window.attributes.layoutInDisplayCutoutMode,
+        )
+        assertEquals(
+            "Reassigning window.attributes must preserve existing WindowManager.LayoutParams flags",
+            expectedFlags,
+            window.attributes.flags,
+        )
+        assertFalse(
+            "API 30+ must disable status bar contrast enforcement",
+            window.isStatusBarContrastEnforced,
+        )
+        assertFalse(
+            "API 30+ must disable navigation bar contrast enforcement",
+            window.isNavigationBarContrastEnforced,
+        )
+        assertFalse(controller.isAppearanceLightStatusBars)
+        assertFalse(controller.isAppearanceLightNavigationBars)
     }
 
     @Test
