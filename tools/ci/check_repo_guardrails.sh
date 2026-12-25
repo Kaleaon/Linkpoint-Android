@@ -2277,6 +2277,7 @@ else
 end
 
 required_ci_tasks = %w[
+  :build-logic:test
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
@@ -2468,6 +2469,7 @@ end
 
 required_common_verification_tasks = %w[
   :build-logic:compileKotlin
+  :build-logic:compileTestKotlin
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
   resolveVerificationDependencies
