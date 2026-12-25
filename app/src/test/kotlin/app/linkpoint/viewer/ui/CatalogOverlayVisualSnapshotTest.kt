@@ -83,7 +83,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     )
 
     val ALL_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
-        OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } + BASELINE_CONCRETE_OVERLAY_SURFACE_IDS
+        OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } + CONCRETE_SNAPSHOT_SURFACE_IDS
     }
 
     /**
@@ -105,7 +105,17 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "estate_top_objects_sheet",
         "teleport_rally_detail_sheet",
         "world_target_picker_sheet",
-    ) + BASELINE_CONCRETE_OVERLAY_SURFACE_IDS
+    ).plus(BASELINE_CONCRETE_OVERLAY_SURFACE_IDS).distinct()
+
+    /** Resolve required non-catalog overlays once, for both capture and golden completeness. */
+    val CONCRETE_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
+        val catalogIds = OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId }.toSet()
+        val concreteIds = OverlayRegistry.CONCRETE_ENTRIES.map { it.surfaceId }.toSet()
+        val requiredIds = (BASELINE_CONCRETE_OVERLAY_SURFACE_IDS + REPRESENTATIVE_STRESS_SURFACE_IDS).distinct()
+        requiredIds.filterNot { it in catalogIds }.onEach { id ->
+            require(id in concreteIds) { "Unknown required concrete overlay surfaceId '$id'" }
+        }
+    }
 
     val STRESS_BUCKETS: List<String> = listOf(
         BUCKET_RTL_360DP,
@@ -233,9 +243,9 @@ class CatalogOverlayVisualSnapshotTest {
             )
         }
         val concreteBySurfaceId = OverlayRegistry.CONCRETE_ENTRIES.associateBy { it.surfaceId }
-        val concreteSurfaces = CatalogOverlayVisualSnapshotSpec.BASELINE_CONCRETE_OVERLAY_SURFACE_IDS.map { id ->
+        val concreteSurfaces = CatalogOverlayVisualSnapshotSpec.CONCRETE_SNAPSHOT_SURFACE_IDS.map { id ->
             val entry = requireNotNull(concreteBySurfaceId[id]) {
-                "Unknown baseline concrete overlay surfaceId '$id' in OverlayRegistry.CONCRETE_ENTRIES"
+                "Unknown required concrete overlay surfaceId '$id' in OverlayRegistry.CONCRETE_ENTRIES"
             }
             SnapshotOverlaySurface(
                 surfaceId = entry.surfaceId,
