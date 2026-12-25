@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -423,8 +424,8 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
         var stringInput by mutableStateOf("Hello")
         var valueInput by mutableStateOf(TextFieldValue("World"))
         var filterSelected by mutableStateOf(false)
-        var assistClicks by mutableStateOf(0)
-        var selectedTab by mutableStateOf(0)
+        var assistClicks by mutableIntStateOf(0)
+        var selectedTab by mutableIntStateOf(0)
         var frostedTextFieldContainer = Color.Unspecified
         var frostedTextFieldUnfocusedBorder = Color.Unspecified
         var opaqueTextFieldContainer = Color.Unspecified
