@@ -26,6 +26,27 @@ import java.util.UUID
 class NonWorldSplitSelectionStateTest {
 
     @Test
+    fun objectInspectorIdentityRejectsRecycledAndUnknownLocalIds() {
+        val original = UUID.randomUUID()
+        val replacement = UUID.randomUUID()
+        assertTrue(matchesObjectInspectorIdentity(original, original))
+        assertEquals(false, matchesObjectInspectorIdentity(original, replacement))
+        assertEquals(false, matchesObjectInspectorIdentity(original, null))
+        assertEquals(false, matchesObjectInspectorIdentity(null, replacement))
+        assertEquals(false, matchesObjectInspectorIdentity(UUID(0L, 0L), UUID(0L, 0L)))
+        val selection = NonWorldSplitSelectionState()
+        val scene = SceneStore()
+        selection.selectObject(sampleAreaSearchItem(localId = 42L).copy(fullId = original))
+        scene.putForTest(app.linkpoint.core.scene.SimObject(localId = 42L, fullId = original))
+        selection.pruneStaleObject(scene)
+        assertNotNull(selection.selectedObjectSnapshot)
+        scene.putForTest(app.linkpoint.core.scene.SimObject(localId = 42L, fullId = replacement))
+        selection.pruneStaleObject(scene)
+        assertNull(selection.selectedObjectSnapshot)
+        assertNull(selection.selectedObjectLocalId)
+    }
+
+    @Test
     fun clearAllResetsEveryDestinationSelection() {
         val state = NonWorldSplitSelectionState()
         val peerId = UUID.randomUUID()
