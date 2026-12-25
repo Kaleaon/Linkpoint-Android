@@ -187,9 +187,9 @@ internal class ViewerSessionMessageSyncHandler(
                             ),
                         )
                         if (mirrorScriptDebugToLocalChat()) {
-                            addChat(
+                            val _ = appendLiveChat { id ->
                                 ChatEntry(
-                                    nextId(),
+                                    id,
                                     if (m.sourceType == 0) ChatKind.SYSTEM else ChatKind.OBJECT_IM,
                                     m.sourceId.takeIf { m.sourceType != 0 },
                                     resolvedName,
@@ -199,8 +199,8 @@ internal class ViewerSessionMessageSyncHandler(
                                     false,
                                     nowMs,
                                     ownerId = ownerUuid.takeIf { m.sourceType != 0 },
-                                ),
-                            )
+                                )
+                            }
                         }
                         return
                     }
@@ -208,26 +208,25 @@ internal class ViewerSessionMessageSyncHandler(
                     if (m.sourceType == 1) {
                         noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
                     }
-                    val chatEntryId = nextId()
-                    val chatTimestampMs = clock()
-                    if (m.sourceType != 0 &&
-                        m.chatType != ChatType.START_TYPING &&
-                        m.chatType != ChatType.STOP_TYPING
-                    ) {
-                        overheadChatBuffer.record(
-                            OverheadChatUtterance(
-                                id = chatEntryId,
-                                speakerId = m.sourceId,
-                                speakerName = m.fromName,
-                                ownerId = m.ownerId.takeIf { m.sourceType == 2 && it != MuteListCodec.NULL_UUID },
-                                isObject = m.sourceType == 2,
-                                text = m.message,
-                                chatType = m.chatType,
-                                timestampMs = chatTimestampMs,
-                            ),
-                        )
-                    }
-                    addChat(
+                    val _ = appendLiveChat { chatEntryId ->
+                        val chatTimestampMs = clock()
+                        if (m.sourceType != 0 &&
+                            m.chatType != ChatType.START_TYPING &&
+                            m.chatType != ChatType.STOP_TYPING
+                        ) {
+                            overheadChatBuffer.record(
+                                OverheadChatUtterance(
+                                    id = chatEntryId,
+                                    speakerId = m.sourceId,
+                                    speakerName = m.fromName,
+                                    ownerId = m.ownerId.takeIf { m.sourceType == 2 && it != MuteListCodec.NULL_UUID },
+                                    isObject = m.sourceType == 2,
+                                    text = m.message,
+                                    chatType = m.chatType,
+                                    timestampMs = chatTimestampMs,
+                                ),
+                            )
+                        }
                         ChatEntry(
                             chatEntryId,
                             when (m.sourceType) {
@@ -243,8 +242,8 @@ internal class ViewerSessionMessageSyncHandler(
                             false,
                             chatTimestampMs,
                             ownerId = m.ownerId.takeIf { m.sourceType != 0 && it != MuteListCodec.NULL_UUID },
-                        ),
-                    )
+                        )
+                    }
                 }
 
                 is Incoming.InstantMessage -> {
@@ -4366,108 +4365,117 @@ internal class ViewerSessionMessageSyncHandler(
     }
 
     fun addChat(e: ChatEntry, trackUnread: Boolean = true) {
-        with(session) {
-            synchronized(chatBudgetLock) {
-                synchronized(unreadCursorLock) {
-                    if (!trackUnread && e.kind != ChatKind.IM) {
-                        val _ = nonUnreadLocalIds.add(e.id)
+        val _ = appendChatEntry(trackUnread) { e }
+    }
+
+    /** Allocate the live ID and append the entry under the same budget lock. */
+    fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
+        appendChatEntry(trackUnread) { create(session.nextId()) }.id
+
+    private fun appendChatEntry(trackUnread: Boolean, create: () -> ChatEntry): ChatEntry = with(session) {
+        val e = synchronized(chatBudgetLock) {
+            val e = create()
+            synchronized(unreadCursorLock) {
+                if (!trackUnread && e.kind != ChatKind.IM) {
+                    val _ = nonUnreadLocalIds.add(e.id)
+                }
+                var evictedSingle: ChatEntry? = null
+                var evictedMany: List<ChatEntry>? = null
+                _chat.update { cur ->
+                    val dupIdx = if (!e.isHistorical && e.kind == ChatKind.IM) {
+                        cur.indexOfFirst { existing ->
+                            existing.isHistorical && ChatHistoryDeduplicator.isDuplicateIm(existing, e)
+                        }
+                    } else {
+                        -1
                     }
-                    var evictedSingle: ChatEntry? = null
-                    var evictedMany: List<ChatEntry>? = null
-                    _chat.update { cur ->
-                        val dupIdx = if (!e.isHistorical && e.kind == ChatKind.IM) {
-                            cur.indexOfFirst { existing ->
-                                existing.isHistorical && ChatHistoryDeduplicator.isDuplicateIm(existing, e)
-                            }
-                        } else {
-                            -1
+                    val base = if (dupIdx >= 0) {
+                        ArrayList<ChatEntry>(cur.size - 1).apply {
+                            val _ = addAll(cur.subList(0, dupIdx))
+                            val _ = addAll(cur.subList(dupIdx + 1, cur.size))
                         }
-                        val base = if (dupIdx >= 0) {
-                            ArrayList<ChatEntry>(cur.size - 1).apply {
-                                val _ = addAll(cur.subList(0, dupIdx))
-                                val _ = addAll(cur.subList(dupIdx + 1, cur.size))
-                            }
-                        } else {
-                            cur
-                        }
-                        val maxEntries = effectiveMaxChatEntries
-                        if (base.size >= maxEntries) {
-                            val dropCount = (base.size + 1) - maxEntries
-                            if (dropCount == 1) {
-                                evictedSingle = base[0]
-                                evictedMany = null
-                            } else {
-                                evictedSingle = null
-                                evictedMany = base.subList(0, dropCount)
-                            }
-                            val next = ArrayList<ChatEntry>(maxEntries)
-                            val _ = next.addAll(base.subList(dropCount, base.size))
-                            val _ = next.add(e)
-                            next
+                    } else {
+                        cur
+                    }
+                    val maxEntries = effectiveMaxChatEntries
+                    if (base.size >= maxEntries) {
+                        val dropCount = (base.size + 1) - maxEntries
+                        if (dropCount == 1) {
+                            evictedSingle = base[0]
+                            evictedMany = null
                         } else {
                             evictedSingle = null
-                            evictedMany = null
-                            val next = ArrayList<ChatEntry>(base.size + 1)
-                            val _ = next.addAll(base)
-                            val _ = next.add(e)
-                            next
+                            evictedMany = base.subList(0, dropCount)
                         }
+                        val next = ArrayList<ChatEntry>(maxEntries)
+                        val _ = next.addAll(base.subList(dropCount, base.size))
+                        val _ = next.add(e)
+                        next
+                    } else {
+                        evictedSingle = null
+                        evictedMany = null
+                        val next = ArrayList<ChatEntry>(base.size + 1)
+                        val _ = next.addAll(base)
+                        val _ = next.add(e)
+                        next
                     }
-
-                    val muted = _mutedIds.value
-                    val self = agentIdBacking
-                    val prevLocalCount = unreadLocalCount
-                    val appendedImSid = if (e.kind == ChatKind.IM) e.sessionId else null
-                    val prevAppendedImCount = if (appendedImSid != null) (unreadImCountsBacking[appendedImSid] ?: 0) else 0
-                    var otherImChanged = false
-
-                    if (isChatEntryUnread(e, self, muted)) {
-                        if (e.kind == ChatKind.IM) {
-                            if (appendedImSid != null) {
-                                incrementUnreadMapCounter(unreadImCountsBacking, appendedImSid)
-                            }
-                        } else {
-                            unreadLocalCount++
-                        }
-                    }
-
-                    fun handleEvictedChatEntry(evicted: ChatEntry) {
-                        if (isChatEntryUnread(evicted, self, muted)) {
-                            if (evicted.kind == ChatKind.IM) {
-                                val sid = evicted.sessionId
-                                if (sid != null && decrementUnreadMapCounter(unreadImCountsBacking, sid) && sid != appendedImSid) {
-                                    otherImChanged = true
-                                }
-                            } else if (unreadLocalCount > 0) {
-                                unreadLocalCount--
-                            }
-                        }
-                        if (evicted.kind != ChatKind.IM) {
-                            val _ = nonUnreadLocalIds.remove(evicted.id)
-                        }
-                    }
-
-                    evictedSingle?.let(::handleEvictedChatEntry)
-                    evictedMany?.let { evictedList ->
-                        for (evicted in evictedList) {
-                            handleEvictedChatEntry(evicted)
-                        }
-                    }
-
-                    val localChanged = unreadLocalCount != prevLocalCount
-                    val imChanged = otherImChanged ||
-                        (appendedImSid != null && (unreadImCountsBacking[appendedImSid] ?: 0) != prevAppendedImCount)
-                    publishChatUnreadChanges(
-                        localChanged = localChanged,
-                        imChanged = imChanged,
-                    )
                 }
+
+                val muted = _mutedIds.value
+                val self = agentIdBacking
+                val prevLocalCount = unreadLocalCount
+                val appendedImSid = if (e.kind == ChatKind.IM) e.sessionId else null
+                val prevAppendedImCount = if (appendedImSid != null) (unreadImCountsBacking[appendedImSid] ?: 0) else 0
+                var otherImChanged = false
+
+                if (isChatEntryUnread(e, self, muted)) {
+                    if (e.kind == ChatKind.IM) {
+                        if (appendedImSid != null) {
+                            incrementUnreadMapCounter(unreadImCountsBacking, appendedImSid)
+                        }
+                    } else {
+                        unreadLocalCount++
+                    }
+                }
+
+                fun handleEvictedChatEntry(evicted: ChatEntry) {
+                    if (isChatEntryUnread(evicted, self, muted)) {
+                        if (evicted.kind == ChatKind.IM) {
+                            val sid = evicted.sessionId
+                            if (sid != null && decrementUnreadMapCounter(unreadImCountsBacking, sid) && sid != appendedImSid) {
+                                otherImChanged = true
+                            }
+                        } else if (unreadLocalCount > 0) {
+                            unreadLocalCount--
+                        }
+                    }
+                    if (evicted.kind != ChatKind.IM) {
+                        val _ = nonUnreadLocalIds.remove(evicted.id)
+                    }
+                }
+
+                evictedSingle?.let(::handleEvictedChatEntry)
+                evictedMany?.let { evictedList ->
+                    for (evicted in evictedList) {
+                        handleEvictedChatEntry(evicted)
+                    }
+                }
+
+                val localChanged = unreadLocalCount != prevLocalCount
+                val imChanged = otherImChanged ||
+                    (appendedImSid != null && (unreadImCountsBacking[appendedImSid] ?: 0) != prevAppendedImCount)
+                publishChatUnreadChanges(
+                    localChanged = localChanged,
+                    imChanged = imChanged,
+                )
             }
-            recentPeopleTracker.recordChatEntry(
-                entry = e,
-                selfId = agentIdBacking,
-                knownNameLookup = { id -> names[id] },
-            )?.let { _recentPeople.value = it }
+            e
         }
+        recentPeopleTracker.recordChatEntry(
+            entry = e,
+            selfId = agentIdBacking,
+            knownNameLookup = { id -> names[id] },
+        )?.let { _recentPeople.value = it }
+        e
     }
 }

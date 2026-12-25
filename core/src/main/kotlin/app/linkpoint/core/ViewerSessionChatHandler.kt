@@ -47,9 +47,9 @@ internal class ViewerSessionChatHandler(
                             names[from] = m.fromName
                             _knownNames.value = names.toMap()
                         }
-                        addChat(
+                        val _ = appendLiveChat { id ->
                             ChatEntry(
-                                nextId(),
+                                id,
                                 ChatKind.IM,
                                 from,
                                 m.fromName,
@@ -59,8 +59,8 @@ internal class ViewerSessionChatHandler(
                                 false,
                                 entryTs,
                                 peerName = m.fromName.takeIf { it.isNotBlank() },
-                            ),
-                        )
+                            )
+                        }
                         if (!isOffline) {
                             maybeSendPresenceAutoReply(m, isMuted = false, addLocalEcho = true)
                         }
@@ -71,9 +71,9 @@ internal class ViewerSessionChatHandler(
 
                 ImDialog.BUSY_AUTO_RESPONSE -> {
                     if (!m.fromGroup && text.isNotBlank()) {
-                        addChat(
+                        val _ = appendLiveChat { id ->
                             ChatEntry(
-                                nextId(),
+                                id,
                                 ChatKind.IM,
                                 from,
                                 m.fromName,
@@ -83,8 +83,8 @@ internal class ViewerSessionChatHandler(
                                 false,
                                 clock(),
                                 peerName = m.fromName.takeIf { it.isNotBlank() },
-                            ),
-                        )
+                            )
+                        }
                     }
                 }
 
@@ -142,7 +142,9 @@ internal class ViewerSessionChatHandler(
 
                 ImDialog.MESSAGE_FROM_OBJECT -> {
                     val now = clock()
-                    addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, now))
+                    val _ = appendLiveChat { id ->
+                        ChatEntry(id, ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, now)
+                    }
                     inspectRentalObjectMessage(
                         session = session,
                         senderId = m.fromAgentId,

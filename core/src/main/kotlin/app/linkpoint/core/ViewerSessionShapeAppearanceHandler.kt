@@ -3060,9 +3060,9 @@ internal class ViewerSessionShapeAppearanceHandler(
                 ),
             )
             if (addLocalEcho) {
-                addChat(
+                val _ = appendLiveChat { id ->
                     ChatEntry(
-                        nextId(),
+                        id,
                         ChatKind.IM,
                         from,
                         selfName ?: presenceNoticeFormatter.fallbackSelfSenderName(),
@@ -3072,8 +3072,8 @@ internal class ViewerSessionShapeAppearanceHandler(
                         true,
                         clock(),
                         peerName = m.fromName.takeIf { it.isNotBlank() },
-                    ),
-                )
+                    )
+                }
             }
         }
     }
