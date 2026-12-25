@@ -2092,7 +2092,7 @@ private fun ImComposeResidentCard(
                             .background(if (isOnline) lp.ok else cs.outline)
                             .themedBorder(
                                 color = cs.surfaceContainerLow,
-                                width = 2.dp,
+                                width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
                                 shape = shapes.statusDotShape,
                                 enforceContrast = false,
                                 allowOnRetroBevel = true,

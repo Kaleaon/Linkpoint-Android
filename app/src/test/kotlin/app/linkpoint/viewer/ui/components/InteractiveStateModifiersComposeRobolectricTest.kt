@@ -1,0 +1,601 @@
+package app.linkpoint.viewer.ui.components
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.FloaterWindowFrame
+import app.linkpoint.viewer.ui.resolveFloaterEffectiveElevation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w1280dp-h800dp-land")
+@OptIn(ExperimentalTestApi::class)
+class InteractiveStateModifiersComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun captureNodeBitmap(
+        rootView: View,
+        tag: String,
+        useUnmergedTree: Boolean = false,
+    ): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = useUnmergedTree)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private fun Bitmap.diffPixelCount(other: Bitmap): Int {
+        assertEquals("Bitmap widths must match", width, other.width)
+        assertEquals("Bitmap heights must match", height, other.height)
+        val pixelsA = IntArray(width * height)
+        val pixelsB = IntArray(width * height)
+        getPixels(pixelsA, 0, width, 0, 0, width, height)
+        other.getPixels(pixelsB, 0, width, 0, 0, width, height)
+        var diff = 0
+        for (i in pixelsA.indices) {
+            if (pixelsA[i] != pixelsB[i]) diff++
+        }
+        return diff
+    }
+
+    @Test
+    fun desktopChromeControlsShowHoverFeedbackWhenEnabledAndStayInertWhenDisabled() {
+        var chatValue by mutableStateOf("")
+        val menuItemFocus = FocusRequester()
+        val disabledItemFocus = FocusRequester()
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("midnight"),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    DesktopMenuBarTrigger(
+                        label = "World",
+                        expanded = false,
+                        onClick = {},
+                        modifier = Modifier.testTag("desktop_trigger"),
+                    )
+                    DesktopDropdownMenuItemRow(
+                        id = "enabled_item",
+                        label = "Enabled Item",
+                        shortcutLabel = "Ctrl+E",
+                        checked = false,
+                        isActive = false,
+                        enabled = true,
+                        minHeight = 48.dp,
+                        focusRequester = menuItemFocus,
+                        onFocused = {},
+                        onClick = {},
+                        modifier = Modifier
+                            .width(240.dp)
+                            .testTag("desktop_dropdown_enabled"),
+                    )
+                    DesktopDropdownMenuItemRow(
+                        id = "disabled_item",
+                        label = "Disabled Item",
+                        shortcutLabel = null,
+                        checked = false,
+                        isActive = false,
+                        enabled = false,
+                        minHeight = 48.dp,
+                        focusRequester = disabledItemFocus,
+                        onFocused = {},
+                        onClick = {},
+                        modifier = Modifier
+                            .width(240.dp)
+                            .testTag("desktop_dropdown_disabled"),
+                    )
+                    DesktopStatusActionButton(
+                        onClick = {},
+                        modifier = Modifier.testTag("desktop_status_btn"),
+                    ) {
+                        Text("60 FPS")
+                    }
+                    DesktopInlineChatInput(
+                        value = chatValue,
+                        onValueChange = { chatValue = it },
+                        onSubmit = {},
+                        onFocusChanged = {},
+                        minWidth = 220.dp,
+                        maxWidth = 300.dp,
+                        height = 48.dp,
+                    )
+                    DesktopTaskbarWindowPill(
+                        title = "Chat",
+                        isFocused = false,
+                        isMinimized = false,
+                        onClick = {},
+                        modifier = Modifier.testTag("desktop_window_pill"),
+                    )
+                    DesktopTaskbarToggleButton(
+                        accessibleLabel = "Enabled Toggle",
+                        active = false,
+                        enabled = true,
+                        onClick = {},
+                        modifier = Modifier.testTag("desktop_toggle_enabled"),
+                    ) {
+                        Text("CAM")
+                    }
+                    DesktopTaskbarToggleButton(
+                        accessibleLabel = "Disabled Toggle",
+                        active = false,
+                        enabled = false,
+                        onClick = {},
+                        modifier = Modifier.testTag("desktop_toggle_disabled"),
+                    ) {
+                        Text("OFF")
+                    }
+                }
+            }
+        }
+
+        // Verify 48dp minimum target sizes remain intact.
+        val enabledTags = listOf(
+            "desktop_trigger",
+            "desktop_dropdown_enabled",
+            "desktop_status_btn",
+            "desktop_taskbar_chat_input",
+            "desktop_taskbar_chat_say",
+            "desktop_window_pill",
+            "desktop_toggle_enabled",
+        )
+        for (tag in enabledTags) {
+            composeRule.onNodeWithTag(tag)
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        // Enabled controls visually respond to pointer hover and reset on exit.
+        for (tag in enabledTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val before = captureNodeBitmap(rootView, tag)
+            node.performMouseInput {
+                enter(center)
+            }
+            composeRule.waitForIdle()
+            val hovered = captureNodeBitmap(rootView, tag)
+            assertTrue(
+                "Expected visible hover highlight for $tag",
+                before.diffPixelCount(hovered) > 0,
+            )
+            node.performMouseInput {
+                exit()
+            }
+            composeRule.waitForIdle()
+            val afterExit = captureNodeBitmap(rootView, tag)
+            assertEquals(
+                "Expected $tag to reset cleanly after pointer exit",
+                0,
+                before.diffPixelCount(afterExit),
+            )
+        }
+
+        // Disabled desktop controls remain visually inert on pointer hover.
+        for (disabledTag in listOf("desktop_dropdown_disabled", "desktop_toggle_disabled")) {
+            val node = composeRule.onNodeWithTag(disabledTag)
+            val before = captureNodeBitmap(rootView, disabledTag)
+            node.performMouseInput {
+                enter(center)
+            }
+            composeRule.waitForIdle()
+            val hovered = captureNodeBitmap(rootView, disabledTag)
+            assertEquals(
+                "Disabled control $disabledTag must remain visually inert on hover",
+                0,
+                before.diffPixelCount(hovered),
+            )
+            node.performMouseInput {
+                exit()
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun themedControlsRespondToHoverAndPressAcrossSurfaceTreatments() {
+        val themeMatrix = listOf(
+            "midnight" to LayoutPacks.M3_EXPRESSIVE, // flat/standard
+            "aero" to LayoutPacks.LIQUID_GLASS, // frosted
+            "aero" to LayoutPacks.FRUTIGER_AERO, // gloss / Aero
+            "noir" to LayoutPacks.BRUTALIST, // brutalist
+            "lcars" to LayoutPacks.LCARS, // LCARS
+            "aqua_pinstripe" to LayoutPacks.MAC_AQUA, // Aqua
+            "win95" to LayoutPacks.WIN95, // retro bevel
+        )
+
+        var activeThemeIndex by mutableStateOf(0)
+        val buttonInteraction = MutableInteractionSource()
+        val chipInteraction = MutableInteractionSource()
+        val tabInteraction = MutableInteractionSource()
+        val iconInteraction = MutableInteractionSource()
+        val tonalIconInteraction = MutableInteractionSource()
+        lateinit var scope: CoroutineScope
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            rootView = LocalView.current
+            val (paletteKey, layoutPack) = themeMatrix[activeThemeIndex]
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = layoutPack,
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    ThemedButton(
+                        onClick = {},
+                        interactionSource = buttonInteraction,
+                        modifier = Modifier.testTag("themed_btn"),
+                    ) {
+                        Text("Action")
+                    }
+                    ThemedChip(
+                        onClick = {},
+                        selected = false,
+                        interactionSource = chipInteraction,
+                        label = { Text("Filter") },
+                        modifier = Modifier.testTag("themed_chip"),
+                    )
+                    ThemedTab(
+                        selected = false,
+                        onClick = {},
+                        label = "Tab",
+                        interactionSource = tabInteraction,
+                        modifier = Modifier.testTag("themed_tab"),
+                    )
+                    ThemedIconButton(
+                        onClick = {},
+                        interactionSource = iconInteraction,
+                        modifier = Modifier.testTag("themed_icon_btn"),
+                    ) {
+                        Icon(Icons.Default.Star, contentDescription = "Favorite")
+                    }
+                    ThemedFilledTonalIconButton(
+                        onClick = {},
+                        interactionSource = tonalIconInteraction,
+                        modifier = Modifier.testTag("themed_tonal_icon_btn"),
+                    ) {
+                        Icon(Icons.Default.Star, contentDescription = "Tonal Favorite")
+                    }
+                }
+            }
+        }
+
+        val controls = listOf(
+            "themed_btn" to buttonInteraction,
+            "themed_chip" to chipInteraction,
+            "themed_tab" to tabInteraction,
+            "themed_icon_btn" to iconInteraction,
+            "themed_tonal_icon_btn" to tonalIconInteraction,
+        )
+
+        for (index in themeMatrix.indices) {
+            val (paletteKey, layoutPack) = themeMatrix[index]
+            composeRule.runOnUiThread { activeThemeIndex = index }
+            composeRule.waitForIdle()
+
+            for ((tag, interactionSource) in controls) {
+                val resting = captureNodeBitmap(rootView, tag)
+
+                val hover = HoverInteraction.Enter()
+                scope.launch { interactionSource.emit(hover) }
+                composeRule.waitForIdle()
+                val hovered = captureNodeBitmap(rootView, tag)
+                assertTrue(
+                    "Expected hover visual feedback for $tag on $paletteKey/${layoutPack.key}",
+                    resting.diffPixelCount(hovered) > 0,
+                )
+
+                val press = PressInteraction.Press(Offset.Zero)
+                scope.launch { interactionSource.emit(press) }
+                composeRule.waitForIdle()
+                val pressed = captureNodeBitmap(rootView, tag)
+                assertTrue(
+                    "Expected pressed visual feedback for $tag on $paletteKey/${layoutPack.key}",
+                    resting.diffPixelCount(pressed) > 0,
+                )
+
+                scope.launch {
+                    interactionSource.emit(PressInteraction.Release(press))
+                    interactionSource.emit(HoverInteraction.Exit(hover))
+                }
+                composeRule.waitForIdle()
+            }
+        }
+    }
+
+    @Test
+    fun skinIndicatorsAndSliderThumbDisplayHoverPressedAndDraggedStates() {
+        var indicatorHovered by mutableStateOf(false)
+        var indicatorPressed by mutableStateOf(false)
+        var indicatorEnabled by mutableStateOf(true)
+        var sliderValue by mutableFloatStateOf(0.5f)
+        val sliderInteraction = MutableInteractionSource()
+        lateinit var scope: CoroutineScope
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("terminal_green"),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    SkinSwitchIndicator(
+                        checked = true,
+                        enabled = indicatorEnabled,
+                        hovered = indicatorHovered,
+                        pressed = indicatorPressed,
+                        modifier = Modifier.testTag("skin_switch_box"),
+                    )
+                    SkinCheckboxIndicator(
+                        checked = true,
+                        enabled = indicatorEnabled,
+                        hovered = indicatorHovered,
+                        pressed = indicatorPressed,
+                        modifier = Modifier.testTag("skin_checkbox_box"),
+                    )
+                    SkinRadioIndicator(
+                        selected = true,
+                        enabled = indicatorEnabled,
+                        hovered = indicatorHovered,
+                        pressed = indicatorPressed,
+                        modifier = Modifier.testTag("skin_radio_box"),
+                    )
+                    SkinSlider(
+                        value = sliderValue,
+                        onValueChange = { sliderValue = it },
+                        interactionSource = sliderInteraction,
+                        modifier = Modifier
+                            .width(220.dp)
+                            .testTag("skin_slider_control"),
+                    )
+                }
+            }
+        }
+
+        val indicatorTags = listOf("skin_switch_box", "skin_checkbox_box", "skin_radio_box")
+        val restingBitmaps = indicatorTags.associateWith { captureNodeBitmap(rootView, it) }
+
+        composeRule.runOnUiThread { indicatorHovered = true }
+        composeRule.waitForIdle()
+        for (tag in indicatorTags) {
+            val hoveredBitmap = captureNodeBitmap(rootView, tag)
+            assertTrue(
+                "Expected hover visual change for $tag",
+                restingBitmaps.getValue(tag).diffPixelCount(hoveredBitmap) > 0,
+            )
+        }
+
+        composeRule.runOnUiThread { indicatorPressed = true }
+        composeRule.waitForIdle()
+        for (tag in indicatorTags) {
+            val pressedBitmap = captureNodeBitmap(rootView, tag)
+            assertTrue(
+                "Expected pressed visual change for $tag",
+                restingBitmaps.getValue(tag).diffPixelCount(pressedBitmap) > 0,
+            )
+        }
+
+        // Disabled indicators stay visually inert even when hovered/pressed flags are true.
+        composeRule.runOnUiThread {
+            indicatorEnabled = false
+            indicatorHovered = false
+            indicatorPressed = false
+        }
+        composeRule.waitForIdle()
+        val disabledRest = indicatorTags.associateWith { captureNodeBitmap(rootView, it) }
+        composeRule.runOnUiThread {
+            indicatorHovered = true
+            indicatorPressed = true
+        }
+        composeRule.waitForIdle()
+        for (tag in indicatorTags) {
+            val disabledHovered = captureNodeBitmap(rootView, tag)
+            assertEquals(
+                "Disabled $tag must stay visually inert",
+                0,
+                disabledRest.getValue(tag).diffPixelCount(disabledHovered),
+            )
+        }
+
+        // SkinSlider thumb responds to hover and drag states.
+        val thumbTag = "skin_slider_thumb_terminal"
+        val thumbResting = captureNodeBitmap(rootView, thumbTag, useUnmergedTree = true)
+
+        val hover = HoverInteraction.Enter()
+        scope.launch { sliderInteraction.emit(hover) }
+        composeRule.waitForIdle()
+        val thumbHovered = captureNodeBitmap(rootView, thumbTag, useUnmergedTree = true)
+        assertTrue(
+            "Expected hover visual feedback on SkinSlider thumb",
+            thumbResting.diffPixelCount(thumbHovered) > 0,
+        )
+
+        val dragStart = DragInteraction.Start()
+        scope.launch { sliderInteraction.emit(dragStart) }
+        composeRule.waitForIdle()
+        val thumbDragged = captureNodeBitmap(rootView, thumbTag, useUnmergedTree = true)
+        assertTrue(
+            "Expected drag visual feedback on SkinSlider thumb",
+            thumbResting.diffPixelCount(thumbDragged) > 0,
+        )
+        assertNotEquals(
+            "Expected distinct hover vs dragged styling on SkinSlider thumb",
+            0,
+            thumbHovered.diffPixelCount(thumbDragged),
+        )
+    }
+
+    @Test
+    fun floaterWindowFrameShowsDragFeedbackDuringTitlebarMoveAndCornerResizeAndResets() {
+        assertEquals(
+            14.dp,
+            resolveFloaterEffectiveElevation(
+                baseElevation = 8.dp,
+                isDragging = true,
+                dragElevationDelta = 6.dp,
+            ),
+        )
+        assertEquals(
+            8.dp,
+            resolveFloaterEffectiveElevation(
+                baseElevation = 8.dp,
+                isDragging = false,
+                dragElevationDelta = 6.dp,
+            ),
+        )
+
+        var rect by mutableStateOf(LpRect(xDp = 40, yDp = 40, widthDp = 320, heightDp = 240))
+        val viewport = LpViewport(widthDp = 1280, heightDp = 800)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("midnight"),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "drag_test",
+                        title = "Drag Test",
+                        rect = rect,
+                        viewport = viewport,
+                        isFocused = true,
+                        shaded = false,
+                        stackIndex = 1,
+                        canClose = true,
+                        canMinimise = true,
+                        onFocus = {},
+                        onRectChange = { rect = it },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+
+        val floaterTag = "desktop_floater_drag_test"
+        val titlebarNode = composeRule.onNodeWithTag("floater_titlebar_drag_test")
+        val resizeNode = composeRule.onNodeWithTag("floater_resize_drag_test")
+
+        val beforeMove = captureNodeBitmap(rootView, floaterTag)
+
+        // Start a titlebar move drag and hold pointer down to inspect active drag styling.
+        titlebarNode.performTouchInput {
+            down(center)
+            moveBy(Offset(40f, 30f))
+        }
+        composeRule.waitForIdle()
+        val duringMove = captureNodeBitmap(rootView, floaterTag)
+        assertTrue(
+            "Expected visible drag border/elevation feedback during titlebar move",
+            beforeMove.diffPixelCount(duringMove) > 0,
+        )
+
+        // Release drag and verify visual state resets from dragged styling.
+        titlebarNode.performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterMove = captureNodeBitmap(rootView, floaterTag)
+        assertTrue(
+            "Expected floater drag highlight to clear after titlebar move ends",
+            duringMove.diffPixelCount(afterMove) > 0,
+        )
+
+        // Start a bottom-right corner resize drag and hold pointer down, then cancel.
+        val rectBeforeResize = rect
+        resizeNode.performTouchInput {
+            down(center)
+            moveBy(Offset(32f, 24f))
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected floater size to grow during resize drag",
+            rect.widthDp > rectBeforeResize.widthDp || rect.heightDp > rectBeforeResize.heightDp,
+        )
+        val duringResize = captureNodeBitmap(rootView, floaterTag)
+
+        resizeNode.performTouchInput {
+            cancel()
+        }
+        composeRule.waitForIdle()
+        val afterResizeCancel = captureNodeBitmap(rootView, floaterTag)
+        assertTrue(
+            "Expected floater visual state to change back when resize drag cancels",
+            duringResize.diffPixelCount(afterResizeCancel) > 0,
+        )
+    }
+}
