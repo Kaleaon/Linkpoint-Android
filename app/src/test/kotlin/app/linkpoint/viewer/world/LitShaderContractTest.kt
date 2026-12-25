@@ -4,7 +4,6 @@ import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
 import com.google.android.filament.Material
-import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -788,31 +787,41 @@ class LitShaderContractTest {
     }
 
     @Test
-    fun mobileMaterialCompilerMapsReflectionModeStrings() {
-        assertEquals(
-            MaterialBuilder.ReflectionMode.SCREEN_SPACE,
-            MobileMaterialCompiler.mapReflectionMode("screenspace"),
+    fun matFileParserParsesReflectionModeDirectives() {
+        val screenSpace = MatFileParser.parse(
+            """
+            material {
+                name : ssr_test,
+                shadingModel : lit,
+                reflections : screenspace
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+            """.trimIndent(),
         )
-        assertEquals(
-            MaterialBuilder.ReflectionMode.SCREEN_SPACE,
-            MobileMaterialCompiler.mapReflectionMode("screen_space"),
+        assertEquals("screenspace", screenSpace.reflections)
+
+        val explicitDefault = MatFileParser.parse(
+            """
+            material {
+                name : default_refl_test,
+                shadingModel : lit,
+                reflections : default
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+            """.trimIndent(),
         )
-        assertEquals(
-            MaterialBuilder.ReflectionMode.SCREEN_SPACE,
-            MobileMaterialCompiler.mapReflectionMode("  SCREENSPACE  "),
+        assertEquals("default", explicitDefault.reflections)
+
+        val omitted = MatFileParser.parse(
+            """
+            material {
+                name : omitted_refl_test,
+                shadingModel : unlit
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+            """.trimIndent(),
         )
-        assertEquals(
-            MaterialBuilder.ReflectionMode.DEFAULT,
-            MobileMaterialCompiler.mapReflectionMode("default"),
-        )
-        assertEquals(
-            MaterialBuilder.ReflectionMode.DEFAULT,
-            MobileMaterialCompiler.mapReflectionMode(""),
-        )
-        assertEquals(
-            MaterialBuilder.ReflectionMode.DEFAULT,
-            MobileMaterialCompiler.mapReflectionMode("ibl"),
-        )
+        assertEquals("default", omitted.reflections)
     }
 
     @Test
