@@ -110,9 +110,10 @@ data class VoiceCaptionSegment(
  * Immutable snapshot of cleared voice caption transcript state returned by
  * [VoiceLiveCaptionController.clearTranscript] so callers can offer an Undo restore.
  */
-data class VoiceCaptionTranscriptSnapshot(
+class VoiceCaptionTranscriptSnapshot internal constructor(
     val segments: List<VoiceCaptionSegment>,
-    val partialSegment: VoiceCaptionSegment? = null,
+    val partialSegment: VoiceCaptionSegment?,
+    internal val undoToken: Any,
 ) {
     /** Whether this snapshot has neither finalized segments nor a non-blank partial caption. */
     val isEmpty: Boolean
@@ -743,6 +744,8 @@ class VoiceLiveCaptionController(
     private var voiceSessionState: VoiceSessionState = VoiceSessionState.IDLE
     private var pipelineActive: Boolean = false
     private var nextSegmentId: Long = 1L
+    // Identity is unique to this clear on this controller; never retain cleared transcript text here.
+    private var pendingTranscriptUndoToken: Any? = null
     private var lastActiveSpeakerId: UUID? = null
     private var lastActiveSpeakerName: String? = null
     private var lastSpeakerSeenAtMs: Long = 0L
@@ -1044,6 +1047,9 @@ class VoiceLiveCaptionController(
     fun onVoiceSessionStateChanged(newState: VoiceSessionState) {
         synchronized(lock) {
             val wasConnected = voiceSessionState == VoiceSessionState.CONNECTED
+            if (wasConnected && newState != VoiceSessionState.CONNECTED) {
+                pendingTranscriptUndoToken = null
+            }
             voiceSessionState = newState
             if (!wasConnected && newState == VoiceSessionState.CONNECTED) {
                 // New voice session starts fresh speaker tracking.
@@ -1119,6 +1125,7 @@ class VoiceLiveCaptionController(
 
                 MemoryTrimTier.AGGRESSIVE -> {
                     if (!pipelineActive) {
+                        pendingTranscriptUndoToken = null
                         retainSegmentsLocked(maxCount = 0, clearPartial = true)
                         ringBuffer.clear()
                     } else {
@@ -1142,7 +1149,9 @@ class VoiceLiveCaptionController(
         val snapshot = VoiceCaptionTranscriptSnapshot(
             segments = current.segments,
             partialSegment = current.partialSegment,
+            undoToken = Any(),
         )
+        pendingTranscriptUndoToken = snapshot.undoToken.takeUnless { snapshot.isEmpty }
         cancelTranslationJobsLocked()
         _state.value = current.copy(
             segments = emptyList(),
@@ -1158,36 +1167,38 @@ class VoiceLiveCaptionController(
      * Restores a previously cleared [snapshot] ahead of any newer captions captured since
      * [clearTranscript], honoring [maxStoredSegmentsLimit] and preserving any active live partial.
      */
-    fun restoreTranscript(snapshot: VoiceCaptionTranscriptSnapshot) {
-        if (snapshot.isEmpty) return
-        synchronized(lock) {
-            val current = _state.value
-            val existingIds = current.segments.mapTo(HashSet(current.segments.size)) { it.id }
-            val prepended = snapshot.segments.filter { it.id !in existingIds }
-            val merged = prepended + current.segments
-            val retained = if (merged.size > maxStoredSegmentsLimit) {
-                merged.takeLast(maxStoredSegmentsLimit)
-            } else {
-                merged
-            }
-            val nextPartial = current.partialSegment
-                ?: snapshot.partialSegment?.takeIf { it.text.isNotBlank() }
-            val nextPendingPrompt = cancelEvictedTranslationJobsLocked(retained)
-            _state.value = current.copy(
+    @IgnorableReturnValue
+    fun restoreTranscript(snapshot: VoiceCaptionTranscriptSnapshot): Boolean = synchronized(lock) {
+        if (snapshot.isEmpty || pendingTranscriptUndoToken !== snapshot.undoToken) return@synchronized false
+        pendingTranscriptUndoToken = null
+        val current = _state.value
+        val existingIds = current.segments.mapTo(HashSet(current.segments.size)) { it.id }
+        val prepended = snapshot.segments.filter { it.id !in existingIds }
+        val merged = prepended + current.segments
+        val retained = if (merged.size > maxStoredSegmentsLimit) {
+            merged.takeLast(maxStoredSegmentsLimit)
+        } else {
+            merged
+        }
+        val nextPartial = current.partialSegment
+            ?: snapshot.partialSegment?.takeIf { it.text.isNotBlank() }
+        val nextPendingPrompt = cancelEvictedTranslationJobsLocked(retained)
+        _state.value = current.copy(
+            segments = retained,
+            partialSegment = nextPartial,
+            activeCaptionsBySpeaker = VoiceCaptionState.buildActiveCaptionsBySpeaker(
                 segments = retained,
                 partialSegment = nextPartial,
-                activeCaptionsBySpeaker = VoiceCaptionState.buildActiveCaptionsBySpeaker(
-                    segments = retained,
-                    partialSegment = nextPartial,
-                ),
-                pendingModelDownload = nextPendingPrompt,
-            )
-        }
+            ),
+            pendingModelDownload = nextPendingPrompt,
+        )
+        true
     }
 
     /** Stops captioning and clears session-scoped transcript data (e.g. on logout/account switch). */
     fun resetForDisconnect() {
         synchronized(lock) {
+            pendingTranscriptUndoToken = null
             cancelTranslationJobsLocked()
             voiceSessionState = VoiceSessionState.IDLE
             currentParticipants = emptyMap()
@@ -1210,6 +1221,7 @@ class VoiceLiveCaptionController(
     /** Releases observers, audio tap, ring buffer, and recognizer resources. */
     fun release() {
         synchronized(lock) {
+            pendingTranscriptUndoToken = null
             cancelTranslationJobsLocked()
             observerJobs.forEach { it.cancel() }
             observerJobs = emptyList()

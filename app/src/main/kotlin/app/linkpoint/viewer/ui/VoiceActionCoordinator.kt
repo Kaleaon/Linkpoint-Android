@@ -370,6 +370,26 @@ internal suspend fun copyVoiceCaptionTranscript(
     }
 }
 
+/**
+ * In-memory, single outstanding document request. The picker result must use the text the
+ * user selected before opening the picker, never a newer session's current transcript.
+ */
+internal class PendingVoiceCaptionExport {
+    private var text: String? = null
+
+    fun begin(content: String): Boolean {
+        if (content.isBlank() || text != null) return false
+        text = content
+        return true
+    }
+
+    fun take(): String? = text.also { text = null }
+
+    fun cancel() {
+        text = null
+    }
+}
+
 @Composable
 internal fun VoiceLiveCaptionsMixerHostSection(
     host: ViewerHost,
@@ -387,11 +407,14 @@ internal fun VoiceLiveCaptionsMixerHostSection(
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val clearedNotice = stringResource(R.string.social_voice_captions_cleared)
     val undoLabel = stringResource(R.string.shell_undo_action)
+    val pendingExport = remember { PendingVoiceCaptionExport() }
     val saveTranscriptLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
-        if (uri != null) {
-            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+        val content = pendingExport.take()
+        if (uri != null && content == null) {
+            captionFeedback = VoiceCaptionFeedback(saveFailedNotice, isError = true)
+        } else if (uri != null && content != null) {
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     SafDocumentWriter.writeText(
@@ -428,11 +451,15 @@ internal fun VoiceLiveCaptionsMixerHostSection(
             }
         },
         onSaveTranscript = {
-            val _ = saveTranscriptLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
-                captionFeedback = VoiceCaptionFeedback(
-                    message = ctx.getString(R.string.picker_file_unavailable),
-                    isError = true,
-                )
+            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+            if (pendingExport.begin(content)) {
+                val _ = saveTranscriptLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
+                    pendingExport.cancel()
+                    captionFeedback = VoiceCaptionFeedback(
+                        message = ctx.getString(R.string.picker_file_unavailable),
+                        isError = true,
+                    )
+                }
             }
         },
         onClearTranscript = {
@@ -445,8 +472,9 @@ internal fun VoiceLiveCaptionsMixerHostSection(
                         message = clearedNotice,
                         undoLabel = undoLabel,
                     ) {
-                        host.voiceLiveCaptions.restoreTranscript(snapshot)
-                        captionFeedback = null
+                        if (host.voiceLiveCaptions.restoreTranscript(snapshot)) {
+                            captionFeedback = null
+                        }
                     }
                 }
             }
@@ -860,12 +888,15 @@ fun VoiceLiveCaptionOverlay(
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val pickerUnavailableNotice = stringResource(R.string.picker_file_unavailable)
+    val pendingExport = remember { PendingVoiceCaptionExport() }
 
     val saveLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
-        if (uri != null) {
-            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+        val content = pendingExport.take()
+        if (uri != null && content == null) {
+            feedback = VoiceCaptionFeedback(saveFailedNotice, isError = true)
+        } else if (uri != null && content != null) {
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     SafDocumentWriter.writeText(
@@ -899,8 +930,10 @@ fun VoiceLiveCaptionOverlay(
             }
         },
         onSaveTranscript = {
-            if (captionState.hasTranscript) {
+            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+            if (pendingExport.begin(content)) {
                 val _ = saveLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
+                    pendingExport.cancel()
                     feedback = VoiceCaptionFeedback(pickerUnavailableNotice, isError = true)
                 }
             }
