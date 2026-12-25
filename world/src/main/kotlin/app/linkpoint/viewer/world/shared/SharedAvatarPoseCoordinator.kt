@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.RenderSettingBounds
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -69,6 +70,9 @@ class SharedAvatarPoseCoordinator(
         var cachedIsSelf: Boolean = false,
         var lastCollisionPlane: Vec4? = null,
         var lastAvatarRot: Quat = Quat.IDENTITY,
+        val physicsSolver: AvatarPhysicsSolver = AvatarPhysicsSolver(),
+        var cachedPhysicsSettingsVersion: Long = Long.MIN_VALUE,
+        var wasPhysicsActive: Boolean = false,
     ) {
         /** Active vertex morph weights applied to [cachedBodyCompactedMesh] after tier and visibility gating. */
         val effectiveVertexMorphs: ClassicVertexMorphWeights
@@ -203,6 +207,22 @@ class SharedAvatarPoseCoordinator(
 
     private val voiceLipSyncOverridesCounter = AtomicLong(0L)
     val voiceLipSyncOverridesVersion: Long get() = voiceLipSyncOverridesCounter.get()
+
+    private val physicsSettingsCounter = AtomicLong(0L)
+    val physicsSettingsVersion: Long get() = physicsSettingsCounter.get()
+
+    /**
+     * Client-side avatar body physics detail factor (`RenderAvatarPhysicsLODFactor`, `0f..1f`).
+     * `0f` immediately disables the 6-channel spring-mass solver and restores static collision volumes.
+     */
+    @Volatile var avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
+        set(value) {
+            val clamped = RenderSettingBounds.clampAvatarPhysicsDetail(value)
+            if (abs(field - clamped) > 1e-4f) {
+                field = clamped
+                val _ = physicsSettingsCounter.incrementAndGet()
+            }
+        }
 
     private val pendingSkeletonReset = AtomicBoolean(false)
 
@@ -522,6 +542,9 @@ class SharedAvatarPoseCoordinator(
             st.motion = AvatarMotionPose.STAND
             st.phaseSeconds = 0f
             st.overridesDirty = true
+            st.physicsSolver.reset()
+            st.poseWorkspace.clearPhysicsOffsets()
+            st.wasPhysicsActive = false
             val scaleZ = st.cachedScaleZ.takeIf { it.isFinite() && it > 0.2f } ?: AvatarRig.REST_HEIGHT
             st.pose = AvatarRig.resetWorkspaceToBindPose(
                 workspace = st.poseWorkspace,
@@ -1529,6 +1552,8 @@ class SharedAvatarPoseCoordinator(
                 if (vpHash != existing.cachedParamsHash) {
                     existing.cachedParamsHash = vpHash
                     existing.shapeMorph = VisualParams.decode(vpBytes)
+                    existing.physicsSolver.reset()
+                    existing.poseWorkspace.clearPhysicsOffsets()
                     morphChanged = true
                 }
             }
@@ -1565,6 +1590,11 @@ class SharedAvatarPoseCoordinator(
             if (!isSelf && !inFrustum) {
                 existing.wasInFrustum = false
                 existing.vertexMorphEligible = false
+                if (existing.wasPhysicsActive) {
+                    existing.physicsSolver.reset()
+                    existing.poseWorkspace.clearPhysicsOffsets()
+                    existing.wasPhysicsActive = false
+                }
                 return
             }
             val reenteredFrustum = !existing.wasInFrustum
@@ -1573,6 +1603,11 @@ class SharedAvatarPoseCoordinator(
             val isJelly = existing.jellyDolled && !isSelf
             if (isJelly) {
                 existing.vertexMorphEligible = false
+                if (existing.wasPhysicsActive) {
+                    existing.physicsSolver.reset()
+                    existing.poseWorkspace.clearPhysicsOffsets()
+                    existing.wasPhysicsActive = false
+                }
                 return
             }
 
@@ -1580,6 +1615,11 @@ class SharedAvatarPoseCoordinator(
             if (!isSelf && cameraPos != null && camDistSq > maxSkinDistSq) {
                 existing.wasBeyondSkinDistance = true
                 existing.vertexMorphEligible = false
+                if (existing.wasPhysicsActive) {
+                    existing.physicsSolver.reset()
+                    existing.poseWorkspace.clearPhysicsOffsets()
+                    existing.wasPhysicsActive = false
+                }
                 return
             }
             val reenteredSkinRange = existing.wasBeyondSkinDistance
@@ -1639,6 +1679,40 @@ class SharedAvatarPoseCoordinator(
                 governorTier = governorTier,
             )
 
+            val physicsVer = physicsSettingsCounter.get()
+            val physicsSettingsDirty = physicsVer != existing.cachedPhysicsSettingsVersion
+            val effectivePhysicsDetail = resolveEffectiveAvatarPhysicsDetail(
+                baseDetail = avatarPhysicsDetail,
+                isSelf = isSelf,
+                batterySaverEnabled = batterySaverEnabled,
+                governorTier = governorTier,
+                camDistSq = camDistSq,
+                hasCamera = cameraPos != null,
+            )
+            val physicsProfile = existing.shapeMorph.physicsProfile
+            val physicsActive = effectivePhysicsDetail > 1e-4f && physicsProfile.isActive
+            val physicsTransitionedOff = !physicsActive && existing.wasPhysicsActive
+            if (physicsActive) {
+                if (reenteredFrustum || reenteredSkinRange || unJellyDolled) {
+                    existing.physicsSolver.reset()
+                }
+                stepAvatarPhysicsInto(
+                    solver = existing.physicsSolver,
+                    profile = physicsProfile,
+                    dt = dt,
+                    effectiveDetail = effectivePhysicsDetail,
+                    avatarWorldPos = pos,
+                    avatarWorldRot = rot,
+                    pose = existing.pose,
+                    workspace = existing.poseWorkspace,
+                )
+            } else {
+                existing.physicsSolver.reset()
+                existing.poseWorkspace.clearPhysicsOffsets()
+            }
+            val physicsNeedsRecompute = physicsTransitionedOff ||
+                (physicsActive && (physicsSettingsDirty || existing.physicsSolver.hasActiveMotion() || existing.poseWorkspace.hasPhysicsOffsets))
+
             val poserOverridesDirty = isSelf && poserOverridesVer != existing.cachedPoserOverridesVersion
             val avatarPoserDirty = avatarPoserVer != existing.cachedAvatarPoserOverridesVersion &&
                 (hasAvatarPoserForAvatar || existing.hadAvatarPoserOverride)
@@ -1649,10 +1723,13 @@ class SharedAvatarPoseCoordinator(
                 motionChanged || morphChanged || hoverChanged || scaleChanged || planeChanged ||
                 rotChangedOnSlope || existing.overridesDirty || poserOverridesDirty ||
                 avatarPoserDirty || selfLiveFaceDirty || voiceLipSyncDirty ||
+                physicsNeedsRecompute ||
                 nowNanos - existing.lastSkinNanos >= cadence
 
             if (shouldRecompute) {
                 existing.overridesDirty = false
+                existing.cachedPhysicsSettingsVersion = physicsVer
+                existing.wasPhysicsActive = physicsActive
                 if (isSelf) {
                     existing.cachedPoserOverridesVersion = poserOverridesVer
                     existing.cachedSelfLiveFaceVersion = selfLiveFaceVer
@@ -1708,6 +1785,87 @@ class SharedAvatarPoseCoordinator(
         player.syncActiveSequenced(animSequences, nowSec)
         if (!player.hasTracks()) return
         val _ = player.evaluateInto(nowSec, workspace, resolveAnim)
+    }
+
+    /**
+     * Step [solver] for `mChest` and `mPelvis` world transforms derived from [avatarWorldPos],
+     * [avatarWorldRot], and [pose] using inline primitive math (zero per-frame heap allocations).
+     */
+    private fun stepAvatarPhysicsInto(
+        solver: AvatarPhysicsSolver,
+        profile: AvatarPhysicsProfile,
+        dt: Float,
+        effectiveDetail: Float,
+        avatarWorldPos: Vec3,
+        avatarWorldRot: Quat,
+        pose: AvatarPose,
+        workspace: AvatarPoseWorkspace,
+    ) {
+        val rx = avatarWorldRot.x
+        val ry = avatarWorldRot.y
+        val rz = avatarWorldRot.z
+        val rw = avatarWorldRot.w
+
+        // Transform mChest local position & rotation to world space: p_world = avatarPos + rot * p_local.
+        val clx = pose.jointPosX(AvatarRig.IDX_CHEST)
+        val cly = pose.jointPosY(AvatarRig.IDX_CHEST)
+        val clz = pose.jointPosZ(AvatarRig.IDX_CHEST)
+        val ctx = 2f * (ry * clz - rz * cly)
+        val cty = 2f * (rz * clx - rx * clz)
+        val ctz = 2f * (rx * cly - ry * clx)
+        val chestPosX = avatarWorldPos.x + clx + rw * ctx + (ry * ctz - rz * cty)
+        val chestPosY = avatarWorldPos.y + cly + rw * cty + (rz * ctx - rx * ctz)
+        val chestPosZ = avatarWorldPos.z + clz + rw * ctz + (rx * cty - ry * ctx)
+
+        val qcx = pose.jointRotX(AvatarRig.IDX_CHEST)
+        val qcy = pose.jointRotY(AvatarRig.IDX_CHEST)
+        val qcz = pose.jointRotZ(AvatarRig.IDX_CHEST)
+        val qcw = pose.jointRotW(AvatarRig.IDX_CHEST)
+        val chestRotX = rw * qcx + rx * qcw + ry * qcz - rz * qcy
+        val chestRotY = rw * qcy - rx * qcz + ry * qcw + rz * qcx
+        val chestRotZ = rw * qcz + rx * qcy - ry * qcx + rz * qcw
+        val chestRotW = rw * qcw - rx * qcx - ry * qcy - rz * qcz
+
+        // Transform mPelvis local position & rotation to world space.
+        val plx = pose.jointPosX(AvatarRig.IDX_PELVIS)
+        val ply = pose.jointPosY(AvatarRig.IDX_PELVIS)
+        val plz = pose.jointPosZ(AvatarRig.IDX_PELVIS)
+        val ptx = 2f * (ry * plz - rz * ply)
+        val pty = 2f * (rz * plx - rx * plz)
+        val ptz = 2f * (rx * ply - ry * plx)
+        val pelvisPosX = avatarWorldPos.x + plx + rw * ptx + (ry * ptz - rz * pty)
+        val pelvisPosY = avatarWorldPos.y + ply + rw * pty + (rz * ptx - rx * ptz)
+        val pelvisPosZ = avatarWorldPos.z + plz + rw * ptz + (rx * pty - ry * ptx)
+
+        val qpx = pose.jointRotX(AvatarRig.IDX_PELVIS)
+        val qpy = pose.jointRotY(AvatarRig.IDX_PELVIS)
+        val qpz = pose.jointRotZ(AvatarRig.IDX_PELVIS)
+        val qpw = pose.jointRotW(AvatarRig.IDX_PELVIS)
+        val pelvisRotX = rw * qpx + rx * qpw + ry * qpz - rz * qpy
+        val pelvisRotY = rw * qpy - rx * qpz + ry * qpw + rz * qpx
+        val pelvisRotZ = rw * qpz + rx * qpy - ry * qpx + rz * qpw
+        val pelvisRotW = rw * qpw - rx * qpx - ry * qpy - rz * qpz
+
+        val _ = solver.stepInto(
+            profile = profile,
+            dtSeconds = dt,
+            effectiveDetail = effectiveDetail,
+            chestPosX = chestPosX,
+            chestPosY = chestPosY,
+            chestPosZ = chestPosZ,
+            chestRotX = chestRotX,
+            chestRotY = chestRotY,
+            chestRotZ = chestRotZ,
+            chestRotW = chestRotW,
+            pelvisPosX = pelvisPosX,
+            pelvisPosY = pelvisPosY,
+            pelvisPosZ = pelvisPosZ,
+            pelvisRotX = pelvisRotX,
+            pelvisRotY = pelvisRotY,
+            pelvisRotZ = pelvisRotZ,
+            pelvisRotW = pelvisRotW,
+            workspace = workspace,
+        )
     }
 
     fun stateFor(avatarLocalId: Long): AvatarState? = states[avatarLocalId]
@@ -2463,6 +2621,50 @@ class SharedAvatarPoseCoordinator(
         private const val MID_CADENCE_DISTANCE_SQ = 16f * 16f
         private const val FAR_CADENCE_DISTANCE_SQ = 32f * 32f
         private const val DEFAULT_MAX_SKIN_DISTANCE_METERS = 96f
+        const val DEFAULT_MAX_PHYSICS_DISTANCE_METERS = 24f
+
+        /**
+         * Resolve effective avatar physics detail (`0..1`) accounting for user setting,
+         * battery saver / thermal governor tier, and remote avatar distance LOD.
+         */
+        fun resolveEffectiveAvatarPhysicsDetail(
+            baseDetail: Float,
+            isSelf: Boolean,
+            batterySaverEnabled: Boolean,
+            governorTier: AdaptiveFrameGovernor.BudgetTier,
+            camDistSq: Float,
+            hasCamera: Boolean,
+        ): Float {
+            val clampedBase = RenderSettingBounds.clampAvatarPhysicsDetail(baseDetail)
+            if (clampedBase <= 0f) return 0f
+
+            val thermalScale = when {
+                batterySaverEnabled || governorTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> {
+                    if (isSelf) 0.5f else 0f
+                }
+
+                governorTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> {
+                    if (isSelf) 0.85f else 0.75f
+                }
+
+                else -> 1f
+            }
+            if (thermalScale <= 0f) return 0f
+
+            var detail = clampedBase * thermalScale
+            if (!isSelf && hasCamera) {
+                val maxDist = DEFAULT_MAX_PHYSICS_DISTANCE_METERS * (0.5f + 0.5f * clampedBase)
+                val maxDistSq = maxDist * maxDist
+                if (camDistSq >= maxDistSq) return 0f
+                val fadeStart = maxDist * 0.5f
+                if (camDistSq > fadeStart * fadeStart) {
+                    val dist = sqrt(camDistSq)
+                    val falloff = ((maxDist - dist) / (maxDist - fadeStart)).coerceIn(0f, 1f)
+                    detail *= falloff
+                }
+            }
+            return detail.coerceIn(0f, 1f)
+        }
 
         /** Distance hysteresis (meters) preventing boundary oscillation for crowd-capped avatars & world Animesh. */
         const val CROWD_HYSTERESIS_METERS: Float = 2.0f
