@@ -1851,8 +1851,7 @@ fun InventoryUnpackStatusBanner(
                                     bannerScope.launch {
                                         undoBusy = true
                                         try {
-                                            val expected = triageCommand ?: return@launch
-                                            val outcome = host.inventoryUndoCoordinator.undo(undoExecutor, expected)
+                                            val outcome = host.inventoryUndoCoordinator.undo(undoExecutor, triageCommand)
                                             if (outcome is InventoryUndoOutcome.Applied) {
                                                 lastTriageResult = null
                                                 undoFeedback = host.app.getString(R.string.unpack_triage_undone)
