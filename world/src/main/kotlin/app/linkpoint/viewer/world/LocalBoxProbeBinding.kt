@@ -3,6 +3,8 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /**
  * Pure-Kotlin safety guard and state coordinator for oriented box reflection probe parallax
@@ -254,6 +256,193 @@ internal object LocalBoxProbeBindingLogic {
             unbound++
         }
         return unbound
+    }
+
+    /**
+     * Unbind any active probe buckets currently referencing [retiringTextures] and sweep all
+     * retired lit prim pools via [forEachRetired] back to [fallbackCubemap] and
+     * `uLocalProbeWeight = 0f` before deferred texture destruction.
+     */
+    inline fun <MI : Any, T : Any> unbindRetiringProbeInstances(
+        retiringTextures: Collection<T>,
+        bucketCoordinator: LocalBoxProbeBucketCoordinator<MI, T>,
+        forEachRetired: ((MI) -> Unit) -> Unit,
+        fallbackCubemap: T,
+        crossinline isInstanceAlive: (MI) -> Boolean,
+        crossinline capsFor: (MI) -> BoxProbeParamCaps,
+        crossinline setFloat: (MI, String, Float) -> Unit,
+        crossinline setCubemap: (MI, String, T) -> Unit,
+    ): Int {
+        if (retiringTextures.isEmpty()) return 0
+        var unbound = 0
+        val affectedProbes = bucketCoordinator.probesReferencingAny(retiringTextures)
+        for (probeId in affectedProbes) {
+            unbound += bucketCoordinator.updateProbe(
+                probeLocalId = probeId,
+                texture = null,
+                uniforms = null,
+                isInstanceAlive = isInstanceAlive,
+                applyToInstance = { mi, _, _, _ ->
+                    if (capsFor(mi).hasBoxProbeParams) {
+                        setCubemap(mi, PARAM_MAP, fallbackCubemap)
+                        setFloat(mi, PARAM_WEIGHT, 0f)
+                    }
+                },
+            )
+        }
+        forEachRetired { mi ->
+            if (isInstanceAlive(mi) && capsFor(mi).hasBoxProbeParams) {
+                setCubemap(mi, PARAM_MAP, fallbackCubemap)
+                setFloat(mi, PARAM_WEIGHT, 0f)
+                unbound++
+            }
+        }
+        return unbound
+    }
+}
+
+/**
+ * Pure-Kotlin per-probe instance bucket coordinator for [Materials].
+ *
+ * Groups active lit `MaterialInstance`s by their enclosing local probe `localId` (up to 4 active
+ * probes) and maintains an independent [LocalBoxProbeBindingState] per probe so cubemap, geometry,
+ * or quantized weight updates only write JNI uniforms to instances in the affected probe bucket.
+ */
+internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
+    private val buckets = HashMap<Long, MutableSet<MI>>()
+    private val instanceToProbe = IdentityHashMap<MI, Long>()
+    private val states = HashMap<Long, LocalBoxProbeBindingState<T>>()
+
+    val activeProbeCount: Int get() = states.size
+
+    fun bucketSize(probeLocalId: Long): Int = buckets[probeLocalId]?.size ?: 0
+
+    fun register(probeLocalId: Long, instance: MI) {
+        if (probeLocalId == 0L) return
+        val previousProbeId = instanceToProbe.put(instance, probeLocalId)
+        if (previousProbeId != null && previousProbeId != probeLocalId) {
+            buckets[previousProbeId]?.let { prevBucket ->
+                prevBucket.remove(instance)
+                if (prevBucket.isEmpty()) buckets.remove(previousProbeId)
+            }
+        }
+        val bucket = buckets.getOrPut(probeLocalId) {
+            Collections.newSetFromMap(IdentityHashMap())
+        }
+        bucket.add(instance)
+    }
+
+    fun onInstanceRetired(instance: MI): Long? {
+        val probeId = instanceToProbe.remove(instance) ?: return null
+        buckets[probeId]?.let { bucket ->
+            bucket.remove(instance)
+            if (bucket.isEmpty()) buckets.remove(probeId)
+        }
+        return probeId
+    }
+
+    fun currentTexture(probeLocalId: Long): T? = states[probeLocalId]?.currentTexture
+
+    fun currentUniforms(probeLocalId: Long): LocalBoxProbeBindingLogic.BoxProbeUniforms? = states[probeLocalId]?.currentUniforms
+
+    fun hasBoundProbe(probeLocalId: Long): Boolean = states[probeLocalId]?.hasBoundProbe == true
+
+    fun hasAnyBoundProbe(): Boolean = states.values.any { it.hasBoundProbe }
+
+    fun referencesAny(textures: Collection<T>): Boolean {
+        if (textures.isEmpty()) return false
+        for (state in states.values) {
+            if (state.referencesAny(textures)) return true
+        }
+        return false
+    }
+
+    fun probesReferencingAny(textures: Collection<T>): List<Long> {
+        if (textures.isEmpty() || states.isEmpty()) return emptyList()
+        val result = ArrayList<Long>(states.size)
+        for ((probeId, state) in states.entries) {
+            if (state.referencesAny(textures)) {
+                result.add(probeId)
+            }
+        }
+        return result
+    }
+
+    inline fun updateProbe(
+        probeLocalId: Long,
+        texture: T?,
+        uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+        crossinline isInstanceAlive: (MI) -> Boolean,
+        crossinline applyToInstance: (
+            MI,
+            T?,
+            LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta,
+        ) -> Unit,
+    ): Int {
+        if (probeLocalId == 0L) return 0
+        val state = states.getOrPut(probeLocalId) { LocalBoxProbeBindingState() }
+        val delta = state.update(texture, uniforms)
+        if (!delta.hasChanges) {
+            if (!state.hasBoundProbe) {
+                states.remove(probeLocalId)
+            }
+            return 0
+        }
+        val boundTex = state.currentTexture
+        val boundUniforms = state.currentUniforms
+        if (!state.hasBoundProbe) {
+            states.remove(probeLocalId)
+        }
+        val bucket = buckets[probeLocalId] ?: return 0
+        var updated = 0
+        for (mi in bucket) {
+            if (isInstanceAlive(mi)) {
+                applyToInstance(mi, boundTex, boundUniforms, delta)
+                updated++
+            }
+        }
+        return updated
+    }
+
+    inline fun unbindInactiveProbes(
+        activeProbeIds: Set<Long>,
+        crossinline isInstanceAlive: (MI) -> Boolean,
+        crossinline applyToInstance: (
+            MI,
+            T?,
+            LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta,
+        ) -> Unit,
+    ): Int {
+        if (states.isEmpty()) return 0
+        val staleIds = ArrayList<Long>()
+        for (probeId in states.keys) {
+            if (probeId !in activeProbeIds) {
+                staleIds.add(probeId)
+            }
+        }
+        var updated = 0
+        for (probeId in staleIds) {
+            updated += updateProbe(
+                probeLocalId = probeId,
+                texture = null,
+                uniforms = null,
+                isInstanceAlive = isInstanceAlive,
+                applyToInstance = applyToInstance,
+            )
+        }
+        return updated
+    }
+
+    fun clearStates() {
+        states.clear()
+    }
+
+    fun clearAll() {
+        states.clear()
+        buckets.clear()
+        instanceToProbe.clear()
     }
 }
 

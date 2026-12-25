@@ -1668,13 +1668,17 @@ private class ThemedFrutigerAeroGlossNode(
 
 /**
  * Renders classic Mac OS X Jaguar/Panther horizontal brushed pinstripe texture over [base].
+ *
+ * When [base] or [stripeColor] is omitted, resolves the active theme's `surfaceContainerHigh`
+ * and `onSurface` tokens dynamically from [LocalLinkpointColorScheme].
  */
 fun Modifier.macAquaPinstripe(
-    base: Color,
-    stripeColor: Color,
-): Modifier = drawBehind {
-    drawMacAquaPinstripe(base = base, stripeColor = stripeColor)
-}
+    base: Color? = null,
+    stripeColor: Color? = null,
+): Modifier = this then ThemedMacAquaPinstripeElement(
+    base = base,
+    stripeColor = stripeColor,
+)
 
 private fun DrawScope.drawMacAquaPinstripe(
     base: Color,
@@ -1694,31 +1698,41 @@ private fun DrawScope.drawMacAquaPinstripe(
     }
 }
 
-/**
- * Theme-aware convenience overload for [macAquaPinstripe] using the active surfaceContainerHigh
- * and onSurface tokens.
- */
-fun Modifier.macAquaPinstripe(): Modifier = this then ThemedMacAquaPinstripeElement
+private data class ThemedMacAquaPinstripeElement(
+    val base: Color? = null,
+    val stripeColor: Color? = null,
+) : ModifierNodeElement<ThemedMacAquaPinstripeNode>() {
 
-private data object ThemedMacAquaPinstripeElement : ModifierNodeElement<ThemedMacAquaPinstripeNode>() {
+    override fun create(): ThemedMacAquaPinstripeNode = ThemedMacAquaPinstripeNode(
+        base = base,
+        stripeColor = stripeColor,
+    )
 
-    override fun create(): ThemedMacAquaPinstripeNode = ThemedMacAquaPinstripeNode()
-
-    override fun update(node: ThemedMacAquaPinstripeNode) = Unit
+    override fun update(node: ThemedMacAquaPinstripeNode) {
+        node.base = base
+        node.stripeColor = stripeColor
+    }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "macAquaPinstripe"
+        properties["base"] = base
+        properties["stripeColor"] = stripeColor
     }
 }
 
-private class ThemedMacAquaPinstripeNode :
-    Modifier.Node(),
+private class ThemedMacAquaPinstripeNode(
+    var base: Color?,
+    var stripeColor: Color?,
+) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
 
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
-        drawMacAquaPinstripe(base = cs.surfaceContainerHigh, stripeColor = cs.onSurface)
+        drawMacAquaPinstripe(
+            base = base ?: cs.surfaceContainerHigh,
+            stripeColor = stripeColor ?: cs.onSurface,
+        )
         drawContent()
     }
 }
