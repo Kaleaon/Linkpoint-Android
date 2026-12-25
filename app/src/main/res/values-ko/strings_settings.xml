@@ -480,8 +480,6 @@
     <string name="settings_audio_voice_3d_ambient_title">3D 환경음</string>
     <string name="settings_audio_voice_head_tracked_summary_off">머리 추적 없는 고정 스테레오 공간 음향</string>
     <string name="settings_audio_voice_head_tracked_summary_on">지원 헤드셋에서 머리 추적 공간 음향 사용</string>
-    <string name="settings_audio_voice_listen_only_summary">마이크를 전송하지 않고 음성 채널만 듣습니다</string>
-    <string name="settings_audio_voice_listen_only_title">듣기 전용 모드</string>
     <string name="settings_audio_voice_master_note">월드 오디오, 음악 및 구획 미디어를 제어합니다.</string>
     <string name="settings_audio_voice_master_volume_label">마스터 볼륨</string>
     <string name="settings_audio_voice_open_mixer_button">라이브 사운드 믹서 열기</string>
@@ -2561,6 +2559,7 @@
     <string name="sound_notif_vip_dnd_open_settings">방해 금지 무시 허용</string>
     <string name="sound_notif_vip_dnd_status_off">방해 금지 무시: 꺼짐 — Android 채널 설정에서 켜세요</string>
     <string name="sound_notif_vip_dnd_status_on">방해 금지 무시: 켜짐</string>
+    <string name="sound_notif_vip_dnd_status_unknown">방해 금지 무시: —</string>
     <string name="sound_ui_categories_section">사운드 카테고리</string>
     <string name="sound_ui_category_camera_summary">2D 및 360° 스냅샷 셔터음</string>
     <string name="sound_ui_category_camera_title">카메라 및 UI</string>

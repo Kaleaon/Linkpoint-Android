@@ -2,6 +2,8 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.llsd.LlsdBinary
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -1137,14 +1139,21 @@ object MeshUploadEncoder {
 
     fun parseCollada(xmlBytes: ByteArray, fileName: String = "mesh.dae"): ParsedModel {
         val doc = ColladaDomParser.parseDocument(xmlBytes, wrapErrors = false)
-        val submeshes = ColladaDomParser.parseGeometries(doc).map { prim ->
+        val asset = ColladaDomParser.parseAssetMetadata(doc)
+        val unitScale = asset.unitMeterScale
+        val submeshes = ColladaDomParser.parseScenePrimitives(doc).map { prim ->
+            val positions = if (unitScale != 1f) {
+                FloatArray(prim.positions.size) { i -> prim.positions[i] * unitScale }
+            } else {
+                prim.positions
+            }
             val normArr = prim.normals ?: ColladaDomParser.computeNormals(
-                prim.positions,
+                positions,
                 prim.indices,
                 fallbackY = 0f,
                 fallbackZ = 1f,
             )
-            SubmeshInput(prim.name, prim.positions, normArr, prim.uvs, prim.indices)
+            SubmeshInput(prim.name, positions, normArr, prim.uvs, prim.indices)
         }
         return ParsedModel(fileName.substringAfterLast('/').substringBeforeLast('.').ifBlank { "ColladaMesh" }, submeshes)
     }
@@ -1196,11 +1205,61 @@ object MeshUploadEncoder {
         return parseGltfDocument(jsonStr, decodedBuffers, fileName)
     }
 
+    private data class RawGltfPrimitive(
+        val name: String,
+        val positions: FloatArray,
+        val normals: FloatArray?,
+        val uvs: FloatArray,
+        val indices: IntArray,
+    )
+
+    private fun parseGltfNodeLocalMatrix(nodeObj: JsonObject): FloatArray {
+        val matrixArr = nodeObj["matrix"]?.jsonArray
+        if (matrixArr != null && matrixArr.size >= 16) {
+            val mat = FloatArray(16)
+            var valid = true
+            for (i in 0 until 16) {
+                val v = matrixArr[i].jsonPrimitive.floatOrNull
+                if (v == null || !v.isFinite()) {
+                    valid = false
+                    break
+                }
+                mat[i] = v
+            }
+            if (valid) return mat
+        }
+
+        val transArr = nodeObj["translation"]?.jsonArray
+        val rotArr = nodeObj["rotation"]?.jsonArray
+        val scaleArr = nodeObj["scale"]?.jsonArray
+        if (transArr == null && rotArr == null && scaleArr == null) {
+            return identityMat4()
+        }
+
+        val tx = transArr?.getOrNull(0)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 0f
+        val ty = transArr?.getOrNull(1)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 0f
+        val tz = transArr?.getOrNull(2)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 0f
+
+        val rx = rotArr?.getOrNull(0)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 0f
+        val ry = rotArr?.getOrNull(1)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 0f
+        val rz = rotArr?.getOrNull(2)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 0f
+        val rw = rotArr?.getOrNull(3)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 1f
+        val quat = Quat(rx, ry, rz, rw).normalized()
+
+        val sx = scaleArr?.getOrNull(0)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 1f
+        val sy = scaleArr?.getOrNull(1)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 1f
+        val sz = scaleArr?.getOrNull(2)?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() } ?: 1f
+
+        return composeTrsMatrix(Vec3(tx, ty, tz), quat, sx, sy, sz)
+    }
+
     private fun parseGltfDocument(jsonStr: String, buffers: List<ByteArray>, fileName: String): ParsedModel {
         val root = Json.parseToJsonElement(jsonStr).jsonObject
         val accessors = root["accessors"]?.jsonArray.orEmpty()
         val bufferViews = root["bufferViews"]?.jsonArray.orEmpty()
         val meshes = root["meshes"]?.jsonArray.orEmpty()
+        val nodes = root["nodes"]?.jsonArray.orEmpty()
+        val scenes = root["scenes"]?.jsonArray.orEmpty()
         val submeshes = ArrayList<SubmeshInput>()
 
         fun readFloats(accessorIdx: Int, components: Int): FloatArray? {
@@ -1255,10 +1314,13 @@ object MeshUploadEncoder {
             return out
         }
 
+        // Pre-decode all meshes so multiple node instances can share decoded accessor arrays.
+        val parsedMeshes = ArrayList<List<RawGltfPrimitive>>(meshes.size)
         for ((mIdx, mElem) in meshes.withIndex()) {
             val mObj = mElem.jsonObject
             val mName = mObj["name"]?.jsonPrimitive?.content ?: "Mesh #$mIdx"
             val primitives = mObj["primitives"]?.jsonArray.orEmpty()
+            val meshPrims = ArrayList<RawGltfPrimitive>(primitives.size)
             for ((pIdx, pElem) in primitives.withIndex()) {
                 val pObj = pElem.jsonObject
                 val attrs = pObj["attributes"]?.jsonObject ?: continue
@@ -1268,12 +1330,99 @@ object MeshUploadEncoder {
                 val indices = pObj["indices"]?.jsonPrimitive?.intOrNull?.let(::readIndices)
                     ?: IntArray(vertCount) { it }
                 val normals = attrs["NORMAL"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 3) }
-                    ?: computeSmoothNormals(positions, indices)
                 val uvs = attrs["TEXCOORD_0"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 2) }
                     ?: FloatArray(vertCount * 2)
-                submeshes += SubmeshInput("$mName #$pIdx", positions, normals, uvs, indices)
+                meshPrims += RawGltfPrimitive("$mName #$pIdx", positions, normals, uvs, indices)
+            }
+            parsedMeshes += meshPrims
+        }
+
+        fun emitMeshInstance(meshIdx: Int, worldMat: FloatArray) {
+            val rawPrims = parsedMeshes.getOrNull(meshIdx) ?: return
+            val isIdentity = isIdentityMat4(worldMat)
+            val negDet = !isIdentity && mat4Determinant3x3(worldMat) < 0f
+            for (prim in rawPrims) {
+                val positions = if (isIdentity) {
+                    prim.positions.copyOf()
+                } else {
+                    transformPositions(prim.positions, worldMat)
+                }
+                val indices = if (negDet) {
+                    flipTriangleWinding(prim.indices)
+                } else {
+                    prim.indices.copyOf()
+                }
+                val normals = if (prim.normals != null) {
+                    if (isIdentity) {
+                        prim.normals.copyOf()
+                    } else {
+                        transformNormals(prim.normals, worldMat)
+                    }
+                } else {
+                    computeSmoothNormals(positions, indices)
+                }
+                submeshes += SubmeshInput(prim.name, positions, normals, prim.uvs.copyOf(), indices)
             }
         }
+
+        if (nodes.isNotEmpty()) {
+            val rootNodeIndices = if (scenes.isNotEmpty()) {
+                val activeSceneIdx = root["scene"]?.jsonPrimitive?.intOrNull ?: 0
+                val sceneObj = scenes.getOrNull(activeSceneIdx)?.jsonObject ?: scenes.firstOrNull()?.jsonObject
+                sceneObj?.get("nodes")?.jsonArray?.mapNotNull { it.jsonPrimitive.intOrNull }.orEmpty()
+            } else {
+                val childSet = HashSet<Int>()
+                for (nElem in nodes) {
+                    val children = nElem.jsonObject["children"]?.jsonArray.orEmpty()
+                    for (c in children) {
+                        c.jsonPrimitive.intOrNull?.let { val _ = childSet.add(it) }
+                    }
+                }
+                val roots = nodes.indices.filter { it !in childSet }
+                roots.ifEmpty { nodes.indices.toList() }
+            }
+
+            val activePath = HashSet<Int>()
+            val rootIdentity = identityMat4()
+
+            fun traverseNode(nodeIdx: Int, parentWorld: FloatArray, depth: Int) {
+                if (depth > ColladaDomParser.MAX_SCENE_GRAPH_DEPTH || nodeIdx !in nodes.indices) return
+                if (!activePath.add(nodeIdx)) return
+                try {
+                    val nodeObj = nodes[nodeIdx].jsonObject
+                    val localMat = parseGltfNodeLocalMatrix(nodeObj)
+                    val worldMat = when {
+                        isIdentityMat4(parentWorld) -> localMat
+                        isIdentityMat4(localMat) -> parentWorld
+                        else -> multiplyMat4(parentWorld, localMat)
+                    }
+                    val meshIdx = nodeObj["mesh"]?.jsonPrimitive?.intOrNull
+                    if (meshIdx != null) {
+                        emitMeshInstance(meshIdx, worldMat)
+                    }
+                    val children = nodeObj["children"]?.jsonArray.orEmpty()
+                    for (childElem in children) {
+                        val childIdx = childElem.jsonPrimitive.intOrNull ?: continue
+                        traverseNode(childIdx, worldMat, depth + 1)
+                    }
+                } finally {
+                    val _ = activePath.remove(nodeIdx)
+                }
+            }
+
+            for (rootIdx in rootNodeIndices) {
+                traverseNode(rootIdx, rootIdentity, depth = 0)
+            }
+        }
+
+        // Fallback for scene-less glTF files (no `nodes` or no mesh-referencing nodes).
+        if (submeshes.isEmpty()) {
+            val identity = identityMat4()
+            for (mIdx in parsedMeshes.indices) {
+                emitMeshInstance(mIdx, identity)
+            }
+        }
+
         return ParsedModel(fileName.substringAfterLast('/').substringBeforeLast('.').ifBlank { "GltfMesh" }, submeshes)
     }
 
