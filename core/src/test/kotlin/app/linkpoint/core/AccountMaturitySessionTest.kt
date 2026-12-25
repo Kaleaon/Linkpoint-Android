@@ -4,6 +4,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AccountMaturityError
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
@@ -11,6 +12,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -156,6 +158,7 @@ class AccountMaturitySessionTest {
             assertEquals(MaturityRating.ADULT, session.accountMaturity.value.current)
             assertFalse(session.accountMaturity.value.canRaise)
             assertNull(session.accountMaturity.value.lastError)
+            assertNull(session.accountMaturity.value.lastErrorReason)
 
             val call = postedCalls.lastOrNull { it.first == "https://sim.test/update_agent_info" }
             assertNotNull("Expected POST to UpdateAgentInformation", call)
@@ -226,6 +229,13 @@ class AccountMaturitySessionTest {
             val disallowed = session.updateAccountMaturity(MaturityRating.ADULT)
             assertTrue(disallowed.isFailure)
             assertEquals(MaturityRating.GENERAL, session.accountMaturity.value.current)
+            assertEquals(
+                AccountMaturityError.ExceedsEligibility(
+                    requested = MaturityRating.ADULT,
+                    maxAllowed = MaturityRating.MODERATE,
+                ),
+                session.accountMaturity.value.lastErrorReason,
+            )
             assertFalse(
                 "Must not POST when requested rating exceeds agent_access_max",
                 postedUrls.any { it == "https://sim.test/agent_prefs" },
@@ -235,6 +245,7 @@ class AccountMaturitySessionTest {
             val ok = session.updateAccountMaturity(MaturityRating.MODERATE)
             assertTrue(ok.isSuccess)
             assertEquals(MaturityRating.MODERATE, session.accountMaturity.value.current)
+            assertNull(session.accountMaturity.value.lastErrorReason)
 
             // Rolls back and surfaces error on HTTP failure.
             failAgentPrefs = true
@@ -242,6 +253,10 @@ class AccountMaturitySessionTest {
             assertTrue(failed.isFailure)
             assertEquals(MaturityRating.MODERATE, session.accountMaturity.value.current)
             assertNotNull(session.accountMaturity.value.lastError)
+            assertEquals(
+                AccountMaturityError.HttpRejected(503),
+                session.accountMaturity.value.lastErrorReason,
+            )
         } finally {
             session.logout()
             scope.cancel()
@@ -286,6 +301,89 @@ class AccountMaturitySessionTest {
             assertFalse(session.accountMaturity.value.canRaise)
             val result = session.updateAccountMaturity(MaturityRating.MODERATE)
             assertTrue(result.isFailure)
+            assertEquals(
+                AccountMaturityError.MissingGridLimit,
+                session.accountMaturity.value.lastErrorReason,
+            )
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun updateAccountMaturityPopulatesTypedErrorReasonsForDisconnectedUnsupportedCapsAndExceptions() = runBlocking {
+        val sim = FakeSim()
+        var includeCaps = false
+        var throwOnPost = false
+        val http = object : Http {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        if (includeCaps) {
+                            mapOf("UpdateAgentInformation" to "https://sim.test/update_agent_info")
+                        } else {
+                            mapOf("EventQueueGet" to "https://sim.test/eq")
+                        },
+                    ).toByteArray(),
+                )
+
+                "https://sim.test/update_agent_info" -> if (throwOnPost) {
+                    throw java.io.IOException("Connection reset")
+                } else {
+                    HttpResponse(200, Llsd.toXml(mapOf("access_prefs" to mapOf("max" to "M"))).toByteArray())
+                }
+
+                else -> HttpResponse(200, ByteArray(0))
+            }
+
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            // Disconnected before login.
+            val disconnected = session.updateAccountMaturity(MaturityRating.MODERATE)
+            assertTrue(disconnected.isFailure)
+            assertEquals(AccountMaturityError.Disconnected, session.accountMaturity.value.lastErrorReason)
+
+            // Connected with maxAllowed but without UpdateAgentInformation / AgentPreferences capabilities.
+            session.connect(loginResultFor(sim, MaturityRating.GENERAL, MaturityRating.ADULT))
+            val _ = session.capabilitiesSettled.awaitState(what = "EventQueueGet capabilities settled") { it }
+            val unsupported = session.updateAccountMaturity(MaturityRating.MODERATE)
+            assertTrue(unsupported.isFailure)
+            assertEquals(
+                AccountMaturityError.UnsupportedCapabilities,
+                session.accountMaturity.value.lastErrorReason,
+            )
+            session.logout()
+
+            // Connected with capability, but transport throws IOException.
+            includeCaps = true
+            throwOnPost = true
+            session.connect(loginResultFor(sim, MaturityRating.GENERAL, MaturityRating.ADULT))
+            val _ = session.capabilitiesSettled.awaitState(what = "UpdateAgentInformation capabilities settled") { it }
+            val failed = session.updateAccountMaturity(MaturityRating.MODERATE)
+            assertTrue(failed.isFailure)
+            assertEquals(
+                AccountMaturityError.UpdateFailed("Connection reset"),
+                session.accountMaturity.value.lastErrorReason,
+            )
         } finally {
             session.logout()
             scope.cancel()

@@ -1584,6 +1584,65 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertEqual(rc, 0, err.getvalue())
             self.assertIn("[report_junit] OK: validated", out.getvalue())
 
+    def test_validate_latency_baseline_require_run_provenance_rejects_non_positive_elapsed_ms(self):
+        base_doc = {
+            "schemaVersion": 1,
+            "commit": {
+                "sha": "c" * 40,
+                "branch": "main",
+                "workflow": "OpenSim Live Latency Baseline Refresh",
+                "runId": "51525520576",
+            },
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+            },
+            "metrics": {
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {"elapsedMs": 0.0},
+            },
+        }
+        # Legacy mode without --require-run-provenance still accepts 0.0.
+        report_junit.validate_latency_baseline_document(base_doc, require_run_provenance=False)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, elapsed_val in (("zero", 0.0), ("negative", -0.5)):
+                with self.subTest(case=label, elapsed_ms=elapsed_val):
+                    doc = {
+                        **base_doc,
+                        "metrics": {
+                            "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                                "elapsedMs": elapsed_val,
+                            },
+                        },
+                    }
+                    path = os.path.join(tmp, f"{label}.json")
+                    with open(path, "w", encoding="utf-8") as f:
+                        report_junit.json.dump(doc, f)
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err):
+                        rc = report_junit.main(["--validate-latency-baseline", path, "--require-run-provenance"])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("elapsedMs", err.getvalue())
+
+            positive_doc = {
+                **base_doc,
+                "metrics": {
+                    "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                        "elapsedMs": 0.05,
+                    },
+                },
+            }
+            pos_path = os.path.join(tmp, "positive_sub_ms.json")
+            with open(pos_path, "w", encoding="utf-8") as f:
+                report_junit.json.dump(positive_doc, f)
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = report_junit.main(["--validate-latency-baseline", pos_path, "--require-run-provenance"])
+            self.assertEqual(rc, 0, err.getvalue())
+
     def test_no_poll_event_queue_get_fails_latency_gate_while_unsupported_stays_non_failing(self):
         with tempfile.TemporaryDirectory() as tmp:
             results_dir = os.path.join(tmp, "results")

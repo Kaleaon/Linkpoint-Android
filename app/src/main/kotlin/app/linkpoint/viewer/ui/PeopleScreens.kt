@@ -293,7 +293,7 @@ fun AutoPilotStatusBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -335,7 +335,7 @@ fun AutoPilotStatusBanner(
                 variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_people_stop))
             }
         }
@@ -736,7 +736,7 @@ fun FriendsScreen(
                                 Column(Modifier.fillMaxWidth()) {
                                     if (!isConnected) {
                                         SimulatorReconnectingBanner(
-                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                             testTag = "people_friends_reconnecting_banner",
                                         )
                                     }
@@ -1115,7 +1115,7 @@ private fun FriendsHeaderSection(
                 variant = ThemedButtonVariant.PRIMARY,
             ) {
                 Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.social_people_add_friend))
             }
             ThemedHudChip(
@@ -1183,7 +1183,7 @@ private fun FriendsHeaderSection(
                 variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(LinkpointIcons.Avatar.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.social_people_my_profile))
             }
         }
@@ -1297,7 +1297,7 @@ private fun PendingFriendRequestsBanner(
                                 .testTag("friends_pending_accept_${offer.id}"),
                         ) {
                             Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(acceptLabel)
                         }
                         ThemedButton(
@@ -1310,7 +1310,7 @@ private fun PendingFriendRequestsBanner(
                                 .testTag("friends_pending_decline_${offer.id}"),
                         ) {
                             Icon(Icons.Filled.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(declineLabel)
                         }
                     }
@@ -2334,7 +2334,7 @@ internal fun RadarScreenContent(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
+                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
@@ -2610,7 +2610,7 @@ private fun RadarPlotPanel(
                                     borderColor = cs.outlineVariant,
                                 ) {
                                     FlowRow(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                                         horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
                                         verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                                     ) {
@@ -2643,7 +2643,7 @@ private fun RadarPlotPanel(
                                 borderColor = cs.outlineVariant,
                             ) {
                                 FlowRow(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                                     horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
                                     verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                                 ) {
@@ -2677,7 +2677,7 @@ private fun RadarPlotPanel(
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                             )
                         }
                         if (!isObjectMode && !chipBelowScope) {
@@ -2814,7 +2814,7 @@ private fun RadarPlotPanel(
                             FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                                 horizontalArrangement = Arrangement.spacedBy(listSpacing),
                                 verticalArrangement = Arrangement.spacedBy(metadataGap),
                             ) {
@@ -3059,7 +3059,7 @@ internal fun RadarScope(
         border = look.cardBorder,
         borderColor = outline,
     ) {
-        Box(Modifier.fillMaxSize().padding(if (compact) 4.dp else 6.dp)) {
+        Box(Modifier.fillMaxSize().padding(if (compact) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing)) {
             RadarPlotCanvas(
                 host = host,
                 radarSurfaceColor = radarSurfaceColor,
@@ -3093,14 +3093,14 @@ internal fun RadarScope(
                     role = ThemedSurfaceRole.BADGE,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
+                        .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_ring_legend"),
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.hudOverlaySurface(look),
                     borderColor = cs.outlineVariant,
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                     ) {
@@ -3126,7 +3126,7 @@ internal fun RadarScope(
                     role = ThemedSurfaceRole.BADGE,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(if (compact) 2.dp else 4.dp)
+                        .padding(if (compact) 2.dp else LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_nearest_readout"),
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.hudOverlaySurface(look),
@@ -3139,8 +3139,8 @@ internal fun RadarScope(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(
-                            horizontal = if (compact) 6.dp else LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            vertical = if (compact) 2.dp else 4.dp,
+                            horizontal = if (compact) LocalLinkpointDensity.current.compactSpacing else LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            vertical = if (compact) 2.dp else LocalLinkpointDensity.current.microSpacing,
                         ),
                     )
                 }
@@ -3776,8 +3776,8 @@ private fun RadarNearbyFilterHeader(
         if (!isConnected) {
             SimulatorReconnectingBanner(
                 modifier = Modifier.padding(
-                    horizontal = (horizontalPadding - 4.dp).coerceAtLeast(0.dp),
-                    vertical = 6.dp,
+                    horizontal = (horizontalPadding - LocalLinkpointDensity.current.microSpacing).coerceAtLeast(0.dp),
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
                 ),
                 testTag = "people_radar_reconnecting_banner",
             )
@@ -3828,7 +3828,7 @@ private fun RadarNearbyFilterHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding, vertical = if (isPortrait) 2.dp else 4.dp),
+                .padding(horizontal = horizontalPadding, vertical = if (isPortrait) 2.dp else LocalLinkpointDensity.current.microSpacing),
             verticalArrangement = Arrangement.spacedBy(
                 if (isPortrait) headerDensity.microSpacing else headerDensity.listSpacing,
             ),
@@ -4161,7 +4161,7 @@ internal fun resolveRadarCardBorderStyle(
 ): RadarCardBorderStyle {
     val selectedColor = when {
         isConferenceSelected -> colorScheme.primary
-        isSelected -> colorScheme.primary.copy(alpha = 0.65f)
+        isSelected -> colorScheme.primary
         else -> null
     }
     if (look.look.card == CardStyle.QUIET) {
@@ -4270,9 +4270,9 @@ private fun ColumnScope.RadarObjectListSection(
                 listModifier = Modifier.testTag("radar_object_list"),
                 contentPadding = PaddingValues(
                     start = LocalLinkpointDensity.current.screenPadding,
-                    top = if (headerContent != null) 0.dp else 6.dp,
+                    top = if (headerContent != null) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                     end = LocalLinkpointDensity.current.screenPadding,
-                    bottom = 6.dp,
+                    bottom = LocalLinkpointDensity.current.compactSpacing,
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
@@ -4760,9 +4760,9 @@ private fun ColumnScope.RadarAvatarListSection(
                 listModifier = Modifier.onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
                 contentPadding = PaddingValues(
                     start = LocalLinkpointDensity.current.screenPadding,
-                    top = if (headerContent != null) 0.dp else 6.dp,
+                    top = if (headerContent != null) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                     end = LocalLinkpointDensity.current.screenPadding,
-                    bottom = 6.dp,
+                    bottom = LocalLinkpointDensity.current.compactSpacing,
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),

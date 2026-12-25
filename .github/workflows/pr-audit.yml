@@ -5,17 +5,22 @@ name: PR Conflict & Merge Queue Audit
 # status checks):
 # - Detects merge conflicts and branch drift without rewriting Git history
 # - Updates eligible non-conflicting stale same-repo PRs via GitHub's
-#   `update-branch` API ONLY when the `BRANCH_UPDATE_TOKEN` secret is
-#   configured (repository-admin fine-grained PAT or GitHub App installation
-#   token scoped to this repository with `contents: write`,
-#   `pull_requests: write`, and `workflows: read`; see `docs/AUTO-PUBLISH.md`).
-#   Fails closed with a single warning when unset so `GITHUB_TOKEN` never
-#   suppresses required `pull_request` workflows; bounded by per-run cap and
-#   durable per-PR cooldown, skipping PRs with pending/active checks or merge
-#   queue membership; manual `workflow_dispatch` with `recover_stalled`
-#   validates `BRANCH_UPDATE_TOKEN` before refreshing deadlocked zero-check
-#   PRs; preserves `@dependabot rebase` when `DEPENDABOT_REBASE_TOKEN` is
-#   configured.
+#   `update-branch` API using a non-`GITHUB_TOKEN` credential resolved in order:
+#   1. Short-lived GitHub App installation token minted via SHA-pinned
+#      `actions/create-github-app-token` when `PR_AUDIT_APP_ID` (var or secret)
+#      and `secrets.PR_AUDIT_APP_PRIVATE_KEY` are configured
+#   2. `secrets.BRANCH_UPDATE_TOKEN`
+#   3. `secrets.PR_AUTOMATION_TOKEN`
+#   Fails closed with a single warning when all three are unset so
+#   `GITHUB_TOKEN` never suppresses required `pull_request` workflows; schedules
+#   refreshes via two-pass readiness-prioritized recency-fair ordering, bounded
+#   by configurable per-run caps (`vars.PR_AUDIT_MAX_BRANCH_UPDATES`, default 10)
+#   and durable per-PR cooldown (`vars.PR_AUDIT_BRANCH_UPDATE_COOLDOWN_HOURS`,
+#   default 2), with bounded `UNKNOWN` mergeability re-checks and automatic
+#   bounded zero-check stall recovery on scheduled runs; manual
+#   `workflow_dispatch` with `recover_stalled` validates a refresh token before
+#   refreshing deadlocked zero-check PRs; preserves `@dependabot rebase` when
+#   `DEPENDABOT_REBASE_TOKEN` is configured.
 # - Applies/removes `merge-conflict`, `stale-branch`, and `auto-merge-excluded`
 #   labels idempotently (classifying protected-path PRs with missing or
 #   queued/in-progress `Sensitive Path Gate` runs as `waiting` without
@@ -82,22 +87,72 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Check GitHub App credentials
+        id: app-creds
+        env:
+          PR_AUDIT_APP_ID: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
+          PR_AUDIT_APP_PRIVATE_KEY: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PR_AUDIT_APP_ID:-}" ] && [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
+            echo "configured=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Mint GitHub App branch-update token
+        id: app-token
+        if: steps.app-creds.outputs.configured == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
+          private-key: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Audit open pull requests
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH_UPDATE_TOKEN: ${{ secrets.BRANCH_UPDATE_TOKEN }}
+          APP_BRANCH_UPDATE_TOKEN: ${{ steps.app-token.outputs.token }}
+          SECRET_BRANCH_UPDATE_TOKEN: ${{ secrets.BRANCH_UPDATE_TOKEN }}
+          SECRET_PR_AUTOMATION_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}
           DEPENDABOT_REBASE_TOKEN: ${{ secrets.DEPENDABOT_REBASE_TOKEN }}
+          MAX_BRANCH_UPDATES: ${{ vars.PR_AUDIT_MAX_BRANCH_UPDATES || '10' }}
+          BRANCH_UPDATE_COOLDOWN_HOURS: ${{ vars.PR_AUDIT_BRANCH_UPDATE_COOLDOWN_HOURS || '2' }}
+          AUTO_RECOVER_STALLED_MAX: ${{ vars.PR_AUDIT_AUTO_RECOVER_STALLED_MAX || '3' }}
+          AUTO_RECOVER_STALLED_GRACE_MINUTES: ${{ vars.PR_AUDIT_AUTO_RECOVER_STALLED_GRACE_MINUTES || '15' }}
+          UNKNOWN_MERGEABLE_RECHECK_MAX: ${{ vars.PR_AUDIT_UNKNOWN_MERGEABLE_RECHECK_MAX || '15' }}
+          REQUIRE_BRANCH_UPDATE_TOKEN: ${{ vars.PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN || 'false' }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number || '' }}
           INPUT_RECOVER_STALLED: ${{ inputs.recover_stalled }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          BRANCH_UPDATE_TOKEN=""
+          BRANCH_UPDATE_TOKEN_SOURCE="unset"
+          if [ -n "${APP_BRANCH_UPDATE_TOKEN:-}" ]; then
+            BRANCH_UPDATE_TOKEN="${APP_BRANCH_UPDATE_TOKEN}"
+            BRANCH_UPDATE_TOKEN_SOURCE="github-app"
+          elif [ -n "${SECRET_BRANCH_UPDATE_TOKEN:-}" ]; then
+            BRANCH_UPDATE_TOKEN="${SECRET_BRANCH_UPDATE_TOKEN}"
+            BRANCH_UPDATE_TOKEN_SOURCE="BRANCH_UPDATE_TOKEN"
+          elif [ -n "${SECRET_PR_AUTOMATION_TOKEN:-}" ]; then
+            BRANCH_UPDATE_TOKEN="${SECRET_PR_AUTOMATION_TOKEN}"
+            BRANCH_UPDATE_TOKEN_SOURCE="PR_AUTOMATION_TOKEN"
+          fi
+          export BRANCH_UPDATE_TOKEN
+          export BRANCH_UPDATE_TOKEN_SOURCE
+
           if [ -z "${BRANCH_UPDATE_TOKEN:-}" ]; then
-            echo "::warning::BRANCH_UPDATE_TOKEN is unset; automated update-branch refreshes are skipped (failing closed to prevent GITHUB_TOKEN from suppressing pull_request checks). Configure repository secret BRANCH_UPDATE_TOKEN with contents: write, pull_requests: write, and workflows: read (see docs/AUTO-PUBLISH.md)."
+            echo "::warning::BRANCH_UPDATE_TOKEN is unset (checked GitHub App token, BRANCH_UPDATE_TOKEN, and PR_AUTOMATION_TOKEN); automated update-branch refreshes are skipped (failing closed to prevent GITHUB_TOKEN from suppressing pull_request checks). Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY, BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
             if [ "${INPUT_RECOVER_STALLED:-false}" = "true" ]; then
-              echo "::error::recover_stalled=true requires the BRANCH_UPDATE_TOKEN secret to be configured." >&2
+              echo "::error::recover_stalled=true requires a configured branch-update credential (GitHub App token, BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN)." >&2
               if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-                printf '## PR Conflict & Merge Queue Audit\n\n> **Error**: `recover_stalled=true` requires `BRANCH_UPDATE_TOKEN` to be configured.\n' >> "${GITHUB_STEP_SUMMARY}"
+                printf '## PR Conflict & Merge Queue Audit\n\n> **Error**: `recover_stalled=true` requires a non-`GITHUB_TOKEN` refresh credential (`PR_AUDIT_APP_ID`/`PR_AUDIT_APP_PRIVATE_KEY`, `BRANCH_UPDATE_TOKEN`, or `PR_AUTOMATION_TOKEN`).\n' >> "${GITHUB_STEP_SUMMARY}"
               fi
               exit 1
             fi
@@ -106,9 +161,20 @@ jobs:
             --repo "${GITHUB_REPOSITORY}"
             --base-branch main
             --ruleset .github/rulesets/main-protection.json
-            --max-branch-updates 2
-            --branch-update-cooldown-hours 6
+            --max-branch-updates "${MAX_BRANCH_UPDATES}"
+            --branch-update-cooldown-hours "${BRANCH_UPDATE_COOLDOWN_HOURS}"
+            --max-unknown-mergeable-rechecks "${UNKNOWN_MERGEABLE_RECHECK_MAX}"
+            --branch-update-token-source "${BRANCH_UPDATE_TOKEN_SOURCE}"
           )
+          if [ "${GITHUB_EVENT_NAME:-}" = "schedule" ]; then
+            ARGS+=(
+              --auto-recover-stalled-max "${AUTO_RECOVER_STALLED_MAX}"
+              --auto-recover-stalled-grace-minutes "${AUTO_RECOVER_STALLED_GRACE_MINUTES}"
+            )
+          fi
+          if [ "${REQUIRE_BRANCH_UPDATE_TOKEN:-false}" = "true" ]; then
+            ARGS+=(--require-branch-update-token)
+          fi
           if [ "${INPUT_DRY_RUN:-false}" = "true" ]; then
             ARGS+=(--dry-run)
           fi
