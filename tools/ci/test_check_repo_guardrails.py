@@ -5648,6 +5648,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2]",
             ),
             (
+                "unit-tests missing excludeRoborazzi flag",
+                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
+                "            -Plinkpoint.testShardCount=3 \\\n",
+                "job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true",
+            ),
+            (
                 "roborazzi missing roborazziOnly flag",
                 "            :app:verifyRoborazziDebug \\\n            -Plinkpoint.roborazziOnly=true \\\n",
                 "            :app:verifyRoborazziDebug \\\n",
