@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -990,6 +989,7 @@ private fun buildPortraitCalWlSky(): Sky = buildPhototoolsSky(
  */
 @Composable
 internal fun PhysicsShapesLegendRow(modifier: Modifier = Modifier) {
+    val swatchShape = LocalLinkpointLook.current.swatchShape
     val entries = listOf(
         Triple(Color(0xFF38BDF8), R.string.world_physics_legend_prim, "prim"),
         Triple(Color(0xFF0566D9), R.string.world_physics_legend_convex_hull, "convex_hull"),
@@ -1011,7 +1011,7 @@ internal fun PhysicsShapesLegendRow(modifier: Modifier = Modifier) {
                 Box(
                     modifier = Modifier
                         .size(10.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(swatchShape)
                         .background(swatchColor),
                 )
                 Text(
