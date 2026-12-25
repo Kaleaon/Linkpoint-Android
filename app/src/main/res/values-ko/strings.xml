@@ -343,6 +343,7 @@
     <string name="core_notice_no_copy_permission">%1$s은(는) 복사 금지 항목이므로 복사할 수 없습니다.</string>
     <string name="core_notice_no_modify_object">이 오브젝트를 수정할 권한이 없습니다.</string>
     <string name="core_notice_no_modify_script">이 스크립트를 수정할 권한이 없습니다.</string>
+    <string name="core_notice_no_transfer_object_drop">%1$s은(는) 양도 불가 항목이므로 소유하지 않은 오브젝트에 추가할 수 없습니다.</string>
     <string name="core_notice_not_connected">시뮬레이터에 연결되어 있지 않습니다.</string>
     <string name="core_notice_outfit_folder_load_failed">의상 폴더를 불러올 수 없습니다.</string>
     <string name="core_notice_outfit_op_in_progress">다른 의상 변경이 이미 진행 중입니다.</string>
@@ -1075,8 +1076,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">%1$d 항목 이동</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">복사됨</string>
     <string name="inventory_bulk_past_deleted">영구 삭제됨</string>
     <string name="inventory_bulk_past_detached">(주)디지</string>
+    <string name="inventory_bulk_past_linked">링크됨</string>
     <string name="inventory_bulk_past_moved">이동됨</string>
     <string name="inventory_bulk_past_permissions">업데이트됨</string>
     <string name="inventory_bulk_past_restored">복원됨</string>
@@ -1142,8 +1145,10 @@
     <plurals name="inventory_bulk_share_title">
         <item quantity="other">%1$d 항목 공유</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">복사 중</string>
     <string name="inventory_bulk_verb_deleting">Trash로 이동</string>
     <string name="inventory_bulk_verb_detaching">분리 중</string>
+    <string name="inventory_bulk_verb_linking">링크 생성 중</string>
     <string name="inventory_bulk_verb_moving">이동 중</string>
     <string name="inventory_bulk_verb_permissions">권한 업데이트 중</string>
     <string name="inventory_bulk_verb_purging">영구 삭제 중</string>

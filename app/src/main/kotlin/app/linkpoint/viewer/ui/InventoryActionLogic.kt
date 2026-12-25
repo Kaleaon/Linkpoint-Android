@@ -6,8 +6,11 @@ import app.linkpoint.core.env.EnvironmentSettingsKind
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.InventoryCopyBatchResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryLinkBatchRequest
+import app.linkpoint.core.model.InventoryLinkBatchResult
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
@@ -3502,5 +3505,257 @@ object InventoryActionLogic {
             canEditWearable = canEditWearable,
             wornWearable = wornWearable,
         )
+    }
+
+    /** Cross-pane transfer eligibility for a single inventory target against a destination folder. */
+    data class CrossPaneTransferEligibility(
+        val canMove: Boolean = false,
+        val canCopy: Boolean = false,
+        val canLink: Boolean = false,
+    )
+
+    /** Filtered bulk cross-pane transfer plan derived from [crossPaneEligibilityFor]. */
+    data class CrossPaneBulkTransferPlan(
+        val movableFolders: List<InventoryFolder> = emptyList(),
+        val movableItems: List<InventoryItem> = emptyList(),
+        val copyableItems: List<InventoryItem> = emptyList(),
+        val linkableItems: List<InventoryItem> = emptyList(),
+    ) {
+        val canMove: Boolean get() = movableFolders.isNotEmpty() || movableItems.isNotEmpty()
+        val canCopy: Boolean get() = copyableItems.isNotEmpty()
+        val canLink: Boolean get() = linkableItems.isNotEmpty()
+        val totalMovableCount: Int get() = movableFolders.size + movableItems.size
+    }
+
+    /** Adapted bulk transfer outcome combining [BulkInventoryResult] with ordered succeeded names. */
+    data class CrossPaneBulkBatchOutcome(
+        val bulkResult: BulkInventoryResult,
+        val succeededNames: List<String>,
+    )
+
+    /**
+     * Evaluates single-target cross-pane move, copy, and link eligibility against [destFolderId].
+     *
+     * Folder moves allow moving upward to any non-root ancestor while blocking self, immediate
+     * parent, protected folders, and descendant cycles (`folder.id !in state.navigationPathTo(destFolderId)`).
+     * Copy and link eligibility delegate to [capabilitiesFor] and [InventoryState.canCreateLinkTo]
+     * so Trash, Current Outfit, and Library rules stay consistent across single-item and bulk flows.
+     */
+    fun crossPaneEligibilityFor(
+        state: InventoryState,
+        target: InventoryTarget,
+        destFolderId: UUID,
+        capabilities: InventoryActionCapabilities = capabilitiesFor(state, target),
+    ): CrossPaneTransferEligibility = when (target) {
+        is InventoryTarget.Folder -> CrossPaneTransferEligibility(
+            canMove = capabilities.canMove &&
+                !isProtectedForBulkDelete(state, target.folder) &&
+                target.folder.id != destFolderId &&
+                target.folder.parentId != destFolderId &&
+                target.folder.id !in state.navigationPathTo(destFolderId),
+            canCopy = false,
+            canLink = false,
+        )
+
+        is InventoryTarget.Item -> CrossPaneTransferEligibility(
+            canMove = capabilities.canMove && target.item.parentId != destFolderId,
+            canCopy = capabilities.canCopy,
+            canLink = capabilities.canCreateLink && state.canCreateLinkTo(target.item),
+        )
+    }
+
+    /**
+     * Evaluates bulk cross-pane move, copy, and link eligibility for [targets] against [destFolderId]
+     * using [crossPaneEligibilityFor].
+     */
+    fun planCrossPaneBulkTransfer(
+        state: InventoryState,
+        targets: List<InventoryTarget>,
+        destFolderId: UUID,
+    ): CrossPaneBulkTransferPlan {
+        if (targets.isEmpty()) return CrossPaneBulkTransferPlan()
+        val movableFolders = ArrayList<InventoryFolder>()
+        val movableItems = ArrayList<InventoryItem>()
+        val copyableItems = ArrayList<InventoryItem>()
+        val linkableItems = ArrayList<InventoryItem>()
+        for (target in targets) {
+            val eligibility = crossPaneEligibilityFor(state, target, destFolderId)
+            when (target) {
+                is InventoryTarget.Folder -> {
+                    if (eligibility.canMove) movableFolders += target.folder
+                }
+
+                is InventoryTarget.Item -> {
+                    if (eligibility.canMove) movableItems += target.item
+                    if (eligibility.canCopy) copyableItems += target.item
+                    if (eligibility.canLink) linkableItems += target.item
+                }
+            }
+        }
+        return CrossPaneBulkTransferPlan(
+            movableFolders = movableFolders,
+            movableItems = movableItems,
+            copyableItems = copyableItems,
+            linkableItems = linkableItems,
+        )
+    }
+
+    /** Adapts [InventoryCopyBatchResult] into [CrossPaneBulkBatchOutcome] for shared bulk result handling. */
+    fun adaptCopyBatchResult(
+        items: List<InventoryItem>,
+        batch: InventoryCopyBatchResult,
+        formatError: (InventoryItem, Exception?) -> String,
+    ): CrossPaneBulkBatchOutcome {
+        val itemsById = items.associateBy { it.id }
+        val succeededNames = ArrayList<String>()
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var succeededCount = 0
+        var failedCount = 0
+        for (outcome in batch.outcomes) {
+            val item = itemsById[outcome.sourceItemId]
+            if (outcome.succeeded) {
+                succeededCount++
+                if (item != null) {
+                    succeededNames += item.name
+                }
+            } else {
+                failedCount++
+                val _ = failedIds.add(outcome.sourceItemId)
+                val formatted = if (item != null) {
+                    formatError(item, outcome.error)
+                } else {
+                    outcome.error?.message.orEmpty()
+                }
+                if (formatted.isNotBlank()) {
+                    errors += formatted
+                }
+            }
+        }
+        return CrossPaneBulkBatchOutcome(
+            bulkResult = BulkInventoryResult(
+                succeeded = succeededCount,
+                failed = failedCount,
+                failedIds = failedIds,
+                errors = errors.distinct(),
+            ),
+            succeededNames = succeededNames,
+        )
+    }
+
+    /** Adapts [InventoryLinkBatchResult] into [CrossPaneBulkBatchOutcome] for shared bulk result handling. */
+    fun adaptLinkBatchResult(
+        batch: InventoryLinkBatchResult,
+        formatError: (InventoryLinkBatchRequest, Exception?) -> String,
+    ): CrossPaneBulkBatchOutcome {
+        val succeededNames = ArrayList<String>()
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var succeededCount = 0
+        var failedCount = 0
+        for (outcome in batch.outcomes) {
+            if (outcome.succeeded) {
+                succeededCount++
+                succeededNames += outcome.request.name
+            } else {
+                failedCount++
+                val _ = failedIds.add(outcome.request.targetId)
+                val formatted = formatError(outcome.request, outcome.error)
+                if (formatted.isNotBlank()) {
+                    errors += formatted
+                }
+            }
+        }
+        return CrossPaneBulkBatchOutcome(
+            bulkResult = BulkInventoryResult(
+                succeeded = succeededCount,
+                failed = failedCount,
+                failedIds = failedIds,
+                errors = errors.distinct(),
+            ),
+            succeededNames = succeededNames,
+        )
+    }
+
+    /**
+     * Formats the completion notice for a bulk cross-pane copy into [folderName], or returns `null`
+     * when no items succeeded. Uses [succeededNames] rather than the first input item.
+     */
+    fun formatCrossPaneCopyNotice(
+        succeededNames: List<String>,
+        failedCount: Int,
+        folderName: String,
+        pastTenseLabel: String,
+    ): UiText? {
+        val succeededCount = succeededNames.size
+        if (succeededCount == 0) return null
+        val folderLabel: Any = if (folderName.isBlank()) {
+            UiText.StringResource(R.string.social_info_my_inventory)
+        } else {
+            folderName
+        }
+        return when {
+            failedCount == 0 && succeededCount == 1 -> UiText.StringResource(
+                R.string.social_info_notice_copied_item,
+                succeededNames.single(),
+                folderLabel,
+            )
+
+            failedCount == 0 -> UiText.PluralResource(
+                R.plurals.inventory_clipboard_pasted_many,
+                succeededCount,
+                succeededCount,
+                folderLabel,
+            )
+
+            else -> UiText.PluralResource(
+                R.plurals.social_inventory_bulk_partial,
+                succeededCount,
+                pastTenseLabel,
+                succeededCount,
+                failedCount,
+            )
+        }
+    }
+
+    /**
+     * Formats the completion notice for a bulk cross-pane link batch into [folderName], or returns
+     * `null` when no items succeeded. Follows [InventoryClipboardPolicy.formatPasteLinkNotice]
+     * patterns and formats singular notices from [succeededNames] rather than the input list.
+     */
+    fun formatCrossPaneLinkNotice(
+        succeededNames: List<String>,
+        failedCount: Int,
+        folderName: String,
+    ): UiText? {
+        val succeededCount = succeededNames.size
+        if (succeededCount == 0) return null
+        val folderLabel: Any = if (folderName.isBlank()) {
+            UiText.StringResource(R.string.social_info_my_inventory)
+        } else {
+            folderName
+        }
+        return when {
+            failedCount == 0 && succeededCount == 1 -> UiText.StringResource(
+                R.string.social_info_notice_created_link,
+                succeededNames.single(),
+                folderLabel,
+            )
+
+            failedCount == 0 -> UiText.PluralResource(
+                R.plurals.inventory_clipboard_pasted_link_many,
+                succeededCount,
+                succeededCount,
+                folderLabel,
+            )
+
+            else -> UiText.PluralResource(
+                R.plurals.inventory_clipboard_pasted_link_partial,
+                succeededCount,
+                succeededCount,
+                failedCount,
+                folderLabel,
+            )
+        }
     }
 }

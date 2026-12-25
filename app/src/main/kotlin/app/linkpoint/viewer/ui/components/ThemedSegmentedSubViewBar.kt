@@ -91,6 +91,19 @@ internal fun resolveSegmentedSubViewBarBorder(look: ResolvedLook): BorderStroke?
     SegStyle.PIVOT, SegStyle.TEXT -> null
 }
 
+internal fun shouldApplySegmentedSubViewBarSurfaceTreatment(
+    look: ResolvedLook,
+    segStyle: SegStyle = look.look.seg,
+    isPipBoy: Boolean = look.navChrome == NavChrome.PIP_BOY,
+    nestedInFrostedHost: Boolean = false,
+): Boolean {
+    if (nestedInFrostedHost) return false
+    if (isPipBoy || segStyle != SegStyle.FILL) return true
+    val hasCustomRetroBevel = look.usesRetroBevelChrome() && look.retroControlBevel.enabled
+    val hasCustomSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    return !(hasCustomRetroBevel || hasCustomSkeuomorphBevel)
+}
+
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
 internal fun shouldScrollSegmentedSubViewBar(
@@ -646,6 +659,13 @@ fun <T> ThemedSegmentedSelector(
         )
         .then(if (containerTestTag != null) Modifier.testTag(containerTestTag) else Modifier)
 
+    val applyContainerSurfaceTreatment = shouldApplySegmentedSubViewBarSurfaceTreatment(
+        look = look,
+        segStyle = segStyle,
+        isPipBoy = isPipBoy,
+        nestedInFrostedHost = nestedInFrostedHost,
+    )
+
     ThemedSurface(
         modifier = containerModifier,
         role = ThemedSurfaceRole.BADGE,
@@ -655,7 +675,8 @@ fun <T> ThemedSegmentedSelector(
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        applySurfaceTreatment = !nestedInFrostedHost,
+        applySurfaceTreatment = applyContainerSurfaceTreatment,
+        bevelRaised = false,
     ) {
         val innerPadding = when {
             isPipBoy -> 0.dp
