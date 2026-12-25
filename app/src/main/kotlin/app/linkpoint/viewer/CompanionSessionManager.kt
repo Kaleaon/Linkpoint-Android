@@ -134,8 +134,7 @@ internal fun companionCanonicalAccountScope(grid: Grid, residentName: String): S
 }
 
 /** Metadata-only refreshes are harmless; endpoint, security policy and terms changes are not. */
-internal fun sameCompanionGridEndpoint(expected: Grid, current: Grid): Boolean =
-    expected.key.equals(current.key, ignoreCase = true) &&
+internal fun sameCompanionGridEndpoint(expected: Grid, current: Grid): Boolean = expected.key.equals(current.key, ignoreCase = true) &&
         expected.loginUrl == current.loginUrl &&
         expected.kind == current.kind &&
         expected.allowCleartextCaps == current.allowCleartextCaps &&
@@ -777,8 +776,7 @@ class CompanionSessionManager(
         return canonicalScope.equals(primaryScope, ignoreCase = true) || accountScope.equals(primaryScope, ignoreCase = true)
     }
 
-    private fun canAutoReconnectEntry(entry: ManagedCompanion): Boolean =
-        autoReconnectEnabledProvider() &&
+    private fun canAutoReconnectEntry(entry: ManagedCompanion): Boolean = autoReconnectEnabledProvider() &&
             !matchesPrimaryAccount(entry.accountScope, entry.canonicalAccountScope) &&
             synchronized(lock) {
                 companions[entry.accountScope] === entry && !entry.userDisconnected && entry.armedForAutoReconnect
