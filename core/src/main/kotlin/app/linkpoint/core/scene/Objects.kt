@@ -80,6 +80,34 @@ object ClickAction {
     const val ZOOM = 7
     const val DISABLED = 8
     const val IGNORE = 9
+
+    /**
+     * Resolve the effective [ClickAction] for [obj] in [scene].
+     *
+     * Non-avatar prims using the default [TOUCH] action inherit the first non-[TOUCH] action from
+     * their non-avatar linkset ancestors (stopping before any wearing or seated avatar parent).
+     * Avatars never inherit click actions from a seat prim.
+     */
+    fun resolveEffective(
+        obj: SimObject,
+        scene: SceneStore,
+        fallbackRoot: SimObject? = null,
+    ): Int {
+        if (obj.isAvatar || obj.clickAction != TOUCH) return obj.clickAction
+        var cur = obj
+        var hops = 0
+        while (cur.parentId != 0L && hops++ < 8) {
+            val parent = scene.get(cur.parentId)
+            if (parent == null) {
+                val fallback = fallbackRoot?.takeIf { !it.isAvatar && it.localId != obj.localId }
+                return fallback?.clickAction ?: obj.clickAction
+            }
+            if (parent.isAvatar) break
+            if (parent.clickAction != TOUCH) return parent.clickAction
+            cur = parent
+        }
+        return obj.clickAction
+    }
 }
 
 /** Bits of the sound flags the simulator sends with an object's sound. */
