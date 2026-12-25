@@ -272,11 +272,17 @@ internal fun PipBoyConsoleShell(
         selectedDestination = state.selectedDestination,
     )
     val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
+    // A compact-height wide tabletop suppresses the rail, so its old wide bottom bar was the
+    // only non-World telemetry outlet. Keep the restored navigation dock and make telemetry
+    // available on demand below the compact header rather than permanently shrinking the body.
+    val useCompactNonWorldTelemetry = state.isWide && !compactPolicy.useStartRail &&
+        collapseHeaderToSingleLine && !isCompactWorldMode
     val dockTelemetryInRail = compactPolicy.useStartRail
     val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
     var worldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
+    var compactNonWorldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
     var floatingTelemetryHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
 
@@ -441,10 +447,16 @@ internal fun PipBoyConsoleShell(
                                             borderWidth = chromeRuleWidth,
                                             onToggle = { worldTelemetryExpanded = !worldTelemetryExpanded },
                                         )
+                                    } else if (useCompactNonWorldTelemetry) {
+                                        PipBoyWorldTelemetryToggleButton(
+                                            expanded = compactNonWorldTelemetryExpanded,
+                                            borderWidth = chromeRuleWidth,
+                                            onToggle = { compactNonWorldTelemetryExpanded = !compactNonWorldTelemetryExpanded },
+                                        )
                                     }
                                     val headerScale = currentEffectiveFontScale()
                                     val headerActionState = if (
-                                        isCompactWorldMode &&
+                                        (isCompactWorldMode || useCompactNonWorldTelemetry) &&
                                         headerScale >= PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD &&
                                         !state.isUltraCompactWidth
                                     ) {
@@ -461,6 +473,22 @@ internal fun PipBoyConsoleShell(
                                     bottom = if (dockTelemetryInRail || collapseHeaderToSingleLine) 0.dp else 2.dp,
                                 ),
                             )
+                        }
+                        if (useCompactNonWorldTelemetry && compactNonWorldTelemetryExpanded) {
+                            // Unlike the World HUD overlay, the non-World strip occupies measured
+                            // top-bar space only while expanded, so it cannot cover body controls.
+                            PipBoyTelemetryStrip(
+                                agentPosition = agentPosition,
+                                presenceStatus = presence.status,
+                                presenceStatusLabel = linkStatusLabel,
+                                simTelemetry = simTelemetry,
+                                balance = state.balance,
+                                crtEnabled = crtEnabled,
+                                borderWidth = chromeRuleWidth,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
+                                modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
+                            )
+                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
                         }
                     }
                 },
