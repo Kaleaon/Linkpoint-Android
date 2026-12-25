@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -144,7 +143,6 @@ internal fun InventoryActionBottomSheet(
     val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val isOutfitSwapBusy = InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy, activeOutfitOperationFolderId)
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitSwapBusy)
-    val outfitMutationAlpha = InventoryActionLogic.outfitActionAlpha(canMutateOutfit)
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
@@ -270,7 +268,7 @@ internal fun InventoryActionBottomSheet(
                             leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .alpha(outfitMutationAlpha)
+                                .themedEnabledState(canMutateOutfit)
                                 .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(target.folder, true) }
                                 .testTag("inventory_sheet_wear_folder"),
                         )
@@ -280,7 +278,7 @@ internal fun InventoryActionBottomSheet(
                             leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .alpha(outfitMutationAlpha)
+                                .themedEnabledState(canMutateOutfit)
                                 .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(target.folder, false) }
                                 .testTag("inventory_sheet_add_folder"),
                         )
@@ -290,7 +288,7 @@ internal fun InventoryActionBottomSheet(
                             leadingContent = { Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .alpha(outfitMutationAlpha)
+                                .themedEnabledState(canMutateOutfit)
                                 .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onTryOnFolderOutfit(target.folder) }
                                 .testTag("inventory_sheet_try_on_folder"),
                         )
@@ -301,7 +299,7 @@ internal fun InventoryActionBottomSheet(
                             leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .alpha(outfitMutationAlpha)
+                                .themedEnabledState(canMutateOutfit)
                                 .semantics(mergeDescendants = true) {
                                     contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
                                         removeFolderLabel,
@@ -475,7 +473,7 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(outfitMutationAlpha)
+                                        .themedEnabledState(canMutateOutfit)
                                         .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
@@ -492,7 +490,7 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(outfitMutationAlpha)
+                                        .themedEnabledState(canMutateOutfit)
                                         .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
@@ -509,7 +507,7 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(outfitMutationAlpha)
+                                        .themedEnabledState(canMutateOutfit)
                                         .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onOpenAttachmentPicker(item) }
                                         .testTag("inventory_sheet_attach_slot"),
                                 )
@@ -552,7 +550,7 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (canActOnLiveAttachment) 1f else 0.5f)
+                                        .themedEnabledState(canActOnLiveAttachment)
                                         .semantics(mergeDescendants = true) {
                                             contentDescription =
                                                 AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, item.name)
@@ -612,7 +610,7 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (canActOnLiveAttachment) 1f else 0.5f)
+                                        .themedEnabledState(canActOnLiveAttachment)
                                         .semantics(mergeDescendants = true) {
                                             contentDescription =
                                                 AccessibleControlsDefaults.formatEntityActionLabel(editLabel, item.name)
@@ -657,7 +655,7 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(outfitMutationAlpha)
+                                        .themedEnabledState(canMutateOutfit)
                                         .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                             onDismiss()
                                             val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
@@ -722,7 +720,7 @@ internal fun InventoryActionBottomSheet(
                                         },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .alpha(if (canDropAttached) 1f else 0.5f)
+                                            .themedEnabledState(canDropAttached)
                                             .semantics(mergeDescendants = true) {
                                                 contentDescription =
                                                     AccessibleControlsDefaults.formatEntityActionLabel(dropLabel, item.name)
@@ -768,7 +766,7 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (unpackEnabled) 1f else 0.5f)
+                                        .themedEnabledState(unpackEnabled)
                                         .audioClickable(enabled = unpackEnabled, role = Role.Button) { onUnpackBox(resolved) }
                                         .testTag("inventory_sheet_unpack_box"),
                                 )
@@ -788,7 +786,7 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (unpackTryOnEnabled) 1f else 0.5f)
+                                        .themedEnabledState(unpackTryOnEnabled)
                                         .audioClickable(enabled = unpackTryOnEnabled, role = Role.Button) { onUnpackAndTryOnBox(resolved) }
                                         .testTag("inventory_sheet_unpack_and_try_on_box"),
                                 )
@@ -827,7 +825,7 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(outfitMutationAlpha)
+                                        .themedEnabledState(canMutateOutfit)
                                         .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
@@ -846,7 +844,7 @@ internal fun InventoryActionBottomSheet(
                                         leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .alpha(outfitMutationAlpha)
+                                            .themedEnabledState(canMutateOutfit)
                                             .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                                 onDismiss()
                                                 val isLibraryItem = inv.isLibraryItem(resolved)

@@ -1,0 +1,310 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Behavioral Robolectric Compose tests verifying that [ThemedToolPanel] and [ThemedBottomSheet]
+ * automatically unpin header and footer chrome into a unified vertical scroll container when
+ * bounded remaining body height falls below [COMPACT_CHROME_MIN_BODY_HEIGHT_DP], while preserving
+ * pinned headers and footers on tall viewports.
+ */
+@RunWith(RobolectricTestRunner::class)
+class ThemedToolPanelCompactHeightRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun themedToolPanelUnpinsHeaderAndFooterOnCompact320dpViewport() {
+        var observedUnifiedScroll by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 320.dp, height = 220.dp)) {
+                    ThemedToolPanel(
+                        title = "Compact Tool Panel",
+                        subtitle = "Unpins header and footer when remaining body height is below 72dp",
+                        onClose = {},
+                        closeTestTag = "compact_panel_close",
+                        scrollableBody = true,
+                        footer = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp)
+                                    .testTag("compact_footer_cta"),
+                            ) {
+                                Text("Pinned Footer Action")
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("compact_panel"),
+                    ) {
+                        observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            repeat(6) { idx ->
+                                Text(
+                                    text = "Compact body row $idx",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(40.dp)
+                                        .testTag("compact_body_row_$idx"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected ThemedToolPanel to switch to unified vertical scroll when remaining body height < 72.dp",
+            observedUnifiedScroll,
+        )
+        val _ = composeRule.onNodeWithTag("compact_body_row_0").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("compact_footer_cta").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun themedToolPanelUnpinsOnLandscape360dpAt2xFontScale() {
+        var observedUnifiedScroll by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    Box(modifier = Modifier.size(width = 640.dp, height = 260.dp)) {
+                        ThemedToolPanel(
+                            title = "Large Font Landscape Panel",
+                            subtitle = "Header and footer expand at 2.0x font scale",
+                            onClose = {},
+                            closeTestTag = "landscape_panel_close",
+                            scrollableBody = true,
+                            footer = {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("landscape_footer"),
+                                ) {
+                                    Text("Footer status summary line one")
+                                    Text("Footer action summary line two")
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                            Text(
+                                text = "Primary scrollable body content",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(96.dp)
+                                    .testTag("landscape_body_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected ThemedToolPanel to switch to unified vertical scroll at 2.0x font scale on landscape viewport",
+            observedUnifiedScroll,
+        )
+        val _ = composeRule.onNodeWithTag("landscape_body_content").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("landscape_footer").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun themedToolPanelPreservesPinnedHeaderAndFooterOnTallViewport() {
+        var observedUnifiedScroll by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 720.dp)) {
+                    ThemedToolPanel(
+                        title = "Tall Viewport Panel",
+                        subtitle = "Keeps header and footer pinned when ample vertical height exists",
+                        onClose = {},
+                        closeTestTag = "tall_panel_close",
+                        scrollableBody = true,
+                        footer = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(56.dp)
+                                    .testTag("tall_footer_cta"),
+                            ) {
+                                Text("Always-Visible Footer")
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            repeat(20) { idx ->
+                                Text(
+                                    text = "Tall body item $idx",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("tall_body_item_$idx"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse(
+            "Expected ThemedToolPanel to keep pinned header/footer on a 720dp tall viewport",
+            observedUnifiedScroll,
+        )
+        val headerBoundsBefore = composeRule.onNodeWithText("Tall Viewport Panel").getUnclippedBoundsInRoot()
+        val footerBoundsBefore = composeRule.onNodeWithTag("tall_footer_cta").getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("tall_footer_cta").assertIsDisplayed()
+
+        // Scroll the body to the last item; pinned header and footer bounds must remain fixed.
+        val _ = composeRule.onNodeWithTag("tall_body_item_19").performScrollTo().assertIsDisplayed()
+        composeRule.waitForIdle()
+
+        val headerBoundsAfter = composeRule.onNodeWithText("Tall Viewport Panel").getUnclippedBoundsInRoot()
+        val footerBoundsAfter = composeRule.onNodeWithTag("tall_footer_cta").getUnclippedBoundsInRoot()
+        assertEquals(headerBoundsBefore.top, headerBoundsAfter.top)
+        assertEquals(footerBoundsBefore.top, footerBoundsAfter.top)
+    }
+
+    @Test
+    fun themedToolPanelSupportsCompactHeightAdaptiveWithCustomInnerScroll() {
+        var observedUnifiedScroll by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 320.dp, height = 220.dp)) {
+                    ThemedToolPanel(
+                        title = "Custom Body Panel",
+                        subtitle = "Opt-in compactHeightScrollAdaptive with scrollableBody = false",
+                        onClose = {},
+                        scrollableBody = false,
+                        compactHeightScrollAdaptive = true,
+                        footer = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp)
+                                    .testTag("custom_footer"),
+                            ) {
+                                Text("Custom Footer")
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                        Text(
+                            text = "Custom body",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(80.dp)
+                                .testTag("custom_body"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected scrollableBody=false + compactHeightScrollAdaptive=true to unpin on compact height",
+            observedUnifiedScroll,
+        )
+        val _ = composeRule.onNodeWithTag("custom_body").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("custom_footer").performScrollTo().assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun themedBottomSheetUnpinsChromeOnCompactHeightViewport() {
+        var observedUnifiedScroll by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 320.dp, height = 240.dp)) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        title = "Compact Bottom Sheet",
+                        subtitle = "Unpins sheet header and footer on tight height",
+                        scrollableBody = true,
+                        footer = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp)
+                                    .testTag("compact_sheet_footer"),
+                            ) {
+                                Text("Sheet Footer Action")
+                            }
+                        },
+                        modifier = Modifier
+                            .heightIn(max = 220.dp)
+                            .testTag("compact_sheet"),
+                    ) {
+                        observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                        Text(
+                            text = "Compact sheet body",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(80.dp)
+                                .testTag("compact_sheet_body"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected ThemedBottomSheet to unpin chrome into unified vertical scroll on compact height",
+            observedUnifiedScroll,
+        )
+        val _ = composeRule.onNodeWithTag("compact_sheet_body").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("compact_sheet_footer").performScrollTo().assertIsDisplayed()
+    }
+}
