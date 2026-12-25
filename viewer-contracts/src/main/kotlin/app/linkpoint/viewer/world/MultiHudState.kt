@@ -418,17 +418,24 @@ class MultiHudState(
     }
 
     /**
-     * Raise an already-visible HUD [id] to the front (tail) of [visibleHudIds].
+     * Raise an already-visible HUD [id] to the front (tail) of [visibleHudIds] and target it as
+     * [activeEditHudId].
      *
-     * Returns `true` if the visible order changed, or `false` without mutating state when [id]
-     * is not currently visible or is already front-most. Leaves [manuallyHiddenKeys] and
-     * [durableStateRevision] unchanged.
+     * Returns `true` if the visible order or active edit target changed, or `false` without
+     * mutating state when [id] is not currently visible or is already front-most and active.
+     * Leaves [manuallyHiddenKeys] and [durableStateRevision] unchanged.
      */
     fun bringToFront(id: Long): Boolean = synchronized(lock) {
-        if (id !in visible || visible.lastOrNull() == id) return false
-        visible.remove(id)
-        visible.add(id)
-        visibleHudIds = visible.toList()
+        if (id !in visible) return false
+        val orderChanged = visible.lastOrNull() != id
+        val activeChanged = activeEditHudId != id
+        if (!orderChanged && !activeChanged) return false
+        if (orderChanged) {
+            visible.remove(id)
+            visible.add(id)
+            visibleHudIds = visible.toList()
+        }
+        activeEditHudId = id
         stateRevision++
         true
     }
