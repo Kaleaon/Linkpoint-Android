@@ -311,8 +311,14 @@
     <string name="inventory_create_menu_title">Create in %1$s</string>
     <string name="inventory_create_new_body_parts">New Body Parts</string>
     <string name="inventory_create_new_clothes">New Clothes</string>
+    <string name="inventory_create_new_day_cycle">New Day Cycle</string>
+    <string name="inventory_create_new_gesture">New Gesture</string>
     <string name="inventory_create_new_notecard">New Notecard</string>
     <string name="inventory_create_new_script">New Script</string>
+    <string name="inventory_create_new_settings">New Settings</string>
+    <string name="inventory_create_new_sky">New Sky</string>
+    <string name="inventory_create_new_water">New Water</string>
+    <string name="inventory_create_settings_notice">Created \"%1$s\".</string>
     <string name="inventory_create_upload_local_asset">Upload Local Asset</string>
     <string name="inventory_create_wearable_notice">Created \"%1$s\".</string>
     <string name="inventory_demo_filter_chip">Demos</string>
