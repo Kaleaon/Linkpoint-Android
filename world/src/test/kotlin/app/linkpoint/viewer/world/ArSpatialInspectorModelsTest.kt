@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -212,5 +215,205 @@ class ArSpatialInspectorModelsTest {
         assertFalse(state.isArMode)
         assertEquals(ArSpatialFallbackReason.ARCORE_UNSUPPORTED, state.fallbackReason)
         assertEquals(ArCoreTrackingStatus.INACTIVE, state.arTrackingStatus)
+    }
+
+    @Test
+    fun defaultLodAndReducerInitialRespectDeviceTierWhilePreservingManualSelection() {
+        assertEquals(ArSpatialMeshLod.MEDIUM, ArSpatialMeshLod.defaultForTier(DeviceTier.CONSTRAINED))
+        assertEquals(ArSpatialMeshLod.HIGH, ArSpatialMeshLod.defaultForTier(DeviceTier.STANDARD))
+        assertEquals(ArSpatialMeshLod.HIGH, ArSpatialMeshLod.defaultForTier(DeviceTier.HIGH_END))
+
+        val subject = ArSpatialInspectorSubject.MeshUpload(
+            title = "Sculpted Vase",
+            llMeshBytes = byteArrayOf(1, 2, 3),
+            boundsSizeMeters = Vec3(0.8f, 0.8f, 1.2f),
+            lodTriangleCounts = mapOf(
+                ArSpatialMeshLod.HIGH to 1200,
+                ArSpatialMeshLod.MEDIUM to 600,
+                ArSpatialMeshLod.LOW to 250,
+                ArSpatialMeshLod.LOWEST to 80,
+            ),
+        )
+
+        val constrainedState = ArSpatialInspectorReducer.initial(subject, deviceTier = DeviceTier.CONSTRAINED)
+        assertEquals(ArSpatialMeshLod.MEDIUM, constrainedState.selectedLod)
+
+        val standardState = ArSpatialInspectorReducer.initial(subject, deviceTier = DeviceTier.STANDARD)
+        assertEquals(ArSpatialMeshLod.HIGH, standardState.selectedLod)
+
+        val highEndState = ArSpatialInspectorReducer.initial(subject, deviceTier = DeviceTier.HIGH_END)
+        assertEquals(ArSpatialMeshLod.HIGH, highEndState.selectedLod)
+
+        // Manual user LOD override remains intact
+        val manualOverride = ArSpatialInspectorReducer.selectLod(constrainedState, ArSpatialMeshLod.HIGH)
+        assertEquals(ArSpatialMeshLod.HIGH, manualOverride.selectedLod)
+    }
+
+    @Test
+    fun resolveArSpatialInspectorRenderProfileRespectsTierPolicyPowerAndThermalState() {
+        val constrained = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = true,
+        )
+        assertTrue(constrained.resolutionProfile.enabled)
+        assertFalse(constrained.screenSpaceRefractionEnabled)
+        assertFalse(constrained.allowLitBlend)
+        assertFalse(constrained.shadowsEnabled)
+        assertEquals(0, constrained.shadowMapSize)
+        assertFalse(constrained.antiAliasingEnabled)
+        assertEquals(FilamentDithering.NONE, constrained.dithering)
+        assertTrue(constrained.capTo30Fps)
+
+        val standard = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+        )
+        assertTrue(standard.screenSpaceRefractionEnabled)
+        assertTrue(standard.allowLitBlend)
+        assertTrue(standard.shadowsEnabled)
+        assertEquals(DEFAULT_STUDIO_SHADOW_MAP_SIZE, standard.shadowMapSize)
+        assertTrue(standard.antiAliasingEnabled)
+        assertEquals(FilamentDithering.TEMPORAL, standard.dithering)
+        assertFalse(standard.capTo30Fps)
+
+        val standardBatterySaver = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            batterySaverEnabled = true,
+        )
+        assertTrue(standardBatterySaver.resolutionProfile.enabled)
+        assertFalse(standardBatterySaver.screenSpaceRefractionEnabled)
+        assertFalse(standardBatterySaver.shadowsEnabled)
+        assertEquals(FilamentDithering.NONE, standardBatterySaver.dithering)
+        assertTrue(standardBatterySaver.capTo30Fps)
+
+        val highEndThrottled = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+        )
+        assertTrue(highEndThrottled.resolutionProfile.enabled)
+        assertFalse(highEndThrottled.screenSpaceRefractionEnabled)
+        assertFalse(highEndThrottled.shadowsEnabled)
+        assertTrue(highEndThrottled.capTo30Fps)
+
+        val noPostFx = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = false,
+        )
+        assertFalse(noPostFx.resolutionProfile.enabled)
+        assertFalse(noPostFx.screenSpaceRefractionEnabled)
+        assertFalse(noPostFx.shadowsEnabled)
+        assertFalse(noPostFx.antiAliasingEnabled)
+        assertEquals(FilamentDithering.NONE, noPostFx.dithering)
+    }
+
+    @Test
+    fun resolveArInspectorFaceShaderGatesRefractionByPolicyAndPowerState() {
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+            resolveArInspectorFaceShader(
+                shader = WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+                allowScreenSpaceRefraction = true,
+                allowLitBlend = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+            resolveArInspectorFaceShader(
+                shader = WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+                allowScreenSpaceRefraction = false,
+                allowLitBlend = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            resolveArInspectorFaceShader(
+                shader = WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+                allowScreenSpaceRefraction = false,
+                allowLitBlend = false,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+            resolveArInspectorFaceShader(
+                shader = WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+                allowScreenSpaceRefraction = false,
+                allowLitBlend = false,
+            ),
+        )
+    }
+
+    @Test
+    fun frameRateCapAndSharedPacingCoordinatorObeyTierBatterySaverAndThermalTransitions() {
+        val normalPower = DevicePowerState(isCharging = true, batteryPercent = 90)
+        val batterySaverPower = DevicePowerState(isCharging = false, batteryPercent = 30, osPowerSaveMode = true)
+        val throttledPower = DevicePowerState(
+            isCharging = false,
+            batteryPercent = 60,
+            thermalThrottling = true,
+            thermalHeadroom = 0.95f,
+        )
+
+        val standardProfile = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+        )
+        val constrainedProfile = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = true,
+        )
+
+        assertEquals(
+            FrameRateCap.AUTO,
+            resolveArInspectorFrameRateCap(arModeActive = false, profile = standardProfile, powerState = normalPower),
+        )
+        assertEquals(
+            FrameRateCap.FPS_30,
+            resolveArInspectorFrameRateCap(arModeActive = false, profile = constrainedProfile, powerState = normalPower),
+        )
+        assertEquals(
+            FrameRateCap.AUTO,
+            resolveArInspectorFrameRateCap(arModeActive = true, profile = constrainedProfile, powerState = normalPower),
+        )
+        assertEquals(
+            FrameRateCap.FPS_30,
+            resolveArInspectorFrameRateCap(arModeActive = true, profile = standardProfile, powerState = batterySaverPower),
+        )
+        assertEquals(
+            FrameRateCap.FPS_30,
+            resolveArInspectorFrameRateCap(arModeActive = true, profile = standardProfile, powerState = throttledPower),
+        )
+
+        val coordinator = SharedFramePacingCoordinator(deviceTier = DeviceTier.STANDARD)
+        val normalTelemetry = DisplayPowerTelemetry(refreshRateHz = 60f, powerState = normalPower)
+        val initialSync = coordinator.syncDisplayTelemetry(
+            telemetry = normalTelemetry,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(60f, initialSync.decision.targetFps, 0.5f)
+
+        // Live tier downgrade to CONSTRAINED caps pacing to 30 FPS and skips alternating 60 Hz VSyncs
+        val tierResult = coordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertTrue(tierResult.tierChanged)
+        val constrainedSync = coordinator.syncDisplayTelemetry(
+            telemetry = normalTelemetry,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(30f, constrainedSync.decision.targetFps, 0.5f)
+
+        val t0 = 1_000_000_000L
+        assertTrue(coordinator.shouldRenderFrame(t0))
+        coordinator.lastRenderedFrameNanos = t0
+        // Next 60 Hz VSync (~16.6ms later) should be skipped under 30 FPS cap
+        assertFalse(coordinator.shouldRenderFrame(t0 + 16_666_667L))
+        // Following 60 Hz VSync (~33.3ms later) should render
+        assertTrue(coordinator.shouldRenderFrame(t0 + 33_333_333L))
     }
 }

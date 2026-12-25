@@ -241,8 +241,8 @@ class FormInputAccessibilityTest {
         // no supportingText slot: the error is exposed via linkpointFieldError
         // semantics plus an assertive-alert error Text below the surface.
         assertTrue(paySrc.contains("payment_custom_amount_input"))
-        assertTrue(paySrc.contains(".linkpointAssertiveAlert()"))
-        assertTrue(paySrc.contains("payment_validation_error"))
+        assertTrue(".linkpointAssertiveAlert()" in paySrc)
+        assertTrue("payment_validation_error" in paySrc)
 
         val profileSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt").readText()
         assertTrue(profileSrc.contains(".linkpointFieldError(slImageUuidError)"))

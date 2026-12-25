@@ -96,15 +96,12 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
-    "wear/src/test/",
-    "wear/src/androidTest/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
     "tools/j2k/",
     "tools/ci/raw_material_icons_allowlist/",
-    "tools/ci/test_",
 )
 
 TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
@@ -390,6 +387,11 @@ def tune_import_build_gradle_properties(text: str) -> str:
         if updated_lines and not updated_lines[-1].endswith(("\n", "\r\n")):
             updated_lines.append("\n")
         updated_lines.append(f"org.gradle.workers.max={IMPORT_BUILD_GRADLE_WORKERS_MAX}\n")
+
+    if not any(line.strip() == "linkpoint.exportedImportBuild=true" for line in updated_lines):
+        if updated_lines and not updated_lines[-1].endswith(("\n", "\r\n")):
+            updated_lines.append("\n")
+        updated_lines.append("linkpoint.exportedImportBuild=true\n")
 
     return "".join(updated_lines)
 
