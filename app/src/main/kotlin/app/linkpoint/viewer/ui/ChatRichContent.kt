@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -96,6 +97,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -1960,6 +1962,16 @@ internal fun ImComposeResidentSheet(
     }
 }
 
+internal data class ImComposeResidentShapeTokens(
+    val avatarShape: Shape,
+    val statusDotShape: Shape,
+)
+
+internal fun resolveImComposeResidentShapeTokens(look: ResolvedLook): ImComposeResidentShapeTokens = ImComposeResidentShapeTokens(
+    avatarShape = look.badgeShape,
+    statusDotShape = look.statusDotShape,
+)
+
 @Composable
 private fun ImComposeResidentCard(
     item: ImComposeResidentItem,
@@ -1972,6 +1984,7 @@ private fun ImComposeResidentCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val shapes = resolveImComposeResidentShapeTokens(look)
     val distanceLabel = remember(item.distanceMeters) {
         formatImComposeDistancePill(item.distanceMeters)
     }
@@ -2034,12 +2047,12 @@ private fun ImComposeResidentCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(look.avatarClipShape)
+                        .clip(shapes.avatarShape)
                         .background(cs.surfaceContainerHigh)
                         .themedBorder(
                             color = cs.outlineVariant,
                             width = 1.dp,
-                            shape = look.avatarClipShape,
+                            shape = shapes.avatarShape,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2068,12 +2081,12 @@ private fun ImComposeResidentCard(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .size(11.dp)
-                            .clip(look.statusDotShape)
+                            .clip(shapes.statusDotShape)
                             .background(if (isOnline) lp.ok else cs.outline)
                             .themedBorder(
                                 color = cs.surfaceContainerLow,
                                 width = 2.dp,
-                                shape = look.statusDotShape,
+                                shape = shapes.statusDotShape,
                                 enforceContrast = false,
                                 allowOnRetroBevel = true,
                             )

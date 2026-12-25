@@ -90,6 +90,7 @@ import app.linkpoint.viewer.ui.previewCardTopRuleWidth
 import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
+import app.linkpoint.viewer.ui.resolveImComposeResidentShapeTokens
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveNotificationCardSurfaceStyle
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
@@ -7640,5 +7641,73 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun imComposeResidentCardShapeTokensFollowLookAcrossAllLayoutPacks() {
+        val samplePalette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(samplePalette, pack)
+            val extra = buildLinkpointExtraColors(samplePalette, pack, scheme)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            val shapes = resolveImComposeResidentShapeTokens(resolved)
+
+            assertEquals(
+                "${pack.key} ImComposeResidentCard avatarShape must match look.badgeShape",
+                resolved.badgeShape,
+                shapes.avatarShape,
+            )
+            assertEquals(
+                "${pack.key} ImComposeResidentCard statusDotShape must match look.statusDotShape",
+                resolved.statusDotShape,
+                shapes.statusDotShape,
+            )
+
+            if (pack.cornerProfile == CornerProfile.SHARP) {
+                assertEquals(
+                    "${pack.key} sharp pack statusDotShape must be RectangleShape",
+                    RectangleShape,
+                    shapes.statusDotShape,
+                )
+                assertNotEquals(
+                    "${pack.key} sharp pack avatarShape must not hardcode CircleShape",
+                    CircleShape,
+                    shapes.avatarShape,
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} non-sharp pack statusDotShape must be CircleShape",
+                    CircleShape,
+                    shapes.statusDotShape,
+                )
+            }
+
+            if (pack.look.card == CardStyle.CHAMFER) {
+                assertTrue(
+                    "${pack.key} chamfered pack avatarShape must be CutCornerShape",
+                    shapes.avatarShape is CutCornerShape,
+                )
+            }
+        }
+
+        val ruleRailScheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.RULE_RAIL)
+        val ruleRailLook = LookResolver.resolve(
+            LayoutPacks.RULE_RAIL,
+            ruleRailScheme,
+            buildLinkpointExtraColors(samplePalette, LayoutPacks.RULE_RAIL, ruleRailScheme),
+        )
+        val ruleRailShapes = resolveImComposeResidentShapeTokens(ruleRailLook)
+        assertEquals("RULE_RAIL avatarShape must be RectangleShape", RectangleShape, ruleRailShapes.avatarShape)
+        assertEquals("RULE_RAIL statusDotShape must be RectangleShape", RectangleShape, ruleRailShapes.statusDotShape)
+
+        val m3Scheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Look = LookResolver.resolve(
+            LayoutPacks.M3_EXPRESSIVE,
+            m3Scheme,
+            buildLinkpointExtraColors(samplePalette, LayoutPacks.M3_EXPRESSIVE, m3Scheme),
+        )
+        val m3Shapes = resolveImComposeResidentShapeTokens(m3Look)
+        assertEquals("M3_EXPRESSIVE avatarShape must be pill RoundedCornerShape(999.dp)", RoundedCornerShape(999.dp), m3Shapes.avatarShape)
+        assertEquals("M3_EXPRESSIVE statusDotShape must be CircleShape", CircleShape, m3Shapes.statusDotShape)
     }
 }
