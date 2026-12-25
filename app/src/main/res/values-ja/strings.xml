@@ -1660,7 +1660,7 @@
     <string name="offline_grid_accounts_empty">ローカル住人アカウントはまだ作成されていません。</string>
     <string name="offline_grid_active_resident_label">アクティブ住民: %1$s</string>
     <string name="offline_grid_asset_add_btn">追加</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s（%2$s）を Second Life にアップロードすると、NewFileAgentInventory 経由で L$%3$d が課金されます。</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s（%2$s）を Second Life にアップロードすると、インベントリのアップロードサービス経由で L$%3$d が課金されます。</string>
     <string name="offline_grid_asset_fee_confirm_body_free">%1$s（%2$s）の Second Life へのアップロードはこのグリッドでは無料です（L$0）。</string>
     <string name="offline_grid_asset_fee_confirm_title">Second Life アップロードの確認</string>
     <string name="offline_grid_asset_quoting">Second Life アップロード手数料を確認中…</string>
@@ -1675,7 +1675,7 @@
     <string name="offline_grid_asset_type_sound">サウンド</string>
     <string name="offline_grid_asset_type_texture">テクスチャ</string>
     <string name="offline_grid_asset_upload_btn">SL にアップロード</string>
-    <string name="offline_grid_asset_upload_cap_missing">現在のリージョンでは NewFileAgentInventory アップロード機能が提供されていません。</string>
+    <string name="offline_grid_asset_upload_cap_missing">現在のリージョンではインベントリのアップロード機能が提供されていません。</string>
     <string name="offline_grid_asset_upload_center_subtitle">ローカルアセットを準備してアクティブな Second Life セッションへアップロード</string>
     <string name="offline_grid_asset_upload_center_title">ローカルアセットと SL アップロードセンター</string>
     <string name="offline_grid_asset_upload_failed">アセットのアップロードに失敗しました: %1$s</string>

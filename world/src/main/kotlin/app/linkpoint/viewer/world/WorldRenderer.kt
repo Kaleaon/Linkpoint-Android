@@ -3760,7 +3760,9 @@ class WorldRenderer(
                 )
             },
             destroySceneResources = {
-                recorder?.destroy()
+                if (recorder?.destroy() == false) {
+                    return@destroyFilamentRendererBounded false
+                }
                 for (d in drawn.values) destroyDrawn(d)
                 drawn.clear()
                 ownedDrawnGeometryTracker.clear()
@@ -3890,9 +3892,10 @@ class WorldRenderer(
                 inFlightHdrResources.drainAndReleaseAll { res ->
                     res.release(engine, textureDestroyer)
                 }
+                true
             },
             abandonResourcesCpuOnly = {
-                recorder?.destroy(abandonSwapChain = true)
+                val _ = recorder?.destroy(abandonSwapChain = true)
                 abandonStalledEngineOnDestroy()
             },
             flushAllTextures = { textureDestroyer.flushAll() },

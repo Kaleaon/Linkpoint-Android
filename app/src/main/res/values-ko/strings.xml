@@ -1660,7 +1660,7 @@
     <string name="offline_grid_accounts_empty">생성된 로컬 거주민 계정이 아직 없습니다.</string>
     <string name="offline_grid_active_resident_label">활성 주민: %1$s</string>
     <string name="offline_grid_asset_add_btn">추가</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s(%2$s)을(를) Second Life에 업로드하면 NewFileAgentInventory를 통해 L$%3$d가 부과됩니다.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s(%2$s)을(를) Second Life에 업로드하면 인벤토리 업로드 서비스를 통해 L$%3$d가 부과됩니다.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">%1$s(%2$s)의 Second Life 업로드는 이 그리드에서 무료입니다(L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Second Life 업로드 확인</string>
     <string name="offline_grid_asset_quoting">Second Life 업로드 수수료 조회 중…</string>
@@ -1675,7 +1675,7 @@
     <string name="offline_grid_asset_type_sound">사운드</string>
     <string name="offline_grid_asset_type_texture">텍스처</string>
     <string name="offline_grid_asset_upload_btn">SL에 업로드</string>
-    <string name="offline_grid_asset_upload_cap_missing">현재 리전에서는 NewFileAgentInventory 업로드 기능을 제공하지 않습니다.</string>
+    <string name="offline_grid_asset_upload_cap_missing">현재 리전에서는 인벤토리 업로드 기능을 제공하지 않습니다.</string>
     <string name="offline_grid_asset_upload_center_subtitle">로컬 에셋을 준비하고 활성 Second Life 세션으로 업로드하세요</string>
     <string name="offline_grid_asset_upload_center_title">로컬 에셋 및 SL 업로드 센터</string>
     <string name="offline_grid_asset_upload_failed">에셋 업로드 실패: %1$s</string>

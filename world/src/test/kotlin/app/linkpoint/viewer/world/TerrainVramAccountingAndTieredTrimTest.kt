@@ -396,8 +396,9 @@ class TerrainVramAccountingAndTieredTrimTest {
             val env = GlesEnvironmentPasses(
                 textures = harness.cache,
                 isEs3 = true,
-                deviceTier = DeviceTier.CONSTRAINED,
+                deviceTier = DeviceTier.STANDARD,
                 terrainArrayGlOps = glOps,
+                maxTerrainArrayDimension = 256,
             )
             assertEquals(0L, env.estimatedGpuTextureBytes)
 
@@ -491,7 +492,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             assertEquals(0L, env.estimatedGpuTextureBytes)
             assertTrue(glOps.deleted.contains(waterHeightTexId))
 
-            // Re-upload and verify cooldown clears on runtime DeviceTier upgrade (CONSTRAINED -> STANDARD).
+            // Re-upload and verify cooldown clears on runtime DeviceTier upgrade (STANDARD -> HIGH_END).
             env.updateTerrain(
                 h = Heightmap(),
                 info = info,
@@ -504,7 +505,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             )
             env.trimTerrainMemory(MemoryTrimTier.NORMAL, nowNanos = t1 + 2_000_000L)
             assertTrue(env.secondaryTrimCooldown.isActive)
-            env.updateDeviceTier(DeviceTier.STANDARD)
+            env.updateDeviceTier(DeviceTier.HIGH_END)
             assertFalse("DeviceTier upgrade must clear secondary suppression cooldown", env.secondaryTrimCooldown.isActive)
             env.updateTerrain(
                 h = Heightmap(),
@@ -516,13 +517,13 @@ class TerrainVramAccountingAndTieredTrimTest {
                 peekMaterial = { materials[it] },
                 pbrEnabled = true,
             )
-            // STANDARD tier allocates 512x512 arrays = 22,369,600 bytes.
-            assertEquals(22_369_600L, env.estimatedGpuTextureBytes)
+            // Re-uploads all 4 arrays at the 256x256 cap after cooldown clears.
+            assertEquals(fullFourArraysBytes, env.estimatedGpuTextureBytes)
 
             // 4. AGGRESSIVE trim releases all 4 arrays and waterTerrainHeightTex, dropping bytes to 0.
             val waterHeightTexId2 = 778
             env.seedWaterTerrainHeightTextureForTest(waterHeightTexId2)
-            assertEquals(22_369_600L + waterHeightBytes, env.estimatedGpuTextureBytes)
+            assertEquals(fullFourArraysBytes + waterHeightBytes, env.estimatedGpuTextureBytes)
             env.trimTerrainMemory(MemoryTrimTier.AGGRESSIVE)
             assertEquals(0L, env.estimatedGpuTextureBytes)
             assertNull(env.terrainPbrUploader.detailArrayTex)
@@ -694,7 +695,11 @@ class TerrainVramAccountingAndTieredTrimTest {
         setField(filamentRenderer, "destroyed", false)
         setField(filamentRenderer, "gpuTextures", gpuTextures)
         setField(filamentRenderer, "splitSpecularGpuCacheLazy", lazy(LazyThreadSafetyMode.NONE) { error("unused") })
-        setField(filamentRenderer, "splitTransmissionThicknessGpuCacheLazy", lazy(LazyThreadSafetyMode.NONE) { error("unused") })
+        setField(
+            filamentRenderer,
+            "splitTransmissionThicknessGpuCacheLazy",
+            lazy(LazyThreadSafetyMode.NONE) { error("unused") },
+        )
         setField(filamentRenderer, "terrain", terrain)
         setField(filamentRenderer, "primCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
         setField(filamentRenderer, "foliageCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
@@ -723,8 +728,9 @@ class TerrainVramAccountingAndTieredTrimTest {
             val envPasses = GlesEnvironmentPasses(
                 textures = glesHarness.cache,
                 isEs3 = true,
-                deviceTier = DeviceTier.CONSTRAINED,
+                deviceTier = DeviceTier.STANDARD,
                 terrainArrayGlOps = glOps,
+                maxTerrainArrayDimension = 256,
             )
             val (info, materials) = pbrTerrainFixture(glesHarness.pool)
             envPasses.updateTerrain(

@@ -54,6 +54,9 @@ internal class OfflineStudioLightingRig(
         castKeyShadows: Boolean = false,
         shadowMapSize: Int = DEFAULT_STUDIO_SHADOW_MAP_SIZE,
         shadowFarMeters: Float = DEFAULT_STUDIO_SHADOW_FAR_METERS,
+        pointLightCenterX: Float = 0f,
+        pointLightCenterY: Float = 0f,
+        pointLightCenterZ: Float = DressingRoomCameraState.DEFAULT_TARGET_Z,
     ) {
         val sc = scene ?: return
         destroy(engine, sc)
@@ -73,7 +76,12 @@ internal class OfflineStudioLightingRig(
             .build(engine, keyLightEntity)
         sc.addEntity(keyLightEntity)
 
-        val rig = resolveStudioPointLightRig(preset)
+        val rig = resolveStudioPointLightRig(
+            preset = preset,
+            centerZ = pointLightCenterZ,
+            centerX = pointLightCenterX,
+            centerY = pointLightCenterY,
+        )
         fillLightEntity = em.create()
         LightManager.Builder(LightManager.Type.POINT)
             .position(rig.fillLight.position.x, rig.fillLight.position.y, rig.fillLight.position.z)
@@ -150,6 +158,53 @@ internal class OfflineStudioLightingRig(
             )
         }
         lm.setShadowCaster(inst, enabled)
+    }
+
+    /**
+     * Repositions [fillLightEntity] and [rimLightEntity] around `(centerX, centerY, centerZ)`
+     * in-place via [LightManager.setPosition] without rebuilding the reflections cubemap,
+     * indirect light, or skybox.
+     */
+    fun setPointLightCenter(
+        engine: Engine,
+        preset: DressingRoomLightingPreset,
+        centerX: Float,
+        centerY: Float,
+        centerZ: Float,
+    ) {
+        if (!centerX.isFinite() || !centerY.isFinite() || !centerZ.isFinite()) return
+        val fillEntity = fillLightEntity
+        val rimEntity = rimLightEntity
+        if (fillEntity == 0 && rimEntity == 0) return
+        val rig = resolveStudioPointLightRig(
+            preset = preset,
+            centerZ = centerZ,
+            centerX = centerX,
+            centerY = centerY,
+        )
+        val lm = engine.lightManager
+        if (fillEntity != 0) {
+            val fillInst = lm.getInstance(fillEntity)
+            if (fillInst != 0) {
+                lm.setPosition(
+                    fillInst,
+                    rig.fillLight.position.x,
+                    rig.fillLight.position.y,
+                    rig.fillLight.position.z,
+                )
+            }
+        }
+        if (rimEntity != 0) {
+            val rimInst = lm.getInstance(rimEntity)
+            if (rimInst != 0) {
+                lm.setPosition(
+                    rimInst,
+                    rig.rimLight.position.x,
+                    rig.rimLight.position.y,
+                    rig.rimLight.position.z,
+                )
+            }
+        }
     }
 
     private fun buildStudioReflectionsTexture(
