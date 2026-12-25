@@ -1676,7 +1676,12 @@ class GlesWorldRenderer(
         height: Int,
     ) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        surfaceScaleState.onSurfaceChanged(width, height)
+        surfaceScaleState.onSurfaceChanged(
+            width = width,
+            height = height,
+            layoutWidth = attachedSurface?.width ?: 0,
+            layoutHeight = attachedSurface?.height ?: 0,
+        )
         applySurfaceScaleIfNeeded(holder)
         viewportWidth = width.coerceAtLeast(1)
         viewportHeight = height.coerceAtLeast(1)
@@ -1704,6 +1709,8 @@ class GlesWorldRenderer(
 
     private fun applySurfaceScaleIfNeeded(holder: SurfaceHolder?) {
         if (holder == null) return
+        // A fixed buffer may not get a callback when its View layout changes.
+        attachedSurface?.let { surfaceScaleState.onLayoutSizeChanged(it.width, it.height) }
         when (
             resolveGlesWorldSurfaceScaleAction(
                 surfaceScaleState = surfaceScaleState,
@@ -1714,6 +1721,7 @@ class GlesWorldRenderer(
                 batterySaverEnabled = effectiveBatterySaver,
                 pictureInPictureMode = pictureInPictureMode,
                 thermalTier = appliedThermalTier,
+                governorMaxScale = currentBudget.dynamicResMaxScale,
             )
         ) {
             GlesSurfaceScaleAction.NO_OP -> Unit
@@ -5411,22 +5419,21 @@ class GlesWorldRenderer(
                     wantParticleDepthSnapshot = wantParticleSoftDepth,
                 ) == true
             val fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied
+            val observedSurfaceScale = surfaceScaleState.observedScale(viewportWidth, viewportHeight)
+            val usesFixedSurfaceScaling = fixedSurfaceScaled ||
+                (
+                    (!isEs3 || fboBroken || !softwareRendererCaps.allowOffscreenPostProcessing || deviceTier == DeviceTier.CONSTRAINED) &&
+                        observedSurfaceScale < 0.999f
+                    )
             val effectiveScale =
                 when {
-                    fixedSurfaceScaled -> resolveGlesSurfaceScale(
-                        deviceTier = deviceTier,
-                        batterySaverEnabled = effectiveBatterySaver,
-                        pictureInPictureMode = pictureInPictureMode,
-                        thermalTier = appliedThermalTier,
-                    )
-
+                    usesFixedSurfaceScaling -> observedSurfaceScale
                     usingOffscreen -> targetScale
-
                     else -> 1.0f
                 }
             val dynamicResActive =
                 (isEs3 && softwareRendererCaps.allowOffscreenPostProcessing && post?.isFboBroken != true && profile.enabled) ||
-                    (fixedSurfaceScaled && effectiveScale < 0.999f)
+                    (usesFixedSurfaceScaling && effectiveScale < 0.999f)
             syncAppliedRenderScaleStats(scale = effectiveScale, dynamicResActive = dynamicResActive)
 
             val renderW = if (usingOffscreen) sceneW else viewportWidth
@@ -10082,14 +10089,15 @@ internal fun shouldInvalidateDrawCacheForTextures(
 
 /**
  * Resolve the OpenGL ES surface render scale factor from [RenderTierPolicy], Battery Saver,
- * thermal throttling, and Picture-in-Picture state, returning `1.0f` on [DeviceTier.STANDARD]
- * and [DeviceTier.HIGH_END] when no power, thermal, or PiP cap is active.
+ * thermal throttling, Picture-in-Picture, and the mandatory frame-governor ceiling.
+ * Returns native scale on STANDARD/HIGH_END when none of those caps is active.
  */
 internal fun resolveGlesSurfaceScale(
     deviceTier: DeviceTier,
     batterySaverEnabled: Boolean = false,
     pictureInPictureMode: Boolean = false,
     thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+    governorMaxScale: Float = 1.0f,
 ): Float {
     val policy = RenderTierPolicy.forTier(deviceTier)
     val modeCap = when {
@@ -10100,7 +10108,10 @@ internal fun resolveGlesSurfaceScale(
 
         else -> policy.dynamicResMaxScale
     }
-    return minOf(policy.dynamicResMaxScale, modeCap)
+    // The same protective ceiling governs the offscreen ES3 path. Falling back to a
+    // fixed buffer must not silently discard that relief when GPU/CPU load is sustained.
+    val governorCap = if (governorMaxScale.isFinite()) governorMaxScale.coerceIn(0.50f, 1.0f) else 1.0f
+    return minOf(policy.dynamicResMaxScale, modeCap, governorCap)
 }
 
 /**
@@ -10179,6 +10190,7 @@ internal fun resolveGlesWorldSurfaceScaleAction(
     batterySaverEnabled: Boolean = false,
     pictureInPictureMode: Boolean = false,
     thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+    governorMaxScale: Float = 1.0f,
 ): GlesSurfaceScaleAction {
     if (isHealthyEs3Fbo && deviceTier != DeviceTier.CONSTRAINED) {
         if (!surfaceScaleState.fixedSizeApplied) return GlesSurfaceScaleAction.NO_OP
@@ -10190,6 +10202,7 @@ internal fun resolveGlesWorldSurfaceScaleAction(
         batterySaverEnabled = batterySaverEnabled,
         pictureInPictureMode = pictureInPictureMode,
         thermalTier = thermalTier,
+        governorMaxScale = governorMaxScale,
     )
 }
 
