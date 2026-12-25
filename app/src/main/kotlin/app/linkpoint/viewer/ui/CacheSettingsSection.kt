@@ -302,7 +302,7 @@ internal fun CacheOperationStatusBanner(
                     .testTag("settings_cache_operation_banner"),
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.primary.copy(alpha = 0.45f),
+                borderColor = cs.primary,
             ) {
                 Row(
                     modifier = Modifier
@@ -336,7 +336,7 @@ internal fun CacheOperationStatusBanner(
                     .testTag("settings_cache_operation_banner"),
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.error.copy(alpha = 0.6f),
+                borderColor = cs.error,
             ) {
                 Row(
                     modifier = Modifier
