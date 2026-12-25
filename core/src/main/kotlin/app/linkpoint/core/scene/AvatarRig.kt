@@ -240,13 +240,17 @@ object AvatarRig {
         s.x != 1f || s.y != 1f || s.z != 1f
     }
 
-    private val IDX_PELVIS = JOINT_INDEX.getValue("mPelvis")
+    val IDX_PELVIS = JOINT_INDEX.getValue("mPelvis")
     private val IDX_TORSO = JOINT_INDEX.getValue("mTorso")
-    private val IDX_CHEST = JOINT_INDEX.getValue("mChest")
+    val IDX_CHEST = JOINT_INDEX.getValue("mChest")
     private val IDX_NECK = JOINT_INDEX.getValue("mNeck")
     private val IDX_HEAD = JOINT_INDEX.getValue("mHead")
     private val IDX_EYE_LEFT = JOINT_INDEX.getValue("mEyeLeft")
     private val IDX_EYE_RIGHT = JOINT_INDEX.getValue("mEyeRight")
+    private val IDX_BUTT = JOINT_INDEX.getValue("BUTT")
+    private val IDX_BELLY = JOINT_INDEX.getValue("BELLY")
+    private val IDX_LEFT_PEC = JOINT_INDEX.getValue("LEFT_PEC")
+    private val IDX_RIGHT_PEC = JOINT_INDEX.getValue("RIGHT_PEC")
 
     private val IS_HEAD_REGION_JOINT: BooleanArray = BooleanArray(JOINTS.size) { i ->
         var cur = i
@@ -1153,6 +1157,15 @@ object AvatarRig {
             }
         }
 
+        if (workspace.hasPhysicsOffsets) {
+            val physOffsets = workspace.physicsOffsets
+            val physScales = workspace.physicsScales
+            applyPhysicsSlot(IDX_LEFT_PEC, AvatarPoseWorkspace.PHYSICS_SLOT_LEFT_PEC, physOffsets, physScales, parentIndex, worldScale, localOffsets)
+            applyPhysicsSlot(IDX_RIGHT_PEC, AvatarPoseWorkspace.PHYSICS_SLOT_RIGHT_PEC, physOffsets, physScales, parentIndex, worldScale, localOffsets)
+            applyPhysicsSlot(IDX_BELLY, AvatarPoseWorkspace.PHYSICS_SLOT_BELLY, physOffsets, physScales, parentIndex, worldScale, localOffsets)
+            applyPhysicsSlot(IDX_BUTT, AvatarPoseWorkspace.PHYSICS_SLOT_BUTT, physOffsets, physScales, parentIndex, worldScale, localOffsets)
+        }
+
         workspace.hasExtraPos = false
         runTransformFk(workspace, pelvisZ, startIdx = 0)
 
@@ -1187,6 +1200,33 @@ object AvatarRig {
         pose.heightScale = hScale
         pose.pelvisZ = pelvisZ
         return pose
+    }
+
+    private fun applyPhysicsSlot(
+        jointIdx: Int,
+        slot: Int,
+        physOffsets: FloatArray,
+        physScales: FloatArray,
+        parentIndex: IntArray,
+        worldScale: FloatArray,
+        localOffsets: FloatArray,
+    ) {
+        val j3 = jointIdx * 3
+        val s3 = slot * 3
+        worldScale[j3] *= physScales[s3]
+        worldScale[j3 + 1] *= physScales[s3 + 1]
+        worldScale[j3 + 2] *= physScales[s3 + 2]
+        val pIdx = parentIndex[jointIdx]
+        if (pIdx < 0) {
+            localOffsets[j3] += physOffsets[s3]
+            localOffsets[j3 + 1] += physOffsets[s3 + 1]
+            localOffsets[j3 + 2] += physOffsets[s3 + 2]
+        } else {
+            val p3 = pIdx * 3
+            localOffsets[j3] += physOffsets[s3] * worldScale[p3]
+            localOffsets[j3 + 1] += physOffsets[s3 + 1] * worldScale[p3 + 1]
+            localOffsets[j3 + 2] += physOffsets[s3 + 2] * worldScale[p3 + 2]
+        }
     }
 
     /** Compute a live posed skeleton in avatar-root space. */

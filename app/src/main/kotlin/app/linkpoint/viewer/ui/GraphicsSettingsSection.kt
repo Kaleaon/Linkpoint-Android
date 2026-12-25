@@ -341,6 +341,7 @@ internal fun GraphicsSettingsPanel(
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val savedPresets by host.savedGraphicsPresets.collectAsStateWithLifecycle()
     val stereoPreview by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
     val xrIpdMm by host.xrIpdMm.collectAsStateWithLifecycle()
@@ -410,6 +411,7 @@ internal fun GraphicsSettingsPanel(
         vramBudgetMb,
         maxTextureDimension,
         maxArc,
+        avatarPhysicsDetail,
         antiAliasingMode,
         ssaoQuality,
         ssrEnabled,
@@ -433,6 +435,7 @@ internal fun GraphicsSettingsPanel(
             gpuSkinningEnabled = gpuSkinning,
             vramBudgetMb = vramBudgetMb,
             maxAvatarComplexity = maxArc,
+            avatarPhysicsDetail = avatarPhysicsDetail,
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
@@ -940,6 +943,22 @@ internal fun GraphicsSettingsPanel(
                     valueFormatter = { "${it.roundToInt()} ARC" },
                     sliderModifier = Modifier.testTag("settings_arc_slider"),
                 )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.settings_graphics_avatar_physics_label),
+                    summary = when {
+                        avatarPhysicsDetail <= 0f -> stringResource(R.string.settings_graphics_avatar_physics_summary_off)
+
+                        thermalProtectionActive || effectiveBatterySaver ->
+                            stringResource(R.string.settings_graphics_avatar_physics_summary_scaled)
+
+                        else -> stringResource(R.string.settings_graphics_avatar_physics_summary)
+                    },
+                    value = avatarPhysicsDetail,
+                    onValueChange = { host.setAvatarPhysicsDetail(it) },
+                    valueRange = 0f..1f,
+                    unit = SliderValueUnit.PERCENT,
+                    sliderModifier = Modifier.testTag("settings_avatar_physics_slider"),
+                )
                 val friendsSummary = if (maxArc > 0) {
                     val arcLabel = "${(maxArc / 1_000f).roundToInt()}k"
                     stringResource(
@@ -1376,7 +1395,7 @@ private fun RenderEngineStatusCard(
             cs.onSurfaceVariant
         },
         borderColor = if (hasRendererExplanation) {
-            cs.tertiary.copy(alpha = 0.45f)
+            cs.tertiary
         } else {
             cs.outlineVariant
         },

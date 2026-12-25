@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -51,6 +50,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -99,6 +99,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -227,6 +228,8 @@ internal fun buildImThreadSummaries(
     openPeerName: String,
     selfId: UUID?,
     dismissedAtMs: Map<UUID, Long> = emptyMap(),
+    residentFallback: String = "Resident",
+    teleportOfferFallback: String = "Teleport offer",
 ): List<ImThreadSummary> {
     val byPeer = LinkedHashMap<UUID, ImThreadSummary>()
     val grouped = ims.groupBy { it.sessionId }.values
@@ -238,7 +241,7 @@ internal fun buildImThreadSummaries(
             val peerId = peerEntry.fromId?.takeUnless { it == Messages.NULL_UUID } ?: return@mapNotNull null
             val peerName = thread.lastOrNull { !it.outgoing }?.fromName?.takeIf { it.isNotBlank() }
                 ?: thread.lastOrNull { !it.peerName.isNullOrBlank() }?.peerName
-                ?: peerEntry.fromName.ifBlank { "Resident" }
+                ?: peerEntry.fromName.ifBlank { residentFallback }
             ImThreadSummary(
                 peerId = peerId,
                 peerName = peerName,
@@ -260,8 +263,8 @@ internal fun buildImThreadSummaries(
         } else {
             byPeer[lurePeer] = ImThreadSummary(
                 peerId = lurePeer,
-                peerName = lure.fromName.ifBlank { "Resident" },
-                preview = lure.text.ifBlank { "Teleport offer" },
+                peerName = lure.fromName.ifBlank { residentFallback },
+                preview = lure.text.ifBlank { teleportOfferFallback },
                 lastTimestampMs = Long.MAX_VALUE - 1L,
                 hasPendingLure = true,
             )
@@ -271,7 +274,7 @@ internal fun buildImThreadSummaries(
     if (openPeerId != null && !byPeer.containsKey(openPeerId)) {
         byPeer[openPeerId] = ImThreadSummary(
             peerId = openPeerId,
-            peerName = openPeerName.ifBlank { "Resident" },
+            peerName = openPeerName.ifBlank { residentFallback },
             preview = "",
             lastTimestampMs = Long.MAX_VALUE,
         )
@@ -341,6 +344,7 @@ internal fun buildGroupRosterParticipants(
     context: android.content.Context? = null,
     groupMembers: List<GroupMember> = emptyList(),
     voiceParticipants: Map<UUID, VoiceParticipant> = emptyMap(),
+    residentFallback: String = "Resident",
 ): List<GroupRosterParticipant> {
     val friendById = friends.associateBy { it.id }
     val nearbyById = nearby.associateBy { it.id }
@@ -381,7 +385,7 @@ internal fun buildGroupRosterParticipants(
             ?: friend?.name?.takeIf { it.isNotBlank() }
             ?: nearbyAvatar?.name?.takeIf { it.isNotBlank() }
             ?: context?.getString(app.linkpoint.viewer.R.string.social_people_resident_fallback)
-            ?: "Resident"
+            ?: residentFallback
         GroupRosterParticipant(
             id = id,
             name = resolvedName,
@@ -756,9 +760,10 @@ internal fun LureCard(
     status: LureResponseStatus = LureResponseStatus.PENDING,
 ) {
     val cs = MaterialTheme.colorScheme
+    val residentFallback = stringResource(R.string.notif_fallback_resident)
     val embeddedDest = remember(lure.text) { extractSlurlDestinations(lure.text).firstOrNull() }
     val subtitle = embeddedDest?.toDisplayLabel()
-        ?: stringResource(R.string.social_chat_lure_from, lure.fromName.ifBlank { "Resident" })
+        ?: stringResource(R.string.social_chat_lure_from, lure.fromName.ifBlank { residentFallback })
     val accentBarColor = when (status) {
         LureResponseStatus.PENDING -> cs.secondary
         LureResponseStatus.ACCEPTED -> cs.primary
@@ -919,12 +924,13 @@ internal fun ChatMessageActionSheet(
     onCopyLink: ((String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val residentFallback = stringResource(R.string.notif_fallback_resident)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val detectedLinks = remember(target.bodyText) { SlurlParser.extractInlineLinks(target.bodyText) }
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        title = target.senderName.ifBlank { stringResource(R.string.notif_fallback_resident) },
+        title = target.senderName.ifBlank { residentFallback },
         subtitle = stringResource(R.string.social_chat_message_actions),
         onClose = onDismiss,
         scrollableBody = true,
@@ -934,7 +940,7 @@ internal fun ChatMessageActionSheet(
         if (target.senderId != null) {
             ThemedButton(
                 onClick = {
-                    onOpenProfile(target.senderId, target.senderName.ifBlank { "Resident" })
+                    onOpenProfile(target.senderId, target.senderName.ifBlank { residentFallback })
                     onDismiss()
                 },
                 variant = ThemedButtonVariant.TEXT,
@@ -961,7 +967,7 @@ internal fun ChatMessageActionSheet(
         if (onSendIm != null && target.canSendIm && target.senderId != null) {
             ThemedButton(
                 onClick = {
-                    onSendIm(target.senderId, target.senderName.ifBlank { "Resident" })
+                    onSendIm(target.senderId, target.senderName.ifBlank { residentFallback })
                     onDismiss()
                 },
                 variant = ThemedButtonVariant.TEXT,
@@ -1958,6 +1964,16 @@ internal fun ImComposeResidentSheet(
     }
 }
 
+internal data class ImComposeResidentShapeTokens(
+    val avatarShape: Shape,
+    val statusDotShape: Shape,
+)
+
+internal fun resolveImComposeResidentShapeTokens(look: ResolvedLook): ImComposeResidentShapeTokens = ImComposeResidentShapeTokens(
+    avatarShape = look.badgeShape,
+    statusDotShape = look.statusDotShape,
+)
+
 @Composable
 private fun ImComposeResidentCard(
     item: ImComposeResidentItem,
@@ -1970,6 +1986,7 @@ private fun ImComposeResidentCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val shapes = resolveImComposeResidentShapeTokens(look)
     val distanceLabel = remember(item.distanceMeters) {
         formatImComposeDistancePill(item.distanceMeters)
     }
@@ -2031,9 +2048,9 @@ private fun ImComposeResidentCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
+                        .clip(shapes.avatarShape)
                         .background(cs.surfaceContainerHigh)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape),
+                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), shapes.avatarShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (showMonogram) {
@@ -2061,9 +2078,9 @@ private fun ImComposeResidentCard(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .size(11.dp)
-                            .clip(CircleShape)
+                            .clip(shapes.statusDotShape)
                             .background(if (isOnline) lp.ok else cs.outline)
-                            .border(2.dp, cs.surfaceContainerLow, CircleShape)
+                            .border(2.dp, cs.surfaceContainerLow, shapes.statusDotShape)
                             .semantics { contentDescription = dotCd }
                             .testTag(
                                 if (isOnline) {

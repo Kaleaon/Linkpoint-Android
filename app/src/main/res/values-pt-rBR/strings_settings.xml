@@ -66,6 +66,9 @@
         <item quantity="many">%1$d anexos</item>
         <item quantity="other">%1$d anexos</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">Anexado</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">Voltar para visuais</string>
     <string name="bom_layer_cat_all">Todos</string>
     <string name="bom_layer_cat_attachments">Anexos</string>
@@ -144,12 +147,18 @@
     <string name="bom_wardrobe_search_label">Buscar nome, espaço ou pasta</string>
     <string name="bom_wardrobe_status_active">Ativo</string>
     <string name="bom_wardrobe_status_synced_folders">Pastas do guarda-roupa sincronizadas</string>
+    <string name="bom_wardrobe_type_body_part">Parte do corpo</string>
+    <string name="bom_wardrobe_type_clothing">Roupa</string>
+    <string name="bom_wardrobe_type_item">Item</string>
+    <string name="bom_wardrobe_type_mesh">Malha</string>
+    <string name="bom_wardrobe_type_object">Objeto</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="one">%1$d pasta do guarda-roupa ainda não carregada</item>
         <item quantity="many">%1$d pastas do guarda-roupa ainda não carregadas</item>
         <item quantity="other">%1$d pastas do guarda-roupa ainda não carregadas</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">Busque Roupas, Partes do corpo e Objetos para navegar por tudo</string>
+    <string name="bom_wardrobe_unnamed_item">Item sem nome</string>
     <string name="bubble_chat_disconnected_banner">Desconectado — abra o Linkpoint para reconectar</string>
     <string name="bubble_chat_open_in_app">Abrir no Linkpoint</string>
     <string name="bubble_chat_title_default">Chat do Linkpoint</string>
@@ -1378,6 +1387,10 @@
     <string name="settings_graphics_atmospheric_sky">Iluminação atmosférica / dinâmica do céu</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Céu, reflexos e iluminação IBL acompanham o ciclo diário EEP da região</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Desativado — céu plano e iluminação ambiente legada</string>
+    <string name="settings_graphics_avatar_physics_label">Física do avatar</string>
+    <string name="settings_graphics_avatar_physics_summary">Simulação em tempo real de elasticidade e balanço para vestíveis físicos do avatar (seios, barriga, glúteos).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Desativado (0%) — volumes de colisão estáticos.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Ativo — reduzido automaticamente sob economia de bateria ou limites térmicos.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contorno 3D brilhante com revelação suave dos pés à cabeça após o carregamento</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Revelação Fresnel</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Exibir partes e anexos do avatar diretamente conforme carregam</string>
@@ -1686,6 +1699,17 @@
     <string name="settings_lovense_enable_title">Activar API padrão Lovense</string>
     <string name="settings_lovense_endpoint_host_invalid">O host deve ser 127.0.0.1, localhost ou um IP LAN privado / host .lovense.club.</string>
     <string name="settings_lovense_endpoint_saved">Endpoint salvo: %1$s</string>
+    <string name="settings_lovense_error_api_code">Erro da API Lovense (%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">Erro da API Lovense (%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">Falha no comando Lovense.</string>
+    <string name="settings_lovense_error_command_failed_detail">Falha no comando Lovense: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">Não foi possível alcançar o aplicativo complementar Lovense.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">Não foi possível alcançar o aplicativo complementar Lovense: %1$s</string>
+    <string name="settings_lovense_error_disabled">A integração Lovense está desativada.</string>
+    <string name="settings_lovense_error_http_status">O aplicativo complementar Lovense retornou HTTP %1$d.</string>
+    <string name="settings_lovense_error_status">Erro: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">Falha no pulso de teste.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">Falha no pulso de teste: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="one">Encontrado %1$d brinquedo: %2$s</item>
         <item quantity="many">Encontrados %1$d brinquedos: %2$s</item>
@@ -1763,6 +1787,13 @@
     <string name="settings_maturity_desc_adult">Regiões e resultados de busca Geral, Moderado e Adulto.</string>
     <string name="settings_maturity_desc_general">Apenas regiões, terrenos e resultados de busca com classificação Geral.</string>
     <string name="settings_maturity_desc_moderate">Regiões, eventos e resultados de busca Geral e Moderado.</string>
+    <string name="settings_maturity_error_disconnected">Conecte-se a uma grade antes de alterar a classificação da conta.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">A classificação solicitada (%1$s) excede a elegibilidade da conta (%2$s).</string>
+    <string name="settings_maturity_error_http_rejected">Atualização de classificação rejeitada (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">Esta grade não informa um limite de classificação da conta.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">Esta grade não anuncia atualizações de preferência de classificação.</string>
+    <string name="settings_maturity_error_update_failed">Falha ao atualizar a classificação da conta.</string>
+    <string name="settings_maturity_error_update_failed_detail">Falha ao atualizar a classificação da conta: %1$s</string>
     <string name="settings_maturity_ineligible">Indisponível para esta conta (elegível até %1$s).</string>
     <string name="settings_maturity_notice_disconnected">Conecte-se a um grid para ver ou atualizar a classificação de maturidade sincronizada com o servidor.</string>
     <string name="settings_maturity_notice_unsupported">Este grid não anunciou controles de preferência de maturidade. Alterações de classificação não estão disponíveis aqui.</string>
@@ -1992,6 +2023,25 @@
     <string name="settings_outfits_appearance_no_inventory_textures">Abra sua pasta de texturas ou cole uma textura UUID abaixo.</string>
     <string name="settings_outfits_appearance_no_modify_hint">Não modifique o item - use Salvar como cópia</string>
     <string name="settings_outfits_appearance_outfits">Roupas</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Elasticidade da barriga</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Elasticidade dos seios</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Decote e balanço dos seios</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Elasticidade e balanço dos glúteos</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">Recolher %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">Expandir %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Controles de física redefinidos para o padrão</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Controles de física redefinidos para o padrão</string>
+    <string name="settings_outfits_appearance_physics_search_empty">Nenhum controle de física corresponde a “%1$s”.</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">Pesquisar %1$d controle de física…</item>
+        <item quantity="many">Pesquisar %1$d controles de física…</item>
+        <item quantity="other">Pesquisar %1$d controles de física…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d controle</item>
+        <item quantity="many">%1$d controles</item>
+        <item quantity="other">%1$d controles</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Escolha</string>
     <string name="settings_outfits_appearance_pick_texture_title">Escolha %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (Sem modificação)</string>
@@ -2843,4 +2893,8 @@
     <string name="theme_studio_unsaved_message">Salve as alterações do seu tema personalizado antes de fechar ou descarte-as para restaurar o último tema salvo.</string>
     <string name="theme_studio_unsaved_save">Salvar</string>
     <string name="theme_studio_unsaved_title">Alterações de tema não salvas</string>
+    <string name="theme_studio_void_override_badge">Substituído: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s aplica superfícies OLED Void. Suas cores de superfície salvas permanecem intactas para outros layouts.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s aplica superfícies OLED Void e substituições de texto para paletas claras. Suas cores salvas permanecem intactas para outros layouts.</string>
+    <string name="theme_studio_void_override_layout_fallback">Este layout</string>
 </resources>
