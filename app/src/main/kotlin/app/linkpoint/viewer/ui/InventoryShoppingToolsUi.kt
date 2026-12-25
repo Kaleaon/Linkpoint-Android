@@ -85,6 +85,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1799,15 +1800,40 @@ fun InventoryUnpackStatusBanner(
                     style = MaterialTheme.typography.bodySmall,
                     color = content,
                 )
+                val triageErrorText = if (doneState != null && undoFeedback == null) {
+                    lastTriageResult
+                        ?.takeIf { it.failedCount > 0 || it.failureDetails.isNotEmpty() }
+                        ?.let { result ->
+                            result.failureDetails.joinToString("\n").ifBlank {
+                                stringResource(R.string.world_action_error_request_failed)
+                            }
+                        }
+                } else {
+                    null
+                }
+                if (!triageErrorText.isNullOrBlank()) {
+                    Text(
+                        text = triageErrorText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .linkpointAssertiveAlert()
+                            .testTag("inventory_unpack_banner_triage_error"),
+                    )
+                }
                 if (doneState != null && doneState.destFolderId != null) {
                     val canUndoTriage = lastTriageResult?.recordedUndoCommand != null &&
                         undoState.peekUndo == lastTriageResult?.recordedUndoCommand
+                    val canOpenTriage = lastTriageResult == null ||
+                        (lastTriageResult?.failedCount ?: 0) > 0 ||
+                        lastTriageResult?.failureDetails?.isNotEmpty() == true
                     FlowRow(
                         modifier = Modifier.padding(top = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        if (lastTriageResult == null) {
+                        if (canOpenTriage) {
                             ThemedButton(
                                 onClick = { showTriageSheet = true },
                                 modifier = Modifier
@@ -1895,7 +1921,7 @@ fun InventoryUnpackStatusBanner(
             onDismiss = { showTriageSheet = false },
             onCompleted = { result ->
                 showTriageSheet = false
-                if (result.hasChanges) {
+                if (result.hasChanges || result.failedCount > 0 || result.failureDetails.isNotEmpty()) {
                     undoFeedback = null
                     lastTriageResult = result
                 }

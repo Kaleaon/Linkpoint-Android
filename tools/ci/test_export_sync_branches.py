@@ -2096,6 +2096,11 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         return orphans
 
+    def test_tests_only_dir_prefixes_have_no_duplicates(self) -> None:
+        prefixes = export_sync_branches.TESTS_ONLY_DIR_PREFIXES
+        duplicates = sorted({p for p in prefixes if prefixes.count(p) > 1})
+        self.assertEqual(duplicates, [], msg=f"duplicate TESTS_ONLY_DIR_PREFIXES entries: {duplicates}")
+
     def test_tests_only_exports_have_no_orphaned_module_or_ci_test_suites(self) -> None:
         result = self._repo_export_result
         import_set = set(result.import_build_files)

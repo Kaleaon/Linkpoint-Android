@@ -3286,6 +3286,7 @@ object LookResolver {
         desktopAdaptation: DesktopAdaptation,
         isSharpBevel: Boolean = false,
         isChamfer: Boolean = false,
+        flatOverlayChrome: Boolean = false,
     ): ResolvedDesktopMenuBarChrome {
         val menuBar = desktopAdaptation.menuBar
         val controlShape = resolveDesktopCornerShape(
@@ -3298,6 +3299,7 @@ object LookResolver {
             forceSharp = isSharpBevel,
             isChamfer = isChamfer,
         )
+        val suppressShadow = isSharpBevel || flatOverlayChrome
         return ResolvedDesktopMenuBarChrome(
             height = menuBar.height.coerceAtLeast(48.dp),
             fontSize = menuBar.fontSize,
@@ -3306,8 +3308,8 @@ object LookResolver {
             controlShape = controlShape,
             dropdownRadius = menuBar.dropdownRadius,
             dropdownShape = dropdownShape,
-            dropdownShadow = menuBar.dropdownShadow,
-            dropdownShadowElevation = if (isSharpBevel) {
+            dropdownShadow = if (flatOverlayChrome) DesktopShadowSpec.NONE else menuBar.dropdownShadow,
+            dropdownShadowElevation = if (suppressShadow) {
                 0.dp
             } else {
                 resolveDesktopShadowElevation(menuBar.dropdownShadow)
@@ -3428,10 +3430,7 @@ object LookResolver {
             !isEditorialPress &&
             !isSwissGrid &&
             !isBrutalist &&
-            (
-                layout.look.head == HeadStyle.SWEEP ||
-                    (!isGlossTreatment && !isAquaPorcelainTreatment && rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW)
-                ) &&
+            layout.look.head == HeadStyle.SWEEP &&
             layout.look.card != CardStyle.CHAMFER
         val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
         val shadowPolicy = layout.shadowPolicy
@@ -3791,20 +3790,8 @@ object LookResolver {
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
         val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
-        val showElbowBar = isLcarsSplitFrame &&
-            !isEditorialPress &&
-            !isSwissGrid &&
-            !isBrutalist &&
-            sweep.showElbowBar &&
-            layout.look.card != CardStyle.CHAMFER
-        val elbowBadgeVisible = isLcarsSplitFrame &&
-            !isEditorialPress &&
-            !isSwissGrid &&
-            !isBrutalist &&
-            (
-                (isSweepDesk && (layout.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
-                    (sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER)
-                )
+        val showElbowBar = isSweepDesk && sweep.showElbowBar
+        val elbowBadgeVisible = isSweepDesk && sweep.showElbowBar
         val elbowBadge = FloaterElbowBadgeTokens(
             visible = elbowBadgeVisible,
             label = if (isActive) "LCARS" else "SYS",

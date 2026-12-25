@@ -1133,8 +1133,10 @@
         <item quantity="many">Déplacer les éléments %1$d</item>
         <item quantity="other">Déplacer les éléments %1$d</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copié</string>
     <string name="inventory_bulk_past_deleted">Supprimés définitivement</string>
     <string name="inventory_bulk_past_detached">Détachement</string>
+    <string name="inventory_bulk_past_linked">Lié</string>
     <string name="inventory_bulk_past_moved">Déplacé</string>
     <string name="inventory_bulk_past_permissions">Mis à jour</string>
     <string name="inventory_bulk_past_restored">Restaurés</string>
@@ -1218,8 +1220,10 @@
         <item quantity="many">Partager les éléments %1$d</item>
         <item quantity="other">Partager les éléments %1$d</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copie</string>
     <string name="inventory_bulk_verb_deleting">Passage à la corbeille</string>
     <string name="inventory_bulk_verb_detaching">Détachement</string>
+    <string name="inventory_bulk_verb_linking">Création de liens</string>
     <string name="inventory_bulk_verb_moving">Déplacement</string>
     <string name="inventory_bulk_verb_permissions">Mise à jour des autorisations</string>
     <string name="inventory_bulk_verb_purging">Suppression définitive</string>
