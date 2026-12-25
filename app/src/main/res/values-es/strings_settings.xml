@@ -66,6 +66,9 @@
         <item quantity="many">%1$d adjuntos</item>
         <item quantity="other">%1$d adjuntos</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">Adjuntado</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">Volver a atuendos</string>
     <string name="bom_layer_cat_all">Todo</string>
     <string name="bom_layer_cat_attachments">Adjuntos</string>
@@ -144,12 +147,18 @@
     <string name="bom_wardrobe_search_label">Buscar nombre, ranura o carpeta</string>
     <string name="bom_wardrobe_status_active">Activo</string>
     <string name="bom_wardrobe_status_synced_folders">Carpetas del armario sincronizadas</string>
+    <string name="bom_wardrobe_type_body_part">Parte del cuerpo</string>
+    <string name="bom_wardrobe_type_clothing">Ropa</string>
+    <string name="bom_wardrobe_type_item">Artículo</string>
+    <string name="bom_wardrobe_type_mesh">Malla</string>
+    <string name="bom_wardrobe_type_object">Objeto</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="one">%1$d carpeta de armario aún sin cargar</item>
         <item quantity="many">%1$d carpetas de armario aún sin cargar</item>
         <item quantity="other">%1$d carpetas de armario aún sin cargar</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">Obtén Ropa, Partes del cuerpo y Objetos para explorar todo</string>
+    <string name="bom_wardrobe_unnamed_item">Artículo sin nombre</string>
     <string name="bubble_chat_disconnected_banner">Desconectado — abre Linkpoint para reconectar</string>
     <string name="bubble_chat_open_in_app">Abrir en Linkpoint</string>
     <string name="bubble_chat_title_default">Chat de Linkpoint</string>

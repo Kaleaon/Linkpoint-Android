@@ -674,8 +674,7 @@ class GridWebViewStorageRobolectricTest {
             // is identical across the pair; the delta assertions then run unchanged on a
             // quiescent pair. Delta-accounting around other contributors would instead
             // be tautological (sharedExternalBytesUsed is defined as their sum).
-            fun nonWebViewContributors(contributors: Map<String, Long>): Map<String, Long> =
-                contributors - AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES
+            fun nonWebViewContributors(contributors: Map<String, Long>): Map<String, Long> = contributors - AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES
             var increasedSharedOverview = preOverview
             var stablePair = false
             var pairAttempt = 0
@@ -693,12 +692,12 @@ class GridWebViewStorageRobolectricTest {
                 increasedSharedOverview = host.caches.overview()
                 stablePair =
                     nonWebViewContributors(preOverview.sharedExternalContributorBytes) ==
-                        nonWebViewContributors(increasedSharedOverview.sharedExternalContributorBytes) &&
-                        nonWebViewContributors(preOverview.externalContributorBytes) ==
-                            nonWebViewContributors(increasedSharedOverview.externalContributorBytes) &&
-                        preOverview.buckets.map { it.bytesUsed } ==
-                            increasedSharedOverview.buckets.map { it.bytesUsed } &&
-                        preOverview.gridEntries == increasedSharedOverview.gridEntries
+                    nonWebViewContributors(increasedSharedOverview.sharedExternalContributorBytes) &&
+                    nonWebViewContributors(preOverview.externalContributorBytes) ==
+                    nonWebViewContributors(increasedSharedOverview.externalContributorBytes) &&
+                    preOverview.buckets.map { it.bytesUsed } ==
+                    increasedSharedOverview.buckets.map { it.bytesUsed } &&
+                    preOverview.gridEntries == increasedSharedOverview.gridEntries
                 if (!stablePair) {
                     host.webViewStorage.setCachedStorageSnapshotForTest(
                         WebViewStorageSnapshot(

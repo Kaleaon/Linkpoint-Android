@@ -58,6 +58,9 @@
     <plurals name="bom_layer_attachment_count">
         <item quantity="other">%1$d 个附着物</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">已附着</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM：%2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">返回穿搭</string>
     <string name="bom_layer_cat_all">全部</string>
     <string name="bom_layer_cat_attachments">附着物</string>
@@ -132,10 +135,16 @@
     <string name="bom_wardrobe_search_label">搜索名称、槽位或文件夹</string>
     <string name="bom_wardrobe_status_active">已启用</string>
     <string name="bom_wardrobe_status_synced_folders">已同步衣橱文件夹</string>
+    <string name="bom_wardrobe_type_body_part">身体部位</string>
+    <string name="bom_wardrobe_type_clothing">衣物</string>
+    <string name="bom_wardrobe_type_item">物品</string>
+    <string name="bom_wardrobe_type_mesh">网格</string>
+    <string name="bom_wardrobe_type_object">物体</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="other">尚有 %1$d 个衣橱文件夹未加载</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">获取服装、身体部位与对象以浏览全部内容</string>
+    <string name="bom_wardrobe_unnamed_item">未命名物品</string>
     <string name="bubble_chat_disconnected_banner">已断开 — 打开 Linkpoint 重新连接</string>
     <string name="bubble_chat_open_in_app">在 Linkpoint 中打开</string>
     <string name="bubble_chat_title_default">Linkpoint 聊天</string>

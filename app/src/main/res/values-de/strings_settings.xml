@@ -62,6 +62,9 @@
         <item quantity="one">%1$d Anhang</item>
         <item quantity="other">%1$d Anhänge</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">Angelegt</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">Zurück zu Outfits</string>
     <string name="bom_layer_cat_all">Alle</string>
     <string name="bom_layer_cat_attachments">Anhänge</string>
@@ -138,11 +141,17 @@
     <string name="bom_wardrobe_search_label">Name, Slot oder Ordner suchen</string>
     <string name="bom_wardrobe_status_active">Aktiv</string>
     <string name="bom_wardrobe_status_synced_folders">Garderobenordner synchronisiert</string>
+    <string name="bom_wardrobe_type_body_part">Körperteil</string>
+    <string name="bom_wardrobe_type_clothing">Kleidung</string>
+    <string name="bom_wardrobe_type_item">Gegenstand</string>
+    <string name="bom_wardrobe_type_mesh">Mesh</string>
+    <string name="bom_wardrobe_type_object">Objekt</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="one">%1$d Garderobenordner noch nicht geladen</item>
         <item quantity="other">%1$d Garderobenordner noch nicht geladen</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">Kleidung, Körperteile &amp; Objekte abrufen, um alles zu durchsuchen</string>
+    <string name="bom_wardrobe_unnamed_item">Unbenannter Gegenstand</string>
     <string name="bubble_chat_disconnected_banner">Getrennt — Linkpoint öffnen, um erneut zu verbinden</string>
     <string name="bubble_chat_open_in_app">In Linkpoint öffnen</string>
     <string name="bubble_chat_title_default">Linkpoint-Chat</string>
