@@ -2412,6 +2412,25 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         state_null = json.loads(state_file_null.read_text(encoding="utf-8"))
         self.assertFalse(state_null["releases"]["v2.0.0.272"]["isDraft"])
 
+    def test_release_gradle_builds_disable_spotless(self) -> None:
+        for job_name, scripts in (
+            ("build", self._build_scripts),
+            ("build-wear", self._build_wear_scripts),
+        ):
+            with self.subTest(job=job_name):
+                gradle_runs = [
+                    (step_key, run_script)
+                    for step_key, run_script in scripts.items()
+                    if "./gradlew" in run_script
+                ]
+                self.assertTrue(gradle_runs, f"{job_name}: expected at least one ./gradlew step")
+                for step_key, run_script in gradle_runs:
+                    self.assertIn(
+                        "-Plinkpoint.enableSpotless=false",
+                        run_script,
+                        f"publish.yml {job_name}/{step_key} must pass -Plinkpoint.enableSpotless=false",
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()
