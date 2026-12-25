@@ -95,7 +95,9 @@ enum class FilamentBackendApi(
  * Shared contract implemented by both Linkpoint's Filament renderer ([WorldRenderer])
  * and the Lumiya-inspired OpenGL ES 3.0/2.0 renderer (`GlesWorldRenderer`).
  */
-interface WorldRenderEngine : RenderMemoryTrimmable {
+interface WorldRenderEngine :
+    RenderMemoryTrimmable,
+    GpuCacheInvalidatable {
     val backend: RenderEngineBackend
     val cameraRig: CameraRig
     var yaw: Float
@@ -510,11 +512,6 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun stop()
     fun trimMemory(aggressive: Boolean)
     override fun trimMemory(tier: MemoryTrimTier) = trimMemory(tier.isAggressive)
-    fun invalidateGpuCaches(
-        flushTextures: Boolean = true,
-        flushGeometry: Boolean = true,
-        flushMedia: Boolean = false,
-    )
 
     /** Schedule GPU eviction of specific texture UUIDs on the owning render/GL thread. */
     fun evictTextures(ids: Collection<UUID>) = Unit
