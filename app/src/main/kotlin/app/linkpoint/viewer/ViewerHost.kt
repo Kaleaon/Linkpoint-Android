@@ -5099,9 +5099,8 @@ class ViewerHost(
 
     /** App-wide LIFO soft-key host coordinating screen and modal soft-key hints & hardware dispatch. */
     val softKeyHost = SoftKeyHost(
-        isInterceptBlocked = {
-            worldInput.textInputFocused || worldInput.captureListener != null
-        },
+        isInterceptBlocked = { worldInput.captureListener != null },
+        isExternalTextInputFocused = { worldInput.textInputFocused },
     )
 
     /** Performance Monitor overlay toggle on WorldScreen. */
