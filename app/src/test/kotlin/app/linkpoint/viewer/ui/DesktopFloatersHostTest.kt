@@ -87,7 +87,9 @@ import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.stepDesktopFloaterRect
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.GyroCameraController
@@ -1221,6 +1223,9 @@ class DesktopFloatersHostTest {
                 host.worldInput.viewportFocused = true
                 host.worldInput.overlayOpen = false
                 host.worldInput.textInputFocused = false
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
                 val handled = host.worldInput.onKeyEvent(
                     KeyEvent(
                         0L,
@@ -2352,6 +2357,137 @@ class DesktopFloatersHostTest {
         assertTrue(host.layoutState.value.panels["friends"]?.minimised == true)
         composeRule.onNodeWithTag("desktop_floater_friends").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_restore_friends").assertIsDisplayed()
+    }
+
+    @Test
+    fun shadedFloaterKeyboardAndAccessibilityMoveIntoLowerWorkspaceWhileResizeUsesFullHeight() {
+        val viewport = LpViewport(1280, 800)
+        val atUnshadedCeiling = LpRect(xDp = 40, yDp = 360, widthDp = 420, heightDp = 440)
+
+        // Arrow-key move while shaded advances past the unshaded ceiling (800 - 440 = 360).
+        var keyResult: LpRect? = null
+        val downEvent = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN),
+        )
+        val handledMove = handleFloaterKeyEvent(
+            event = downEvent,
+            rect = atUnshadedCeiling,
+            viewport = viewport,
+            canClose = true,
+            isCaptured = true,
+            shaded = true,
+            headerHeightDp = 26,
+            onRectChange = { keyResult = it },
+            onClose = {},
+        )
+        assertTrue(handledMove)
+        assertEquals(LpRect(xDp = 40, yDp = 376, widthDp = 420, heightDp = 440), keyResult)
+
+        // Shift+Arrow resize ignores shaded state and clamps against full unshaded height.
+        val lowerShaded = LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 440)
+        var resizeResult: LpRect? = null
+        val shiftDownEvent = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, 0, KeyEvent.META_SHIFT_ON),
+        )
+        val handledResize = handleFloaterKeyEvent(
+            event = shiftDownEvent,
+            rect = lowerShaded,
+            viewport = viewport,
+            canClose = true,
+            isCaptured = true,
+            shaded = true,
+            headerHeightDp = 26,
+            onRectChange = { resizeResult = it },
+            onClose = {},
+        )
+        assertTrue(handledResize)
+        assertEquals(LpRect(xDp = 40, yDp = 800 - 456, widthDp = 420, heightDp = 456), resizeResult)
+
+        // Accessibility step moves shaded floater into lower workspace, while resize clamps full height.
+        val steppedDown = stepDesktopFloaterRect(
+            rect = atUnshadedCeiling,
+            viewport = viewport,
+            deltaYDp = 24,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 384, widthDp = 420, heightDp = 440), steppedDown)
+
+        val steppedTaller = stepDesktopFloaterRect(
+            rect = lowerShaded,
+            viewport = viewport,
+            deltaHeightDp = 24,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 800 - 464, widthDp = 420, heightDp = 464), steppedTaller)
+
+        // TalkBack custom move actions honor shaded state.
+        var customActionRect: LpRect? = null
+        val moveActions = buildFloaterMoveCustomActions(
+            moveLeftLabel = "Left",
+            moveRightLabel = "Right",
+            moveUpLabel = "Up",
+            moveDownLabel = "Down",
+            currentRect = { atUnshadedCeiling },
+            currentViewport = { viewport },
+            currentShaded = { true },
+            currentHeaderHeightDp = { 26 },
+            onFocus = {},
+            onRectChange = { customActionRect = it },
+        )
+        assertTrue(moveActions.first { it.label == "Down" }.action())
+        assertEquals(LpRect(xDp = 40, yDp = 384, widthDp = 420, heightDp = 440), customActionRect)
+    }
+
+    @Test
+    fun shadedFloaterGeometryPopoverMovesIntoLowerWorkspaceAndUnshadeReclamps() {
+        host.floatLayoutPanel("inventory", LpRect(100, 360, 420, 440))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Shade inventory at the unshaded vertical ceiling (800 - 440 = 360).
+        composeRule.onNodeWithTag("floater_shade_inventory").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
+
+        // Move down twice via the accessible geometry popover into the lower workspace.
+        composeRule.onNodeWithTag("floater_geometry_inventory").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_move_down_inventory").performClick()
+        composeRule.onNodeWithTag("floater_move_down_inventory").performClick()
+        composeRule.waitForIdle()
+
+        val shadedRect = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertTrue("Shaded floater should move past unshaded ceiling 360dp, got ${shadedRect.yDp}", shadedRect.yDp > 360)
+        assertEquals("Stored unshaded height must be preserved", 440, shadedRect.heightDp)
+
+        composeRule.onNodeWithTag("floater_geometry_done_inventory").performClick()
+        composeRule.waitForIdle()
+
+        // Unshading shifts the window upward so the full 440dp window fits inside the 800dp viewport.
+        composeRule.onNodeWithTag("floater_shade_inventory").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+        val unshadedRect = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertEquals(360, unshadedRect.yDp)
+        assertEquals(440, unshadedRect.heightDp)
     }
 
     @Test

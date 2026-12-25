@@ -98,6 +98,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -765,6 +766,7 @@ fun AreaSearchPanel(
         accentColor = cs.primary,
         onClose = onClose,
         fillHeight = true,
+        widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
         modifier = modifier.testTag("area_search_panel"),
     ) {
         if (showInlineInspect) {
@@ -1562,6 +1564,7 @@ fun AreaSearchPanel(
             onDismissRequest = { editStudioLocalIds = null },
             paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
             delegateHeaderFocus = true,
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
             archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         ) {
@@ -2783,6 +2786,21 @@ private fun AreaSearchInlineInspectContent(
             )
         }
 
+        val unnamedObjectLabel = stringResource(R.string.world_unnamed_object)
+        val inspectLinksetParts = rememberLinksetInspectorParts(
+            session = session,
+            liveObj = liveObj,
+            isAvatar = inspectHit.isAvatar,
+            propsMap = propsMap,
+            knownNames = knownNames,
+            knownGroupNames = knownGroupNames,
+            unnamedLabel = unnamedObjectLabel,
+        )
+        val inspectLinksetPropsLoader = rememberLinksetPartsPropertyLoader(
+            session = session,
+            isConnected = isConnected,
+            objectKey = obj.localId to targetId,
+        )
         ObjectDetailsSummary(
             hit = inspectHit,
             props = props,
@@ -2796,6 +2814,9 @@ private fun AreaSearchInlineInspectContent(
             primCount = primCount,
             scriptCount = scripts?.size,
             groupName = groupName,
+            linksetParts = inspectLinksetParts,
+            onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onRequestLinksetPartProperties = inspectLinksetPropsLoader,
         )
     }
 

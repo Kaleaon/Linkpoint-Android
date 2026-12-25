@@ -190,10 +190,8 @@
     <string name="chat_im_compose_action_pending_cd">Invio richiesta di amicizia a %1$s</string>
     <string name="chat_im_compose_clear_search_cd">Cancella ricerca residenti</string>
     <string name="chat_im_compose_disconnected_add_friend">Connettiti alla grid per inviare una richiesta di amicizia.</string>
-    <string name="chat_im_compose_empty">Nessun residente corrispondente trovato. Prova un altro nome o incolla un UUID residente.</string>
     <string name="chat_im_compose_empty_friends">Nessun amico ancora. Passa a Cerca o Vicini per scrivere a un residente.</string>
     <string name="chat_im_compose_empty_friends_filtered">Nessun amico corrispondente trovato.</string>
-    <string name="chat_im_compose_empty_initial">Ancora nessun amico o residente nelle vicinanze. Digita un nome per cercare nella directory o incolla un UUID residente.</string>
     <string name="chat_im_compose_empty_nearby">Nessuno nelle vicinanze al momento.</string>
     <string name="chat_im_compose_empty_nearby_filtered">Nessun residente vicino corrispondente trovato.</string>
     <string name="chat_im_compose_empty_search_no_results">Nessun residente corrispondente trovato nella directory della grid.</string>
@@ -204,7 +202,6 @@
     <string name="chat_im_compose_meta_friend_online">Amico · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Residente vicino</string>
     <string name="chat_im_compose_search_people_placeholder">Nome residente (min. 2 caratteri)</string>
-    <string name="chat_im_compose_search_placeholder">Cerca amici, vicini, directory o UUID</string>
     <string name="chat_im_compose_searching">Ricerca nella directory della grid…</string>
     <string name="chat_im_compose_subtitle">Scegli un amico, un residente nelle vicinanze o cerca nella directory della grid</string>
     <string name="chat_im_compose_tab_friends">AMICI</string>
@@ -320,11 +317,19 @@
     <string name="group_notice_no_subject">(Senza oggetto)</string>
     <string name="group_notices_digest_banner_action">Apri avvisi</string>
     <string name="group_notices_digest_banner_empty">Sfoglia gli avvisi archiviati e i regali di gruppo di tutti i gruppi a cui partecipi.</string>
-    <string name="group_notices_digest_banner_summary">%1$d avvisi · %2$d non letti · %3$d con allegati</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d avviso · %2$d non letti · %3$d con allegati</item>
+        <item quantity="many">%1$d avvisi · %2$d non letti · %3$d con allegati</item>
+        <item quantity="other">%1$d avvisi · %2$d non letti · %3$d con allegati</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">Riepilogo avvisi di gruppo</string>
     <string name="group_notices_digest_cached_status">Visualizzazione degli avvisi in cache</string>
     <string name="group_notices_digest_empty">Nessun avviso di gruppo ancora. Tocca Aggiorna per caricare gli avvisi recenti dei tuoi gruppi.</string>
-    <string name="group_notices_digest_refresh_progress">Aggiornamento di %1$d su %2$d gruppi…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Aggiornamento di %1$d su %2$d gruppo…</item>
+        <item quantity="many">Aggiornamento di %1$d su %2$d gruppi…</item>
+        <item quantity="other">Aggiornamento di %1$d su %2$d gruppi…</item>
+    </plurals>
     <string name="group_notices_digest_title">Tutti gli avvisi di gruppo (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Non letto</string>
     <string name="group_notices_digest_updated_at">Aggiornato %1$s</string>
@@ -1755,10 +1760,8 @@
     <string name="social_voice_captions_copied">Trascrizione copiata</string>
     <string name="social_voice_captions_copy_action">Copia trascrizione</string>
     <string name="social_voice_captions_copy_cd">Copia trascrizione vocale</string>
-    <string name="social_voice_captions_cycle_position_cd">Cambia posizione dei sottotitoli dal vivo</string>
     <string name="social_voice_captions_display_bilingual">Bilingue</string>
     <string name="social_voice_captions_display_translated_only">Solo traduzione</string>
-    <string name="social_voice_captions_drag_cd">Trascina sovrapposizione sottotitoli dal vivo</string>
     <string name="social_voice_captions_error_audio_interrupted">Flusso audio dei sottotitoli vocali interrotto.</string>
     <string name="social_voice_captions_error_language_unavailable">Pacchetto lingua vocale sul dispositivo non disponibile.</string>
     <string name="social_voice_captions_error_recognizer_busy">Il riconoscimento vocale sul dispositivo è occupato.</string>

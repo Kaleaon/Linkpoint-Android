@@ -168,10 +168,8 @@
     <string name="chat_im_compose_action_pending_cd">正在向 %1$s 发送好友请求</string>
     <string name="chat_im_compose_clear_search_cd">清除居民搜索</string>
     <string name="chat_im_compose_disconnected_add_friend">连接到网格后即可发送好友请求。</string>
-    <string name="chat_im_compose_empty">未找到匹配的居民。请尝试其他名称或粘贴居民 UUID。</string>
     <string name="chat_im_compose_empty_friends">暂无好友。切换到“搜索”或“附近”即可向居民发送消息。</string>
     <string name="chat_im_compose_empty_friends_filtered">未找到匹配的好友。</string>
-    <string name="chat_im_compose_empty_initial">暂无好友或附近居民。请输入名称搜索目录或粘贴居民 UUID。</string>
     <string name="chat_im_compose_empty_nearby">当前附近无人。</string>
     <string name="chat_im_compose_empty_nearby_filtered">未找到匹配的附近居民。</string>
     <string name="chat_im_compose_empty_search_no_results">网格目录中未找到匹配的居民。</string>
@@ -182,7 +180,6 @@
     <string name="chat_im_compose_meta_friend_online">好友 · 在线</string>
     <string name="chat_im_compose_meta_nearby_resident">附近居民</string>
     <string name="chat_im_compose_search_people_placeholder">居民名称（至少 2 个字符）</string>
-    <string name="chat_im_compose_search_placeholder">搜索好友、附近、目录或 UUID</string>
     <string name="chat_im_compose_searching">正在搜索网格目录…</string>
     <string name="chat_im_compose_subtitle">选择好友、附近居民或搜索网格目录</string>
     <string name="chat_im_compose_tab_friends">好友</string>
@@ -292,11 +289,15 @@
     <string name="group_notice_no_subject">（无主题）</string>
     <string name="group_notices_digest_banner_action">打开通知</string>
     <string name="group_notices_digest_banner_empty">浏览所有已加入群组的归档通知与群组礼物。</string>
-    <string name="group_notices_digest_banner_summary">%1$d 条通知 · %2$d 条未读 · %3$d 条含附件</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="other">%1$d 条通知 · %2$d 条未读 · %3$d 条含附件</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">群组通知摘要</string>
     <string name="group_notices_digest_cached_status">正在显示缓存的通知</string>
     <string name="group_notices_digest_empty">暂无群组通知。点击刷新以加载来自您群组的最新通知。</string>
-    <string name="group_notices_digest_refresh_progress">正在刷新第 %1$d / %2$d 个群组…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="other">正在刷新第 %1$d / %2$d 个群组…</item>
+    </plurals>
     <string name="group_notices_digest_title">全部群组通知 (%1$d)</string>
     <string name="group_notices_digest_unread_badge">未读</string>
     <string name="group_notices_digest_updated_at">更新于 %1$s</string>
@@ -1617,10 +1618,8 @@
     <string name="social_voice_captions_copied">已复制文字记录</string>
     <string name="social_voice_captions_copy_action">复制文字记录</string>
     <string name="social_voice_captions_copy_cd">复制语音文字记录</string>
-    <string name="social_voice_captions_cycle_position_cd">切换实时字幕位置</string>
     <string name="social_voice_captions_display_bilingual">双语</string>
     <string name="social_voice_captions_display_translated_only">仅译文</string>
-    <string name="social_voice_captions_drag_cd">拖动实时字幕浮层</string>
     <string name="social_voice_captions_error_audio_interrupted">语音字幕音频流已中断。</string>
     <string name="social_voice_captions_error_language_unavailable">设备端语音语言包不可用。</string>
     <string name="social_voice_captions_error_recognizer_busy">设备端语音识别器正忙。</string>

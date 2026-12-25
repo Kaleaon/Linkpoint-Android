@@ -5,7 +5,8 @@
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
 `:macrobenchmark`, `app/src/benchmark/`, `app/src/main/design-tokens/`,
-`core/src/testFixtures/`, `world/src/testFixtures/`, `test-vectors/`,
+`core/src/testFixtures/`, `world/src/testFixtures/`, `build-logic/src/test/`,
+`test-vectors/`,
 `tools/opensim/`, and `tools/j2k/`, plus a deterministic `SYNC_MANIFEST.json` recording
 the exact source `main` commit SHA.
 """
@@ -83,6 +84,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "app/src/benchmark/",
     "app/src/benchmarkTest/",
     "app/src/main/design-tokens/",
+    "build-logic/src/test/",
     "core/src/test/",
     "core/src/testFixtures/",
     "core/src/liveTest/",
@@ -108,6 +110,7 @@ TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
     {
         "tools/ci/benchmark_baseline.json",
         "tools/ci/collect_as_state_allowlist.txt",
+        "tools/ci/device_baseline_ratchet.json",
         "tools/ci/macrobenchmark_baseline.json",
         "tools/ci/macrobenchmark_baseline_physical.json",
         "tools/ci/opensim_live_latency_baseline.json",

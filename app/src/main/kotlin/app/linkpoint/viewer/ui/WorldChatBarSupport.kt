@@ -28,6 +28,8 @@ import app.linkpoint.viewer.theme.NearbyChatToastSurfacePolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
+import app.linkpoint.viewer.theme.hudRecessedOverlayColors
+import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.ui.components.MacAquaGelStyle
 import app.linkpoint.viewer.ui.components.macAquaGelSpecularPeak
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
@@ -60,7 +62,28 @@ internal fun resolveWorldChatBarSurfaceConfig(
     look: ResolvedLook,
     inputFocused: Boolean,
     glassEnabled: Boolean,
+    colorScheme: ColorScheme? = null,
+    recessed: Boolean = false,
 ): WorldChatBarSurfaceConfig {
+    if (recessed && colorScheme != null) {
+        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val shape = when {
+            worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
+            navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
+            else -> look.inputShape
+        }
+        return WorldChatBarSurfaceConfig(
+            shape = shape,
+            containerColor = recessedColors.surface,
+            border = look.borderStroke(
+                color = recessedColors.border,
+                width = look.hudOverlayBorderWidth,
+            ),
+            applySurfaceTreatment = false,
+            contentColor = recessedColors.content,
+            liquidGlassBorderColor = null,
+        )
+    }
     val defaultBorder = if (
         navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC
     ) {
@@ -210,7 +233,7 @@ internal fun resolveWorldChatBarBorder(
     pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)
 
-    pack.navChrome == NavChrome.STARGATE_COMMAND -> null
+    pack.navChrome == NavChrome.STARGATE_COMMAND || pack.navChrome == NavChrome.LEFT_RAIL -> null
 
     pack.navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
 
@@ -427,7 +450,30 @@ internal fun resolveWorldChatBarContentColors(
     look: ResolvedLook,
     extra: LinkpointColors,
     glassEnabled: Boolean,
+    recessed: Boolean = false,
 ): WorldChatBarContentColors {
+    if (recessed) {
+        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val recessedPrimary = colorScheme.hudRecessedOverlayContentColor(
+            look = look,
+            baseColor = colorScheme.primary,
+            surfaceBackground = recessedColors.surface,
+        )
+        val recessedError = colorScheme.hudRecessedOverlayContentColor(
+            look = look,
+            baseColor = colorScheme.error,
+            surfaceBackground = recessedColors.surface,
+        )
+        return WorldChatBarContentColors(
+            inputText = recessedColors.content,
+            placeholder = recessedColors.secondaryContent,
+            cursor = recessedPrimary,
+            activeIcon = recessedPrimary,
+            inactiveIcon = recessedColors.secondaryContent,
+            listeningIcon = recessedError,
+            disabledSendIcon = recessedColors.secondaryContent,
+        )
+    }
     if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
         val envelope = resolveWorldChatBarGlossEnvelope(
             colorScheme = colorScheme,
@@ -534,8 +580,8 @@ internal fun resolveNearbyChatToastAquaGelStyle(
     val minRatio = ColorContrast.WCAG_AA_TEXT + 0.05
 
     fun bestAnchorContrast(backgrounds: List<Color>): Double {
-        val whiteMin = backgrounds.minOf { ColorContrast.contrastRatio(Color.White, it) }
-        val blackMin = backgrounds.minOf { ColorContrast.contrastRatio(Color.Black, it) }
+        val whiteMin = backgrounds.minOf { ColorContrast.contrastRatio(ColorContrast.WHITE, it) }
+        val blackMin = backgrounds.minOf { ColorContrast.contrastRatio(ColorContrast.BLACK, it) }
         return maxOf(whiteMin, blackMin)
     }
 
@@ -544,8 +590,8 @@ internal fun resolveNearbyChatToastAquaGelStyle(
         val translucent = opaqueBase.copy(alpha = alpha)
         return listOf(
             opaqueBase,
-            ColorContrast.compositeOver(translucent, Color.Black),
-            ColorContrast.compositeOver(translucent, Color.White),
+            ColorContrast.compositeOver(translucent, ColorContrast.BLACK),
+            ColorContrast.compositeOver(translucent, ColorContrast.WHITE),
         )
     }
 
@@ -577,8 +623,8 @@ internal fun resolveNearbyChatToastAquaGelStyle(
             add(opaqueBase)
             add(peakSurface)
             if (resolvedAlpha < 1f) {
-                val baseOverBlack = ColorContrast.compositeOver(resolvedBase, Color.Black)
-                val baseOverWhite = ColorContrast.compositeOver(resolvedBase, Color.White)
+                val baseOverBlack = ColorContrast.compositeOver(resolvedBase, ColorContrast.BLACK)
+                val baseOverWhite = ColorContrast.compositeOver(resolvedBase, ColorContrast.WHITE)
                 add(baseOverBlack)
                 add(baseOverWhite)
                 add(ColorContrast.blend(baseOverBlack, opaqueHighlight, peakAlpha))
@@ -638,8 +684,8 @@ internal fun resolveNearbyChatToastAquaGelEnvelope(
         add(opaqueBase)
         add(gel.specularPeakSurface)
         if (baseAlpha < 1f) {
-            val baseOverBlack = ColorContrast.compositeOver(gel.base, Color.Black)
-            val baseOverWhite = ColorContrast.compositeOver(gel.base, Color.White)
+            val baseOverBlack = ColorContrast.compositeOver(gel.base, ColorContrast.BLACK)
+            val baseOverWhite = ColorContrast.compositeOver(gel.base, ColorContrast.WHITE)
             add(baseOverBlack)
             add(baseOverWhite)
             add(ColorContrast.blend(baseOverBlack, opaqueHighlight, peakAlpha))

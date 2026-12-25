@@ -111,8 +111,15 @@ class LinkpointDesignExpansionTest {
         // LookResolver (NavChrome.STARGATE_COMMAND -> STARGATE_CHEVRONS /
         // STARGATE_RETICLE, LIQUID_GLASS -> LIQUID_GLASS_HALO); the radar
         // surfaces render those tokens rather than branching on NavChrome.
-        assertTrue("RadarScreen must style STARGATE_COMMAND scope", radar.contains("RadarCrosshairStyle.STARGATE_RETICLE") && "RadarPerimeterStyle.STARGATE_CHEVRONS" in radar)
-        assertTrue("RadarScreen must style LIQUID_GLASS scope", radar.contains("RadarPerimeterStyle.LIQUID_GLASS_HALO"))
+        assertTrue(
+            "RadarScreen must style STARGATE_COMMAND scope",
+            "RadarCrosshairStyle.STARGATE_RETICLE" in radar &&
+                "RadarPerimeterStyle.STARGATE_CHEVRONS" in radar,
+        )
+        assertTrue(
+            "RadarScreen must style LIQUID_GLASS scope",
+            "RadarPerimeterStyle.LIQUID_GLASS_HALO" in radar,
+        )
         assertTrue("RadarScreen must style M3_EXPRESSIVE scope", radar.contains("NavChrome.M3_EXPRESSIVE"))
 
         val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
@@ -133,11 +140,19 @@ class LinkpointDesignExpansionTest {
 
         val chrome = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         assertTrue("ThemedToolChrome must adapt for PIP_BOY", chrome.contains("NavChrome.PIP_BOY"))
-        assertTrue("ThemedToolChrome must adapt for STARGATE_COMMAND", chrome.contains("NavChrome.STARGATE_COMMAND"))
+        assertTrue(
+            "ThemedToolChrome must adapt for STARGATE_COMMAND",
+            chrome.contains("StargateTacticalColors") &&
+                chrome.contains("resolveStargateTacticalFrameColors("),
+        )
         assertTrue("ThemedToolChrome must adapt for LIQUID_GLASS", chrome.contains("NavChrome.LIQUID_GLASS"))
         // M3/PSP chrome is token-resolved (LookResolver leading badge /
         // section indicator) and rendered by ThemedToolChrome badge slots.
-        assertTrue("ThemedToolChrome must adapt for M3_EXPRESSIVE", chrome.contains("PanelLeadingBadge.M3_PILL") && "SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL" in chrome)
+        assertTrue(
+            "ThemedToolChrome must adapt for M3_EXPRESSIVE",
+            "PanelLeadingBadge.M3_PILL" in chrome &&
+                "SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL" in chrome,
+        )
         assertTrue("ThemedToolChrome must adapt for WINAMP_CLASSIC", chrome.contains("NavChrome.WINAMP_CLASSIC"))
         assertTrue("ThemedToolChrome must adapt for WIN95_CLASSIC", chrome.contains("NavChrome.WIN95_CLASSIC"))
         assertTrue("ThemedToolChrome must adapt for FRUTIGER_AERO", chrome.contains("NavChrome.FRUTIGER_AERO"))

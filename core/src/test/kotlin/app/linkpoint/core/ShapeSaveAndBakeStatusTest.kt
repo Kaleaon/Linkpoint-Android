@@ -4246,13 +4246,20 @@ class ShapeSaveAndBakeStatusTest {
                     it[uncuratedSkinIdx] = 66.toByte()
                 }
                 injectAvatarAppearance(sim, sim.agent, serverParamsWhileDirty, appearanceVersion = 2, cofVersion = 3)
-                val _ = session.scene.awaitSceneValue(what = "AvatarAppearance v2 while dirty") { sc ->
-                    sc.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 2 }
+                // Await the full merged state, not the version alone: a concurrent
+                // local/default preview apply can land between the version flip
+                // and the assertions below, racing the byte checks.
+                val mergedAppearanceWhileDirty = session.scene.awaitSceneValue(what = "AvatarAppearance v2 while dirty") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf {
+                        it.appearanceVersion == 2 &&
+                            (it.visualParams[socksIdx].toInt() and 0xFF) == 210 &&
+                            (it.visualParams[uncuratedHairIdx].toInt() and 0xFF) == 188 &&
+                            (it.visualParams[uncuratedSkinIdx].toInt() and 0xFF) == 66
+                    }
                 }
 
-                val mergedAppearance = session.scene.avatarAppearance(sim.agent)!!
-                assertArrayEquals(serverParamsWhileDirty, mergedAppearance.persistedVisualParams)
-                val mergedWhileDirty = mergedAppearance.visualParams
+                assertArrayEquals(serverParamsWhileDirty, mergedAppearanceWhileDirty.persistedVisualParams)
+                val mergedWhileDirty = mergedAppearanceWhileDirty.visualParams
                 assertEquals(
                     "Dirty SOCKS slot must preserve local uncurated wire byte",
                     210,
@@ -4277,13 +4284,17 @@ class ShapeSaveAndBakeStatusTest {
                     it[uncuratedSkinIdx] = 113.toByte()
                 }
                 injectAvatarAppearance(sim, sim.agent, serverParamsWhenClean, appearanceVersion = 3, cofVersion = 4)
-                val _ = session.scene.awaitSceneValue(what = "AvatarAppearance v3 when clean") { sc ->
-                    sc.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 3 }
+                val mergedAppearanceWhenClean = session.scene.awaitSceneValue(what = "AvatarAppearance v3 when clean") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf {
+                        it.appearanceVersion == 3 &&
+                            (it.visualParams[socksIdx].toInt() and 0xFF) == 91 &&
+                            (it.visualParams[uncuratedHairIdx].toInt() and 0xFF) == 102 &&
+                            (it.visualParams[uncuratedSkinIdx].toInt() and 0xFF) == 113
+                    }
                 }
 
-                val cleanAppearance = session.scene.avatarAppearance(sim.agent)!!
-                assertArrayEquals(serverParamsWhenClean, cleanAppearance.persistedVisualParams)
-                val mergedWhenClean = cleanAppearance.visualParams
+                assertArrayEquals(serverParamsWhenClean, mergedAppearanceWhenClean.persistedVisualParams)
+                val mergedWhenClean = mergedAppearanceWhenClean.visualParams
                 assertEquals(
                     "Clean SOCKS slot must adopt server wire byte",
                     91,

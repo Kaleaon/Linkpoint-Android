@@ -341,7 +341,7 @@ fun ChatScreen(host: ViewerHost) {
         )
     }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .dragAndDropTarget(
@@ -349,6 +349,7 @@ fun ChatScreen(host: ViewerHost) {
                 target = chatDropTarget,
             ),
     ) {
+        val foldTopChromeIntoLocalTranscript = maxHeight < 280.dp && activeSubView == "local" && !isThreadOpen
         ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
             if (!isConnected) {
@@ -415,7 +416,7 @@ fun ChatScreen(host: ViewerHost) {
                 onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
                 testTag = "chat_incoming_voice_call_feedback_banner",
             )
-            if (!isThreadOpen) {
+            val topChromeBar: @Composable () -> Unit = {
                 ThemedSurface(
                     role = ThemedSurfaceRole.PANEL,
                     shape = RectangleShape,
@@ -496,6 +497,9 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
             }
+            if (!isThreadOpen && !foldTopChromeIntoLocalTranscript) {
+                topChromeBar()
+            }
             if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
                 ChatVoiceBar(
                     host = host,
@@ -521,6 +525,7 @@ fun ChatScreen(host: ViewerHost) {
                             searchState = localSearchState,
                             onOpenFullLog = { openLogsSheet() },
                             onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
+                            compactHeaderContent = if (foldTopChromeIntoLocalTranscript) topChromeBar else null,
                         )
                     }
                 }
@@ -547,18 +552,21 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
 
-                else -> GroupsChat(
-                    host = host,
-                    groupTarget = groupTarget,
-                    isConnected = isConnected,
-                    onOpenFullLog = { openLogsSheet() },
-                    onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
-                    onActiveGroupChanged = { activeGroupThreadName = it },
-                    onActiveGroupIdChanged = { dragDropState.openGroupId = it },
-                    onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
-                    onThreadOpenChanged = { isGroupThreadOpen = it },
-                    onSendIm = { id, name -> openDirectImThread(host, id, name) },
-                )
+                else -> {
+                    val residentFallback = stringResource(R.string.notif_fallback_resident)
+                    GroupsChat(
+                        host = host,
+                        groupTarget = groupTarget,
+                        isConnected = isConnected,
+                        onOpenFullLog = { openLogsSheet() },
+                        onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
+                        onActiveGroupChanged = { activeGroupThreadName = it },
+                        onActiveGroupIdChanged = { dragDropState.openGroupId = it },
+                        onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
+                        onThreadOpenChanged = { isGroupThreadOpen = it },
+                        onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback) },
+                    )
+                }
             }
         }
         dragDropState.activeChatDropPreview?.let { preview ->
@@ -691,6 +699,7 @@ fun ChatScreen(host: ViewerHost) {
             paneTitleText = stringResource(R.string.social_voice_title),
             sheetState = voiceSheetState,
             delegateHeaderFocus = true,
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("chat_voice_controls_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
@@ -919,6 +928,7 @@ private fun LocalChat(
     searchState: TranscriptSearchState,
     onOpenFullLog: () -> Unit,
     onSearchOlderLogs: (query: String) -> Unit,
+    compactHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
@@ -1034,6 +1044,7 @@ private fun LocalChat(
             showSearchOlderLogs = chatLogsEnabled,
             onSearchOlderLogs = { onSearchOlderLogs(searchState.query) },
         )
+        val localResidentFallback = stringResource(R.string.notif_fallback_resident)
         TranscriptList(
             messages = transcriptMessages,
             emptyMessage = stringResource(R.string.social_chat_transcript_empty),
@@ -1061,7 +1072,7 @@ private fun LocalChat(
                 }
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
-            onSendIm = { id, name -> openDirectImThread(host, id, name) },
+            onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback = localResidentFallback) },
             onTeleportLandmark = { dest ->
                 host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             },
@@ -1092,6 +1103,13 @@ private fun LocalChat(
             keywordScope = KeywordAlertScope.LOCAL_CHAT,
             keywordHighlightColor = keywordAlertStyle.spanForeground,
             keywordAlertStyle = keywordAlertStyle,
+            headerContent = compactHeaderContent?.let { header ->
+                {
+                    item(key = "chat_compact_top_chrome") {
+                        header()
+                    }
+                }
+            },
         )
         val localTypingText = rememberLocalTypingText(
             typingPeers = localTypingPeers,
@@ -1525,15 +1543,18 @@ private fun Messages(
         }
         onActiveImChanged?.invoke(label)
     }
+    val imResidentFallback = stringResource(R.string.notif_fallback_resident)
+    val teleportOfferFallback = stringResource(R.string.social_chat_teleport_offer)
     LaunchedEffect(
         openId,
         openName,
         openConferenceId,
+        imResidentFallback,
         onActiveImRecipientChanged,
         onActiveConferenceIdChanged,
     ) {
         val activeRecipient = if (openConferenceId == null && openId != null) {
-            openId to openName.ifBlank { "Resident" }
+            openId to openName.ifBlank { imResidentFallback }
         } else {
             null
         }
@@ -1588,7 +1609,7 @@ private fun Messages(
     }
 
     val imsBySession = remember(ims) { ims.groupBy { it.sessionId } }
-    val threads = remember(ims, offers, openId, openName, me, dismissedImThreads) {
+    val threads = remember(ims, offers, openId, openName, me, dismissedImThreads, imResidentFallback, teleportOfferFallback) {
         buildImThreadSummaries(
             ims = ims,
             offers = offers,
@@ -1596,6 +1617,8 @@ private fun Messages(
             openPeerName = openName,
             selfId = me,
             dismissedAtMs = dismissedImThreads,
+            residentFallback = imResidentFallback,
+            teleportOfferFallback = teleportOfferFallback,
         )
     }
 

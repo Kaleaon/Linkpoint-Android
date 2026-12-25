@@ -385,7 +385,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                     }
                 }
 
-                val attachmentsToRestore = ArrayList<Pair<InventoryItem, TryOnAttachmentRecord>>()
+                val attachmentsToRestore = ArrayList<Pair<InventoryItem, Int>>()
                 for ((itemId, baseRec) in snapshot.attachmentsByItemId) {
                     if (itemId in currentAttachments) continue
                     val invItem = inv.findItem(itemId)
@@ -398,21 +398,22 @@ internal class ViewerSessionShapeAppearanceHandler(
                         )
                         continue
                     }
+                    val sanitizedPt = baseRec.pointId.coerceAtLeast(0) and 0x7F
                     val gate = attachmentRlvaGate.canAttachInventoryItem(
                         itemId = invItem.id,
                         targetId = itemId,
-                        attachmentPt = baseRec.pointId,
+                        attachmentPt = sanitizedPt,
                         add = true,
                     )
                     if (gate is AttachmentRlvaGate.Decision.Blocked) {
                         blockedSlots += TryOnBlockedSlot(
                             slotLabel = baseRec.pointLabel,
                             reason = gate.reason,
-                            pointId = baseRec.pointId,
+                            pointId = sanitizedPt,
                         )
                         continue
                     }
-                    attachmentsToRestore += (invItem to baseRec)
+                    attachmentsToRestore += (invItem to sanitizedPt)
                 }
 
                 // 2. Reconcile wearables & BoM layer order per slot, respecting RLVa outfit locks.
@@ -541,10 +542,17 @@ internal class ViewerSessionShapeAppearanceHandler(
                             }
 
                             if (attachmentsToRestore.isNotEmpty()) {
-                                val items = attachmentsToRestore.map { it.first }
-                                for ((item, baseRec) in attachmentsToRestore) {
-                                    if (baseRec.pointId > 0) {
-                                        wornAttachmentTracker.recordFallback(inv.linkTargetId(item), baseRec.pointId)
+                                val items = ArrayList<InventoryItem>(attachmentsToRestore.size)
+                                val attachmentPointByItemId = LinkedHashMap<UUID, Int>(attachmentsToRestore.size)
+                                for ((item, sanitizedPt) in attachmentsToRestore) {
+                                    items += item
+                                    val targetId = inv.linkTargetId(item)
+                                    attachmentPointByItemId[targetId] = sanitizedPt
+                                    if (item.id != targetId) {
+                                        attachmentPointByItemId[item.id] = sanitizedPt
+                                    }
+                                    if (sanitizedPt > 0) {
+                                        wornAttachmentTracker.recordFallback(targetId, sanitizedPt)
                                     }
                                 }
                                 restoredAttachmentItems += items
@@ -552,6 +560,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                                     items,
                                     inv,
                                     recordOptimisticCofAdds = true,
+                                    attachmentPointByItemId = attachmentPointByItemId,
                                 )
                             }
                         },
@@ -1355,10 +1364,14 @@ internal class ViewerSessionShapeAppearanceHandler(
 
     private fun newCopyWearablePermissions(
         nextOwnerMask: Long = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
     ): WearablePermissions = with(session) {
         WearablePermissions.forNewOwnedCopy(
             ownerId = agentId,
             nextOwnerMask = nextOwnerMask,
+            groupMask = groupMask,
+            everyoneMask = everyoneMask,
         )
     }
 
@@ -1395,7 +1408,7 @@ internal class ViewerSessionShapeAppearanceHandler(
             val assetType = if (isBodyPart) 13 else 5
             val cleanName = name.trim().take(63)
             val cleanDesc = description.trim().take(127)
-            return createInventoryItemViaUdp(
+            val outcome = createInventoryItemViaUdpWithDiagnostics(
                 circuit = c,
                 folderId = targetFolder,
                 assetType = assetType,
@@ -1406,8 +1419,10 @@ internal class ViewerSessionShapeAppearanceHandler(
                 nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
                 recordSyntheticItemId = false,
                 rejectNullItemId = true,
-            ) ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create wearable \"$cleanName\". Please try again.",
+            )
+            return outcome.item ?: throw java.io.IOException(
+                "Timed out waiting for simulator to create wearable \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
+                outcome.lastFolderFetchError,
             )
         }
     }
@@ -1465,17 +1480,27 @@ internal class ViewerSessionShapeAppearanceHandler(
         name: String,
         description: String,
         targetFolderId: UUID? = null,
-        nextOwnerMask: Long = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+        nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
     ): Triple<InventoryItem, UUID, LLWearable> {
         with(session) {
             val cleanName = name.trim().take(63)
             val cleanDesc = description.trim().take(127)
             val targetFolder = resolveWearableTargetFolderId(isBodyPart = isBodyPart, targetFolderId = targetFolderId)
+            val wearableDefaults = defaultCreationPermissions().wearables
+            val resolvedNextOwnerMask = nextOwnerMask ?: wearableDefaults.nextOwnerMask
+            val resolvedGroupMask = groupMask ?: wearableDefaults.groupMask
+            val resolvedEveryoneMask = everyoneMask ?: wearableDefaults.everyoneMask
             val prepared = wearable.copy(
                 version = LLWearable.FORMAT_VERSION,
                 name = cleanName,
                 description = cleanDesc,
-                permissions = newCopyWearablePermissions(nextOwnerMask),
+                permissions = newCopyWearablePermissions(
+                    nextOwnerMask = resolvedNextOwnerMask,
+                    groupMask = resolvedGroupMask,
+                    everyoneMask = resolvedEveryoneMask,
+                ),
                 saleInfo = WearableSaleInfo(),
                 typeCode = wearableTypeCode,
             )
@@ -1486,7 +1511,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 wearableTypeCode = wearableTypeCode,
                 name = cleanName,
                 description = cleanDesc,
-                nextOwnerMask = nextOwnerMask,
+                nextOwnerMask = resolvedNextOwnerMask,
             )
             val itemToBind = createdItem.copy(
                 parentId = createdItem.parentId.takeUnless { it == Messages.NULL_UUID } ?: targetFolder,
@@ -1495,7 +1520,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 assetType = if (isBodyPart) 13 else 5,
                 invType = 18,
                 flags = if (createdItem.flags != 0) createdItem.flags else wearableTypeCode,
-                nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
+                nextOwnerMask = resolvedNextOwnerMask and 0xFFFFFFFFL,
             )
             val expectedDirGen = assetDiskCache?.dirGeneration()
             val (confirmedAssetId, _) = uploadWearableAsset(itemToBind, payload)
@@ -2676,18 +2701,33 @@ internal class ViewerSessionShapeAppearanceHandler(
             val previous = _accountMaturity.value
             if (_state.value != ConnectionState.CONNECTED) {
                 val msg = "Connect to a grid before changing account maturity."
-                _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+                _accountMaturity.value = previous.copy(
+                    updating = false,
+                    lastError = msg,
+                    lastErrorReason = AccountMaturityError.Disconnected,
+                )
                 return@withLock Result.failure(IllegalStateException(msg))
             }
             val maxAllowed = previous.maxAllowed
             if (maxAllowed == null) {
                 val msg = "This grid does not report an account maturity limit."
-                _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+                _accountMaturity.value = previous.copy(
+                    updating = false,
+                    lastError = msg,
+                    lastErrorReason = AccountMaturityError.MissingGridLimit,
+                )
                 return@withLock Result.failure(IllegalStateException(msg))
             }
             if (target.level > maxAllowed.level) {
                 val msg = "Requested rating (${target.label}) exceeds account eligibility (${maxAllowed.label})."
-                _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+                _accountMaturity.value = previous.copy(
+                    updating = false,
+                    lastError = msg,
+                    lastErrorReason = AccountMaturityError.ExceedsEligibility(
+                        requested = target,
+                        maxAllowed = maxAllowed,
+                    ),
+                )
                 return@withLock Result.failure(IllegalArgumentException(msg))
             }
             val primaryUrl = _capabilities.value["UpdateAgentInformation"]?.takeIf { it.isNotBlank() }
@@ -2695,16 +2735,21 @@ internal class ViewerSessionShapeAppearanceHandler(
             val endpoints = listOfNotNull(primaryUrl, fallbackUrl).distinct()
             if (endpoints.isEmpty()) {
                 val msg = "This grid does not advertise maturity preference updates."
-                _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+                _accountMaturity.value = previous.copy(
+                    updating = false,
+                    lastError = msg,
+                    lastErrorReason = AccountMaturityError.UnsupportedCapabilities,
+                )
                 return@withLock Result.failure(IllegalStateException(msg))
             }
 
-            _accountMaturity.value = previous.copy(updating = true, lastError = null)
+            _accountMaturity.value = previous.copy(updating = true, lastError = null, lastErrorReason = null)
             val payload = Llsd.toXml(
                 mapOf("access_prefs" to mapOf("max" to target.code)),
             ).toByteArray(Charsets.UTF_8)
 
             var lastFailureMessage = "Failed to update account maturity."
+            var lastFailureReason: AccountMaturityError = AccountMaturityError.UpdateFailed()
             for (endpoint in endpoints) {
                 try {
                     val resp = withContext(Dispatchers.IO) {
@@ -2732,22 +2777,27 @@ internal class ViewerSessionShapeAppearanceHandler(
                             canUpdate = true,
                             updating = false,
                             lastError = null,
+                            lastErrorReason = null,
                             lastConfirmedAtMs = clock(),
                         )
                         return@withLock Result.success(confirmed)
                     }
                     lastFailureMessage = "Maturity update rejected (HTTP ${resp.status})."
+                    lastFailureReason = AccountMaturityError.HttpRejected(resp.status)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     _accountMaturity.value = previous.copy(updating = false)
                     throw e
                 } catch (e: Exception) {
-                    lastFailureMessage = e.message?.takeIf { it.isNotBlank() } ?: "Failed to update account maturity."
+                    val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
+                    lastFailureMessage = detail ?: "Failed to update account maturity."
+                    lastFailureReason = AccountMaturityError.UpdateFailed(detail = detail)
                 }
             }
 
             _accountMaturity.value = previous.copy(
                 updating = false,
                 lastError = lastFailureMessage,
+                lastErrorReason = lastFailureReason,
             )
             Result.failure(java.io.IOException(lastFailureMessage))
         }
@@ -4466,7 +4516,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                     }
                 }
             } finally {
-                val _ = pendingLayerOrderMutations.remove(mutationToken)
+                releaseWearableLayerOrderMutation(mutationToken)
             }
             return@with HypergridSuitcaseRemediationItemResult(
                 sourceItemId = oldItemId,

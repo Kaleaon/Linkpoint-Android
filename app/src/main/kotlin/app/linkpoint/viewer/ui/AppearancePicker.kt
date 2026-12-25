@@ -339,8 +339,26 @@ fun AppearanceBottomSheet(
         }
     }
 
-    val contrastWarnings = remember(draftTheme.colors, fallbackColors) {
-        CustomThemeCodec.auditCustomThemeContrast(draftTheme.colors, fallbackColors)
+    val useVoidBackground = activeLayout.useVoidBackground
+    val isLightPaletteDraft = remember(draftTheme.colors, fallbackColors, resolvedActivePalette.light) {
+        CustomThemeCodec.isLightPalette(
+            colors = draftTheme.colors,
+            fallbackColors = fallbackColors,
+            fallbackLight = resolvedActivePalette.light,
+        )
+    }
+    val contrastWarnings = remember(
+        draftTheme.colors,
+        fallbackColors,
+        useVoidBackground,
+        resolvedActivePalette.light,
+    ) {
+        CustomThemeCodec.auditCustomThemeContrast(
+            colors = draftTheme.colors,
+            fallbackColors = fallbackColors,
+            useVoidBackground = useVoidBackground,
+            fallbackLight = resolvedActivePalette.light,
+        )
     }
 
     val exportDocLauncher = rememberLauncherForActivityResult(
@@ -427,6 +445,7 @@ fun AppearanceBottomSheet(
         onDismissRequest = requestDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
@@ -606,6 +625,9 @@ fun AppearanceBottomSheet(
                                         editingTokenPreEditLiveTheme = host.customTheme.value
                                         editingToken = token
                                     },
+                                    useVoidBackground = useVoidBackground,
+                                    activeLayoutName = activeLayout.name,
+                                    isLightPalette = isLightPaletteDraft,
                                 )
                             }
                         }
@@ -1201,7 +1223,7 @@ internal fun previewCardBorder(
     PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.CRT_TERMINAL ->
-        previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.85f), width = previewLook.controlBorderWidth)
+        previewLook.borderStroke(colorScheme.primary, width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
 
@@ -1931,7 +1953,7 @@ private fun AppearanceLayoutPackSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    borderColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1970,7 +1992,7 @@ private fun AppearanceLayoutPackSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    borderColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -3079,23 +3101,23 @@ internal fun LayoutWireframePreview(
 
             NavChrome.SKEUOMORPH -> {
                 // Tactile rounded top header + rounded content surface + filled segmented bottom dock
-                drawRoundRect(
-                    color = muted.copy(alpha = 0.7f),
-                    topLeft = Offset(3f, 2.5f),
-                    size = Size(w - 6f, 5f),
-                    cornerRadius = CornerRadius(4f, 4f),
+                val skeuoChromeBars = listOf(
+                    Triple(muted.copy(alpha = 0.7f), Offset(3f, 2.5f), Size(w - 6f, 5f)),
+                    Triple(muted.copy(alpha = 0.55f), Offset(3f, h - 7.5f), Size(w - 6f, 5.5f)),
                 )
+                for ((barColor, topLeft, barSize) in skeuoChromeBars) {
+                    drawRoundRect(
+                        color = barColor,
+                        topLeft = topLeft,
+                        size = barSize,
+                        cornerRadius = CornerRadius(4f, 4f),
+                    )
+                }
                 drawRoundRect(
                     color = surface,
                     topLeft = Offset(3f, 9.5f),
                     size = Size(w - 6f, (h - 19f).coerceAtLeast(0f)),
                     cornerRadius = CornerRadius(5f, 5f),
-                )
-                drawRoundRect(
-                    color = muted.copy(alpha = 0.55f),
-                    topLeft = Offset(3f, h - 7.5f),
-                    size = Size(w - 6f, 5.5f),
-                    cornerRadius = CornerRadius(4f, 4f),
                 )
                 val segGap = 1.5f
                 val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)

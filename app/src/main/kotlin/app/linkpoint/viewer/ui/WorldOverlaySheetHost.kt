@@ -41,11 +41,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
@@ -203,6 +204,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             trailingDrawerClearanceDp = trailingDrawerClearance,
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
+                            resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.snappedPosition,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
                             onCommitPosition = { id, pos ->
                                 host.setHud2dClusterPosition(
@@ -251,6 +253,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             trailingDrawerClearanceDp = trailingDrawerClearance,
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
+                            resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.snappedPosition,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
                             onCommitPosition = { id, pos ->
                                 host.setHud2dClusterPosition(
@@ -445,6 +448,96 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
                     )
                 }
+                val inspectedPin = inspectedSpatialPinId?.let { id ->
+                    activeRegionSpatialPins.firstOrNull { it.id == id }
+                }
+                if (inspectedPin != null) {
+                    val clipboard = LocalClipboard.current
+                    val slurlCopiedMsg = stringResource(R.string.spatial_pin_slurl_copied)
+                    val packCopiedMsg = stringResource(R.string.spatial_pin_pack_copied)
+                    val sharePinTitle = stringResource(R.string.spatial_pin_share_pin)
+                    val exportPackTitle = stringResource(R.string.spatial_pin_export_pack)
+                    SpatialPinDetailSheet(
+                        pin = inspectedPin,
+                        regionPinCount = activeRegionSpatialPins.size,
+                        onSetWaypoint = { pin ->
+                            inspectedSpatialPinId = null
+                            val _ = host.startWalkToWaypoint(pin.x, pin.y, pin.z, label = pin.title)
+                            val snackbar = worldSnackbarHost
+                            if (snackbar != null) {
+                                val msg = ctx.getString(R.string.spatial_pin_waypoint_set, pin.title)
+                                scope.launch { val _ = snackbar.showSnackbar(msg) }
+                            }
+                        },
+                        onSharePin = { pin ->
+                            val slurl = SlurlParser.buildSpatialPinSlurl(pin)
+                            if (slurl.isNotBlank()) {
+                                scope.launch {
+                                    copySpatialPinSlurlToClipboard(clipboard, sharePinTitle, slurl)
+                                    val snackbar = worldSnackbarHost
+                                    if (snackbar != null) {
+                                        val _ = snackbar.showSnackbar(slurlCopiedMsg)
+                                    }
+                                }
+                                shareSpatialPinSlurl(ctx, slurl, sharePinTitle)
+                            }
+                        },
+                        onExportRegionPack = {
+                            val packSlurl = SlurlParser.buildSpatialPinPackSlurl(
+                                regionName = inspectedPin.regionName,
+                                pins = activeRegionSpatialPins,
+                                packTitle = inspectedPin.regionName,
+                            )
+                            if (packSlurl != null) {
+                                scope.launch {
+                                    copySpatialPinSlurlToClipboard(clipboard, exportPackTitle, packSlurl)
+                                    val snackbar = worldSnackbarHost
+                                    if (snackbar != null) {
+                                        val _ = snackbar.showSnackbar(packCopiedMsg)
+                                    }
+                                }
+                                shareSpatialPinSlurl(ctx, packSlurl, exportPackTitle)
+                            }
+                        },
+                        onEdit = { pin ->
+                            inspectedSpatialPinId = null
+                            editorSpatialPinDraft = SpatialPinEditorDraft(
+                                existingPin = pin,
+                                regionName = pin.regionName,
+                                x = pin.x,
+                                y = pin.y,
+                                z = pin.z,
+                                gridKey = pin.gridScope,
+                            )
+                        },
+                        onDelete = { pin ->
+                            inspectedSpatialPinId = null
+                            val accountScope = host.activeSpatialPinAccountScope()
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val _ = host.spatialPinStore.deletePin(accountScope, pin.id)
+                            }
+                        },
+                        onDismiss = { inspectedSpatialPinId = null },
+                    )
+                }
+                editorSpatialPinDraft?.let { draft ->
+                    SpatialPinEditorSheet(
+                        existingPin = draft.existingPin,
+                        regionName = draft.regionName,
+                        x = draft.x,
+                        y = draft.y,
+                        z = draft.z,
+                        gridKey = draft.gridKey,
+                        onSave = { saved ->
+                            editorSpatialPinDraft = null
+                            val accountScope = host.activeSpatialPinAccountScope()
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val _ = host.spatialPinStore.upsertPin(accountScope, saved)
+                            }
+                        },
+                        onDismiss = { editorSpatialPinDraft = null },
+                    )
+                }
                 quickBuyTarget?.let { rawBuyHit ->
                     val objectProperties by host.session.objectProperties.collectAsStateWithLifecycle()
                     val rawBuyTargetId = rawBuyHit.fullId ?: rawBuyHit.obj.fullId
@@ -494,8 +587,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
 
-            // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets),
-            // with the opt-in draggable 2-line live captions overlay stacked directly above it.
+            // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets).
+            // Voice live captions are hosted in their own unified VOICE_CAPTIONS 2D HUD cluster slot.
             val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
             val liveVoiceState by host.session.voice.state.collectAsStateWithLifecycle()
             val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlay(
@@ -511,9 +604,67 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             val showChatBarContent = chatBarVisible &&
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
-            val showBottomChatColumn = showChatBarContent || showLiveCaptionsOverlay
-            if (showBottomChatColumn || (!zenMode && hud2dEditLayoutMode)) {
-                val captionInterItemSpacing = LocalLinkpointLook.current.densityTokens.listSpacing / 2
+            if (showLiveCaptionsOverlay) {
+                DisposableEffect(Unit) {
+                    onDispose {
+                        liveCaptionHeightPxState.intValue = 0
+                        liveCaptionOffsetPxState.intValue = 0
+                    }
+                }
+                val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
+                val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
+                val positionedSpeakerIds = remember(
+                    projectedLabelsForCaptions,
+                    radarBlipsForCaptions,
+                    effectiveShowVoiceCaptionBubbles,
+                    effectiveShowEdgeVoiceCaptionPills,
+                ) {
+                    if (!effectiveShowVoiceCaptionBubbles && !effectiveShowEdgeVoiceCaptionPills) {
+                        emptySet()
+                    } else {
+                        val ids = LinkedHashSet<UUID>()
+                        if (effectiveShowVoiceCaptionBubbles) {
+                            for (label in projectedLabelsForCaptions) {
+                                if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
+                                    val id = label.avatarFullId ?: continue
+                                    val _ = ids.add(id)
+                                }
+                            }
+                        }
+                        if (effectiveShowEdgeVoiceCaptionPills) {
+                            for (blip in radarBlipsForCaptions) {
+                                if (blip.kind == SoundRadarBlipKind.VOICE && !blip.captionText.isNullOrBlank()) {
+                                    val id = blip.sourceId ?: continue
+                                    val _ = ids.add(id)
+                                }
+                            }
+                        }
+                        ids
+                    }
+                }
+                WorldHud2dClusterSlot(
+                    boxScope = boxScope,
+                    metrics = metrics,
+                    clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                    defaultAlignment = Alignment.BottomCenter,
+                    defaultModeModifier = Modifier.padding(
+                        start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                        end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                        bottom = chatBarMinHeight + 12.dp + extraHudPadBottom,
+                    ),
+                ) {
+                    VoiceLiveCaptionOverlay(
+                        host = host,
+                        scale = hudOverlayLayout.voiceCaptionsScale,
+                        positionedSpeakerIds = positionedSpeakerIds,
+                        onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
+                        recessed = hudEditLayoutMode,
+                        modifier = Modifier
+                            .onSizeChanged { liveCaptionHeightPxState.intValue = it.height },
+                    )
+                }
+            }
+            if (showChatBarContent || (!zenMode && hud2dEditLayoutMode)) {
                 HingeSafeOverlayFrame(
                     verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
                     paneContentAlignment = Alignment.BottomCenter,
@@ -572,6 +723,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         } else {
                             resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds
                         },
+                        resolvedSnappedPositionOverride = if (overlayMetrics.isConstrained) {
+                            null
+                        } else {
+                            resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.snappedPosition
+                        },
                         suspendCustomPositions = isOneHandedActive || overlayMetrics.isConstrained,
                         onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
                         onCommitPosition = { id, pos ->
@@ -589,129 +745,57 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         },
                         onDragGuideChange = { active2dDragGuide = it },
                     ) {
-                        if (showBottomChatColumn) {
+                        if (showChatBarContent) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(captionInterItemSpacing),
                                 modifier = Modifier.widthIn(max = effectiveChatBarMaxWidth),
                             ) {
-                                if (showLiveCaptionsOverlay) {
-                                    DisposableEffect(Unit) {
-                                        onDispose {
-                                            liveCaptionHeightPxState.intValue = 0
-                                            liveCaptionOffsetPxState.intValue = 0
-                                        }
-                                    }
-                                    val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
-                                    val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
-                                    val positionedSpeakerIds = remember(
-                                        projectedLabelsForCaptions,
-                                        radarBlipsForCaptions,
-                                        effectiveShowVoiceCaptionBubbles,
-                                        effectiveShowEdgeVoiceCaptionPills,
-                                    ) {
-                                        if (!effectiveShowVoiceCaptionBubbles && !effectiveShowEdgeVoiceCaptionPills) {
-                                            emptySet()
-                                        } else {
-                                            val ids = LinkedHashSet<UUID>()
-                                            if (effectiveShowVoiceCaptionBubbles) {
-                                                for (label in projectedLabelsForCaptions) {
-                                                    if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
-                                                        val id = label.avatarFullId ?: continue
-                                                        val _ = ids.add(id)
-                                                    }
-                                                }
-                                            }
-                                            if (effectiveShowEdgeVoiceCaptionPills) {
-                                                for (blip in radarBlipsForCaptions) {
-                                                    if (blip.kind == SoundRadarBlipKind.VOICE && !blip.captionText.isNullOrBlank()) {
-                                                        val id = blip.sourceId ?: continue
-                                                        val _ = ids.add(id)
-                                                    }
-                                                }
-                                            }
-                                            ids
-                                        }
-                                    }
-                                    val captionHeightDp = if (liveCaptionHeightPxState.intValue > 0) {
-                                        with(density) { liveCaptionHeightPxState.intValue.toDp() }
-                                    } else {
-                                        VOICE_CAPTION_FALLBACK_HEIGHT_DP.dp
-                                    }
-                                    val bottomChatBarHeightDp = if (showChatBarContent) {
-                                        maxOf(with(density) { chatInputBarHeightPxState.intValue.toDp() }, chatBarMinHeight)
-                                    } else {
-                                        0.dp
-                                    }
-                                    val isTabletopChatPane = overlayMetrics.isConstrained &&
-                                        overlayMetrics.postureKind == DevicePostureKind.TABLETOP
-                                    val captionVerticalBounds = computeVoiceCaptionVerticalBounds(
-                                        viewportHeightDp = effectiveChatViewportHeightDp,
-                                        topChromeClearanceDp = if (isTabletopChatPane) 8.dp else hudTopClearance,
-                                        topBannerHeightDp = if (isTabletopChatPane) 0.dp else activeTopBannerHeightDp,
-                                        bottomChatBarHeightDp = bottomChatBarHeightDp,
-                                        captionHeightDp = captionHeightDp,
-                                        bottomPaddingDp = 6.dp + extraHudPadBottom,
-                                        interItemSpacingDp = captionInterItemSpacing,
-                                    )
-                                    VoiceLiveCaptionOverlay(
-                                        host = host,
-                                        positionedSpeakerIds = positionedSpeakerIds,
-                                        verticalBounds = captionVerticalBounds,
-                                        onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
-                                        modifier = Modifier
-                                            .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
-                                            .alpha(if (hudEditLayoutMode) 0.45f else 1f),
-                                    )
+                                DisposableEffect(Unit) {
+                                    onDispose { chatInputBarHeightPxState.intValue = 0 }
                                 }
-                                if (showChatBarContent) {
-                                    DisposableEffect(Unit) {
-                                        onDispose { chatInputBarHeightPxState.intValue = 0 }
-                                    }
-                                    WorldChatBar(
-                                        host = host,
-                                        focusRequester = worldChatFocusRequester,
-                                        onOpenFullChat = onFocusChat,
-                                        onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
-                                        onDismissed = {
-                                            if (shouldRestoreViewportFocusAfterChatDismissal(
-                                                    isActive = isActive,
-                                                    anyOverlayOpen = anyOverlayOpen,
-                                                    textInputFocused = host.worldInput.textInputFocused,
-                                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
-                                                    composeHudFocused = composeHudFocused,
-                                                )
-                                            ) {
-                                                requestViewportFocus(clearComposeFocus = true)
-                                            }
-                                        },
-                                        compactLayout = isCompactChatBar,
-                                        barMinHeight = chatBarMinHeight,
-                                        feedExpanded = chatMiniFeedExpanded,
-                                        onFeedExpandedChange = { expanded ->
-                                            applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
-                                        },
-                                        onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
-                                        onOpenCommandPaletteVoice = {
-                                            selectedPick = null
-                                            camControlsExpanded = false
-                                            commandPaletteStartVoice = true
-                                            activeTool = ActiveWorldTool.COMMAND_PALETTE
-                                        },
-                                        modifier = Modifier
-                                            .then(
-                                                if (chatMiniFeedExpanded) {
-                                                    Modifier.predictiveBackSheetPreview(
-                                                        progress = worldBackPreviewState.progress,
-                                                        reducedMotion = worldReducedMotion,
-                                                    )
-                                                } else {
-                                                    Modifier
-                                                },
+                                WorldChatBar(
+                                    host = host,
+                                    focusRequester = worldChatFocusRequester,
+                                    onOpenFullChat = onFocusChat,
+                                    onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
+                                    onDismissed = {
+                                        if (shouldRestoreViewportFocusAfterChatDismissal(
+                                                isActive = isActive,
+                                                anyOverlayOpen = anyOverlayOpen,
+                                                textInputFocused = host.worldInput.textInputFocused,
+                                                isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                                composeHudFocused = composeHudFocused,
                                             )
-                                            .alpha(if (hudEditLayoutMode) 0.45f else 1f),
-                                    )
-                                }
+                                        ) {
+                                            requestViewportFocus(clearComposeFocus = true)
+                                        }
+                                    },
+                                    compactLayout = isCompactChatBar,
+                                    barMinHeight = chatBarMinHeight,
+                                    feedExpanded = chatMiniFeedExpanded,
+                                    onFeedExpandedChange = { expanded ->
+                                        applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
+                                    },
+                                    onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
+                                    onOpenCommandPaletteVoice = {
+                                        selectedPick = null
+                                        camControlsExpanded = false
+                                        commandPaletteStartVoice = true
+                                        activeTool = ActiveWorldTool.COMMAND_PALETTE
+                                    },
+                                    recessed = hudEditLayoutMode,
+                                    modifier = Modifier
+                                        .then(
+                                            if (chatMiniFeedExpanded) {
+                                                Modifier.predictiveBackSheetPreview(
+                                                    progress = worldBackPreviewState.progress,
+                                                    reducedMotion = worldReducedMotion,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                )
                             }
                         } else {
                             Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.CHAT_BAR)
@@ -1397,7 +1481,7 @@ internal fun WorldDockedViewportHostFrame(
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(bottom = 4.dp),
+                            modifier = Modifier.padding(bottom = LocalLinkpointDensity.current.microSpacing),
                         ) {
                             for (detent in DockedViewportDetent.entries) {
                                 Box(
@@ -1676,6 +1760,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         activeTool = ActiveWorldTool.NONE
                                         onOpenWorldMap()
                                     },
+                                    onDropSpatialPin = {
+                                        val pos = host.session.agentPosition.value
+                                        openDropSpatialPinAt(pos?.x ?: 128f, pos?.y ?: 128f, pos?.z ?: 25f)
+                                    },
                                     onToggleMiniMap = {
                                         val enable = !miniMapState.visible
                                         host.setMiniMapVisible(enable)
@@ -1928,6 +2016,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 internal fun shouldShowLiveCaptionsOverlay(
     supported: Boolean,
     enabled: Boolean,
@@ -1942,7 +2031,6 @@ internal fun shouldShowLiveCaptionsOverlay(
     (voiceConnected || hasTranscript) &&
     !zenMode &&
     !camControlsExpanded &&
-    !hud2dEditLayoutMode &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
 
 internal fun openHudLayoutSettingsFromWornHudSheet(

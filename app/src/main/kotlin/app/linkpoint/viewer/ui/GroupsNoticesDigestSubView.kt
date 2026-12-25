@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -209,8 +210,9 @@ internal fun GroupsNoticesDigestSubView(
                         modifier = Modifier.testTag("groups_digest_title"),
                     )
                     val statusText = when {
-                        refreshState.isRefreshing -> stringResource(
-                            R.string.group_notices_digest_refresh_progress,
+                        refreshState.isRefreshing -> pluralStringResource(
+                            R.plurals.group_notices_digest_refresh_progress,
+                            refreshState.totalGroups,
                             refreshState.completedGroups,
                             refreshState.totalGroups,
                         )
@@ -502,7 +504,7 @@ internal fun GroupsNoticesDigestSubView(
                         shape = MaterialTheme.shapes.small,
                         containerColor = cs.surfaceContainerLow,
                         borderColor = if (isExpanded) {
-                            cs.primary.copy(alpha = 0.65f)
+                            cs.primary
                         } else {
                             cs.outlineVariant
                         },
@@ -551,7 +553,7 @@ internal fun GroupsNoticesDigestSubView(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 ) {
                                     Text(
                                         text = LocaleFormatters.isolateBidi(item.groupName.ifBlank { "—" }),

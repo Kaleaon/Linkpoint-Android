@@ -53,6 +53,7 @@ open class FakeWorldRenderEngine(
     override var drawDistanceMeters: Float = 128f
     override var maxDrawnObjects: Int = 500
     override var lodFactor: Float = 1f
+    override var avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
     override var dynamicResolutionEnabled: Boolean = true
     override var batterySaverEnabled: Boolean = false
     override var pictureInPictureMode: Boolean = false
@@ -96,6 +97,8 @@ open class FakeWorldRenderEngine(
     override var showVoiceCaptionBubbles: Boolean = false
     override var allowVoiceCaptionBubbles: Boolean = true
     override var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput> = emptyMap()
+    override var showSpatialPinLabels: Boolean = true
+    override var spatialPins: List<app.linkpoint.core.scene.SpatialPin> = emptyList()
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> = MutableStateFlow(emptyList())
     override val stats: WorldStats = WorldStats()
     override val wornHuds: List<HudOption> = emptyList()

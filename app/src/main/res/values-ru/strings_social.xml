@@ -201,10 +201,8 @@
     <string name="chat_im_compose_action_pending_cd">Отправка запроса в друзья %1$s</string>
     <string name="chat_im_compose_clear_search_cd">Очистить поиск жителей</string>
     <string name="chat_im_compose_disconnected_add_friend">Подключитесь к сетке, чтобы отправить запрос в друзья.</string>
-    <string name="chat_im_compose_empty">Подходящие жители не найдены. Попробуйте другое имя или вставьте UUID жителя.</string>
     <string name="chat_im_compose_empty_friends">Пока нет друзей. Перейдите на вкладку «Поиск» или «Рядом», чтобы написать жителю.</string>
     <string name="chat_im_compose_empty_friends_filtered">Подходящие друзья не найдены.</string>
-    <string name="chat_im_compose_empty_initial">Пока нет друзей или жителей рядом. Введите имя для поиска в каталоге или вставьте UUID жителя.</string>
     <string name="chat_im_compose_empty_nearby">Сейчас рядом никого нет.</string>
     <string name="chat_im_compose_empty_nearby_filtered">Подходящие жители рядом не найдены.</string>
     <string name="chat_im_compose_empty_search_no_results">Подходящие жители в каталоге сетки не найдены.</string>
@@ -215,7 +213,6 @@
     <string name="chat_im_compose_meta_friend_online">Друг · В сети</string>
     <string name="chat_im_compose_meta_nearby_resident">Житель рядом</string>
     <string name="chat_im_compose_search_people_placeholder">Имя жителя (мин. 2 символа)</string>
-    <string name="chat_im_compose_search_placeholder">Поиск друзей, рядом, в каталоге или по UUID</string>
     <string name="chat_im_compose_searching">Поиск в каталоге сетки…</string>
     <string name="chat_im_compose_subtitle">Выберите друга, жителя рядом или найдите в каталоге сетки</string>
     <string name="chat_im_compose_tab_friends">ДРУЗЬЯ</string>
@@ -334,11 +331,21 @@
     <string name="group_notice_no_subject">(Без темы)</string>
     <string name="group_notices_digest_banner_action">Открыть объявления</string>
     <string name="group_notices_digest_banner_empty">Просматривайте архивные объявления и групповые подарки из всех групп, в которых вы состоите.</string>
-    <string name="group_notices_digest_banner_summary">%1$d объявл. · %2$d непрочит. · %3$d с вложениями</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d объявление · %2$d непрочит. · %3$d с вложениями</item>
+        <item quantity="few">%1$d объявления · %2$d непрочит. · %3$d с вложениями</item>
+        <item quantity="many">%1$d объявлений · %2$d непрочит. · %3$d с вложениями</item>
+        <item quantity="other">%1$d объявлений · %2$d непрочит. · %3$d с вложениями</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">Сводка объявлений групп</string>
     <string name="group_notices_digest_cached_status">Показаны кешированные объявления</string>
     <string name="group_notices_digest_empty">Объявлений групп пока нет. Нажмите «Обновить», чтобы загрузить недавние объявления из ваших групп.</string>
-    <string name="group_notices_digest_refresh_progress">Обновление %1$d из %2$d групп…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Обновление %1$d из %2$d группы…</item>
+        <item quantity="few">Обновление %1$d из %2$d групп…</item>
+        <item quantity="many">Обновление %1$d из %2$d групп…</item>
+        <item quantity="other">Обновление %1$d из %2$d групп…</item>
+    </plurals>
     <string name="group_notices_digest_title">Все объявления групп (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Непрочитано</string>
     <string name="group_notices_digest_updated_at">Обновлено %1$s</string>
@@ -1824,10 +1831,8 @@
     <string name="social_voice_captions_copied">Стенограмма скопирована</string>
     <string name="social_voice_captions_copy_action">Копировать стенограмму</string>
     <string name="social_voice_captions_copy_cd">Копировать голосовую стенограмму</string>
-    <string name="social_voice_captions_cycle_position_cd">Переключить положение живых субтитров</string>
     <string name="social_voice_captions_display_bilingual">Двуязычный</string>
     <string name="social_voice_captions_display_translated_only">Только перевод</string>
-    <string name="social_voice_captions_drag_cd">Перетащить окно живых субтитров</string>
     <string name="social_voice_captions_error_audio_interrupted">Аудиопоток голосовых субтитров прерван.</string>
     <string name="social_voice_captions_error_language_unavailable">Языковой пакет распознавания речи на устройстве недоступен.</string>
     <string name="social_voice_captions_error_recognizer_busy">Распознавание речи на устройстве занято.</string>

@@ -339,7 +339,7 @@ class WorldChatBarTest {
     fun followSlashCommandWhileSeatedReturnsErrorWithoutClearingInputAndSucceedsAfterStanding() = runBlocking {
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val grid = MockGrid()
+        val grid = MockGrid().start()
         val session = ViewerSession(
             http = http,
             scope = scope,
@@ -1531,7 +1531,14 @@ class WorldChatBarTest {
                         allowSurfaceTreatment = config.applySurfaceTreatment,
                     )
                     assertFalse(policy.useShaderBackdrop)
-                    assertEquals(aquaLook.panelSurface, policy.surfaceColor)
+                    assertEquals(
+                        if (glassEnabled) {
+                            aquaLook.panelSurface
+                        } else {
+                            aquaLook.panelSurface.copy(alpha = 1f)
+                        },
+                        policy.surfaceColor,
+                    )
                     assertEquals(expectedBorder, policy.surfaceBorder)
                     assertTrue(policy.shadowElevation > 0.dp)
                     assertEquals(style.shadowElevation, policy.shadowElevation)
@@ -2447,13 +2454,12 @@ class WorldChatBarTest {
         assertEquals(6, pub.spec.sides)
         assertEquals(3, pub.spec.modifier)
 
-        val defaultRoll = parseViewerSlashCommand("/roll")
-        assertTrue(defaultRoll is SlashCommandAction.RollDice)
-        val def = defaultRoll as SlashCommandAction.RollDice
-        assertFalse(def.isPrivate)
-        assertEquals(1, def.spec.count)
-        assertEquals(20, def.spec.sides)
-        assertEquals(0, def.spec.modifier)
+        // Bare /roll has no dice expression: parse rejects it and validation reports usage.
+        assertNull(parseViewerSlashCommand("/roll"))
+        assertEquals(
+            "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)",
+            validateSlashCommandError("/roll"),
+        )
 
         val privateRoll = parseViewerSlashCommand("/roll private 1d20-2")
         assertTrue(privateRoll is SlashCommandAction.RollDice)
@@ -2464,9 +2470,10 @@ class WorldChatBarTest {
         assertEquals(-2, priv.spec.modifier)
 
         val malformed = parseViewerSlashCommand("/roll notadice")
+        assertNull(malformed)
         assertEquals(
-            SlashCommandAction.Error("Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)"),
-            malformed,
+            "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)",
+            validateSlashCommandError("/roll notadice"),
         )
     }
 }

@@ -357,6 +357,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             self.assertFalse(rel.startswith("wear/"), msg=f"unexpected wear file: {rel}")
             self.assertFalse(rel.startswith("app/src/benchmark/"), msg=f"unexpected benchmark file: {rel}")
             self.assertFalse(rel.startswith("app/src/main/design-tokens/"), msg=f"unexpected design-tokens file: {rel}")
+            self.assertFalse(rel.startswith("build-logic/src/test/"), msg=f"unexpected build-logic test file: {rel}")
             self.assertNotIn("/src/test/", rel)
             self.assertNotIn("/src/androidTest/", rel)
             self.assertNotIn("/src/benchmark/", rel)
@@ -374,6 +375,15 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertTrue(
             any(rel.startswith("materials/") and rel.endswith(".mat") for rel in result.import_build_files),
             msg="import-build export must include materials/*.mat shader sources",
+        )
+        self.assertIn(
+            "build-logic/build.gradle.kts",
+            result.import_build_files,
+            msg="import-build export must retain build-logic/build.gradle.kts",
+        )
+        self.assertTrue(
+            any(rel.startswith("build-logic/src/main/") for rel in result.import_build_files),
+            msg="import-build export must retain build-logic/src/main/ plugin sources",
         )
         self.assertIn(
             "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpProtocol.kt",
@@ -439,6 +449,10 @@ class ExportSyncBranchesTest(unittest.TestCase):
             msg="tests-only export must retain app/src/main/design-tokens/ files",
         )
         self.assertTrue(
+            any(rel.startswith("build-logic/src/test/") for rel in result.tests_only_files),
+            msg="tests-only export must retain build-logic/src/test/ files",
+        )
+        self.assertTrue(
             any(rel.startswith("viewer-data/src/benchmarkTest/") for rel in result.tests_only_files),
             msg="tests-only export must retain viewer-data/src/benchmarkTest/ files",
         )
@@ -467,6 +481,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["tests_only_file_count"], result.tests_only_count)
         self.assertIn("app/src/benchmark/", manifest["included_prefixes"])
         self.assertIn("app/src/main/design-tokens/", manifest["included_prefixes"])
+        self.assertIn("build-logic/src/test/", manifest["included_prefixes"])
         self.assertIn("macrobenchmark/", manifest["included_prefixes"])
         self.assertIn("world/src/testFixtures/", manifest["included_prefixes"])
         self.assertIn("viewer-data/src/benchmarkTest/", manifest["included_prefixes"])
@@ -2010,9 +2025,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 11)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 12)
 
-        # Verify against the real repository: all 11 exact baseline/allowlist files and all
+        # Verify against the real repository: all 12 exact baseline/allowlist files and all
         # raw_material_icons_allowlist shards export into tests-only, while orphaned
         # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result
@@ -2095,6 +2110,11 @@ class ExportSyncBranchesTest(unittest.TestCase):
                     )
 
         return orphans
+
+    def test_tests_only_dir_prefixes_have_no_duplicates(self) -> None:
+        prefixes = export_sync_branches.TESTS_ONLY_DIR_PREFIXES
+        duplicates = sorted({p for p in prefixes if prefixes.count(p) > 1})
+        self.assertEqual(duplicates, [], msg=f"duplicate TESTS_ONLY_DIR_PREFIXES entries: {duplicates}")
 
     def test_tests_only_exports_have_no_orphaned_module_or_ci_test_suites(self) -> None:
         result = self._repo_export_result

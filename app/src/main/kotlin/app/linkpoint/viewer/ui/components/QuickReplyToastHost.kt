@@ -280,7 +280,7 @@ private fun QuickReplyToastCard(
     val coroutineScope = rememberCoroutineScope()
 
     ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {

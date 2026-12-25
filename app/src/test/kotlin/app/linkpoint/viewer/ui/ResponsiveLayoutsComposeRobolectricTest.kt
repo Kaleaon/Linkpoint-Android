@@ -21,6 +21,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,6 +56,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -249,7 +252,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsInventoryScreenTo520dpOn1024dpViewport() {
+    fun pressMeasureInventoryDualPaneExemptFrom520dpOn1024dpViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -257,7 +260,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        assertNodeWidthAtMost("inventory_screen_content", 520f)
+        // Inventory is a dual-pane surface: it deliberately opts out of the Press
+        // 520dp reading measure (respectLookMeasure = false) and caps at 840dp.
+        assertNodeWidthAtMost("inventory_screen_content", 840f)
     }
 
     @Test
@@ -569,7 +574,21 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w720dp-h900dp-port")
-    fun appearancePickerRendersAs720dpTrailingSheetAt720dp() {
+    fun appearancePickerRendersAsCenteredModalAt720dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
+        assertNodeWidthAtMost("adaptive_centered_modal", 612f)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun appearancePickerRendersAsTrailingSheetWithClearanceAt840dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -578,7 +597,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
-        assertNodeWidthAtMost("adaptive_trailing_side_sheet", 720f)
+        assertNodeWidthAtMost("adaptive_trailing_side_sheet", 630f)
     }
 
     @Test
@@ -631,7 +650,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun worldMapLegendRendersAs360dpCenteredModalAt1024dp() {
+    fun worldMapLegendRendersAs360dpTrailingSideSheetAt1024dp() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldMapLegendSheet(
@@ -643,8 +662,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
-        assertNodeWidthAtMost("adaptive_centered_modal", 360f)
+        // WORLD_HUD_DRAWER archetype: trailing side sheet (max 360dp) at >=1024dp.
+        val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
+        assertNodeWidthAtMost("adaptive_trailing_side_sheet", 360f)
     }
 
     @Test
@@ -2784,17 +2804,17 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w720dp-h900dp-port")
-    fun loginScreenTransitionsLiveAcrossFlatBookTabletopAndBackToFlatAt720dp() {
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun loginScreenTransitionsLiveAcrossFlatBookTabletopAndBackToFlatAt840dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
-            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            hingeBoundsPx = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 900),
             isSeparating = true,
         )
         val tabletopPosture = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
-            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 840, bottom = 460),
             isSeparating = true,
         )
         var activePosture by mutableStateOf(WindowPostureState.FLAT)
@@ -2808,16 +2828,17 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // 1. 720dp FLAT: wide horizontal split with readable side-by-side panes
+        // 1. 840dp FLAT: wide horizontal split with readable side-by-side panes
+        // (720dp is below the 840dp wide-split threshold; see WindowPostureTest).
         val _ = composeRule.onNodeWithTag("login_wide_content").assertExists()
         assertTrue(
-            "Expected compact sign-in tab to be absent at 720dp flat wide split",
+            "Expected compact sign-in tab to be absent at 840dp flat wide split",
             composeRule.onAllNodesWithTag("login_pane_signin").fetchSemanticsNodes().isEmpty(),
         )
         val flatForm = composeRule.onNodeWithTag("login_form_card").getBoundsInRoot()
         val flatSplash = composeRule.onNodeWithTag("grid_splash_panel").getBoundsInRoot()
         assertTrue(
-            "Expected readable 720dp FLAT panes (form=${flatForm.width}, splash=${flatSplash.width})",
+            "Expected readable 840dp FLAT panes (form=${flatForm.width}, splash=${flatSplash.width})",
             flatForm.width.value >= 240f &&
                 flatSplash.width.value >= 240f &&
                 flatForm.right.value <= flatSplash.left.value + 1f,
@@ -2841,7 +2862,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(tabletopSplash.bottom.value <= tabletopHinge.top.value + 1f)
         assertTrue(tabletopForm.top.value >= tabletopHinge.bottom.value - 1f)
 
-        // 4. Unfold back to 720dp FLAT
+        // 4. Unfold back to 840dp FLAT
         composeRule.runOnUiThread { activePosture = WindowPostureState.FLAT }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("login_wide_content").assertExists()
@@ -3000,7 +3021,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             initialTopBarColors.contains(unscrolledColor),
         )
 
-        val _ = composeRule.onNodeWithTag("m3_scroll_list").performTouchInput { swipeUp() }
+        val _ = composeRule.onNodeWithTag("m3_scroll_list").performScrollToIndex(20)
         composeRule.waitForIdle()
 
         val scrolledTopBarColors = extractModifierBackgroundColors(
@@ -3038,7 +3059,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val m3Layout = LayoutPacks.byKey("m3_expressive")
         var paletteKey by mutableStateOf("bauhaus")
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var observedBarContainer = Color.Unspecified
         var observedSelectedLabel = Color.Unspecified
 
@@ -3393,7 +3414,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             foldState = FoldingFeature.State.HALF_OPENED,
         )
         assertEquals("Expected all 21 layout packs", 21, LayoutPacks.ALL.size)
-        var activePackIndex by mutableStateOf(0)
+        var activePackIndex by mutableIntStateOf(0)
         var observedOriginX = -1f
 
         composeRule.mainClock.autoAdvance = false
@@ -3498,7 +3519,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     fun bookPosture840dpRendersWideNavRailSubtractsContainerOriginAndHonorsMinPaneWidth() {
-        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
+        RuntimeEnvironment.setQualifiers("w840dp-h1200dp-port")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var observedIsWide = false
         var observedOriginX = -1f
@@ -3848,7 +3869,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     private fun assertPortraitTabletShellAndWorldSplitCockpit() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var fontScaleOverride by mutableStateOf(1.0f)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
         var showSplitCockpitPreview by mutableStateOf(false)
         var observedWindowClass: LinkpointWindowClass? = null
 
@@ -3979,8 +4000,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
             parentId = objectsFolderId,
             name = "Desk Lamp",
             assetId = UUID.randomUUID(),
-            assetType = 7, // Notecard (unsupported for Wear/Rez so we also exercise error surfacing)
-            invType = 7,
+            assetType = 6, // Object (wearable/attachable + rezzable so Wear/Rez are enabled and surface outcomes)
+            invType = 6,
             flags = 0,
             description = "Test item",
             creatorId = UUID.randomUUID(),
@@ -4043,18 +4064,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 }
             }
 
-            // Select editable item and verify Wear/Rez surface feedback in the coordinator banner
+            // Select editable object; Trash requires confirmation dialog and does not delete before confirm
             composeRule.runOnUiThread { selectionState.selectInventoryItem(editableItem) }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inventory_action_wear").performClick()
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
-
-            val _ = composeRule.onNodeWithTag("detail_inventory_action_rez").performClick()
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
-
-            // Trash requires confirmation dialog and does not delete before confirm
             val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").assertIsDisplayed()
@@ -4078,31 +4090,31 @@ class ResponsiveLayoutsComposeRobolectricTest {
             assertEquals(objectsFolderId, app.host.session.inventory.value.findItem(editableItemId)?.parentId)
             assertEquals(editableItemId, selectionState.selectedInventoryItemId)
 
-            // Failing trash keeps item selected and displays error banner
+            // Verify Wear/Rez surface feedback in the coordinator banner
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_wear").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_rez").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+
+            // Missing Trash folder disables Trash action via shared capability guards
             setSessionFlow(
                 app.host.session,
                 "_inventory",
                 baseInventory.copy(folders = baseInventory.folders - trashFolderId),
             )
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").performClick()
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").performClick()
-            composeRule.waitForIdle()
-            assertEquals(editableItemId, selectionState.selectedInventoryItemId)
-            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").assertIsNotEnabled()
 
-            // Failing rename on read-only Library item keeps rename input open with draft intact and shows error
+            // Read-only Library notecard disables Wear, Rez, Rename, and Trash via shared capability guards
             composeRule.runOnUiThread { selectionState.selectInventoryItem(readOnlyItem) }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inventory_action_rename").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("detail_inventory_rename_input").performTextReplacement("Draft Title")
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inventory_rename_save").performClick()
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inventory_rename_input").assertIsDisplayed().assertTextContains("Draft Title")
-            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_wear").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_rez").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_rename").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").assertIsNotEnabled()
         } finally {
             setSessionFlow(app.host.session, "_inventory", InventoryState())
             detachTestCircuit(app.host.session, circuitScope, circuit)

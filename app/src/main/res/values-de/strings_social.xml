@@ -179,10 +179,8 @@
     <string name="chat_im_compose_action_pending_cd">Freundschaftsanfrage an %1$s wird gesendet</string>
     <string name="chat_im_compose_clear_search_cd">Bewohnersuche leeren</string>
     <string name="chat_im_compose_disconnected_add_friend">Verbinde dich mit dem Grid, um eine Freundschaftsanfrage zu senden.</string>
-    <string name="chat_im_compose_empty">Keine passenden Bewohner gefunden. Versuche einen anderen Namen oder füge eine Bewohner-UUID ein.</string>
     <string name="chat_im_compose_empty_friends">Noch keine Freunde. Wechsle zu Suche oder In der Nähe, um einem Bewohner zu schreiben.</string>
     <string name="chat_im_compose_empty_friends_filtered">Keine passenden Freunde gefunden.</string>
-    <string name="chat_im_compose_empty_initial">Noch keine Freunde oder Bewohner in der Nähe. Gib einen Namen für die Verzeichnissuche ein oder füge eine Bewohner-UUID ein.</string>
     <string name="chat_im_compose_empty_nearby">Gerade ist niemand in der Nähe.</string>
     <string name="chat_im_compose_empty_nearby_filtered">Keine passenden Bewohner in der Nähe gefunden.</string>
     <string name="chat_im_compose_empty_search_no_results">Keine passenden Bewohner im Grid-Verzeichnis gefunden.</string>
@@ -193,7 +191,6 @@
     <string name="chat_im_compose_meta_friend_online">Freund · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Bewohner in der Nähe</string>
     <string name="chat_im_compose_search_people_placeholder">Bewohnername (mind. 2 Zeichen)</string>
-    <string name="chat_im_compose_search_placeholder">Freunde, Umgebung, Verzeichnis oder UUID suchen</string>
     <string name="chat_im_compose_searching">Grid-Verzeichnis wird durchsucht…</string>
     <string name="chat_im_compose_subtitle">Wähle einen Freund, einen Bewohner in der Nähe oder durchsuche das Grid-Verzeichnis</string>
     <string name="chat_im_compose_tab_friends">FREUNDE</string>
@@ -306,11 +303,17 @@
     <string name="group_notice_no_subject">(Kein Betreff)</string>
     <string name="group_notices_digest_banner_action">Mitteilungen öffnen</string>
     <string name="group_notices_digest_banner_empty">Durchsuche archivierte Mitteilungen und Gruppengeschenke aller beigetretenen Gruppen.</string>
-    <string name="group_notices_digest_banner_summary">%1$d Mitteilungen · %2$d ungelesen · %3$d mit Anhängen</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d Mitteilung · %2$d ungelesen · %3$d mit Anhängen</item>
+        <item quantity="other">%1$d Mitteilungen · %2$d ungelesen · %3$d mit Anhängen</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">Gruppenmitteilungs-Übersicht</string>
     <string name="group_notices_digest_cached_status">Zwischengespeicherte Mitteilungen werden angezeigt</string>
     <string name="group_notices_digest_empty">Noch keine Gruppenmitteilungen. Tippe auf Aktualisieren, um aktuelle Mitteilungen deiner Gruppen zu laden.</string>
-    <string name="group_notices_digest_refresh_progress">Aktualisiere %1$d von %2$d Gruppen…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Aktualisiere %1$d von %2$d Gruppe…</item>
+        <item quantity="other">Aktualisiere %1$d von %2$d Gruppen…</item>
+    </plurals>
     <string name="group_notices_digest_title">Alle Gruppenmitteilungen (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Ungelesen</string>
     <string name="group_notices_digest_updated_at">Aktualisiert %1$s</string>
@@ -1686,10 +1689,8 @@
     <string name="social_voice_captions_copied">Transkript kopiert</string>
     <string name="social_voice_captions_copy_action">Transkript kopieren</string>
     <string name="social_voice_captions_copy_cd">Sprachtranskript kopieren</string>
-    <string name="social_voice_captions_cycle_position_cd">Position der Live-Untertitel wechseln</string>
     <string name="social_voice_captions_display_bilingual">Zweisprachig</string>
     <string name="social_voice_captions_display_translated_only">Nur übersetzt</string>
-    <string name="social_voice_captions_drag_cd">Live-Untertitel-Overlay verschieben</string>
     <string name="social_voice_captions_error_audio_interrupted">Audiostream für Sprachuntertitel unterbrochen.</string>
     <string name="social_voice_captions_error_language_unavailable">Lokales Sprachpaket für Spracherkennung nicht verfügbar.</string>
     <string name="social_voice_captions_error_recognizer_busy">Lokale Spracherkennung ist ausgelastet.</string>

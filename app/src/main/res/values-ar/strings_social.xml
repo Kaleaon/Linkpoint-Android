@@ -223,10 +223,8 @@
     <string name="chat_im_compose_action_pending_cd">جارٍ إرسال طلب صداقة إلى %1$s</string>
     <string name="chat_im_compose_clear_search_cd">مسح بحث السكان</string>
     <string name="chat_im_compose_disconnected_add_friend">اتصل بالشبكة لإرسال طلب صداقة.</string>
-    <string name="chat_im_compose_empty">لم يتم العثور على سكان مطابقين. جرّب اسمًا آخر أو الصق UUID الخاص بالساكن.</string>
     <string name="chat_im_compose_empty_friends">لا يوجد أصدقاء بعد. انتقل إلى البحث أو القريبون لمراسلة ساكن.</string>
     <string name="chat_im_compose_empty_friends_filtered">لم يتم العثور على أصدقاء مطابقين.</string>
-    <string name="chat_im_compose_empty_initial">لا يوجد أصدقاء أو سكان قريبون بعد. اكتب اسمًا للبحث في الدليل أو الصق UUID الخاص بالساكن.</string>
     <string name="chat_im_compose_empty_nearby">لا يوجد أحد بالقرب منك الآن.</string>
     <string name="chat_im_compose_empty_nearby_filtered">لم يتم العثور على سكان قريبين مطابقين.</string>
     <string name="chat_im_compose_empty_search_no_results">لم يتم العثور على سكان مطابقين في دليل الشبكة.</string>
@@ -237,7 +235,6 @@
     <string name="chat_im_compose_meta_friend_online">صديق · متصل</string>
     <string name="chat_im_compose_meta_nearby_resident">ساكن قريب</string>
     <string name="chat_im_compose_search_people_placeholder">اسم الساكن (حرفان على الأقل)</string>
-    <string name="chat_im_compose_search_placeholder">ابحث في الأصدقاء أو القريبين أو الدليل أو UUID</string>
     <string name="chat_im_compose_searching">جارٍ البحث في دليل الشبكة…</string>
     <string name="chat_im_compose_subtitle">اختر صديقًا أو ساكنًا قريبًا أو ابحث في دليل الشبكة</string>
     <string name="chat_im_compose_tab_friends">الأصدقاء</string>
@@ -362,11 +359,25 @@
     <string name="group_notice_no_subject">(بدون موضوع)</string>
     <string name="group_notices_digest_banner_action">فتح الإشعارات</string>
     <string name="group_notices_digest_banner_empty">تصفّح الإشعارات المؤرشفة وهدايا المجموعات عبر جميع المجموعات المنضم إليها.</string>
-    <string name="group_notices_digest_banner_summary">%1$d إشعارات · %2$d غير مقروءة · %3$d بمرفقات</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="zero">%1$d إشعار · %2$d غير مقروءة · %3$d بمرفقات</item>
+        <item quantity="one">%1$d إشعار · %2$d غير مقروءة · %3$d بمرفقات</item>
+        <item quantity="two">%1$d إشعاران · %2$d غير مقروءة · %3$d بمرفقات</item>
+        <item quantity="few">%1$d إشعارات · %2$d غير مقروءة · %3$d بمرفقات</item>
+        <item quantity="many">%1$d إشعاراً · %2$d غير مقروءة · %3$d بمرفقات</item>
+        <item quantity="other">%1$d إشعار · %2$d غير مقروءة · %3$d بمرفقات</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">ملخص إشعارات المجموعات</string>
     <string name="group_notices_digest_cached_status">عرض الإشعارات المخزنة مؤقتًا</string>
     <string name="group_notices_digest_empty">لا توجد إشعارات مجموعات بعد. اضغط على تحديث لتحميل أحدث الإشعارات من مجموعاتك.</string>
-    <string name="group_notices_digest_refresh_progress">جارٍ تحديث %1$d من %2$d مجموعات…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="zero">جارٍ تحديث %1$d من %2$d مجموعة…</item>
+        <item quantity="one">جارٍ تحديث %1$d من %2$d مجموعة…</item>
+        <item quantity="two">جارٍ تحديث %1$d من %2$d مجموعتين…</item>
+        <item quantity="few">جارٍ تحديث %1$d من %2$d مجموعات…</item>
+        <item quantity="many">جارٍ تحديث %1$d من %2$d مجموعة…</item>
+        <item quantity="other">جارٍ تحديث %1$d من %2$d مجموعة…</item>
+    </plurals>
     <string name="group_notices_digest_title">جميع إشعارات المجموعات (%1$d)</string>
     <string name="group_notices_digest_unread_badge">غير مقروء</string>
     <string name="group_notices_digest_updated_at">آخر تحديث %1$s</string>
@@ -1962,10 +1973,8 @@
     <string name="social_voice_captions_copied">تم نسخ النص</string>
     <string name="social_voice_captions_copy_action">نسخ النص</string>
     <string name="social_voice_captions_copy_cd">نسخ نص الصوت</string>
-    <string name="social_voice_captions_cycle_position_cd">نقل موضع الترجمة المباشرة</string>
     <string name="social_voice_captions_display_bilingual">ثنائي اللغة</string>
     <string name="social_voice_captions_display_translated_only">المترجمة فقط</string>
-    <string name="social_voice_captions_drag_cd">سحب طبقة الترجمة المباشرة</string>
     <string name="social_voice_captions_error_audio_interrupted">انقطع بث الصوت للترجمة المباشرة.</string>
     <string name="social_voice_captions_error_language_unavailable">حزمة لغة التعرّف على الكلام على الجهاز غير متوفرة.</string>
     <string name="social_voice_captions_error_recognizer_busy">مُعرّف الكلام على الجهاز مشغول.</string>

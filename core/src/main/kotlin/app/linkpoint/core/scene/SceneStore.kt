@@ -263,8 +263,13 @@ class SceneStore(
     /** Live reflection probe volumes in the current region ($O(\text{probes})$). */
     fun reflectionProbeObjects(): List<SimObject> = collectBucket(reflectionProbeIds)
 
+    /** Optional test-only callback invoked at the start of each [forEachReflectionProbe] scan. */
+    @PublishedApi
+    internal var onReflectionProbeScan: (() -> Unit)? = null
+
     /** Iterates live reflection probe objects without allocating a snapshot list. */
     inline fun forEachReflectionProbe(action: (SimObject) -> Unit) {
+        onReflectionProbeScan?.invoke()
         for (id in reflectionProbeIds) {
             val obj = get(id) ?: continue
             if (obj.reflectionProbe != null) action(obj)
@@ -869,14 +874,31 @@ class SceneStore(
      * Commit a newly persisted visual-parameter baseline for [avatarId] after a wearable save or
      * copy without marking textures or server appearance as authoritative, while preserving any
      * separate [previewVisualParams] for remaining unsaved dirty slots in the local 3D preview.
+     *
+     * When [expectedAppearanceVersion] / [expectedCofVersion] are supplied (the appearance
+     * snapshot the caller's parameters were derived from), the commit is dropped atomically if
+     * the stored state has since moved to a different appearance/COF version: an authoritative
+     * `AvatarAppearance` landed while the caller was working from its snapshot, and committing
+     * the stale parameters would roll back the newer clean-slot bytes in both the preview and
+     * the persisted baseline. Local preview applies preserve both versions, so they never trip
+     * this guard.
      */
     fun commitPersistedVisualParams(
         avatarId: java.util.UUID,
         persistedVisualParams: ByteArray,
         previewVisualParams: ByteArray = persistedVisualParams,
+        expectedAppearanceVersion: Int = Int.MIN_VALUE,
+        expectedCofVersion: Int = Int.MIN_VALUE,
     ) {
         if (persistedVisualParams.isEmpty() && previewVisualParams.isEmpty()) return
+        var committed = false
         avatarStates.compute(avatarId) { _, prev ->
+            if (expectedAppearanceVersion != Int.MIN_VALUE && prev != null &&
+                (prev.appearanceVersion != expectedAppearanceVersion || prev.cofVersion != expectedCofVersion)
+            ) {
+                return@compute prev
+            }
+            committed = true
             val base = prev ?: AvatarAppearanceState(
                 avatarId = avatarId,
                 appearanceVersion = 1,
@@ -889,6 +911,7 @@ class SceneStore(
                 revision = base.revision + 1L,
             )
         }
+        if (!committed) return
         _appearanceRevision.update { it + 1L }
         bumpStructuralVersion()
         version++
@@ -1812,6 +1835,53 @@ class SceneStore(
         out[offset] = px
         out[offset + 1] = py
         out[offset + 2] = pz
+        return true
+    }
+
+    /**
+     * Computes the region-space position and rotation of [o], composing a linkset's parents without
+     * allocating a [Pair], [Vec3], or [Quat], writing `(px, py, pz, rx, ry, rz, rw)` into [out]
+     * starting at [offset]. Returns `true` when the parent chain resolves, or `false` if a parent
+     * is unknown or cyclic.
+     */
+    fun worldTransformInto(o: SimObject, out: FloatArray, offset: Int = 0): Boolean {
+        var px = o.position.x
+        var py = o.position.y
+        var pz = o.position.z
+        var rx = o.rotation.x
+        var ry = o.rotation.y
+        var rz = o.rotation.z
+        var rw = o.rotation.w
+        var cur = o
+        var depth = 0
+        while (cur.parentId != 0L) {
+            val p = objects[cur.parentId] ?: return false
+            val q = p.rotation
+            val tx = 2f * (q.y * pz - q.z * py)
+            val ty = 2f * (q.z * px - q.x * pz)
+            val tz = 2f * (q.x * py - q.y * px)
+            px = p.position.x + px + q.w * tx + (q.y * tz - q.z * ty)
+            py = p.position.y + py + q.w * ty + (q.z * tx - q.x * tz)
+            pz = p.position.z + pz + q.w * tz + (q.x * ty - q.y * tx)
+
+            val nrx = q.w * rx + q.x * rw + q.y * rz - q.z * ry
+            val nry = q.w * ry - q.x * rz + q.y * rw + q.z * rx
+            val nrz = q.w * rz + q.x * ry - q.y * rx + q.z * rw
+            val nrw = q.w * rw - q.x * rx - q.y * ry - q.z * rz
+            rx = nrx
+            ry = nry
+            rz = nrz
+            rw = nrw
+            cur = p
+            if (++depth > 8) return false
+        }
+        out[offset] = px
+        out[offset + 1] = py
+        out[offset + 2] = pz
+        out[offset + 3] = rx
+        out[offset + 4] = ry
+        out[offset + 5] = rz
+        out[offset + 6] = rw
         return true
     }
 

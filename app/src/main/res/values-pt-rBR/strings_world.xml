@@ -419,7 +419,13 @@
     <string name="hud_layout_cluster_action_cluster_label">Grupo de ações</string>
     <string name="hud_layout_cluster_chat_bar">Barra de chat</string>
     <string name="hud_layout_cluster_chat_bar_label">Barra de chat</string>
+    <string name="hud_layout_cluster_desktop_camera_hud">HUD de câmera desktop</string>
+    <string name="hud_layout_cluster_desktop_camera_hud_label">HUD de câmera desktop</string>
     <string name="hud_layout_cluster_hidden_placeholder">%1$s (oculto)</string>
+    <string name="hud_layout_cluster_hop_itinerary">Roteiro de saltos</string>
+    <string name="hud_layout_cluster_hop_itinerary_label">Roteiro de saltos</string>
+    <string name="hud_layout_cluster_macro_strip">Faixa de macros</string>
+    <string name="hud_layout_cluster_macro_strip_label">Faixa de macros</string>
     <string name="hud_layout_cluster_minimap">Minimapa</string>
     <string name="hud_layout_cluster_minimap_label">Minimapa</string>
     <string name="hud_layout_cluster_movement_pad">Controle de movimento</string>
@@ -427,8 +433,11 @@
     <string name="hud_layout_cluster_perf_lag">Desempenho e latência</string>
     <string name="hud_layout_cluster_perf_overlay_label">Sobreposição de desempenho</string>
     <string name="hud_layout_cluster_scales_label">Escala dos grupos HUD 2D</string>
+    <string name="hud_layout_cluster_sound_radar_label">Radar sonoro</string>
     <string name="hud_layout_cluster_top_essentials">Barra superior</string>
     <string name="hud_layout_cluster_top_essentials_label">Barra superior</string>
+    <string name="hud_layout_cluster_voice_captions">Legendas de voz</string>
+    <string name="hud_layout_cluster_voice_captions_label">Legendas de voz</string>
     <string name="hud_layout_edit_2d_banner_announce">Editando o layout do HUD 2D. Arraste qualquer alça de grupo para alinhar à grade da área segura ou use as ações de acessibilidade para mover.</string>
     <string name="hud_layout_edit_2d_banner_hint">Arraste qualquer alça para alinhar à grade</string>
     <string name="hud_layout_edit_2d_banner_title">Editando layout do HUD 2D</string>
@@ -461,7 +470,7 @@
     <string name="hud_layout_padding_top_label">Margem superior</string>
     <string name="hud_layout_panel_subtitle">Escala %1$d%% · Margem H %2$d%% · Sup %3$d%% · Inf %4$d%%</string>
     <string name="hud_layout_panel_summary">Redimensione globalmente os HUDs vestidos e ajuste as margens das bordas da tela para manter as sobreposições longe de entalhes, bordas curvas e controles inferiores.</string>
-    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD (%1$s, %2$d/6 visíveis) mostrando escala de %3$d%% e margem horizontal %4$d%%, superior %5$d%%, inferior %6$d%%</string>
+    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD (%1$s, %2$d/%7$d visíveis) mostrando escala de %3$d%% e margem horizontal %4$d%%, superior %5$d%%, inferior %6$d%%</string>
     <string name="hud_layout_reset_button">Redefinir todas as escalas, margens e posições</string>
     <string name="hud_layout_reset_undo">Todas as escalas, margens e posições retrato e paisagem do HUD redefinidas para o padrão</string>
     <string name="hud_layout_section_title">Sobreposições de HUD e margens</string>
@@ -469,8 +478,14 @@
     <string name="hud_visibility_action_cluster_title">Grupo de ações</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Compositor de chat local e histórico rápido</string>
     <string name="hud_visibility_bottom_chat_bar_title">Barra inferior de chat</string>
+    <string name="hud_visibility_desktop_camera_hud_summary">Controle flutuante de câmera desktop para orbitar e olhar</string>
+    <string name="hud_visibility_desktop_camera_hud_title">HUD de câmera desktop</string>
+    <string name="hud_visibility_hop_itinerary_summary">Indicador ativo de progresso para passeios por várias regiões</string>
+    <string name="hud_visibility_hop_itinerary_title">Indicador de roteiro de saltos</string>
     <string name="hud_visibility_inline_cam_gfx_summary">Faixa rápida de predefinições de câmera e leituras gráficas</string>
     <string name="hud_visibility_inline_cam_gfx_title">Faixa integrada de câmera e gráficos</string>
+    <string name="hud_visibility_macro_strip_summary">Atalhos fixados de um toque para macros de HUDs equipados</string>
+    <string name="hud_visibility_macro_strip_title">Faixa de macros do HUD</string>
     <string name="hud_visibility_minimap_summary">Sobreposição flutuante do minimapa 3D da região</string>
     <string name="hud_visibility_minimap_title">Minimapa</string>
     <string name="hud_visibility_movement_pad_summary">Joystick na tela ou botões direcionais</string>
@@ -479,8 +494,12 @@
     <string name="hud_visibility_performance_title">Sobreposições de desempenho</string>
     <string name="hud_visibility_section_title">Visibilidade do HUD 2D</string>
     <string name="hud_visibility_show_all_button">Mostrar HUD principal</string>
+    <string name="hud_visibility_sound_radar_summary">Anel de radar sonoro direcional em tela cheia e legendas nas bordas</string>
+    <string name="hud_visibility_sound_radar_title">Sobreposição de radar sonoro</string>
     <string name="hud_visibility_top_bar_summary">Botões de áudio, voz, preferências rápidas e ferramentas</string>
     <string name="hud_visibility_top_bar_title">Barra superior essencial</string>
+    <string name="hud_visibility_voice_captions_summary">Legendas de fala ao vivo na tela durante sessões de voz</string>
+    <string name="hud_visibility_voice_captions_title">Legendas de voz ao vivo</string>
     <string name="land_watchdog_action_calendar">Calendário</string>
     <string name="land_watchdog_action_delete">Excluir</string>
     <string name="land_watchdog_action_edit">Editar</string>
@@ -572,7 +591,7 @@
     <string name="performance_deck_feedback_parcel_pushed">Stream enviado ao terreno: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">Agradecimento enviado para %1$s</string>
     <string name="performance_deck_feedback_track_announced">Faixa anunciada no chat.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">Valor: L$ %1$s</string>
     <string name="performance_deck_location_hidden">Local oculto</string>
     <string name="performance_deck_no_station">Nenhuma estação ativa</string>
     <string name="performance_deck_notif_summary_desc">Mostrar status do set ao vivo na notificação em primeiro plano</string>
@@ -588,7 +607,7 @@
     <string name="performance_deck_status_idle">Em espera</string>
     <string name="performance_deck_status_live">Ao vivo</string>
     <string name="performance_deck_stream_switcher_title">Seletor de stream do local</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">Valor: L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">Agradecer</string>
     <string name="performance_deck_thank_template_label">Modelo de agradecimento ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">Agradecido</string>
@@ -596,6 +615,7 @@
     <string name="performance_deck_time_minutes_ago">há %1$dm</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d gorjeta</item>
+        <item quantity="many">%1$d gorjetas</item>
         <item quantity="other">%1$d gorjetas</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Inicie um set para acompanhar aqui as gorjetas recebidas.</string>
@@ -719,7 +739,7 @@
     <string name="roleplay_dice_roll_action">Rolar</string>
     <string name="roleplay_dice_tray_toggle_cd">Alternar bandeja de dados personalizada</string>
     <string name="roleplay_export_ic_log_cd">Exportar registro de chat IC</string>
-    <string name="roleplay_ooc_placeholder">Mensagem OOC...</string>
+    <string name="roleplay_ooc_placeholder">Mensagem OOC…</string>
     <string name="roleplay_persona_active_badge">Ativa</string>
     <string name="roleplay_persona_ao_section">Conjunto AO</string>
     <string name="roleplay_persona_cancel_action">Cancelar</string>
@@ -893,6 +913,9 @@
     <string name="unpack_banner_working_label">Desempacotando caixa…</string>
     <string name="unpack_banner_working_title">Desempacotando %1$s</string>
     <string name="unpack_box_did_not_rez">A caixa não materializou aqui. Verifique se este terreno permite construir/materializar ou vá para uma sandbox.</string>
+    <string name="unpack_copied_and_moved_into_folder">%1$s copiado(s) e %2$s movido(s) para \"%3$s\".</string>
+    <string name="unpack_copied_and_moved_returned">%1$s copiado(s) e %2$s movido(s) para \"%3$s\", e a caixa foi devolvida ao inventário.</string>
+    <string name="unpack_copied_and_moved_wearing">%1$s copiado(s) e %2$s movido(s) para \"%3$s\" e vestindo %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">%1$d item copiado para \"%2$s\" e caixa devolvida ao inventário.</item>
         <item quantity="many">%1$d itens copiados para \"%2$s\" e caixa devolvida ao inventário.</item>
@@ -924,10 +947,23 @@
         <item quantity="other">Entregue por %1$s (%2$d itens).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Caixa devolvida ao inventário.</string>
+    <string name="unpack_fallback_item">Item desempacotado</string>
+    <string name="unpack_fallback_object">Objeto desempacotado</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d elemento</item>
         <item quantity="many">%1$d itens</item>
         <item quantity="other">%1$d itens</item>
+    </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">%1$d item movido para \"%2$s\" e a caixa foi devolvida ao inventário.</item>
+        <item quantity="many">%1$d itens movidos para \"%2$s\" e a caixa foi devolvida ao inventário.</item>
+        <item quantity="other">%1$d itens movidos para \"%2$s\" e a caixa foi devolvida ao inventário.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">%1$s movido(s) para \"%2$s\" e vestindo %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">%1$d item movido para \"%2$s\".</item>
+        <item quantity="many">%1$d itens movidos para \"%2$s\".</item>
+        <item quantity="other">%1$d itens movidos para \"%2$s\".</item>
     </plurals>
     <string name="unpack_no_copyable">Nenhum item copiável encontrado em \"%1$s\" (pode usar um script de abrir ao tocar — tente tocar no mundo).</string>
     <string name="unpack_no_copyable_returned">Nenhum item copiável encontrado em \"%1$s\" (pode usar um script de abrir ao tocar — tente vestir ou tocar no mundo). Caixa devolvida ao inventário.</string>
@@ -947,6 +983,12 @@
     <string name="unpack_reading_named_box_contents">Lendo o conteúdo de \"%1$s\"…</string>
     <string name="unpack_returning_box">Devolvendo a caixa ao inventário…</string>
     <string name="unpack_rezzing_box">Materializando caixa à frente do avatar…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">%1$d item ignorado</item>
+        <item quantity="many">%1$d itens ignorados</item>
+        <item quantity="other">%1$d itens ignorados</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Tempo esgotado ao ler o conteúdo de \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">Tempo esgotado ao ler o conteúdo de \"%1$s\". Caixa devolvida ao inventário.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1057,12 +1099,14 @@
     <string name="world_action_drop_desc">Largar no terreno no mundo</string>
     <string name="world_action_error_request_failed">Falha na solicitação</string>
     <string name="world_action_inspect_attachments">Inspecionar anexos</string>
+    <string name="world_action_inspect_picked_attachment">Inspecionar anexo</string>
     <string name="world_action_object_blocked">Objeto bloqueado</string>
     <string name="world_action_object_unblocked">Objeto desbloqueado</string>
     <string name="world_action_owner_fallback">Proprietário</string>
     <string name="world_action_render_override_always_render">Renderizar sempre</string>
     <string name="world_action_render_override_auto">Automático</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Ações do residente</string>
     <string name="world_action_resident_blocked">Residente bloqueado</string>
     <string name="world_action_resident_unblocked">Residente desbloqueado</string>
     <string name="world_action_scan_sign">Escanear placa</string>
@@ -1549,6 +1593,24 @@
     <string name="world_build_axis_increase_cd">Aumentar %1$s em %2$s</string>
     <string name="world_build_axis_step_group_cd">Tamanho do passo</string>
     <string name="world_build_copy_to_inventory_cd">Copiar item para o inventário</string>
+    <string name="world_build_default_perms_category_gestures">Gestos</string>
+    <string name="world_build_default_perms_category_notecards">Cartões de notas</string>
+    <string name="world_build_default_perms_category_objects">Objetos</string>
+    <string name="world_build_default_perms_category_scripts">Roteiros</string>
+    <string name="world_build_default_perms_category_uploads">Envios</string>
+    <string name="world_build_default_perms_category_wearables">Vestuário</string>
+    <string name="world_build_default_perms_chip">Permissões padrão</string>
+    <string name="world_build_default_perms_copy">Copiar</string>
+    <string name="world_build_default_perms_everyone_copy">Permitir que todos copiem</string>
+    <string name="world_build_default_perms_modify">Modificar</string>
+    <string name="world_build_default_perms_next_owner_rule">O próximo proprietário deve manter pelo menos Copiar ou Transferir.</string>
+    <string name="world_build_default_perms_reset">Redefinir</string>
+    <string name="world_build_default_perms_saved_status">Permissões de criação padrão salvas</string>
+    <string name="world_build_default_perms_section_next_owner">Próximo proprietário</string>
+    <string name="world_build_default_perms_section_sharing">Compartilhamento</string>
+    <string name="world_build_default_perms_share_group">Compartilhar com o grupo</string>
+    <string name="world_build_default_perms_title">Permissões de criação padrão</string>
+    <string name="world_build_default_perms_transfer">Transferir</string>
     <string name="world_build_edit_kind_features">Recursos</string>
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Opções do objeto</string>
@@ -1750,8 +1812,10 @@
     <string name="world_build_section_target_face">Face alvo</string>
     <string name="world_build_studio_add_item">Adicionar Item</string>
     <string name="world_build_studio_add_item_empty">Não há itens carregados que combinem, abram pastas no inventário para carregar itens.</string>
+    <string name="world_build_studio_add_item_empty_transferable">Nenhum item transferível carregado do inventário corresponde. Abra pastas no Inventário para carregar itens.</string>
     <string name="world_build_studio_add_item_search">Filtrar itens de inventário carregados.</string>
     <string name="world_build_studio_add_item_title">Adicionar item de inventário para objeto</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">Somente itens transferíveis podem ser adicionados a objetos que não são seus.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Faces planares alinhadas em %1$d objeto</item>
         <item quantity="many">Faces planares alinhadas em %1$d objetos</item>
@@ -1834,11 +1898,13 @@
     <string name="world_build_studio_copy_rotation_cd">Copiar rotação</string>
     <string name="world_build_studio_copy_size_cd">Copiar tamanho</string>
     <string name="world_build_studio_copy_to_inventory_failed">Não foi possível copiar %1$s para o inventário.</string>
+    <string name="world_build_studio_copying_and_moving_items">Copiando %1$s e movendo %2$s para o inventário…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">Copiando %1$d item para o inventário…</item>
         <item quantity="many">Copiando %1$d itens para o inventário…</item>
         <item quantity="other">Copiando %1$d itens para o inventário…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">Copiando %1$s, movendo %2$s e vestindo…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">Copiando e vestindo %1$d item…</item>
         <item quantity="many">Copiando e vestindo %1$d itens…</item>
@@ -1891,6 +1957,16 @@
     <string name="world_build_studio_features_physics_density">Densidade (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Atrito</string>
     <string name="world_build_studio_features_physics_gravity">Multiplicador de gravidade</string>
+    <string name="world_build_studio_features_physics_material">Material físico</string>
+    <string name="world_build_studio_features_physics_material_current">Material atual: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Carne</string>
+    <string name="world_build_studio_features_physics_material_glass">Vidro</string>
+    <string name="world_build_studio_features_physics_material_metal">Metálico</string>
+    <string name="world_build_studio_features_physics_material_plastic">Plástico</string>
+    <string name="world_build_studio_features_physics_material_rubber">Borracha</string>
+    <string name="world_build_studio_features_physics_material_stone">Pedra</string>
+    <string name="world_build_studio_features_physics_material_updated">Material físico atualizado</string>
+    <string name="world_build_studio_features_physics_material_wood">Madeira</string>
     <string name="world_build_studio_features_physics_restitution">Restituição</string>
     <string name="world_build_studio_features_physics_shape">Tipo de forma física</string>
     <string name="world_build_studio_features_physics_shape_convex">Casco convexo</string>
@@ -2079,6 +2155,16 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" não permite cópia. Movê-lo para este objeto o removerá do seu inventário.</string>
     <string name="world_build_studio_move_no_copy_confirm">Mover para o objeto</string>
     <string name="world_build_studio_move_no_copy_title">Mover item sem cópia?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">Movendo %1$d item para o inventário…</item>
+        <item quantity="many">Movendo %1$d itens para o inventário…</item>
+        <item quantity="other">Movendo %1$d itens para o inventário…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">Movendo e vestindo %1$d item…</item>
+        <item quantity="many">Movendo e vestindo %1$d itens…</item>
+        <item quantity="other">Movendo e vestindo %1$d itens…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Multi-selecionado</string>
     <string name="world_build_studio_name">Nome</string>
     <string name="world_build_studio_new_script">Novo script</string>
@@ -2931,19 +3017,29 @@
     <string name="world_inline_cam_orbit_cd">Alternar câmera para modo órbita</string>
     <string name="world_inline_gfx_battery_cd">Modo de bateria: %1$s. Toque para alternar.</string>
     <string name="world_inline_gfx_battery_full">TOTAL</string>
+    <string name="world_inline_gfx_battery_full_simple">Potência máxima</string>
     <string name="world_inline_gfx_battery_label">BATERIA</string>
     <string name="world_inline_gfx_battery_saver">ECONOMIA</string>
+    <string name="world_inline_gfx_battery_saver_simple">Modo economia</string>
     <string name="world_inline_gfx_draw_cd">Distância de renderização: %1$s. Toque para alternar.</string>
+    <string name="world_inline_gfx_draw_cd_simple">Distância de visão: %1$s. Toque para alternar.</string>
     <string name="world_inline_gfx_draw_label">ALCANCE</string>
+    <string name="world_inline_gfx_draw_label_simple">DISTÂNCIA DE VISÃO</string>
     <string name="world_inline_gfx_fps_cd">Limite de quadros: %1$s. Toque para alternar.</string>
+    <string name="world_inline_gfx_fps_cd_simple">Taxa de quadros: %1$s. Toque para alternar.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
+    <string name="world_inline_gfx_fps_label_simple">TAXA DE QUADROS</string>
     <string name="world_inline_gfx_quality_cd">Qualidade gráfica: %1$s. Toque para alternar.</string>
     <string name="world_inline_gfx_quality_label">QUALIDADE</string>
+    <string name="world_inline_gfx_quality_label_simple">GRÁFICOS</string>
     <string name="world_inline_gfx_shadows_all">TODAS</string>
+    <string name="world_inline_gfx_shadows_all_simple">Todas</string>
     <string name="world_inline_gfx_shadows_cd">Sombras: %1$s. Toque para alternar.</string>
     <string name="world_inline_gfx_shadows_label">SOMBRAS</string>
     <string name="world_inline_gfx_shadows_off">NÃO</string>
+    <string name="world_inline_gfx_shadows_off_simple">Desativadas</string>
     <string name="world_inline_gfx_shadows_sun">SOL</string>
+    <string name="world_inline_gfx_shadows_sun_simple">Sol</string>
     <string name="world_inline_subview_cam_cd">Predefinições de câmera</string>
     <string name="world_inline_subview_gfx_cd">Controles rápidos de gráficos</string>
     <string name="world_inspect_attachments_blacklist">Lista negra</string>
@@ -2973,9 +3069,23 @@
     <string name="world_inspector_action_derender">Ocultar</string>
     <string name="world_inspector_action_reset_scripts">Redefinir scripts</string>
     <string name="world_inspector_card_geometry">Transformação e geometria</string>
+    <string name="world_inspector_card_linkset_parts">Peças do linkset (%1$d)</string>
     <string name="world_inspector_card_ownership">Propriedade e criação</string>
     <string name="world_inspector_card_permissions">Matriz de permissões</string>
     <string name="world_inspector_card_scripts">Motor de scripts e execução</string>
+    <string name="world_inspector_linkset_created_value">Criado em: %1$s</string>
+    <string name="world_inspector_linkset_creator_value">Criador: %1$s</string>
+    <string name="world_inspector_linkset_empty">Nenhum prim secundário no linkset</string>
+    <string name="world_inspector_linkset_owner_value">Proprietário: %1$s</string>
+    <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
+    <string name="world_inspector_linkset_root_badge">Raiz</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mostrar mais (%1$d restante)</item>
+        <item quantity="many">Mostrar mais (%1$d restantes)</item>
+        <item quantity="other">Mostrar mais (%1$d restantes)</item>
+    </plurals>
+    <string name="world_inspector_linkset_toggle_collapse_cd">Recolher peças do linkset</string>
+    <string name="world_inspector_linkset_toggle_expand_cd">Expandir peças do linkset</string>
     <string name="world_inspector_perm_copy_short">COPIAR</string>
     <string name="world_inspector_perm_mod_short">MODIF</string>
     <string name="world_inspector_perm_trans_short">TRANSF</string>
@@ -3040,6 +3150,7 @@
     <string name="world_lag_meter_cause_telemetry_no_sample">Aguardando telemetria do simulador.</string>
     <string name="world_lag_meter_cause_telemetry_stale">A telemetria está desatualizada (%1$s); as atualizações do simulador podem estar atrasadas.</string>
     <string name="world_lag_meter_client_chip">Cliente %1$s</string>
+    <string name="world_lag_meter_client_chip_simple">Taxa de quadros %1$s</string>
     <string name="world_lag_meter_client_details">Chamadas %1$s · %2$s kTris · Desenhados %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">Ritmo p50 %1$s · p95 %2$s · Avatares %3$d</string>
     <plurals name="world_lag_meter_client_pending">
@@ -3054,6 +3165,7 @@
     <string name="world_lag_meter_fps_value">%1$s qps</string>
     <string name="world_lag_meter_hidden_state">Medidor de lag oculto</string>
     <string name="world_lag_meter_network_chip">Rede %1$s</string>
+    <string name="world_lag_meter_network_chip_simple">Conexão %1$s</string>
     <string name="world_lag_meter_network_summary">Latência %1$s · Perda %2$s</string>
     <string name="world_lag_meter_region_fallback">esta região</string>
     <string name="world_lag_meter_section_causes">Causa do lag</string>
@@ -3061,6 +3173,7 @@
     <string name="world_lag_meter_section_network">Rede</string>
     <string name="world_lag_meter_section_simulator">Simulador</string>
     <string name="world_lag_meter_server_chip">Servidor %1$s</string>
+    <string name="world_lag_meter_server_chip_simple">Região %1$s</string>
     <string name="world_lag_meter_severity_critical">Crítico</string>
     <string name="world_lag_meter_severity_normal">Normal</string>
     <string name="world_lag_meter_severity_unknown">Desconhecido</string>
@@ -3304,6 +3417,7 @@
     <string name="world_map_enter_valid_destination">Digite um nome de região válido, Região/x/y/z ou SLurl</string>
     <string name="world_map_find">Encontrar</string>
     <string name="world_map_friend_dismiss">Dispensar</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · grade %4$s, %5$s</string>
     <string name="world_map_friend_locating">Localizando %1$s no mapa…</string>
     <string name="world_map_friend_refresh">Atualizar</string>
     <string name="world_map_friend_teleport">Teletransporte para %1$s</string>
@@ -3359,7 +3473,6 @@
     <string name="world_map_legend_reset">Redefinir</string>
     <string name="world_map_legend_title">Legenda e camadas do mapa</string>
     <string name="world_map_mini_bookmark">Marcador</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teletransporte para casa</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Mais recente.</string>
@@ -3368,6 +3481,7 @@
         <item quantity="many">Minimap · Norte para cima · %1$d residentes nas proximidades</item>
         <item quantity="other">Minimap · Norte para cima · %1$d residentes nas proximidades</item>
     </plurals>
+    <string name="world_map_mini_status_north_up">Minimapa · norte para cima</string>
     <string name="world_map_mini_title">Minimapa · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Navegação ativa</string>
     <string name="world_map_no_regions_found">Nenhuma região on-line encontrada combinando com \"%1$s\".</string>
@@ -3458,6 +3572,8 @@
     <string name="world_map_tile_current_region">%1$s, região atual</string>
     <string name="world_map_tile_named">%1$s, grade %2$d, %3$d</string>
     <string name="world_map_tile_offline_water">Bloco de água offline em %1$d, %2$d</string>
+    <string name="world_map_tile_status_cdn_unreachable">CDN de blocos inacessível · grade alternativa</string>
+    <string name="world_map_tile_status_live">Bloco de mapa SL ao vivo · z%1$d</string>
     <string name="world_map_tile_unnamed">Região na grade %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Aguardando dados da região.</string>
     <string name="world_media_filter_action_add">Adicionar</string>
@@ -4288,8 +4404,10 @@
     <string name="world_radial_pie_cancel">CANCELAR</string>
     <string name="world_radial_pie_cancel_cd">Cancelar ações para %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Fechar menu radial</string>
+    <string name="world_radial_pie_inspect_attachment">Inspecionar anexo</string>
     <string name="world_radial_pie_menu_cd">Ações de objeto para %1$s</string>
     <string name="world_radial_pie_more_actions">Mais ações</string>
+    <string name="world_radial_pie_resident">Residente</string>
     <string name="world_radial_pie_slice_inspect">INSPECIONAR</string>
     <string name="world_radial_pie_slice_mute">SILENCIAR</string>
     <string name="world_radial_pie_slice_pay">PAGAR</string>
@@ -4470,6 +4588,19 @@
     </plurals>
     <string name="world_sound_explorer_title">Explorador de sons</string>
     <string name="world_sound_head_tracked_spatial_audio">Áudio espacial com rastreamento de cabeça</string>
+    <string name="world_sound_live_mixer_activity_high">Atividade alta</string>
+    <string name="world_sound_live_mixer_activity_moderate">Moderada</string>
+    <string name="world_sound_live_mixer_activity_muted">Silenciado</string>
+    <string name="world_sound_live_mixer_activity_quiet">Baixa</string>
+    <string name="world_sound_live_mixer_empty">Nenhum emissor de som 3D ativo por perto.</string>
+    <string name="world_sound_live_mixer_loudness_label">Intensidade ao vivo</string>
+    <string name="world_sound_live_mixer_mute_session">Silenciar sessão</string>
+    <string name="world_sound_live_mixer_muted_badge">Silenciado na sessão</string>
+    <string name="world_sound_live_mixer_reset_all">Redefinir tudo</string>
+    <string name="world_sound_live_mixer_session_note">Controles apenas desta sessão. O bloqueio permanente no simulador continua no Explorador de Sons abaixo.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">Volume de %1$s</string>
+    <string name="world_sound_live_mixer_title">Mixer espacial ao vivo</string>
+    <string name="world_sound_live_mixer_unmute_session">Reativar sessão</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="one">%1$d canal ativo · Curtos e loops de 30 s</item>
         <item quantity="many">%1$d canais ativos · Curtos e loops de 30 s</item>
@@ -4495,6 +4626,10 @@
     <string name="world_sound_parcel_video_stream_title">Stream de vídeo da parcela</string>
     <string name="world_sound_play_media">Reproduzir mídia</string>
     <string name="world_sound_play_stream">Jogue o stream</string>
+    <string name="world_sound_radar_blip_cd">%1$s, a %2$s de distância. Toque para controles rápidos de volume e silenciamento.</string>
+    <string name="world_sound_radar_open_mixer">Abrir mixer</string>
+    <string name="world_sound_radar_popover_close_cd">Fechar controles rápidos de som</string>
+    <string name="world_sound_radar_popover_hint">Somente áudio da sessão · Toque fora para fechar</string>
     <string name="world_sound_recent_tracks_clear">Limpar histórico</string>
     <string name="world_sound_recent_tracks_clear_message">Isso remove todo o histórico de músicas salvo neste dispositivo.</string>
     <string name="world_sound_recent_tracks_clear_title">Limpar faixas recentes?</string>
@@ -4552,6 +4687,16 @@
     <string name="world_sound_world_master_note">Silencia som 3D, música e mídia do terreno. Os toques da interface permanecem independentes.</string>
     <string name="world_sound_world_master_percent">Principal do mundo %1$d%%</string>
     <string name="world_sound_world_master_volume">Volume principal do mundo</string>
+    <plurals name="world_stats_simple_avatars">
+        <item quantity="one">%1$d pessoa por perto%2$s</item>
+        <item quantity="many">%1$d pessoas por perto%2$s</item>
+        <item quantity="other">%1$d pessoas por perto%2$s</item>
+    </plurals>
+    <string name="world_stats_simple_battery_saver_suffix">" · Modo economia"</string>
+    <string name="world_stats_simple_fps_measuring">Medindo taxa de quadros…</string>
+    <string name="world_stats_simple_fps_summary">%1$s (%2$d qps)%3$s</string>
+    <string name="world_stats_simple_loading">Carregando detalhes da cena…</string>
+    <string name="world_stats_simple_shadows_suffix">" · Sombras ativas"</string>
     <string name="world_target_picker_close_cd">Fechar seletor de alvos</string>
     <string name="world_target_picker_empty_all">Nenhum avatar ou objeto próximo em até %1$s.</string>
     <string name="world_target_picker_empty_avatars">Nenhum avatar próximo em até %1$s.</string>
@@ -4563,6 +4708,9 @@
     <string name="world_target_picker_title">Escolher alvo</string>
     <string name="world_target_picker_type_avatar">Avatar</string>
     <string name="world_target_picker_type_object">Objeto</string>
+    <string name="world_telemetry_health_heavy">Pesado</string>
+    <string name="world_telemetry_health_moderate">Moderado</string>
+    <string name="world_telemetry_health_smooth">Fluido</string>
     <string name="world_teleport_destination_fallback">Destino</string>
     <string name="world_teleport_failed_destination">Falha no teleporte · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Recolher menu de locais recentes de teleporte</string>

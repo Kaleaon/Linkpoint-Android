@@ -26,7 +26,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +42,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -68,7 +66,6 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
@@ -85,16 +82,16 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
-import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.AnimatedWebpEncoder
 import app.linkpoint.viewer.world.ChromaKeyConfig
@@ -600,6 +597,7 @@ fun SnapshotPreviewSheet(
         modifier = modifier,
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
         headerFocusRequester = headerFocusRequester,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "snapshot_preview_backdrop",
@@ -2298,47 +2296,28 @@ private fun SnapshotPreviewImageCard(
             // capturing / before a bitmap exists: there is no frame to crop yet,
             // and the toggle overlapped the centered capturing label.
             if (!retaking && displayBmp != null && !displayBmp.isRecycled) {
-                val look = LocalLinkpointLook.current
-                val segShape = look.segShape
-                Row(
+                val framingOptions = SnapshotFramingMode.entries.map { mode ->
+                    ThemedSegmentedOption(
+                        value = mode,
+                        label = stringResource(mode.labelRes),
+                        enabled = !isUploadingOrQuoting,
+                        testTag = "snapshot_preview_frame_${mode.name.lowercase()}",
+                    )
+                }
+                ThemedSegmentedSelector(
+                    options = framingOptions,
+                    selectedValue = framingMode,
+                    onSelect = onFramingModeChange,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
-                        .clip(segShape)
-                        .background(cs.hudOverlaySurface(look))
-                        .themedBorder(color = cs.outlineVariant, shape = segShape)
-                        .padding(2.dp)
-                        .selectableGroup(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SnapshotFramingMode.entries.forEach { mode ->
-                        val selected = framingMode == mode
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .themedEnabledState(!isUploadingOrQuoting)
-                                .clip(segShape)
-                                .background(
-                                    if (selected) cs.primaryContainer else Color.Transparent,
-                                )
-                                .audioSelectable(
-                                    selected = selected,
-                                    enabled = !isUploadingOrQuoting,
-                                    role = Role.RadioButton,
-                                    onClick = { onFramingModeChange(mode) },
-                                )
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
-                                .testTag("snapshot_preview_frame_${mode.name.lowercase()}"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(mode.labelRes),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                        .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    role = Role.RadioButton,
+                    fillMaxWidth = false,
+                    scrollable = false,
+                    compact = true,
+                    useHudScrim = true,
+                    minTouchTargetHeight = 48.dp,
+                )
             }
         }
 

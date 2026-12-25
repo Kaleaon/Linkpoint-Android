@@ -722,6 +722,16 @@ class ShellErgonomicsAndA11yContractTest {
                 assertTrue("$sig wide rail must use ScrollableShellRail", body.contains("ScrollableShellRail("))
             }
         }
+        val railItemDestinationRegex =
+            Regex("""(?:railItemModifier|AdaptiveM3NavigationRailItem)\([^)]*\bdestination\s*=""")
+        for ((sig, body) in allShellBodies) {
+            if (body.contains("useRailLabel = true")) {
+                assertTrue(
+                    "$sig renders useRailLabel = true and must wire destination = on railItemModifier or call railTabFullLabelSemantics",
+                    railItemDestinationRegex.containsMatchIn(body) || body.contains("railTabFullLabelSemantics("),
+                )
+            }
+        }
         val m3Body = sliceFunction(designPackSrc, "internal fun M3ExpressiveShell(")
         assertTrue(
             "internal fun M3ExpressiveShell( NavigationRail must scroll vertically",
@@ -924,7 +934,7 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue(
             "PspXmbShell wide rail must apply minimumInteractiveComponentSize(), minWidth = 48.dp, railItemModifier, and activeHaloShape",
             Regex(
-                """shell_psp_xmb_rail[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp\)[\s\S]*?\.railItemModifier\(selected\s*=\s*active\)[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
+                """shell_psp_xmb_rail[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp\)[\s\S]*?\.railItemModifier\(selected\s*=\s*active,\s*destination\s*=\s*dest\)[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
             ).find(pspBody) != null,
         )
         assertTrue(
@@ -1248,6 +1258,47 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue(
             "Guarded synthetic label contrast must be >= ${ColorContrast.WCAG_AA_TEXT}",
             ColorContrast.contrastRatio(guarded, syntheticBg) >= ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+
+    @Test
+    fun everyShellRenderingCompactRailHeader_wiresMergedHeaderChromeBudget() {
+        val shellFiles = listOf(
+            "Root.kt",
+            "ClassicAppShells.kt",
+            "CanonicalPackShells.kt",
+            "DesignPackShells.kt",
+        )
+        val shellDeclRegex = Regex("""(?:private|internal)\s+fun\s+(\w+Shell)\s*\(""")
+        val auditedShells = mutableListOf<String>()
+        val missingBudgets = mutableListOf<String>()
+
+        for (fileName in shellFiles) {
+            val src = uiFile(fileName)
+            var match = shellDeclRegex.find(src)
+            while (match != null) {
+                val shellName = match.groupValues[1]
+                val body = sliceFunction(src, match.value)
+                if ("ShellCompactRailHeaderSection(" in body) {
+                    auditedShells += "$fileName:$shellName"
+                    val hasBaseHeader = "baseHeaderHeight =" in body
+                    val hasMinHeader = "minHeaderHeight =" in body
+                    if (!hasBaseHeader || !hasMinHeader) {
+                        missingBudgets += "$fileName:$shellName (baseHeaderHeight=$hasBaseHeader, minHeaderHeight=$hasMinHeader)"
+                    }
+                }
+                match = match.next()
+            }
+        }
+
+        assertTrue(
+            "Expected at least 20 shells rendering ShellCompactRailHeaderSection, found ${auditedShells.size}: $auditedShells",
+            auditedShells.size >= 20,
+        )
+        assertTrue(
+            "Every shell rendering ShellCompactRailHeaderSection must wire baseHeaderHeight and minHeaderHeight:\n" +
+                missingBudgets.joinToString("\n"),
+            missingBudgets.isEmpty(),
         )
     }
 }

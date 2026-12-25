@@ -71,6 +71,10 @@ under app/src/test/kotlin/:
      particleStepCoordinator.step(), gizmoController.updateFrame(),
      predictivePreloadCoordinator.scheduleAsync()/run(), and
      FilamentRenderPolicy.resolveViewFog()/resolveAerialFog().
+ 18. CREATIVE_STUDIO ThemedBottomSheet(...) calls under app/src/main/kotlin/
+     must either read LocalAdaptiveSheetSpec.current or appear on the explicit
+     CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST (preventing single-column
+     action pickers like ChangeThumbnailSheet from stretching to studio widths).
 """
 
 from __future__ import annotations
@@ -319,6 +323,20 @@ _THEMED_BOTTOM_SHEET_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])ThemedBottomSheet\s
 _ARCHETYPE_ARG_RE = re.compile(r"\barchetype\s*=\s*([^,]+)")
 _DEFAULT_ARCHETYPE_VALUE_RE = re.compile(
     r"(?:\bAdaptiveSheetArchetype\s*\.\s*DEFAULT\b|\bDEFAULT\b)"
+)
+_CREATIVE_STUDIO_ARCHETYPE_VALUE_RE = re.compile(
+    r"(?:\bAdaptiveSheetArchetype\s*\.\s*CREATIVE_STUDIO\b|\bCREATIVE_STUDIO\b)"
+)
+_LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\s*current\b")
+
+# Explicit allowlist of wide CREATIVE_STUDIO sheets that do not yet read
+# LocalAdaptiveSheetSpec.current directly (e.g. wide studio workspaces/rosters/tables).
+# Single-column pickers and readers (such as ChangeThumbnailSheet) must use CONTENT_READER
+# or WORLD_HUD_DRAWER instead of being added here.
+CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+    }
 )
 
 _PACKAGE_DECL_RE = re.compile(r"^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)", re.MULTILINE)
@@ -815,6 +833,86 @@ def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: st
                 f"ThemedBottomSheet(...) must not use AdaptiveSheetArchetype.DEFAULT "
                 f"(use WORLD_HUD_DRAWER, CONTENT_READER, or CREATIVE_STUDIO)"
             )
+
+    return violations
+
+
+def find_creative_studio_sheet_spec_usage_violations(
+    main_sources: Mapping[str, str],
+    allowlist: frozenset[str] = CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+) -> list[str]:
+    """Ensure CREATIVE_STUDIO ThemedBottomSheet files read LocalAdaptiveSheetSpec or are allowlisted."""
+    violations: list[str] = []
+    observed_allowlisted: set[str] = set()
+    app_prefix = f"{MAIN_KOTLIN_REL_PATH.as_posix()}/"
+
+    for rel_repo in sorted(main_sources):
+        if not rel_repo.startswith(app_prefix):
+            continue
+        source = main_sources[rel_repo]
+        masked = mask_kotlin_strings_and_comments(source)
+        n = len(masked)
+        search_from = 0
+        creative_studio_lines: list[int] = []
+
+        while search_from < n:
+            match = _THEMED_BOTTOM_SHEET_CALL_RE.search(masked, search_from)
+            if match is None:
+                break
+            search_from = match.end()
+            prefix_start = max(0, match.start() - 12)
+            if _DECL_PREFIX_RE.search(masked[prefix_start : match.start()]) is not None:
+                continue
+
+            open_paren_idx = match.end() - 1
+            call_end = _skip_balanced_parens(masked, open_paren_idx)
+            args = (
+                masked[open_paren_idx + 1 : call_end - 1]
+                if call_end > open_paren_idx
+                else masked[open_paren_idx + 1 :]
+            )
+            top_level_args = _strip_nested_groups(args)
+            archetype_match = _ARCHETYPE_ARG_RE.search(top_level_args)
+            if (
+                archetype_match is not None
+                and _CREATIVE_STUDIO_ARCHETYPE_VALUE_RE.search(archetype_match.group(1))
+                is not None
+            ):
+                creative_studio_lines.append(source.count("\n", 0, match.start()) + 1)
+
+        if not creative_studio_lines:
+            continue
+
+        reads_spec = _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE.search(masked) is not None
+        if reads_spec:
+            if rel_repo in allowlist:
+                violations.append(
+                    f"{rel_repo}: stale CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST entry "
+                    f"(file now reads LocalAdaptiveSheetSpec.current; remove it from the allowlist)"
+                )
+            continue
+
+        if rel_repo in allowlist:
+            observed_allowlisted.add(rel_repo)
+            continue
+
+        for line in creative_studio_lines:
+            violations.append(
+                f"{rel_repo}:{line}: ThemedBottomSheet(..., archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO) "
+                f"does not read LocalAdaptiveSheetSpec.current and is not in "
+                f"CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST "
+                f"(use AdaptiveSheetArchetype.CONTENT_READER for single-column pickers/readers, "
+                f"adapt via LocalAdaptiveSheetSpec.current, or explicitly allowlist wide studios)"
+            )
+
+    for rel_repo in sorted(allowlist):
+        if rel_repo in main_sources and rel_repo not in observed_allowlisted:
+            already_reported = any(v.startswith(f"{rel_repo}: stale ") for v in violations)
+            if not already_reported:
+                violations.append(
+                    f"{rel_repo}: stale CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST entry "
+                    f"(no CREATIVE_STUDIO ThemedBottomSheet call found; remove it from the allowlist)"
+                )
 
     return violations
 
@@ -2000,6 +2098,7 @@ def check_repo(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
     )
     violations.extend(find_filament_effective_draw_distance_violations(main_sources))
+    violations.extend(find_creative_studio_sheet_spec_usage_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
 
@@ -2024,7 +2123,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 17 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 18 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

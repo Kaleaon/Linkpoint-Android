@@ -105,6 +105,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             simTelemetryFlow = simTelemetryFlow,
             perfOverlayScale = perfOverlayScale,
             maxOverlayHeight = perOverlayMaxHeight,
+            telemetryVerbosity = telemetryVerbosity,
         )
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
@@ -113,6 +114,7 @@ internal fun WorldStatsAndPerformanceOverlay(
         val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
         val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
         val isCyberpunk = layout.navChrome == NavChrome.CYBERPUNK
+        val isArtDeco = layout.navChrome == NavChrome.LEFT_RAIL
         val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
         val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
         val scaledStatsStyle = MaterialTheme.typography.labelSmall
@@ -218,7 +220,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             }
         }
         // Compact telemetry strip (toggled via World Tools -> Stats)
-        if (isPipBoy || isStargate || isCyberpunk) {
+        if (isPipBoy || isStargate || isCyberpunk || isArtDeco) {
             ThemedHudSurface(
                 modifier = modifier
                     .widthIn(max = maxOverlayWidth)
@@ -270,6 +272,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
     simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
     perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxOverlayHeight: Dp = Dp.Unspecified,
+    telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
     val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
@@ -292,6 +295,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
         simTelemetry = simTelemetry,
         scale = perfOverlayScale,
         maxHeight = maxOverlayHeight,
+        telemetryVerbosity = telemetryVerbosity,
     )
 }
 
