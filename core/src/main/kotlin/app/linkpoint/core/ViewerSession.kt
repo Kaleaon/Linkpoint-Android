@@ -4540,6 +4540,7 @@ class ViewerSession(
         override: Boolean = false,
     ) = buildStudioHandler.updateObjectPermissions(localId, field, set, mask, override)
     fun updateObjectClickAction(localId: Long, clickAction: Int) = buildStudioHandler.updateObjectClickAction(localId, clickAction)
+    fun updateObjectMaterial(localId: Long, material: Int) = buildStudioHandler.updateObjectMaterial(localId, material)
     fun setObjectGroup(localId: Long, groupId: UUID) = buildStudioHandler.setObjectGroup(localId, groupId)
     fun deedObjectToGroup(localId: Long, groupId: UUID) = buildStudioHandler.deedObjectToGroup(localId, groupId)
     fun setObjectPermissionMask(
