@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -104,6 +102,7 @@ import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
@@ -243,11 +242,12 @@ internal fun resolveSoundRadarContrastColors(
     reducedMotion: Boolean = false,
     highContrast: Boolean = false,
 ): SoundRadarContrastColors {
+    val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
     fun resolveHalo(foreground: Color): Color = ColorContrast.bestOnColor(
         container = foreground,
         preferred = extra.reticleHalo,
         alternate = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     ).copy(alpha = SOUND_RADAR_HALO_ALPHA)
 
     val guideBase = colorScheme.onSurface.copy(alpha = 1f)
@@ -263,27 +263,27 @@ internal fun resolveSoundRadarContrastColors(
     val stargatePrimaryBase = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = guideHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val stargateSecondaryBase = ColorContrast.ensureMinContrast(
         fg = colorScheme.secondary,
         bg = guideHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val cyberpunkPerimeterBase = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = guideHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val cyberpunkCardinalTickBase = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = guideHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val cyberpunkDiagonalTickBase = ColorContrast.ensureMinContrast(
         fg = colorScheme.secondary,
         bg = guideHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val artDecoMetallic = resolveArtDecoMetallicStyle(
         metallic = extra.metallic,
@@ -297,7 +297,7 @@ internal fun resolveSoundRadarContrastColors(
         fg = tint,
         bg1 = guideHaloOverBlack,
         bg2 = guideHaloOverWhite,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val artDecoHighlightBase = if (artDecoMetallic.useGradient && artDecoMetallic.gradientStops.size >= 3) {
         artDecoMetallic.gradientStops[2]
@@ -782,8 +782,8 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
             listOf(fill.copy(alpha = 1f))
         } else {
             listOf(
-                ColorContrast.compositeOver(fill, Color.Black),
-                ColorContrast.compositeOver(fill, Color.White),
+                ColorContrast.compositeOver(fill, ColorContrast.BLACK),
+                ColorContrast.compositeOver(fill, ColorContrast.WHITE),
             )
         }
         recentBorderBase = colorScheme.outline
@@ -1214,12 +1214,12 @@ internal fun SoundRadarOverlayContent(
                                     }
                                     .linkpointFocusRing(
                                         interactionSource = blipInteractionSource,
-                                        shape = CircleShape,
+                                        shape = LocalLinkpointLook.current.badgeShape,
                                     )
-                                    .clickable(
-                                        role = Role.Button,
+                                    .audioClickable(
                                         interactionSource = blipInteractionSource,
                                         indication = null,
+                                        role = Role.Button,
                                     ) {
                                         restoreBlipFocusRequester = blipFocusRequester
                                         selectedBlipSnapshot = blip
@@ -1441,7 +1441,7 @@ private fun SoundRadarQuickMutePopover(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1505,12 +1505,20 @@ private fun SoundRadarQuickMutePopover(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
+                val muteStateDescription = stringResource(
+                    if (isMuted) {
+                        R.string.world_sound_live_mixer_unmute_session
+                    } else {
+                        R.string.world_sound_live_mixer_mute_session
+                    },
+                )
                 ThemedButton(
                     onClick = onToggleSessionMute,
                     variant = if (isMuted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
+                        .semantics { stateDescription = muteStateDescription }
                         .testTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG),
                 ) {
                     Icon(

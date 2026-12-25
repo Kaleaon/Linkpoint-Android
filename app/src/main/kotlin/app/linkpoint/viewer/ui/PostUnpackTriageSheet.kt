@@ -450,6 +450,7 @@ internal fun PostUnpackTriageSheet(
                                                 trashItemIds = allTrashIds,
                                                 executor = activeUndoExecutor,
                                                 undoCoordinator = host.inventoryUndoCoordinator,
+                                                context = host.app,
                                             )
                                             if (!result.hasChanges && (result.failedCount > 0 || result.failureDetails.isNotEmpty())) {
                                                 errorMessage = result.failureDetails.joinToString("\n").ifBlank {
@@ -461,8 +462,12 @@ internal fun PostUnpackTriageSheet(
                                         } catch (err: CancellationException) {
                                             throw err
                                         } catch (err: Exception) {
-                                            errorMessage = err.message?.takeIf { it.isNotBlank() }
-                                                ?: host.app.getString(R.string.world_action_error_request_failed)
+                                            errorMessage = err.toUserFacingError(
+                                                host.app,
+                                                fallbackMessage = host.app.getString(
+                                                    R.string.world_action_error_request_failed,
+                                                ),
+                                            )
                                         } finally {
                                             isApplying = false
                                         }
@@ -472,7 +477,7 @@ internal fun PostUnpackTriageSheet(
                                 variant = ThemedButtonVariant.PRIMARY,
                                 modifier = buttonModifier.testTag("post_unpack_triage_confirm"),
                             ) {
-                                Text(confirmLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(confirmLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         },
                     )
