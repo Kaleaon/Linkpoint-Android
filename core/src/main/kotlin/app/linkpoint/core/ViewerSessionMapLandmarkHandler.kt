@@ -1836,6 +1836,7 @@ internal class ViewerSessionMapLandmarkHandler(
                             salePrice = item.salePrice,
                             touchName = item.touchName,
                             sitName = item.sitName,
+                            creationDate = if (item.creationDate != 0L) item.creationDate else existing.creationDate,
                         )
                     }
                 }!!
