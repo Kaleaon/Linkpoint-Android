@@ -2903,6 +2903,8 @@ class GlesWorldRenderer(
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 avatarComplexityProvider = { avatarTracker.complexityReportForLocalId(it) },
                 maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+                isRiggedProvider = pickingSupport::isRiggedMeshObject,
+                riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             )
             gizmoController.updateFrame(
                 pose = pose,

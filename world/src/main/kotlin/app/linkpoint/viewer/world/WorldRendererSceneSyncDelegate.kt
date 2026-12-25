@@ -566,6 +566,8 @@ internal class WorldRendererSceneSyncDelegate(
                     mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                     avatarComplexityProvider = { avatarRenderer.complexityReportForLocalId(it) },
                     maxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
+                    isRiggedProvider = pickingSupport::isRiggedMeshObject,
+                    riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 )
                 gizmoController.updateFrame(
                     pose = pose,
