@@ -924,8 +924,8 @@ class ThemedToolPanelStyleTest {
                 )
 
                 pack.look.card == CardStyle.CAP -> assertEquals(
-                    "${pack.key} LCARS inactive HUD chip must keep 1.5.dp border",
-                    BorderStroke(1.5.dp, chipBorderColor),
+                    "${pack.key} LCARS inactive HUD chip must keep tokenized LCARS HUD surface border",
+                    resolved.borderStroke(color = chipBorderColor, width = resolved.lcars.hudSurfaceBorderWidth),
                     inactiveBorder,
                 )
 
