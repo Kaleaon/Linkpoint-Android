@@ -10,10 +10,11 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,13 +26,13 @@ class ViewerSessionResolvedLuresTest {
     fun `acceptOffer and declineOffer record resolved lures while keeping offers restricted to unresolved`(): Unit = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "lure-test"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
@@ -75,13 +76,13 @@ class ViewerSessionResolvedLuresTest {
     fun `acceptOffer aborted by RLVa restriction does not mark lure as resolved`(): Unit = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "lure-rlva-test"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
 
                 val collarId = UUID.randomUUID()
@@ -109,11 +110,11 @@ class ViewerSessionResolvedLuresTest {
     }
 
     @Test
-    fun `resolvedLures is bounded to MAX_RESOLVED_LURES and cleared on resetSessionState`() {
+    fun `resolvedLures is bounded to MAX_RESOLVED_LURES and cleared on resetSessionState`() = runTest {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = backgroundScope
         try {
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val total = ViewerSession.MAX_RESOLVED_LURES + 10
             val lures = (0 until total).map { index ->
                 PendingOffer.Lure(

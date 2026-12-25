@@ -18,6 +18,7 @@ on:
           - profile
           - emulator-and-profile
           - physical
+          - opensim
           - all
       macrobenchmark_run_id:
         description: 'Optional GitHub Actions run ID for Macrobenchmark Baseline Refresh (defaults to latest successful main run)'
@@ -41,6 +42,16 @@ on:
         type: string
       physical_lab_run_id:
         description: 'Optional GitHub Actions run ID for Physical Device Lab (defaults to latest successful main run)'
+        required: false
+        default: ''
+        type: string
+      opensim_latency_run_id:
+        description: 'Optional GitHub Actions run ID for OpenSim Live Latency Baseline Refresh (defaults to latest successful main run)'
+        required: false
+        default: ''
+        type: string
+      opensim_workload_run_id:
+        description: 'Optional GitHub Actions run ID for Benchmark Baseline Refresh (OpenSim workload; defaults to latest successful main run)'
         required: false
         default: ''
         type: string
@@ -161,7 +172,7 @@ jobs:
           else
             SCOPE="${INPUT_SCOPE}"
             case "${SCOPE}" in
-              emulator-macrobenchmark|emulator|profile|emulator-and-profile|physical|all) ;;
+              emulator-macrobenchmark|emulator|profile|emulator-and-profile|physical|opensim|all) ;;
               *)
                 echo "::error::Invalid promotion scope '${SCOPE}'."
                 exit 1
@@ -206,6 +217,8 @@ jobs:
           THERMAL_STABILITY_RUN_ID: ${{ inputs.thermal_stability_run_id }}
           BASELINE_PROFILE_RUN_ID: ${{ inputs.baseline_profile_run_id }}
           PHYSICAL_LAB_RUN_ID: ${{ inputs.physical_lab_run_id }}
+          OPENSIM_LATENCY_RUN_ID: ${{ inputs.opensim_latency_run_id }}
+          OPENSIM_WORKLOAD_RUN_ID: ${{ inputs.opensim_workload_run_id }}
         run: |
           set -euo pipefail
           CANDIDATES_DIR="build/reports/promotion-candidates"
@@ -293,6 +306,8 @@ jobs:
                   "pss_soak_baseline_physical_candidate.json",
                   "thermal_stability_baseline_physical_candidate.json",
               ],
+              "opensim-live-latency": ["opensim_live_latency_baseline_candidate.json"],
+              "opensim-workload": ["opensim_workload_baseline_candidate.json"],
           }[suite]
           dest = Path(dest)
           dest.mkdir(parents=True, exist_ok=True)
@@ -310,10 +325,15 @@ jobs:
                   content = bundle.read(info)
                   if name.endswith(".json"):
                       document = json.loads(content)
-                      macro = suite in {"macrobenchmark", "physical-macrobenchmark"}
-                      provenance = document["commit" if macro else "provenance"]
+                      uses_commit = suite in {
+                          "macrobenchmark",
+                          "physical-macrobenchmark",
+                          "opensim-live-latency",
+                          "opensim-workload",
+                      }
+                      provenance = document["commit" if uses_commit else "provenance"]
                       if (str(provenance.get("runId")) != run_id
-                              or provenance.get("sha" if macro else "commitSha") != sha
+                              or provenance.get("sha" if uses_commit else "commitSha") != sha
                               or provenance.get("workflow") != workflow):
                           raise ValueError(f"Candidate provenance does not match verified run: {name}")
                   (dest / name).write_bytes(content)
@@ -351,6 +371,11 @@ jobs:
             fi
             download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-macrobenchmark-reports-" "physical-macrobenchmark"
             download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-instrumentation-reports-" "physical-instrumentation"
+          fi
+
+          if [ "${SCOPE}" = "opensim" ] || [ "${SCOPE}" = "all" ]; then
+            download_latest_artifact "opensim-live-latency-baseline-refresh.yml" "${OPENSIM_LATENCY_RUN_ID}" "opensim-live-latency-baseline-candidate-" "opensim-live-latency"
+            download_latest_artifact "benchmark-baseline-refresh.yml" "${OPENSIM_WORKLOAD_RUN_ID}" "opensim-workload-baseline-candidate-" "opensim-workload"
           fi
 
       - name: Strictly validate candidate artifacts (dry-run)
@@ -440,6 +465,8 @@ jobs:
             tools/ci/macrobenchmark_baseline_physical.json \
             tools/ci/pss_soak_baseline.json \
             tools/ci/thermal_stability_baseline.json \
+            tools/ci/opensim_live_latency_baseline.json \
+            tools/ci/opensim_workload_baseline.json \
             tools/ci/check_repo_guardrails.sh \
             .github/workflows/reusable-verify.yml \
             .github/workflows/physical-device-lab.yml \
