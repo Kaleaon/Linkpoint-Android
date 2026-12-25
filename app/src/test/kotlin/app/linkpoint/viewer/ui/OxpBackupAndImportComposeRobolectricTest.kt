@@ -1023,6 +1023,27 @@ class OxpBackupAndImportComposeRobolectricTest {
         assertEquals(0, fakeSession.uploadCallCount)
     }
 
+    @Test
+    fun oxpPreflightBlockerMessageFormatsLinksetDistanceExceeded() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var rendered = ""
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                rendered = oxpPreflightBlockerMessage(
+                    app.linkpoint.core.scene.StudioPlanPreflightBlocker.LinksetDistanceExceeded(
+                        maxDistanceMeters = 60.5f,
+                        maxAllowedMeters = 54f,
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            context.getString(R.string.world_build_rez_studio_plan_blocker_linkset_distance, 60.5f, 54f),
+            rendered,
+        )
+    }
+
     class FakeOxpSafProvider : ContentProvider() {
         var queryBehavior: () -> Cursor? = { null }
         var openFileBehavior: (Uri, String) -> ParcelFileDescriptor? = { _, _ -> null }
