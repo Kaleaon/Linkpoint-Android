@@ -455,6 +455,7 @@
     <string name="desktop_taskbar_cam_hud">카메라</string>
     <string name="desktop_taskbar_cam_hud_cd">플로팅 카메라 컨트롤 HUD 전환</string>
     <string name="diagnostics_active_agents_label">활성 에이전트</string>
+    <string name="diagnostics_active_objects_label">활성 오브젝트 / IPS</string>
     <string name="diagnostics_active_scripts_label">활성 스크립트</string>
     <string name="diagnostics_copy_system_info">시스템 정보 복사</string>
     <string name="diagnostics_copy_telemetry">텔레메트리 스냅샷 복사</string>
@@ -480,6 +481,8 @@
     <string name="diagnostics_sim_fps_meter_cd">시뮬레이터 FPS: %1$s / %2$s</string>
     <string name="diagnostics_sim_fps_target">목표: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">시뮬레이터 호스트</string>
+    <string name="diagnostics_sim_pps_label">시뮬레이터 PPS</string>
+    <string name="diagnostics_spare_time_label">여유 / 대기 시간</string>
     <string name="diagnostics_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
     <string name="diagnostics_telemetry_age_days">%1$d일 전</string>
     <string name="diagnostics_telemetry_age_hours">%1$d시간 전</string>

@@ -189,6 +189,7 @@ import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MiniMapMarkColor
+import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.MultiAvatarPoseState
@@ -204,6 +205,7 @@ import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanRezCoordinator
@@ -244,6 +246,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.core.tools.ViewerAgentVerb
+import app.linkpoint.core.tools.ViewerUriAction
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.IncomingVoiceCall
@@ -345,6 +348,7 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.data.SpatialPinStore
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
@@ -1684,6 +1688,32 @@ class ViewerHost(
         return pruned.activeRuleFor(groupId, nowMs)
     }
 
+    private var companionSessionManagerRef: CompanionSessionManager? = null
+
+    /**
+     * Shared per-account filter policy resolving live companion DND/mute state, cached per-account
+     * VIP friends, and grid-scoped group mutes without leaking primary account filters.
+     */
+    internal val companionAlertFilterPolicy = CompanionAlertFilterPolicy(
+        sessionProvider = { accountScope -> companionSessionManagerRef?.sessionFor(accountScope) },
+        vipFriendIdsLoader = { accountScope ->
+            val profile = companionSessionManagerRef?.profileFor(accountScope)
+            if (profile != null) {
+                prefs.loadVipFriendIds(prefs.canonicalAccountScope(profile.gridKey, profile.residentName))
+            } else {
+                emptySet()
+            }
+        },
+        gridScopeForAccount = { accountScope ->
+            companionSessionManagerRef?.profileFor(accountScope)?.gridKey?.let { prefs.resolveGridScope(it) }
+        },
+        primaryGridScopeProvider = { prefs.resolveGridScope(activeGridCacheKey.value) },
+        primaryIsGroupMuted = { groupId, nowMs -> isGroupMuted(groupId, nowMs) },
+        groupMuteRulesLoader = { gridScope, nowMs ->
+            prefs.loadGroupChatMuteRules(gridScope = gridScope, nowMs = nowMs)
+        },
+    )
+
     /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */
     val studioLocalAssetStore: StudioLocalAssetStore = ViewerHostLocalTextureController.createStudioLocalAssetStore(
         filesDir = app.filesDir,
@@ -2228,6 +2258,7 @@ class ViewerHost(
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
         allowWhenBubbleOnly: Boolean = false,
+        accountScope: String? = null,
     ) {
         dispatchUiSound(
             effect = effect,
@@ -2237,6 +2268,7 @@ class ViewerHost(
             channel = channel,
             cooldownBucket = cooldownBucket,
             allowWhenBubbleOnly = allowWhenBubbleOnly,
+            accountScope = accountScope,
             play = { resolvedEffect, resolvedChannel, resolvedBucket, bypassDnd ->
                 uiSounds.play(
                     effect = resolvedEffect,
@@ -2272,6 +2304,7 @@ class ViewerHost(
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
         allowWhenBubbleOnly: Boolean = false,
+        accountScope: String? = null,
         play: (UiSoundEffect, BackgroundNotificationChannel?, UiSoundCooldownBucket, Boolean) -> Boolean,
     ) {
         if (!allowWhenBubbleOnly && !appInForeground.value) {
@@ -2281,13 +2314,23 @@ class ViewerHost(
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
             return
         }
+        val effectiveDoNotDisturb = if (accountScope != null) {
+            companionAlertFilterPolicy.isDoNotDisturb(accountScope)
+        } else {
+            session.doNotDisturb.value
+        }
+        val effectiveMutedIds = if (accountScope != null) {
+            companionAlertFilterPolicy.mutedIds(accountScope)
+        } else {
+            session.mutedIds.value
+        }
         if (uiSoundPolicy.canPlay(
                 effect = effect,
                 settings = audioSettings.value,
-                doNotDisturb = session.doNotDisturb.value,
+                doNotDisturb = effectiveDoNotDisturb,
                 respectDoNotDisturb = respectDoNotDisturb,
                 senderId = senderId,
-                mutedIds = session.mutedIds.value,
+                mutedIds = effectiveMutedIds,
                 cooldownBucket = cooldownBucket,
             )
         ) {
@@ -2356,6 +2399,8 @@ class ViewerHost(
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
         isDoNotDisturb = { session.doNotDisturb.value },
         mutedIdsProvider = { session.mutedIds.value },
+        isDoNotDisturbForAccount = { companionAlertFilterPolicy.isDoNotDisturb(it) },
+        mutedIdsForAccount = { companionAlertFilterPolicy.mutedIds(it) },
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         isHeadsetConnected = {
             AndroidHeadsetRouteDetector.isHeadsetOutputConnected(app, voiceEngine.audioRoutingState)
@@ -2422,6 +2467,19 @@ class ViewerHost(
         isAppInForeground = { appInForeground.value },
         isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
         isVipFriend = { it in vipFriendIds.value },
+        playCompanionSound = { accountScope, effect, senderId, respectDoNotDisturb, bypassSystemDnd, channel, cooldownBucket ->
+            playUiSound(
+                effect = effect,
+                senderId = senderId,
+                respectDoNotDisturb = respectDoNotDisturb,
+                bypassSystemDnd = bypassSystemDnd,
+                channel = channel?.toNotificationChannel(),
+                cooldownBucket = cooldownBucket,
+                allowWhenBubbleOnly = true,
+                accountScope = accountScope,
+            )
+        },
+        companionFilterPolicy = companionAlertFilterPolicy,
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -2938,6 +2996,10 @@ class ViewerHost(
         maxTotalBytes = prefs.deviceTierDefaults.snapshotJournalMaxBytes,
         maxEntriesPerAccount = prefs.deviceTierDefaults.snapshotJournalMaxEntriesPerAccount,
     ).also { snapshotJournalStoreRef = it }
+    val spatialPinStore = SpatialPinStore(
+        rootDir = File(app.filesDir, "spatial_pins"),
+    )
+    val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
         maxCachedPeersPerAccount = prefs.deviceTierDefaults.offlineOutboxMaxCachedPeersPerAccount,
@@ -4192,6 +4254,7 @@ class ViewerHost(
         beforeInitialChannelRegistration = ::reconcilePendingNotificationChannelsOnStartup,
         notifyVipFriendIm = notifyVipFriendIm,
         isVipFriend = { it in vipFriendIds.value },
+        companionFilterPolicy = companionAlertFilterPolicy,
     )
 
     /** Syncs Android OS Do Not Disturb state to Second Life Busy presence when opted in. */
@@ -4308,7 +4371,12 @@ class ViewerHost(
                 endpointPolicy = gridPolicy,
                 networkMonitor = networkMonitor,
                 monotonicClock = SystemClock::elapsedRealtime,
-                isGroupMuted = { isGroupMuted(it) },
+                isGroupMuted = { groupId ->
+                    companionAlertFilterPolicy.isGroupMutedForGrid(
+                        gridScope = prefs.resolveGridScope(grid.key),
+                        groupId = groupId,
+                    )
+                },
             )
         },
         loginAction = { grid, profile, password, mfaHash, gridPolicy ->
@@ -4332,6 +4400,7 @@ class ViewerHost(
         },
         listener = object : CompanionEventListener {
             override fun onCompanionSessionDetached(accountScope: String) {
+                companionAlertFilterPolicy.evictAccount(accountScope)
                 backgroundNotifications.clearCompanionNotifications(accountScope)
                 if (selectedCompanionAccountScope.value == accountScope) {
                     selectedCompanionAccountScope.value = companionSessionManager.companionAlts.value
@@ -4411,7 +4480,7 @@ class ViewerHost(
         },
         maxCompanionSessionsProvider = { DeviceTierDefaults.forTier(deviceTier).maxCompanionSessions },
         deviceTierProvider = { deviceTier },
-    )
+    ).also { companionSessionManagerRef = it }
 
     /** Observable list of active or connecting headless companion alts. */
     val companionAlts: StateFlow<List<CompanionAltState>> = companionSessionManager.companionAlts
@@ -5107,9 +5176,8 @@ class ViewerHost(
 
     /** App-wide LIFO soft-key host coordinating screen and modal soft-key hints & hardware dispatch. */
     val softKeyHost = SoftKeyHost(
-        isInterceptBlocked = {
-            worldInput.textInputFocused || worldInput.captureListener != null
-        },
+        isInterceptBlocked = { worldInput.captureListener != null },
+        isExternalTextInputFocused = { worldInput.textInputFocused },
     )
 
     /** Performance Monitor overlay toggle on WorldScreen. */
@@ -11188,6 +11256,17 @@ class ViewerHost(
                 }
             }
 
+            override fun onImportSpatialPins(
+                action: ViewerUriAction.SpatialPinPack,
+                sourceLabel: String?,
+            ) {
+                pendingSpatialPinImport.value = PendingSpatialPinImport(
+                    pins = action.pins,
+                    packTitle = action.packTitle,
+                    sourceLabel = sourceLabel,
+                )
+            }
+
             override fun onOpenResidentPass(payload: app.linkpoint.core.tools.PairingPayload.ResidentPass) {
                 val label = payload.displayName?.takeIf { it.isNotBlank() }
                     ?: session.knownName(payload.agentId).orEmpty()
@@ -14831,6 +14910,56 @@ class ViewerHost(
         miniMapState.update { it.copy(activeWaypoint = null) }
     }
 
+    fun activeSpatialPinGridKey(): String {
+        val current = activeGridCacheKey.value.trim()
+        return if (current.isNotEmpty()) current else prefs.canonicalGridCacheKey(prefs.gridKey, prefs.loadCustomGrids())
+    }
+
+    fun activeSpatialPinAccountScope(): String {
+        resolveActiveAccountScopeOrNull()?.let { return it }
+        val gridKey = prefs.gridKey.trim().ifEmpty { Grid.AGNI.key }
+        val residentName = activeSessionResidentName.trim()
+            .ifEmpty { session.selfName?.trim().orEmpty() }
+            .ifEmpty { prefs.rememberedName.trim() }
+            .ifEmpty { "Resident" }
+        return prefs.canonicalAccountScope(gridKey, residentName, prefs.loadCustomGrids())
+    }
+
+    fun updateMiniMapRegionPins(pins: List<SpatialPin>) {
+        val mapped = pins.map { pin ->
+            MiniMapSpatialPin(
+                id = pin.id,
+                x = pin.x,
+                y = pin.y,
+                z = pin.z,
+                title = pin.title,
+                category = pin.category,
+                colorArgb = pin.color.argb,
+            )
+        }
+        miniMapState.update { current ->
+            if (current.regionPins == mapped) current else current.copy(regionPins = mapped)
+        }
+    }
+
+    fun confirmSpatialPinImport(
+        accountScope: String = activeSpatialPinAccountScope(),
+        gridKey: String = activeSpatialPinGridKey(),
+    ): Int {
+        val pending = pendingSpatialPinImport.value ?: return 0
+        pendingSpatialPinImport.value = null
+        val imported = spatialPinStore.importPins(
+            accountScope = accountScope,
+            entries = pending.pins,
+            gridScope = gridKey,
+        )
+        return imported.size
+    }
+
+    fun dismissSpatialPinImport() {
+        pendingSpatialPinImport.value = null
+    }
+
     fun requestCameraPreset(presetKey: String) {
         pendingCameraPreset.value = System.nanoTime() to presetKey
     }
@@ -16099,6 +16228,7 @@ class ViewerHost(
             }
         }
         val _ = snapshotJournalStore.clearGrid(gridCacheKey)
+        val _ = spatialPinStore.clearGrid(gridCacheKey)
         val _ = trackJournalStore.clearGrid(gridCacheKey)
         parcelAudio.clearInMemoryTrackJournalIfGridMatches(gridCacheKey)
         for (accountScope in exclusiveScopesToPurge) {
@@ -16248,6 +16378,7 @@ class ViewerHost(
                                     cancelPendingLookbookWritesForAccount(accountScope)
                                     val _ = outfitLookbookStore.clearAccount(accountScope)
                                     val _ = snapshotJournalStore.clearAccount(accountScope)
+                                    val _ = spatialPinStore.clearAccount(accountScope)
                                     val _ = trackJournalStore.clearAccount(accountScope)
                                     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
                                     val _ = offlineOutboxStore.clearAccount(accountScope)
@@ -17383,6 +17514,7 @@ class ViewerHost(
         val loaded = prefs.loadVipFriendIds(activeAccountKey())
         vipFriendIds.value = loaded
         session.setVipFriendIds(loaded)
+        companionAlertFilterPolicy.invalidateVipFriends()
     }
 
     fun setVipFriend(friendId: UUID, isVip: Boolean) {
@@ -17392,6 +17524,7 @@ class ViewerHost(
         vipFriendIds.value = updated
         prefs.saveVipFriendIds(activeAccountKey(), updated)
         session.setVipFriendIds(updated)
+        companionAlertFilterPolicy.invalidateVipFriends()
     }
 
     fun toggleVipFriend(friendId: UUID) {
@@ -18222,6 +18355,7 @@ class ViewerHost(
             }
             _groupChatSilence.value = next
         }
+        companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(activeGridCacheKey.value))
         backgroundNotifications.clearGroupChat(groupId)
         session.refreshChatUnreadState()
     }
@@ -18240,6 +18374,7 @@ class ViewerHost(
                 untilRelog = pruned.untilRelog - groupId,
             )
         }
+        companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(activeGridCacheKey.value))
         session.refreshChatUnreadState()
     }
 
@@ -18271,6 +18406,7 @@ class ViewerHost(
                 untilRelog = currentUntilRelog,
             )
         }
+        companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(gridScope))
         session.refreshChatUnreadState()
     }
 
@@ -19016,6 +19152,7 @@ class ViewerHost(
         cancelPendingLookbookWritesForAccount(removedScope)
         val _ = outfitLookbookStore.clearAccount(removedScope)
         val _ = snapshotJournalStore.clearAccount(removedScope)
+        val _ = spatialPinStore.clearAccount(removedScope)
         val _ = trackJournalStore.clearAccount(removedScope)
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
@@ -19033,6 +19170,7 @@ class ViewerHost(
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
+        companionAlertFilterPolicy.invalidateVipFriends(profile.normalizedIdentity())
         cachedFavoritesRevision.value += 1L
         lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
