@@ -1005,12 +1005,14 @@
     <string name="world_action_drop_desc">Déposer sur le terrain dans le monde</string>
     <string name="world_action_error_request_failed">Échec de la requête</string>
     <string name="world_action_inspect_attachments">Inspecter les objets attachés</string>
+    <string name="world_action_inspect_picked_attachment">Inspecter l\'objet attaché</string>
     <string name="world_action_object_blocked">Objet bloqué</string>
     <string name="world_action_object_unblocked">Objet débloqué</string>
     <string name="world_action_owner_fallback">Propriétaire</string>
     <string name="world_action_render_override_always_render">Toujours afficher</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Actions du résident</string>
     <string name="world_action_resident_blocked">Résident bloqué</string>
     <string name="world_action_resident_unblocked">Résident débloqué</string>
     <string name="world_action_scan_sign">Scanner le panneau</string>
@@ -4236,8 +4238,10 @@
     <string name="world_radial_pie_cancel">ANNULER</string>
     <string name="world_radial_pie_cancel_cd">Annuler les actions pour %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Fermer le menu radial</string>
+    <string name="world_radial_pie_inspect_attachment">Inspecter l\'objet attaché</string>
     <string name="world_radial_pie_menu_cd">Actions d’objet pour %1$s</string>
     <string name="world_radial_pie_more_actions">Plus d’actions</string>
+    <string name="world_radial_pie_resident">Résident</string>
     <string name="world_radial_pie_slice_inspect">INSPECTER</string>
     <string name="world_radial_pie_slice_mute">BLOQUER</string>
     <string name="world_radial_pie_slice_pay">PAYER</string>

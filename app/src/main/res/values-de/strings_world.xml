@@ -987,12 +987,14 @@
     <string name="world_action_drop_desc">Auf dem Land in der Welt ablegen</string>
     <string name="world_action_error_request_failed">Anfrage fehlgeschlagen</string>
     <string name="world_action_inspect_attachments">Anhänge prüfen</string>
+    <string name="world_action_inspect_picked_attachment">Anhang prüfen</string>
     <string name="world_action_object_blocked">Objekt gesperrt</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
     <string name="world_action_owner_fallback">Eigentümer</string>
     <string name="world_action_render_override_always_render">Immer rendern</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Bewohneraktionen</string>
     <string name="world_action_resident_blocked">Bewohner gesperrt</string>
     <string name="world_action_resident_unblocked">Bewohner entsperrt</string>
     <string name="world_action_scan_sign">Schild scannen</string>
@@ -4088,8 +4090,10 @@
     <string name="world_radial_pie_cancel">ABBRECHEN</string>
     <string name="world_radial_pie_cancel_cd">Aktionen für %1$s abbrechen</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Radialmenü schließen</string>
+    <string name="world_radial_pie_inspect_attachment">Anhang prüfen</string>
     <string name="world_radial_pie_menu_cd">Objektaktionen für %1$s</string>
     <string name="world_radial_pie_more_actions">Mehr Aktionen</string>
+    <string name="world_radial_pie_resident">Bewohner</string>
     <string name="world_radial_pie_slice_inspect">PRÜFEN</string>
     <string name="world_radial_pie_slice_mute">STUMM</string>
     <string name="world_radial_pie_slice_pay">ZAHLEN</string>

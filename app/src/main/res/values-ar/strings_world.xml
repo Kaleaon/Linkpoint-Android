@@ -1059,12 +1059,14 @@
     <string name="world_action_drop_desc">إسقاط على الأرض في العالم</string>
     <string name="world_action_error_request_failed">فشل الطلب</string>
     <string name="world_action_inspect_attachments">فحص المرفقات</string>
+    <string name="world_action_inspect_picked_attachment">فحص المرفق</string>
     <string name="world_action_object_blocked">تم حظر الكائن</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
     <string name="world_action_owner_fallback">المالك</string>
     <string name="world_action_render_override_always_render">عرض دائمًا</string>
     <string name="world_action_render_override_auto">تلقائي</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">إجراءات المقيم</string>
     <string name="world_action_resident_blocked">تم حظر المقيم</string>
     <string name="world_action_resident_unblocked">تم إلغاء حظر المقيم</string>
     <string name="world_action_scan_sign">مسح اللافتة</string>
@@ -4680,8 +4682,10 @@
     <string name="world_radial_pie_cancel">إلغاء</string>
     <string name="world_radial_pie_cancel_cd">إلغاء الإجراءات لـ %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">إغلاق القائمة الدائرية</string>
+    <string name="world_radial_pie_inspect_attachment">فحص المرفق</string>
     <string name="world_radial_pie_menu_cd">إجراءات العنصر %1$s</string>
     <string name="world_radial_pie_more_actions">مزيد من الإجراءات</string>
+    <string name="world_radial_pie_resident">مقيم</string>
     <string name="world_radial_pie_slice_inspect">فحص</string>
     <string name="world_radial_pie_slice_mute">كتم</string>
     <string name="world_radial_pie_slice_pay">دفع</string>

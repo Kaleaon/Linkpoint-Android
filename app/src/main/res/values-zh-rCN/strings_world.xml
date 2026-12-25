@@ -969,12 +969,14 @@
     <string name="world_action_drop_desc">丢弃到世界地面</string>
     <string name="world_action_error_request_failed">请求失败</string>
     <string name="world_action_inspect_attachments">检查穿戴附件</string>
+    <string name="world_action_inspect_picked_attachment">检查附件</string>
     <string name="world_action_object_blocked">已屏蔽该物体</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
     <string name="world_action_owner_fallback">所有者</string>
     <string name="world_action_render_override_always_render">始终渲染</string>
     <string name="world_action_render_override_auto">自动</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">居民操作</string>
     <string name="world_action_resident_blocked">已屏蔽该居民</string>
     <string name="world_action_resident_unblocked">已取消屏蔽该居民</string>
     <string name="world_action_scan_sign">扫描标牌</string>
@@ -3940,8 +3942,10 @@
     <string name="world_radial_pie_cancel">取消</string>
     <string name="world_radial_pie_cancel_cd">取消对 %1$s 的操作</string>
     <string name="world_radial_pie_dismiss_scrim_cd">关闭环形菜单</string>
+    <string name="world_radial_pie_inspect_attachment">检查附件</string>
     <string name="world_radial_pie_menu_cd">%1$s 的对象操作</string>
     <string name="world_radial_pie_more_actions">更多操作</string>
+    <string name="world_radial_pie_resident">居民</string>
     <string name="world_radial_pie_slice_inspect">检查</string>
     <string name="world_radial_pie_slice_mute">屏蔽</string>
     <string name="world_radial_pie_slice_pay">支付</string>
