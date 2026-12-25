@@ -564,7 +564,7 @@ fun BlockKeypadDialog(
                 compact = keypadActive,
             )
 
-            if (presets.isNotEmpty()) {
+            if (presets.isNotEmpty() && !(keypadActive && showOnScreenKeypad)) {
                 BlockKeypadPresetRow(
                     presets = presets,
                     activeDraft = draft,

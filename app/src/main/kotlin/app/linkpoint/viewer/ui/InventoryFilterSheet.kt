@@ -115,7 +115,7 @@ internal fun InventoryFilterSheet(
                 Text(
                     text = filterSheetTitle,
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.then(
+                    modifier = Modifier.fillMaxWidth().then(
                         if (filterHeaderFocusRequester != null) {
                             Modifier.linkpointFocusableHeader(filterHeaderFocusRequester)
                         } else {

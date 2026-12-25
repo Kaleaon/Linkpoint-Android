@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,6 +95,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -876,7 +876,7 @@ fun LindenPaymentModal(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 56.dp)
-                                    .clickable(
+                                    .audioClickable(
                                         role = Role.Button,
                                         onClickLabel = keypadTriggerCd,
                                     ) {
@@ -1874,6 +1874,9 @@ internal fun BalanceAndPaymentsDialogContent(
             }
         },
     ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(testTag = "balance_reconnecting_banner")
+        }
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1881,12 +1884,6 @@ internal fun BalanceAndPaymentsDialogContent(
                 .testTag("balance_dialog_notices_list"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            if (!isConnected) {
-                item(key = "balance_reconnecting_banner") {
-                    SimulatorReconnectingBanner(testTag = "balance_reconnecting_banner")
-                }
-            }
-
             item(key = "balance_summary_card") {
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
@@ -1997,6 +1994,27 @@ internal fun BalanceAndPaymentsDialogContent(
                 }
             }
 
+            item(key = "balance_notices_header") {
+                ThemedSectionTitle(stringResource(R.string.commerce_session_payment_notices_section, notices.size))
+            }
+
+            if (notices.isEmpty()) {
+                item(key = "balance_notices_empty") {
+                    Text(
+                        text = stringResource(R.string.payment_notices_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                            .testTag("balance_dialog_empty_notices"),
+                    )
+                }
+            } else {
+                items(notices, key = { it.id }) { notice ->
+                    PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = cs.error, infoColor = lp.info)
+                }
+            }
+
             item(key = "balance_guardrail_card") {
                 BalanceGuardrailSummaryCard(
                     spendGuardrails = spendGuardrails,
@@ -2101,26 +2119,6 @@ internal fun BalanceAndPaymentsDialogContent(
                 }
             }
 
-            item(key = "balance_notices_header") {
-                ThemedSectionTitle(stringResource(R.string.commerce_session_payment_notices_section, notices.size))
-            }
-
-            if (notices.isEmpty()) {
-                item(key = "balance_notices_empty") {
-                    Text(
-                        text = stringResource(R.string.payment_notices_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                            .testTag("balance_dialog_empty_notices"),
-                    )
-                }
-            } else {
-                items(notices, key = { it.id }) { notice ->
-                    PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = cs.error, infoColor = lp.info)
-                }
-            }
         }
     }
 
