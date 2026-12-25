@@ -306,6 +306,7 @@ internal class BenchmarkWorkloadServer(
     private val materialNotFoundCount = AtomicInteger(0)
     private val renderMaterialsRequestCount = AtomicInteger(0)
     private val httpNotFoundCount = AtomicInteger(0)
+
     // Bounded by fixed route and membership labels, not by incoming URLs or identifiers.
     private val httpNotFoundByCategory = ConcurrentHashMap<String, AtomicInteger>()
     private val udpPacketsReceived = AtomicInteger(0)
@@ -671,8 +672,7 @@ internal class BenchmarkWorkloadServer(
         return payload
     }
 
-    internal fun httpNotFoundDiagnostics(): Map<String, Int> =
-        httpNotFoundByCategory.mapValues { it.value.get() }.toSortedMap()
+    internal fun httpNotFoundDiagnostics(): Map<String, Int> = httpNotFoundByCategory.mapValues { it.value.get() }.toSortedMap()
 
     private fun recordHttpNotFound(route: String, id: UUID? = null, idPresent: Boolean = false) {
         val membership = when {
