@@ -675,6 +675,8 @@ class SharedViewportPickCoordinator(
         postToMainThread: (() -> Unit) -> Unit,
     ): Boolean {
         if (cameraRig.isMouselookForced()) return false
+        val ignoreId = effectiveIgnoreLocalId()
+        val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         cameraRig.enterCameraOnlyOrbit()
         if (viewWidth <= 0 || viewHeight <= 0 || isDestroyed()) return true
         val pose = lastCameraPoseProvider()
@@ -691,8 +693,6 @@ class SharedViewportPickCoordinator(
         )
         val activePose = eyeMap.pose
         val gen = focusGeneration.incrementAndGet()
-        val ignoreId = effectiveIgnoreLocalId()
-        val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         pickExecutor.execute {
             if (isDestroyed() || focusGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
@@ -858,9 +858,9 @@ class SharedViewportPickCoordinator(
      * Outside [CameraMode.MOUSELOOK], returns `null` so the user can tap, hover, right-click,
      * and alt-focus their own avatar and worn body attachments. In [CameraMode.MOUSELOOK],
      * returns `ownLocalIdProvider()` only for [MouselookSelfVisibility.HIDE_ALL]; for
-     * [MouselookSelfVisibility.HIDE_HEAD_ONLY], selective self-avatar and head-attachment
-     * filtering is handled via [resolveMouselookSelfVisibilitySnapshot] so visible body and hand
-     * attachments remain pickable.
+     * [MouselookSelfVisibility.HIDE_HEAD_ONLY] and [MouselookSelfVisibility.SHOW_ALL], selective
+     * self-avatar and head-attachment filtering is handled via
+     * [resolveMouselookSelfVisibilitySnapshot] so visible worn attachments remain pickable.
      */
     internal fun effectiveIgnoreLocalId(): Long? {
         if (cameraRig.mode != CameraMode.MOUSELOOK) return null
@@ -878,7 +878,6 @@ class SharedViewportPickCoordinator(
     internal fun resolveMouselookSelfVisibilitySnapshot(): MouselookSelfVisibilitySnapshot {
         if (cameraRig.mode != CameraMode.MOUSELOOK) return MouselookSelfVisibilitySnapshot.INACTIVE
         val visibility = mouselookSelfVisibilityProvider()
-        if (visibility == MouselookSelfVisibility.SHOW_ALL) return MouselookSelfVisibilitySnapshot.SHOW_ALL
         val ownId = ownLocalIdProvider()
         val selfUuid = selfAvatarIdProvider()
         val published = mouselookSelfVisibilitySnapshotProvider?.invoke()
