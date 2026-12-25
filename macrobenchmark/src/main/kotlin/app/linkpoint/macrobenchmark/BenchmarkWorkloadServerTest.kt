@@ -383,8 +383,12 @@ class BenchmarkWorkloadServerTest {
     fun defaultEnvironmentTexturesDecodeAndNeverSatisfyRegionWorkloadCounters() {
         BenchmarkWorkloadServer(workload = BenchmarkWorkload.TELEPORT_CHURN).start().use { server ->
             val ids = listOf(
-                Env.DEFAULT_CLOUD_NOISE, Env.DEFAULT_BLOOM, Env.DEFAULT_MOON,
-                Env.DEFAULT_RAINBOW, Env.DEFAULT_HALO, Env.DEFAULT_WATER_NORMAL,
+                Env.DEFAULT_CLOUD_NOISE,
+                Env.DEFAULT_BLOOM,
+                Env.DEFAULT_MOON,
+                Env.DEFAULT_RAINBOW,
+                Env.DEFAULT_HALO,
+                Env.DEFAULT_WATER_NORMAL,
             )
             for (id in ids) {
                 val texture = httpGet("${server.baseUrl}/tex?texture_id=$id")

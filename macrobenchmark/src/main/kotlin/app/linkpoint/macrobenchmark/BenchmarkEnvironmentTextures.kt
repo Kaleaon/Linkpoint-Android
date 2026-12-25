@@ -54,15 +54,18 @@ internal object BenchmarkEnvironmentTextures {
                 val wave = 0.5 + 0.22 * sin(3 * phaseX + 2 * phaseY) + 0.14 * cos(5 * phaseY - phaseX)
                 val channels = when (kind) {
                     Kind.CLOUD -> doubleArrayOf(wave, wave, wave, 1.0)
+
                     Kind.BLOOM -> {
                         val glow = (1.0 - radius).coerceIn(0.0, 1.0)
                         doubleArrayOf(glow, glow, glow, glow)
                     }
+
                     Kind.MOON -> {
                         val edge = ((0.92 - radius) * 30).coerceIn(0.0, 1.0)
                         val shade = 0.64 + 0.30 * wave
                         doubleArrayOf(shade, shade, shade, edge)
                     }
+
                     Kind.RAINBOW -> {
                         // Spectral lookup ramps, not a random opaque prim texture.
                         val r = (1.0 - kotlin.math.abs(u - 0.82) * 3).coerceIn(0.0, 1.0)
@@ -70,10 +73,12 @@ internal object BenchmarkEnvironmentTextures {
                         val b = (1.0 - kotlin.math.abs(u - 0.18) * 3).coerceIn(0.0, 1.0)
                         doubleArrayOf(r, g, b, 1.0)
                     }
+
                     Kind.HALO -> {
                         val ring = (1.0 - kotlin.math.abs(radius - 0.62) * 5).coerceIn(0.0, 1.0)
                         doubleArrayOf(ring, ring, ring, ring)
                     }
+
                     Kind.WATER_NORMAL -> {
                         val nx = 0.24 * sin(3 * phaseX + 2 * phaseY)
                         val ny = 0.24 * cos(2 * phaseX - 3 * phaseY)
