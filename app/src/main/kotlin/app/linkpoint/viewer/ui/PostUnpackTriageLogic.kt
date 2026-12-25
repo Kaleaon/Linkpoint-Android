@@ -144,6 +144,7 @@ internal object PostUnpackTriageLogic {
         inv: InventoryState,
         folderId: UUID,
         sourceBoxItemId: UUID? = null,
+        skippedItemCount: Int = 0,
         locale: Locale = Locale.getDefault(),
     ): PostUnpackTriagePlan? {
         val folder = inv.folders[folderId] ?: return null
@@ -182,7 +183,8 @@ internal object PostUnpackTriageLogic {
             ?.takeIf { !inv.isItemInTrash(it) && !inv.isLibraryItem(it) }
         val resolvedSourceBox = sourceBox?.let { inv.resolveItem(it) }
         val sourceBoxIsNoCopy = resolvedSourceBox != null && !resolvedSourceBox.canOwnerCopy
-        val defaultTrashSourceBox = resolvedSourceBox != null && resolvedSourceBox.canOwnerCopy
+        val defaultTrashSourceBox =
+            resolvedSourceBox != null && resolvedSourceBox.canOwnerCopy && skippedItemCount <= 0
         val defaultTrashItemIds = classified
             .asSequence()
             .filter { it.suggestedForTrash && !it.isNoCopy }

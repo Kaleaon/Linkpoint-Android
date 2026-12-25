@@ -424,6 +424,7 @@ object ObjectPermissionsLogic {
         val eligibleItems: List<TaskInventoryItem>,
         val skippedNotOwnerCount: Int,
         val skippedNoCopyCount: Int,
+        val movableCount: Int = 0,
     ) {
         val hasEligibleItems: Boolean get() = eligibleItems.isNotEmpty()
     }
@@ -530,9 +531,11 @@ object ObjectPermissionsLogic {
                 eligibleItems = emptyList(),
                 skippedNotOwnerCount = 0,
                 skippedNoCopyCount = 0,
+                movableCount = 0,
             )
         }
         val eligible = ArrayList<TaskInventoryItem>(items.size)
+        var movableCount = 0
         var notOwnerCount = 0
         var noCopyCount = 0
         for (item in items) {
@@ -547,17 +550,21 @@ object ObjectPermissionsLogic {
             ) {
                 TaskItemCopyEligibility.ELIGIBLE -> eligible += item
 
+                TaskItemCopyEligibility.ELIGIBLE_MOVE -> {
+                    eligible += item
+                    movableCount++
+                }
+
                 TaskItemCopyEligibility.NOT_OWNER -> notOwnerCount++
 
-                TaskItemCopyEligibility.NO_COPY_PERMISSION,
-                TaskItemCopyEligibility.ELIGIBLE_MOVE,
-                -> noCopyCount++
+                TaskItemCopyEligibility.NO_COPY_PERMISSION -> noCopyCount++
             }
         }
         return BulkUnpackEligibility(
             eligibleItems = eligible,
             skippedNotOwnerCount = notOwnerCount,
             skippedNoCopyCount = noCopyCount,
+            movableCount = movableCount,
         )
     }
 

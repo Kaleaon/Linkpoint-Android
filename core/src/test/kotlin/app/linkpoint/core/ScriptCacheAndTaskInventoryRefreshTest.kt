@@ -1209,7 +1209,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                         objectId = groupObjId,
                         ownerId = Messages.NULL_UUID,
                         groupId = groupId,
-                        groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+                        ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
                     ),
                 )
                 val _ = session.objectPropertiesBacking.put(
