@@ -1078,8 +1078,8 @@ internal fun ServerFeeQuoteTray(
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerHigh,
         borderColor = when {
-            shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error.copy(alpha = 0.65f)
-            quote != null -> lp.ok.copy(alpha = 0.55f)
+            shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error
+            quote != null -> lp.ok
             else -> cs.outlineVariant
         },
     ) {
