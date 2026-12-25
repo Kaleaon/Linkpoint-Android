@@ -604,7 +604,7 @@ internal fun FloaterWindowFrame(
             ),
             borderColor = null,
             useDefaultBorder = false,
-            shadowElevation = chrome.elevation,
+            shadowElevation = 0.dp,
             applySurfaceTreatment = !isMacAquaChrome,
             modifier = containerSizeModifier
                 .desktopShadow(spec = chrome.shadow, shape = chrome.shape)

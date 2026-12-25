@@ -213,6 +213,32 @@
     <string name="event_planner_reminder_meta">%1$s · %2$d分前に通知</string>
     <string name="event_planner_upcoming_empty">設定済みのリマインダーはまだありません。グリッド検索やグループ通知から追加できます。</string>
     <string name="event_planner_upcoming_title">予定のイベント</string>
+    <string name="event_ready_kit_accordion_title">準備キット（任意）</string>
+    <string name="event_ready_kit_clear_none">なし</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="other">フレンド%1$s人</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">利用可能なフレンドがいません</string>
+    <string name="event_ready_kit_friends_label">招待するフレンド</string>
+    <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s 人を選択中</string>
+    <string name="event_ready_kit_friends_picker_title">招待するフレンドを選択</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="other">%1$s人を選択中</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">このイベントに一緒に参加しよう</string>
+    <string name="event_ready_kit_invite_message_with_title">「%1$s」に一緒に参加しよう</string>
+    <string name="event_ready_kit_look_empty">保存済みのルックプリセットがありません</string>
+    <string name="event_ready_kit_look_label">ルックプリセット</string>
+    <string name="event_ready_kit_look_picker_title">ルックプリセットを選択</string>
+    <string name="event_ready_kit_missing_look_notice">ルックプリセット「%1$s」は保存されていません。準備キットを続行します。</string>
+    <string name="event_ready_kit_missing_outfit_notice">アウトフィット「%1$s」を利用できません。準備キットを続行します。</string>
+    <string name="event_ready_kit_offline_slurl_toggle">オフラインのフレンドにSLURL IMを送信</string>
+    <string name="event_ready_kit_outfit_empty">保存済みのアウトフィットがありません</string>
+    <string name="event_ready_kit_outfit_label">アウトフィット</string>
+    <string name="event_ready_kit_outfit_picker_title">アウトフィットを選択</string>
+    <string name="event_ready_kit_picker_done">完了</string>
+    <string name="event_reminder_action_edit_kit">キットを編集</string>
+    <string name="event_reminder_action_launch_ready_kit">準備キットを起動</string>
     <string name="event_reminder_action_snooze_10_min">10分スヌーズ</string>
     <string name="event_reminder_action_teleport_now">今すぐテレポート</string>
     <string name="event_reminder_cancel_action">リマインダーを解除</string>
@@ -237,6 +263,7 @@
     <string name="event_reminder_notification_body">%1$s 開始 · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Android設定で通知が無効になっています。リマインダーは保存されましたが、通知を許可するまで表示されません。</string>
     <string name="event_reminder_picker_title">テレポートリマインダーを設定</string>
+    <string name="event_reminder_save_action">リマインダーを保存</string>
     <string name="event_reminder_scheduled_approximate_feedback">テレポートリマインダーをおおよその時刻で保存しました。正確な通知を受け取るには、Android設定でアラームとリマインダーを許可してください。</string>
     <string name="event_reminder_scheduled_feedback">テレポートリマインダーを設定しました。</string>
     <string name="event_reminder_starts_at">開始: %1$s</string>
@@ -1941,6 +1968,7 @@
     <string name="shell_subview_people_offline_short">オフ</string>
     <string name="shell_subview_people_online_short">オン</string>
     <string name="shell_subview_search_classifieds_short">広告</string>
+    <string name="shell_subview_search_destinations_short">案内</string>
     <string name="shell_subview_search_events_short">行事</string>
     <string name="shell_subview_search_people_short">人物</string>
     <string name="shell_subview_search_places_short">場所</string>

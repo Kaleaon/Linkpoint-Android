@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
@@ -73,7 +72,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -108,6 +106,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -676,6 +675,8 @@ fun PlacesDrawer(
                 )
             },
             scrollableBody = false,
+            compactHeightScrollAdaptive = effectiveTab == PlacesTab.DESTINATIONS,
+            compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 160.dp,
             embeddedInSheet = true,
             fillHeight = panelFillHeight,
             applyReadingMeasure = !isFullWidth,
@@ -2340,150 +2341,85 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             }
         }
     } else {
-        val destinationsWebController = rememberSlurlWebViewController()
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .testTag("places_destinations_pane"),
-        ) {
-            if (!isCompactHeight) {
-                headerContent()
-                Spacer(Modifier.height(6.dp))
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Public,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = stringResource(R.string.world_places_destinations_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                ThemedIconButton(
-                    onClick = { destinationsWebController.goBack() },
-                    enabled = destinationsWebController.canGoBack,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("places_destinations_back_icon"),
+        val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
+        DestinationsGuidePane(
+            host = host,
+            activeGrid = activeGrid,
+            destinationsUrl = destinationsUrl,
+            reloadKey = "places-destinations-${activeGrid.key}-$destinationsReloadNonce",
+            onReload = onReloadDestinations,
+            onSlurlSelected = { dest ->
+                host.pendingTeleportPrompt.value = dest
+                onDismiss()
+            },
+            paneTestTag = "places_destinations_pane",
+            backButtonTestTag = "places_destinations_back_icon",
+            reloadButtonTestTag = "places_destinations_reload_icon",
+            webViewTestTag = "places_destinations_webview",
+            headerContent = if (!isCompactHeight || unifiedScroll) {
+                { headerContent() }
+            } else {
+                null
+            },
+            footerContent = {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
+                ThemedFlowActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.Back,
-                        contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
-                        tint = if (destinationsWebController.canGoBack) {
-                            cs.onSurfaceVariant
-                        } else {
-                            cs.onSurfaceVariant.copy(alpha = 0.38f)
-                        },
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                ThemedIconButton(
-                    onClick = onReloadDestinations,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("places_destinations_reload_icon"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Refresh,
-                        contentDescription = stringResource(R.string.world_places_destinations_reload_cd),
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            SlurlWebView(
-                url = destinationsUrl,
-                reloadKey = "places-destinations-${activeGrid.key}-$destinationsReloadNonce",
-                gridCacheKey = GridCacheKey.fromGrid(activeGrid),
-                webViewStorage = host.webViewStorage,
-                audioFocusCoordinator = host.audioFocusCoordinator,
-                controller = destinationsWebController,
-                contentDescription = stringResource(
-                    R.string.shell_grid_destinations_webview_cd,
-                    activeGrid.label,
-                ),
-                appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
-                onSlurlSelected = { dest ->
-                    host.pendingTeleportPrompt.value = dest
-                    onDismiss()
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag("places_destinations_webview"),
-            )
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = onToggleDestinationsExpanded,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("places_destinations_open_fullscreen"),
-                ) {
-                    Icon(
-                        imageVector = if (destinationsExpanded) {
-                            Icons.Filled.CloseFullscreen
-                        } else {
-                            Icons.Filled.OpenInFull
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(
-                            if (destinationsExpanded) {
-                                R.string.world_places_destinations_collapse
+                    ThemedButton(
+                        onClick = onToggleDestinationsExpanded,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("places_destinations_open_fullscreen"),
+                    ) {
+                        Icon(
+                            imageVector = if (destinationsExpanded) {
+                                Icons.Filled.CloseFullscreen
                             } else {
-                                R.string.world_places_destinations_expand
+                                Icons.Filled.OpenInFull
                             },
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (destinationsExpanded) {
+                                    R.string.world_places_destinations_collapse
+                                } else {
+                                    R.string.world_places_destinations_expand
+                                },
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = onReloadDestinations,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("places_destinations_reload"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.world_places_destinations_reload),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                ThemedButton(
-                    onClick = onReloadDestinations,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("places_destinations_reload"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.world_places_destinations_reload),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+            },
+        )
     }
 }
 
