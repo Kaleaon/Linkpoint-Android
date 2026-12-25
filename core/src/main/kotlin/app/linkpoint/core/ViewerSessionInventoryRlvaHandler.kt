@@ -238,16 +238,19 @@ internal class ViewerSessionInventoryRlvaHandler(
         val elapsedMs: Long,
         val pollAttempts: Int,
         val retriesSent: Int,
-        val lastFolderFetchError: Throwable? = null,
+        val lastFolderFetchErrorType: String? = null,
     ) {
         fun formatTimeoutContext(): String = buildString {
             append("waited ").append(elapsedMs).append("ms")
             append(", polls=").append(pollAttempts)
             append(", retries=").append(retriesSent)
-            lastFolderFetchError?.let { err ->
-                append(", lastFolderFetchError=").append(err::class.java.simpleName)
+            lastFolderFetchErrorType?.let { errorType ->
+                append(", lastFolderFetchError=").append(errorType)
             }
         }
+
+        fun sanitizedFolderFetchCause(): java.io.IOException? =
+            lastFolderFetchErrorType?.let { java.io.IOException("Inventory folder fetch failed ($it)") }
     }
 
     internal fun matchCreatedInventoryCandidate(
@@ -337,7 +340,7 @@ internal class ViewerSessionInventoryRlvaHandler(
             val replyDeferred = CompletableDeferred<InventoryItem>()
             val registeredPending = ArrayList<PendingInventoryCreation>(2)
             var pollAttemptsExecuted = 0
-            var lastFolderFetchError: Throwable? = null
+            var lastFolderFetchErrorType: String? = null
 
             fun sendCreateRequest() {
                 requireCreationSession()
@@ -437,7 +440,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            lastFolderFetchError = e
+                            lastFolderFetchErrorType = e::class.java.simpleName
                             false
                         }
                         requireCreationSession()
@@ -463,7 +466,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                 elapsedMs = elapsedMs,
                 pollAttempts = pollAttemptsExecuted,
                 retriesSent = 0,
-                lastFolderFetchError = lastFolderFetchError,
+                lastFolderFetchErrorType = lastFolderFetchErrorType,
             )
         }
     }
@@ -503,7 +506,7 @@ internal class ViewerSessionInventoryRlvaHandler(
             )
             val finalItem = outcome.item ?: throw java.io.IOException(
                 "Timed out waiting for simulator to create notecard \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-                outcome.lastFolderFetchError,
+                outcome.sanitizedFolderFetchCause(),
             )
             if (bodyText.isNotEmpty() || resolvedEmbeddedBlock != null) {
                 val newAsset = saveNotecardText(
@@ -562,7 +565,7 @@ internal class ViewerSessionInventoryRlvaHandler(
             )
             return outcome.item ?: throw java.io.IOException(
                 "Timed out waiting for simulator to create script \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-                outcome.lastFolderFetchError,
+                outcome.sanitizedFolderFetchCause(),
             )
         }
     }

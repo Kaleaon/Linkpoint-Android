@@ -324,7 +324,10 @@ class UdpWearableCreationHardeningTest {
                         assertTrue("Expected elapsed wait in timeout message: $msg", msg.contains("waited "))
                         assertTrue("Expected poll count in timeout message: $msg", msg.contains("polls=4"))
                         assertTrue("Expected lastFolderFetchError in timeout message: $msg", msg.contains("lastFolderFetchError="))
-                        assertNotNull("Expected preserved cause from fetchInventoryFolder", e.cause)
+                        assertNotNull("Expected sanitized cause from fetchInventoryFolder", e.cause)
+                        assertTrue(e.cause?.message.orEmpty().startsWith("Inventory folder fetch failed ("))
+                        assertTrue(e.cause?.cause == null)
+                        assertTrue("Raw simulator response must not leak", !e.cause?.message.orEmpty().contains("Simulator busy"))
                     }
                     assertEquals(
                         "All-failing folder polls must not blindly resend CreateInventoryItem",
