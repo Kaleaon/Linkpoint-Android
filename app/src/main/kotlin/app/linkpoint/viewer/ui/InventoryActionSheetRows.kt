@@ -268,8 +268,10 @@ internal fun InventoryActionFolderCreateRows(
     folderId: UUID,
     onNewNotecard: (UUID) -> Unit,
     onNewScript: (UUID) -> Unit,
+    onNewGesture: (UUID) -> Unit = {},
     onNewClothes: (UUID) -> Unit,
     onNewBodyParts: (UUID) -> Unit,
+    onNewSettings: (UUID) -> Unit = {},
 ) {
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
@@ -288,6 +290,14 @@ internal fun InventoryActionFolderCreateRows(
             .testTag("inventory_sheet_new_script"),
     )
     SafeListItem(
+        headlineContent = { Text(stringResource(R.string.inventory_create_new_gesture)) },
+        leadingContent = { Icon(LinkpointIcons.Avatar.GestureHand, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button) { onNewGesture(folderId) }
+            .testTag("inventory_sheet_new_gesture"),
+    )
+    SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
         leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
         modifier = Modifier
@@ -302,6 +312,14 @@ internal fun InventoryActionFolderCreateRows(
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(role = Role.Button) { onNewBodyParts(folderId) }
             .testTag("inventory_sheet_new_body_parts"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.inventory_create_new_settings)) },
+        leadingContent = { Icon(LinkpointIcons.World.EnvironmentSun, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button) { onNewSettings(folderId) }
+            .testTag("inventory_sheet_new_settings"),
     )
 }
 
@@ -391,7 +409,7 @@ internal fun InventoryActionSheetWornBadge(layerLabel: String) {
         role = ThemedSurfaceRole.BADGE,
         shape = LocalLinkpointLook.current.badgeShape,
         containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
-        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+        borderColor = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .padding(top = 6.dp)
             .testTag("inventory_sheet_worn_badge"),

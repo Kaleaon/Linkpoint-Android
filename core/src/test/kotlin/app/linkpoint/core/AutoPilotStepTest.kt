@@ -7,6 +7,8 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
@@ -1357,6 +1359,88 @@ class AutoPilotStepTest {
                     assertFalse(s.isFlying.value)
                 }
                 assertEquals("Cancelled walk-to-sit must not send AgentSit", beforeSitCount, sim.received.count { it == Msg.AgentSit })
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun seatedAutoPilotAndFollowRejectUpFrontWithStandUpNotice() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L)
+            try {
+                s.setAgentPositionForTest(Vec3(128f, 128f, 25f))
+                val targetId = UUID.randomUUID()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 801L,
+                        fullId = targetId,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(140f, 128f, 25f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+
+                assertTrue(s.sitOnGround())
+                assertTrue(s.isSeated.value)
+
+                val notices = s.notices.recordIn(sc)
+                val wakesBeforeWalk = s.agentUpdateLoopWakeCount.value
+
+                assertFalse(
+                    "startAutoPilotTo must return false while seated",
+                    s.startAutoPilotTo(145f, 128f, z = 25f, label = "Plaza"),
+                )
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                val _ = notices.awaitStateValue(what = "StandUpBeforeMoving notice on seated startAutoPilotTo") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.StandUpBeforeMoving
+                    }
+                }
+                assertFalse(
+                    "Seated startAutoPilotTo must not announce walking in chat",
+                    s.chat.value.any { it.text.contains("Auto-Pilot walking to Plaza") },
+                )
+                assertEquals(
+                    "Seated startAutoPilotTo must not wake idle agent update loop",
+                    wakesBeforeWalk,
+                    s.agentUpdateLoopWakeCount.value,
+                )
+
+                val wakesBeforeFollow = s.agentUpdateLoopWakeCount.value
+                assertFalse(
+                    "startFollowAvatar must return false while seated",
+                    s.startFollowAvatar(targetId, "Nearby Friend"),
+                )
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                val _ = notices.awaitStateValue(what = "second StandUpBeforeMoving notice on seated startFollowAvatar") { list ->
+                    val matching = list.filterIsInstance<ViewerNotice.Error>().count {
+                        it.typedReason == SessionNoticeReason.StandUpBeforeMoving
+                    }
+                    if (matching >= 2) matching else null
+                }
+                assertFalse(
+                    "Seated startFollowAvatar must not post Following message",
+                    s.chat.value.any { it.text.contains("Following Nearby Friend") },
+                )
+                assertEquals(
+                    "Seated startFollowAvatar must not wake idle agent update loop",
+                    wakesBeforeFollow,
+                    s.agentUpdateLoopWakeCount.value,
+                )
+
+                // Standing up restores normal follow and autopilot starts.
+                assertTrue(s.standUp())
+                assertFalse(s.isSeated.value)
+                assertTrue(s.startFollowAvatar(targetId, "Nearby Friend"))
+                assertTrue(s.autoPilot.value is AutoPilotState.Following)
+                assertTrue(s.startAutoPilotTo(145f, 128f, z = 25f, label = "Plaza"))
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
             } finally {
                 if (s.state.value != ConnectionState.DISCONNECTED) {
                     s.logout()

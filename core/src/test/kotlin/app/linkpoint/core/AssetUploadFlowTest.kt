@@ -134,7 +134,7 @@ class AssetUploadFlowTest {
     }
 
     @Test
-    fun twoStepMeshQuoteAndConfirmUpdatesInventoryAndRefreshesBalance() = runBlocking {
+    fun twoStepMeshQuoteAndConfirmUpdatesInventoryAndRefreshesBalance(): Unit = runBlocking {
         val objectsFolderId = UUID.randomUUID()
         val rootFolderId = UUID.randomUUID()
         val mintedAssetId = UUID.randomUUID()
@@ -361,7 +361,7 @@ class AssetUploadFlowTest {
 
                 // Both ids sentinel: no minted asset/item, so it fails
                 // like a completion that returned neither id.
-                assertThrows(java.io.IOException::class.java) {
+                val _ = assertThrows(java.io.IOException::class.java) {
                     runBlocking { session.confirmAssetUpload(quote, pkg.llMeshBytes) }
                 }
             } finally {
@@ -375,7 +375,7 @@ class AssetUploadFlowTest {
     }
 
     @Test
-    fun snapshotQuoteTargetsPhotoAlbumAndSendsSnapshotInventoryType() = runBlocking {
+    fun snapshotQuoteTargetsPhotoAlbumAndSendsSnapshotInventoryType(): Unit = runBlocking {
         val rootFolderId = UUID.randomUUID()
         val texturesFolderId = UUID.randomUUID()
         val photoAlbumFolderId = UUID.randomUUID()

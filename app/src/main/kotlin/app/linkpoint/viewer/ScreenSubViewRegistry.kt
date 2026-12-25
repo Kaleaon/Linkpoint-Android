@@ -294,6 +294,12 @@ class ScreenSubViewRegistry(
                     shortLabelRes = R.string.social_group_tab_roles,
                     code = "02",
                 ),
+                SubViewEntry(
+                    id = "notices",
+                    labelRes = R.string.social_group_tab_notices,
+                    shortLabelRes = R.string.social_group_tab_notices,
+                    code = "03",
+                ),
             ),
             SCREEN_NOTICES to listOf(
                 SubViewEntry(
@@ -379,10 +385,16 @@ class ScreenSubViewRegistry(
                     code = "02",
                 ),
                 SubViewEntry(
+                    id = "starters",
+                    labelRes = R.string.settings_outfits_appearance_starters,
+                    shortLabelRes = R.string.settings_outfits_appearance_starters,
+                    code = "03",
+                ),
+                SubViewEntry(
                     id = "appearance",
                     labelRes = R.string.settings_outfits_appearance_body_shape,
                     shortLabelRes = R.string.shell_subview_outfits_appearance_short,
-                    code = "03",
+                    code = "04",
                 ),
             ),
             SCREEN_OBJECTS to listOf(
@@ -543,40 +555,46 @@ class ScreenSubViewRegistry(
             ),
             SCREEN_SEARCH to listOf(
                 SubViewEntry(
+                    id = "destinations",
+                    labelRes = R.string.world_places_tab_destinations,
+                    shortLabelRes = R.string.shell_subview_search_destinations_short,
+                    code = "01",
+                ),
+                SubViewEntry(
                     id = "places",
                     labelRes = R.string.enum_grid_search_tab_places,
                     shortLabelRes = R.string.shell_subview_search_places_short,
-                    code = "01",
+                    code = "02",
                 ),
                 SubViewEntry(
                     id = "land_sales",
                     labelRes = R.string.enum_grid_search_tab_land_sales,
                     shortLabelRes = R.string.shell_subview_land_short,
-                    code = "02",
+                    code = "03",
                 ),
                 SubViewEntry(
                     id = "events",
                     labelRes = R.string.enum_grid_search_tab_events,
                     shortLabelRes = R.string.shell_subview_search_events_short,
-                    code = "03",
+                    code = "04",
                 ),
                 SubViewEntry(
                     id = "groups",
                     labelRes = R.string.social_chat_groups,
                     shortLabelRes = R.string.shell_subview_groups_short,
-                    code = "04",
+                    code = "05",
                 ),
                 SubViewEntry(
                     id = "people",
                     labelRes = R.string.enum_grid_search_tab_people,
                     shortLabelRes = R.string.shell_subview_search_people_short,
-                    code = "05",
+                    code = "06",
                 ),
                 SubViewEntry(
                     id = "classifieds",
                     labelRes = R.string.enum_grid_search_tab_classifieds,
                     shortLabelRes = R.string.shell_subview_search_classifieds_short,
-                    code = "06",
+                    code = "07",
                 ),
             ),
             SCREEN_BUILD to listOf(
@@ -651,6 +669,9 @@ class ScreenSubViewRegistry(
         ): String? {
             if (screen == SCREEN_CACHE && entries.any { it.id == "cache" }) {
                 return "cache"
+            }
+            if (screen == SCREEN_SEARCH && entries.any { it.id == "places" }) {
+                return "places"
             }
             return entries.firstOrNull()?.id
         }

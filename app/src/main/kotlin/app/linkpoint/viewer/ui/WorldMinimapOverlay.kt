@@ -154,12 +154,13 @@ internal object MinimapAccessibility {
         rlvaCanShowNames: Boolean,
         context: android.content.Context? = null,
         maskedName: String = MASKED_RESIDENT_NAME,
+        residentFallback: String = "Resident",
     ): String = if (!rlvaCanShowNames) {
         context?.getString(R.string.world_minimap_masked_resident_name) ?: maskedName
     } else {
         pip.name.takeIf { it.isNotBlank() }
             ?: context?.getString(app.linkpoint.viewer.R.string.world_minimap_resident_fallback)
-            ?: "Resident"
+            ?: residentFallback
     }
 
     fun relationshipLabel(
@@ -2444,6 +2445,7 @@ internal fun MinimapResidentCalloutPill(
         pip,
         rlvaCanShowNames,
         maskedName = stringResource(R.string.world_minimap_masked_resident_name),
+        residentFallback = stringResource(R.string.world_minimap_resident_fallback),
     )
     val badgeLabel = MinimapAccessibility.relationshipLabel(
         pip.relationship,
@@ -2681,6 +2683,7 @@ fun WaypointAutopilotStrip(
         else -> stringResource(R.string.world_minimap_autopilot_active)
     }
 
+    val autopilotBorderColor = resolveAutopilotStripBorderColor(cs)
     ThemedHudSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -2688,7 +2691,7 @@ fun WaypointAutopilotStrip(
         accentColor = cs.tertiary,
         containerColorOverride = cs.tertiaryContainer,
         contentColorOverride = cs.onTertiaryContainer,
-        borderOverride = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
+        borderOverride = LocalLinkpointLook.current.borderStroke(color = autopilotBorderColor),
     ) {
         Row(
             modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -2715,3 +2718,9 @@ fun WaypointAutopilotStrip(
         }
     }
 }
+
+internal fun resolveAutopilotStripBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
+    fg = colorScheme.tertiary,
+    bg = colorScheme.tertiaryContainer.copy(alpha = 1f),
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)

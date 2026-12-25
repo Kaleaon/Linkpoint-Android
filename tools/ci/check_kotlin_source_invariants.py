@@ -64,6 +64,13 @@ under app/src/test/kotlin/:
      ActiveWorldTool branch embedded in the non-menu WorldModalToolSheet host
      must explicitly declare a vertical scroll strategy (ThemedToolPanel
      scrollableBody = true, verticalScroll(...), or a weighted LazyColumn).
+ 17. Filament delegate effectiveDrawDistanceMeters() wiring:
+     WorldRendererParticleDelegate.kt, WorldRendererSceneSyncDelegate.kt, and
+     WorldRendererEnvironmentDelegate.kt must pass effectiveDrawDistanceMeters()
+     (directly or via a local binding) rather than raw drawDistanceMeters to
+     particleStepCoordinator.step(), gizmoController.updateFrame(),
+     predictivePreloadCoordinator.scheduleAsync()/run(), and
+     FilamentRenderPolicy.resolveViewFog()/resolveAerialFog().
 """
 
 from __future__ import annotations
@@ -1770,6 +1777,91 @@ def find_world_modal_tool_sheet_scroll_contract_violations(
     return violations
 
 
+_FILAMENT_EFFECTIVE_DRAW_DISTANCE_CALL_SPECS: tuple[tuple[str, str, str], ...] = (
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererParticleDelegate.kt",
+        "particleStepCoordinator.step",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "gizmoController.updateFrame",
+        "farPlane",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "predictivePreloadCoordinator.scheduleAsync",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "predictivePreloadCoordinator.run",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt",
+        "FilamentRenderPolicy.resolveViewFog",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt",
+        "FilamentRenderPolicy.resolveAerialFog",
+        "drawDistanceMeters",
+    ),
+)
+
+_EFFECTIVE_DRAW_DISTANCE_LOCAL_RE = re.compile(
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*effectiveDrawDistanceMeters\s*\(\s*\)"
+)
+
+
+def find_filament_effective_draw_distance_violations(
+    main_sources: Mapping[str, str],
+) -> list[str]:
+    """Verify Filament delegates pass effectiveDrawDistanceMeters() instead of raw drawDistanceMeters."""
+    violations: list[str] = []
+    for rel_path, call_name, arg_name in _FILAMENT_EFFECTIVE_DRAW_DISTANCE_CALL_SPECS:
+        source = main_sources.get(rel_path)
+        if source is None:
+            continue
+        masked = mask_kotlin_strings_and_comments(source)
+        effective_locals = set(_EFFECTIVE_DRAW_DISTANCE_LOCAL_RE.findall(masked))
+        call_re = re.compile(rf"\b{re.escape(call_name)}\s*\(")
+        matches = list(call_re.finditer(masked))
+        if not matches:
+            violations.append(
+                f"{rel_path}: expected call to {call_name}(...) passing "
+                f"{arg_name} = effectiveDrawDistanceMeters()"
+            )
+            continue
+        arg_re = re.compile(
+            rf"\b{re.escape(arg_name)}\s*=\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*\(\s*\))?)"
+        )
+        for match in matches:
+            open_idx = match.end() - 1
+            close_idx = _skip_balanced_parens(masked, open_idx)
+            raw_args = masked[open_idx + 1 : close_idx - 1]
+            top_level_args = _strip_nested_groups(raw_args)
+            arg_match = arg_re.search(top_level_args)
+            line = source.count("\n", 0, match.start()) + 1
+            if arg_match is None:
+                violations.append(
+                    f"{rel_path}:{line}: {call_name}(...) must pass "
+                    f"{arg_name} = effectiveDrawDistanceMeters()"
+                )
+                continue
+            rhs_raw = raw_args[arg_match.start(1) :]
+            if re.match(r"effectiveDrawDistanceMeters\s*\(\s*\)", rhs_raw):
+                continue
+            rhs = re.sub(r"\s+", "", arg_match.group(1))
+            if rhs not in effective_locals:
+                violations.append(
+                    f"{rel_path}:{line}: {call_name}(...) passes {arg_name} = {rhs} "
+                    "instead of effectiveDrawDistanceMeters() (breaks AdaptiveFrameGovernor scaling)"
+                )
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
@@ -1777,7 +1869,7 @@ def check_repo(
     raw_material_icons_allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
 ) -> tuple[list[str], int, int]:
-    """Run all fourteen static Kotlin source invariants.
+    """Run all static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -1907,6 +1999,7 @@ def check_repo(
     violations.extend(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
     )
+    violations.extend(find_filament_effective_draw_distance_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
 
@@ -1931,7 +2024,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 16 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 17 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

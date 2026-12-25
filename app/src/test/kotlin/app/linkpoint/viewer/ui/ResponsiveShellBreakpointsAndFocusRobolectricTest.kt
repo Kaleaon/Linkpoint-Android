@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -2428,7 +2429,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         }
         var viewportWidth by mutableStateOf(360.dp)
         var viewportHeight by mutableStateOf(800.dp)
-        var activeFontScale by mutableStateOf(1.5f)
+        var activeFontScale by mutableFloatStateOf(1.5f)
         var observedOverlayTopInset = 0.dp
 
         composeRule.setContent {
@@ -2878,7 +2879,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     private fun assertPortraitTabletBreakpointsAndSplitCockpit() {
         val host = testHost()
-        var fontScaleOverride by mutableStateOf(1.0f)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
         var showSplitCockpitPreview by mutableStateOf(false)
 
         composeRule.setContent {
@@ -2991,6 +2992,38 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         assertTrue(
             "Wide 720dp viewport at 1.5x font scale must keep balance pill inline",
             !shouldFoldBalanceIntoOverflow(screenWidthDp = 720, fontScale = 1.5f),
+        )
+        assertTrue(
+            "360dp with 81.4dp LCARS reserved leading width at 1.0x font scale must fold balance pill",
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 360,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = 81.4f,
+            ),
+        )
+        assertTrue(
+            "360dp with 81.4dp LCARS reserved leading width at 1.3x font scale must fold balance pill",
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 360,
+                fontScale = 1.3f,
+                reservedLeadingWidthDp = 81.4f,
+            ),
+        )
+        assertTrue(
+            "Wide 600dp viewport with 81.4dp LCARS reserved leading width at 1.0x must keep balance pill inline",
+            !shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 600,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = 81.4f,
+            ),
+        )
+        assertTrue(
+            "Wide 600dp viewport with 81.4dp LCARS reserved leading width at 1.3x must keep balance pill inline",
+            !shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 600,
+                fontScale = 1.3f,
+                reservedLeadingWidthDp = 81.4f,
+            ),
         )
 
         val cases = listOf(NavChrome.LCARS_SPLIT_FRAME, NavChrome.WINAMP_CLASSIC)
@@ -3572,7 +3605,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         // Compose rendering under RTL and high display densities (3x and 4x).
         var selected by mutableStateOf(true)
-        var previewDensity by mutableStateOf(3f)
+        var previewDensity by mutableFloatStateOf(3f)
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides LayoutDirection.Rtl,
@@ -3995,7 +4028,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         )
 
         var activeChrome by mutableStateOf(representativeShells.first().first)
-        var currentFontScale by mutableStateOf(1.5f)
+        var currentFontScale by mutableFloatStateOf(1.5f)
         var currentHeight by mutableStateOf(540.dp)
         var selected by mutableStateOf(NavDestination.CHAT)
 
@@ -4318,7 +4351,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             shouldFoldBalanceIntoOverflow(1024, fontScale = 2.0f),
         )
 
-        var fontScaleOverride by mutableStateOf(1.0f)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
         var balanceClicks = 0
 
         composeRule.setContent {
@@ -4372,6 +4405,77 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             composeRule.waitForIdle()
             assertEquals(
                 "Tapping folded topbar_balance_menu_item at ${scale}x must invoke onOpenBalance",
+                clicksBefore + 1,
+                balanceClicks,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360x640dp_lcarsNonWorldHeaderFoldsBalanceIntoOverflowAndPreservesTitleWidth() {
+        RuntimeEnvironment.setQualifiers("w360dp-h640dp")
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
+        var balanceClicks = 0
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScaleOverride),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+                        val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp,
+                                isCompactHeight = isCompactHeight,
+                                isUltraCompactWidth = isUltraCompactWidth,
+                                selected = NavDestination.CHAT,
+                                onSelect = {},
+                            ).copy(
+                                onOpenBalance = { balanceClicks++ },
+                            ),
+                        ) {
+                            Text("LCARS compact body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 1.3f)) {
+            composeRule.runOnUiThread {
+                fontScaleOverride = scale
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            assertTrue(
+                "LCARS title slot width ${titleSlotBounds.width} must stay >= 120.dp at 360x640dp (${scale}x)",
+                titleSlotBounds.width >= 120.dp,
+            )
+            assertTrue(
+                "LCARS title slot right (${titleSlotBounds.right}) must not clip into mute button (${muteBounds.left}) at ${scale}x",
+                titleSlotBounds.right <= muteBounds.left + 1.dp,
+            )
+            assertTrue("Mute button width ${muteBounds.width} >= 48.dp at ${scale}x", muteBounds.width >= 47.5.dp)
+            assertTrue("Overflow button width ${moreBounds.width} >= 48.dp at ${scale}x", moreBounds.width >= 47.5.dp)
+
+            val clicksBefore = balanceClicks
+            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Tapping folded topbar_balance_menu_item on LCARS at ${scale}x must invoke onOpenBalance",
                 clicksBefore + 1,
                 balanceClicks,
             )

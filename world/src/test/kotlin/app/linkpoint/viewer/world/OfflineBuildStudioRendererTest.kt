@@ -11,6 +11,7 @@ import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.core.scene.FilamentEngineWorkload
@@ -26,11 +27,13 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.GizmoAxis
@@ -58,6 +61,7 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 class OfflineBuildStudioRendererTest {
 
@@ -864,7 +868,10 @@ class OfflineBuildStudioRendererTest {
             hasAnySwapChain = { coordinator.hasAnySwapChain },
             onInitialFlushTimeout = {},
             onPostSwapChainFlushTimeout = {},
-            destroySceneResources = { sceneDestroyed = true },
+            destroySceneResources = {
+                sceneDestroyed = true
+                true
+            },
             abandonResourcesCpuOnly = {},
             destroyAllSwapChains = { coordinator.destroyAll() },
             abandonAllSwapChains = { coordinator.abandonAll() },
@@ -1888,6 +1895,265 @@ class OfflineBuildStudioRendererTest {
     }
 
     @Test
+    fun resolveBuildStudioFaceDecisionRoutesUnlitPbrAcrossAlphaModesAndOverridesRefraction() {
+        val opaqueFace = FaceAppearance(
+            textureId = UUID.randomUUID(),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val unlitOpaque = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            isUnlit = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE, unlitOpaque.shader)
+
+        val unlitMask = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 0.35f,
+            isUnlit = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK, unlitMask.shader)
+        assertEquals(0.35f, unlitMask.resolvedAlpha.alphaCutoff, 1e-4f)
+
+        val unlitBlend = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+            pbrBaseColorAlpha = 0.45f,
+            isUnlit = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND, unlitBlend.shader)
+        assertEquals(0.45f, unlitBlend.effectiveAlpha, 1e-4f)
+
+        val litTransmissive = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            transmissionFactor = 0.8f,
+            allowLitRefraction = true,
+            isUnlit = false,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT, litTransmissive.shader)
+
+        val unlitTransmissiveOpaque = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            transmissionFactor = 0.8f,
+            allowLitRefraction = true,
+            isUnlit = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE, unlitTransmissiveOpaque.shader)
+
+        val unlitTransmissiveBlend = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+            pbrBaseColorAlpha = 0.6f,
+            transmissionFactor = 0.8f,
+            allowLitRefraction = true,
+            isUnlit = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND, unlitTransmissiveBlend.shader)
+    }
+
+    @Test
+    fun resolveBuildStudioFaceDecisionFallsBackToUnlitWhenAllowLitIsFalse() {
+        val opaqueFace = FaceAppearance(
+            textureId = UUID.randomUUID(),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val opaqueFallback = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE, opaqueFallback.shader)
+
+        val maskFallback = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 0.42f,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK, maskFallback.shader)
+        assertEquals(0.42f, maskFallback.resolvedAlpha.alphaCutoff, 1e-4f)
+
+        val blendFallback = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+            pbrBaseColorAlpha = 0.5f,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND, blendFallback.shader)
+
+        val refractiveFallback = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            transmissionFactor = 0.9f,
+            allowLitRefraction = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE, refractiveFallback.shader)
+    }
+
+    @Test
+    fun resolveBuildStudioUnlitFaceArgsForwardsPbrKhrAndEmissiveArgumentsAcrossUnlitShaders() {
+        val faceApp = FaceAppearance(
+            textureId = UUID.randomUUID(),
+            color = floatArrayOf(0.9f, 0.8f, 0.7f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0.25f,
+        )
+        val baseTexId = UUID.randomUUID()
+        val emissiveTexId = UUID.randomUUID()
+        val baseKhr = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.5f)
+        val emissiveKhr = TextureTransform(offsetU = 0.3f, offsetV = 0.4f, scaleU = 4f, scaleV = 5f, rotation = 0.75f)
+        val pbr = ResolvedPbr(
+            baseColor = floatArrayOf(0.2f, 0.4f, 0.6f, 0.8f),
+            metallic = 0f,
+            roughness = 1f,
+            emissive = floatArrayOf(0.8f, 0.5f, 0.1f),
+            alphaMode = AlphaMode.MASK,
+            alphaCutoff = 0.35f,
+            doubleSided = true,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to baseTexId,
+                TextureSlot.EMISSIVE to emissiveTexId,
+            ),
+            transforms = mapOf(
+                TextureSlot.BASE_COLOR to baseKhr,
+                TextureSlot.EMISSIVE to emissiveKhr,
+            ),
+            unlit = true,
+        )
+        val lighting = Lighting()
+
+        val maskDecision = resolveBuildStudioFaceDecision(
+            faceApp = faceApp,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 0.35f,
+            isUnlit = true,
+        )
+        val maskArgs = resolveBuildStudioUnlitFaceArgs(
+            faceApp = faceApp,
+            decision = maskDecision,
+            baseTex = "base-tex",
+            baseNeedsSrgbDecode = true,
+            lighting = lighting,
+            outputLinear = true,
+            pbr = pbr,
+            khr = baseKhr,
+            emissiveTex = "emissive-tex",
+            emissiveKhr = emissiveKhr,
+            emissiveNeedsSrgbDecode = true,
+        )
+        assertFalse(maskArgs.blend)
+        assertTrue(maskArgs.masked)
+        assertEquals(0.35f, maskArgs.cutoff, 1e-4f)
+        assertTrue(maskArgs.doubleSided)
+        assertTrue(maskArgs.outputLinear)
+        assertSame(pbr, maskArgs.pbr)
+        assertSame(baseKhr, maskArgs.khr)
+        assertEquals("base-tex", maskArgs.texture)
+        assertTrue(maskArgs.baseTextureRequiresShaderSrgbDecode)
+        assertEquals("emissive-tex", maskArgs.emissiveTexture)
+        assertSame(emissiveKhr, maskArgs.emissiveKhr)
+        assertTrue(maskArgs.emissiveTextureRequiresShaderSrgbDecode)
+
+        val blendDecision = resolveBuildStudioFaceDecision(
+            faceApp = faceApp,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+            pbrBaseColorAlpha = 0.5f,
+        )
+        val blendArgs = resolveBuildStudioUnlitFaceArgs(
+            faceApp = faceApp,
+            decision = blendDecision,
+            baseTex = "base-tex",
+            baseNeedsSrgbDecode = false,
+            lighting = lighting,
+            outputLinear = false,
+            pbr = pbr,
+            khr = baseKhr,
+            emissiveTex = "emissive-tex",
+            emissiveKhr = emissiveKhr,
+            emissiveNeedsSrgbDecode = true,
+        )
+        assertTrue(blendArgs.blend)
+        assertFalse(blendArgs.masked)
+        assertEquals(0.5f, blendArgs.cutoff, 1e-4f)
+        assertTrue(blendArgs.doubleSided)
+        assertFalse(blendArgs.outputLinear)
+        assertSame(pbr, blendArgs.pbr)
+        assertSame(baseKhr, blendArgs.khr)
+        assertEquals("emissive-tex", blendArgs.emissiveTexture)
+        assertSame(emissiveKhr, blendArgs.emissiveKhr)
+        assertTrue(blendArgs.emissiveTextureRequiresShaderSrgbDecode)
+
+        val opaqueDecision = resolveBuildStudioFaceDecision(
+            faceApp = faceApp,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            allowLit = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+        )
+        val opaqueArgs = resolveBuildStudioUnlitFaceArgs(
+            faceApp = faceApp,
+            decision = opaqueDecision,
+            baseTex = "base-tex",
+            baseNeedsSrgbDecode = true,
+            lighting = lighting,
+            outputLinear = false,
+            pbr = pbr,
+            khr = baseKhr,
+            emissiveTex = "emissive-tex",
+            emissiveKhr = emissiveKhr,
+            emissiveNeedsSrgbDecode = false,
+        )
+        assertFalse(opaqueArgs.blend)
+        assertFalse(opaqueArgs.masked)
+        assertEquals(0.5f, opaqueArgs.cutoff, 1e-4f)
+        assertTrue(opaqueArgs.doubleSided)
+        assertFalse(opaqueArgs.outputLinear)
+        assertSame(pbr, opaqueArgs.pbr)
+        assertSame(baseKhr, opaqueArgs.khr)
+        assertEquals("emissive-tex", opaqueArgs.emissiveTexture)
+        assertSame(emissiveKhr, opaqueArgs.emissiveKhr)
+        assertFalse(opaqueArgs.emissiveTextureRequiresShaderSrgbDecode)
+    }
+
+    @Test
     fun decodeBuildStudioTextureHydratesLocalPngAndWebpWithoutAssetCacheManager() {
         val tempDir = Files.createTempDirectory("offline-studio-local-tex").toFile()
         try {
@@ -2308,20 +2574,91 @@ class OfflineBuildStudioRendererTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun oneResolutionBatchPreservesActiveMeshGeometryForRebuildAndPicking() = runTest {
+        // The previous cache limit of 64 decoded meshes on constrained devices
+        // evicted the earliest valid active object before the renderer could use it.
+        // A future bounded design must preserve exact active geometry, rather than
+        // substitute PrimVolume or make the mesh unavailable for picking.
+        val meshIds = List(65) { UUID.randomUUID() }
+        val meshes = meshIds.mapIndexed { index, id ->
+            id to LlMesh.Decoded(
+                lod = "high_lod",
+                faces = listOf(
+                    MeshFace(
+                        faceIndex = 0,
+                        positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f + index, 0f),
+                        normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+                        uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+                        indices = intArrayOf(0, 1, 2),
+                    ),
+                ),
+                hasSkin = false,
+            )
+        }.toMap()
+        val objects = meshIds.mapIndexed { index, id ->
+            SimObject(
+                localId = index.toLong() + 1L,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(assetId = id, type = 5),
+            )
+        }
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val resolver = BuildStudioAsyncAssetResolver(
+            projectMeshBytesProvider = { id -> id.toString().encodeToByteArray() },
+            deviceTierProvider = { DeviceTier.CONSTRAINED },
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+            meshDecoder = { bytes, _, _ -> meshes[UUID.fromString(bytes.decodeToString())] },
+        )
+        val session = OfflineBuildStudioSession(localMeshResolver = resolver::peekMesh)
+        for (obj in objects) session.scene.putObject(obj)
+
+        var resolved: BuildStudioResolvedAssetsSummary? = null
+        val job = resolver.scheduleResolution(
+            scope = this,
+            objects = objects,
+            onResolved = { resolved = it },
+        )
+        assertNotNull(job)
+        advanceUntilIdle()
+        assertEquals(BuildStudioResolvedAssetsSummary(meshesResolved = objects.size), resolved)
+
+        for ((index, obj) in objects.withIndex()) {
+            val expected = meshes.getValue(meshIds[index]).faces.single()
+            val renderFaces = buildOfflineStudioPrimFaces(
+                obj = obj,
+                worldRot = Quat.IDENTITY,
+                peekMesh = resolver::peekMesh,
+            )
+            assertSame(expected, renderFaces.single())
+            assertSame(expected, session.pickingSupport.cpuFacesForPick(obj, 3f)?.single())
+        }
+    }
+
     @Test
     fun asyncAssetResolverSkipsSentinelMaterialMeshAndSculptIds() {
-        // BoM/invisible sentinels name no material, mesh, or sculpt map:
+        // BoM/invisible/default-avatar sentinels name no material, mesh, or sculpt map:
         // peek must not consult project providers and collectPendingAssets
         // must not queue them for disk/cache resolution.
         val bom = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
         val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
         val realMatId = UUID.randomUUID()
+        val ioDispatcher = StandardTestDispatcher()
+        val mainDispatcher = StandardTestDispatcher()
         val resolver = BuildStudioAsyncAssetResolver(
             projectBaseMaterialProvider = { id ->
-                if (id == bom || id == invisible) GltfMaterial(metallicFactor = 0.9f) else null
+                if (id == bom || id == invisible || id == AvatarTextureSlots.IMG_DEFAULT_AVATAR) {
+                    GltfMaterial(metallicFactor = 0.9f)
+                } else {
+                    null
+                }
             },
             projectMeshBytesProvider = { byteArrayOf(1, 2, 3) },
             projectSculptBytesProvider = { byteArrayOf(4, 5, 6) },
+            ioDispatcher = ioDispatcher,
+            mainDispatcher = mainDispatcher,
         )
         assertNull(resolver.peekBaseMaterial(bom))
         assertNull(resolver.peekBaseMaterial(invisible))
@@ -2329,12 +2666,15 @@ class OfflineBuildStudioRendererTest {
         assertNull(resolver.peekMesh(invisible))
         assertNull(resolver.peekSculpt(bom))
         assertNull(resolver.peekSculpt(invisible))
+        assertNull(resolver.peekBaseMaterial(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
+        assertNull(resolver.peekMesh(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
+        assertNull(resolver.peekSculpt(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
         val pending = resolver.collectPendingAssets(
             listOf(
                 SimObject(
                     localId = 1L,
                     pcode = PCode.PRIM,
-                    materialIds = listOf(bom, invisible, realMatId),
+                    materialIds = listOf(bom, invisible, AvatarTextureSlots.IMG_DEFAULT_AVATAR, realMatId),
                     sculpt = SculptInfo(assetId = bom, type = 5),
                 ),
                 SimObject(
@@ -2347,6 +2687,37 @@ class OfflineBuildStudioRendererTest {
         assertEquals(listOf(realMatId), pending.materialIds)
         assertEquals(emptyList<UUID>(), pending.meshIds)
         assertEquals(emptyList<UUID>(), pending.sculptIds)
+    }
+
+    @Test
+    fun asyncAssetResolverDefaultConstructorSucceedsOnJvmWithoutMainDispatcher() {
+        val resolver = BuildStudioAsyncAssetResolver()
+        val matId = UUID.randomUUID()
+        val meshId = UUID.randomUUID()
+        val sculptId = UUID.randomUUID()
+
+        assertNull(resolver.peekBaseMaterial(matId))
+        assertNull(resolver.peekMesh(meshId))
+        assertNull(resolver.peekSculpt(sculptId))
+
+        val pending = resolver.collectPendingAssets(
+            listOf(
+                SimObject(
+                    localId = 1L,
+                    pcode = PCode.PRIM,
+                    materialIds = listOf(matId),
+                    sculpt = SculptInfo(assetId = meshId, type = 5),
+                ),
+                SimObject(
+                    localId = 2L,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(assetId = sculptId, type = 1),
+                ),
+            ),
+        )
+        assertEquals(listOf(matId), pending.materialIds)
+        assertEquals(listOf(meshId), pending.meshIds)
+        assertEquals(listOf(sculptId), pending.sculptIds)
     }
 
     @Test
@@ -2748,5 +3119,248 @@ class OfflineBuildStudioRendererTest {
         assertFalse(result.shouldLaunchNextBatch)
         assertFalse(queue.hasPending)
         assertFalse(oversizedId in queue.attemptedTextureIds)
+    }
+
+    @Test
+    fun resolveBuildStudioStageAnchorHandlesEmptyDefaultLinksetHighAltitudeAndNonFiniteScenes() {
+        // 1. Empty scene falls back to camera target with snapped floor XY.
+        val emptyScene = SceneStore()
+        val emptyAnchor = resolveBuildStudioStageAnchor(
+            scene = emptyScene,
+            cameraTarget = Vec3(128f, 128f, 25f),
+        )
+        assertFalse(emptyAnchor.hasActivePrims)
+        assertEquals(Vec3(130f, 130f, 25f), emptyAnchor.floorOrigin)
+        assertEquals(Vec3(128f, 128f, 25f), emptyAnchor.lightCenter)
+        assertEquals(25f + BUILD_STUDIO_SHADOW_FLOOR_Z, emptyAnchor.shadowFloorZ, 1e-5f)
+
+        // 2. Default prim at (128, 128, 25) anchors floor beneath prim bottom and lights at center.
+        val defaultScene = SceneStore()
+        defaultScene.putObject(
+            SimObject(
+                localId = 1001L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+                params = PrimParams(),
+            ),
+        )
+        val defaultAnchor = resolveBuildStudioStageAnchor(
+            scene = defaultScene,
+            cameraTarget = Vec3.ZERO,
+        )
+        assertTrue(defaultAnchor.hasActivePrims)
+        assertEquals(Vec3(130f, 130f, 24.75f), defaultAnchor.floorOrigin)
+        assertEquals(Vec3(128f, 128f, 25f), defaultAnchor.lightCenter)
+        assertEquals(24.75f + BUILD_STUDIO_SHADOW_FLOOR_Z, defaultAnchor.shadowFloorZ, 1e-5f)
+
+        // Small prim drag keeps snapped floor XY stationary so grid lines do not slide.
+        defaultScene.putObject(
+            SimObject(
+                localId = 1001L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128.6f, 128.4f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+                params = PrimParams(),
+            ),
+        )
+        val draggedAnchor = resolveBuildStudioStageAnchor(
+            scene = defaultScene,
+            cameraTarget = Vec3(128.6f, 128.4f, 25f),
+        )
+        assertEquals(130f, draggedAnchor.floorOrigin.x, 1e-5f)
+        assertEquals(130f, draggedAnchor.floorOrigin.y, 1e-5f)
+        assertEquals(24.75f, draggedAnchor.floorOrigin.z, 1e-5f)
+        assertEquals(128.6f, draggedAnchor.lightCenter.x, 1e-4f)
+        assertEquals(128.4f, draggedAnchor.lightCenter.y, 1e-4f)
+
+        // 3. Multi-prim linkset resolves child world transforms and lowest bottom elevation.
+        val linksetScene = SceneStore()
+        linksetScene.putObject(
+            SimObject(
+                localId = 2001L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(100f, 150f, 30f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(2f, 2f, 2f),
+                params = PrimParams(),
+            ),
+        )
+        linksetScene.putObject(
+            SimObject(
+                localId = 2002L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                parentId = 2001L,
+                position = Vec3(4f, 0f, -2f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(2f, 2f, 4f),
+                params = PrimParams(),
+            ),
+        )
+        val linksetAnchor = resolveBuildStudioStageAnchor(
+            scene = linksetScene,
+            cameraTarget = Vec3.ZERO,
+        )
+        assertTrue(linksetAnchor.hasActivePrims)
+        // Root X:[99, 101], Y:[149, 151], Z:[29, 31]; Child world (104, 150, 28) -> X:[103, 105], Y:[149, 151], Z:[26, 30].
+        // Combined bounds: X:[99, 105] center 102, Y:[149, 151] center 150, Z:[26, 31] center 28.5, minZ = 26.
+        assertEquals(Vec3(100f, 150f, 26f), linksetAnchor.floorOrigin)
+        assertEquals(Vec3(102f, 150f, 28.5f), linksetAnchor.lightCenter)
+        assertEquals(26f + BUILD_STUDIO_SHADOW_FLOOR_Z, linksetAnchor.shadowFloorZ, 1e-5f)
+
+        // 4. High-altitude skybox build at (40, 210, 2500).
+        val skyboxScene = SceneStore()
+        skyboxScene.putObject(
+            SimObject(
+                localId = 3001L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(40f, 210f, 2500f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(4f, 4f, 2f),
+                params = PrimParams(),
+            ),
+        )
+        val skyboxAnchor = resolveBuildStudioStageAnchor(
+            scene = skyboxScene,
+            cameraTarget = Vec3(40f, 210f, 2500f),
+        )
+        assertTrue(skyboxAnchor.hasActivePrims)
+        assertEquals(Vec3(40f, 210f, 2499f), skyboxAnchor.floorOrigin)
+        assertEquals(Vec3(40f, 210f, 2500f), skyboxAnchor.lightCenter)
+        assertEquals(2499f + BUILD_STUDIO_SHADOW_FLOOR_Z, skyboxAnchor.shadowFloorZ, 1e-4f)
+
+        // 5. Non-finite inputs are skipped / sanitized to finite coordinates.
+        val badScene = SceneStore()
+        badScene.putObject(
+            SimObject(
+                localId = 4001L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(Float.NaN, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                params = PrimParams(),
+            ),
+        )
+        val badAnchor = resolveBuildStudioStageAnchor(
+            scene = badScene,
+            cameraTarget = Vec3(Float.POSITIVE_INFINITY, Float.NaN, Float.NEGATIVE_INFINITY),
+        )
+        assertFalse(badAnchor.hasActivePrims)
+        assertEquals(Vec3(0f, 0f, 0f), badAnchor.floorOrigin)
+        assertEquals(Vec3(0f, 0f, 0f), badAnchor.lightCenter)
+    }
+
+    @Test
+    fun buildStudioStageAnchorCameraGatingAndInPlaceUpdateDispatch() {
+        val emptyAnchor = BuildStudioStageAnchor(
+            floorOrigin = Vec3(0f, 0f, 0.5f),
+            lightCenter = Vec3(0f, 0f, 0.5f),
+            hasActivePrims = false,
+        )
+        assertTrue(shouldMarkBuildStudioStageAnchorDirtyForCamera(emptyAnchor, Vec3(1f, 0f, 0.5f)))
+        assertFalse(shouldMarkBuildStudioStageAnchorDirtyForCamera(emptyAnchor, Vec3(Float.NaN, 0f, 0f)))
+
+        val populatedAnchor = BuildStudioStageAnchor(
+            floorOrigin = Vec3(130f, 130f, 24.75f),
+            lightCenter = Vec3(128f, 128f, 25f),
+            hasActivePrims = true,
+        )
+        assertFalse(shouldMarkBuildStudioStageAnchorDirtyForCamera(populatedAnchor, Vec3(131f, 131f, 25f)))
+        assertTrue(shouldMarkBuildStudioStageAnchorDirtyForCamera(populatedAnchor, Vec3(140f, 130f, 25f)))
+
+        var gridUpdates = 0
+        var shadowUpdates = 0
+        var lightUpdates = 0
+        var lastGridMatrix: FloatArray? = null
+        var lastShadowCenter: Triple<Float, Float, Float>? = null
+        var lastLightCenter: Vec3? = null
+
+        // Unchanged anchor is a no-op.
+        val unchanged = applyBuildStudioStageAnchorUpdate(
+            currentAnchor = populatedAnchor,
+            nextAnchor = populatedAnchor,
+            updateGridTransform = { gridUpdates++ },
+            updateShadowFloor = { _, _, _ -> shadowUpdates++ },
+            updatePointLightCenter = { lightUpdates++ },
+        )
+        assertFalse(unchanged)
+        assertEquals(0, gridUpdates)
+        assertEquals(0, shadowUpdates)
+        assertEquals(0, lightUpdates)
+
+        // Changed anchor dispatches in-place updates for grid, shadow floor, and point lights.
+        val updated = applyBuildStudioStageAnchorUpdate(
+            currentAnchor = emptyAnchor,
+            nextAnchor = populatedAnchor,
+            updateGridTransform = { matrix ->
+                gridUpdates++
+                lastGridMatrix = matrix
+            },
+            updateShadowFloor = { cx, cy, fz ->
+                shadowUpdates++
+                lastShadowCenter = Triple(cx, cy, fz)
+            },
+            updatePointLightCenter = { center ->
+                lightUpdates++
+                lastLightCenter = center
+            },
+        )
+        assertTrue(updated)
+        assertEquals(1, gridUpdates)
+        assertEquals(1, shadowUpdates)
+        assertEquals(1, lightUpdates)
+        val matrix = lastGridMatrix!!
+        assertEquals(130f, matrix[12], 1e-5f)
+        assertEquals(130f, matrix[13], 1e-5f)
+        assertEquals(24.75f, matrix[14], 1e-5f)
+        assertEquals(Triple(130f, 130f, 24.75f + BUILD_STUDIO_SHADOW_FLOOR_Z), lastShadowCenter)
+        assertEquals(Vec3(128f, 128f, 25f), lastLightCenter)
+    }
+
+    @Test
+    fun resolveStudioPointLightRigCentersFillAndRimAroundArbitraryBuildOrigin() {
+        val center = Vec3(128f, 128f, 25f)
+        for (preset in DressingRoomLightingPreset.entries) {
+            val rig = resolveStudioPointLightRig(
+                preset = preset,
+                centerZ = center.z,
+                centerX = center.x,
+                centerY = center.y,
+            )
+
+            fun assertCenteredAtRadius(label: String, spec: StudioPointLightSpec) {
+                val dx = spec.position.x - center.x
+                val dy = spec.position.y - center.y
+                val dz = spec.position.z - center.z
+                val dist = sqrt(dx * dx + dy * dy + dz * dz)
+                assertEquals("$label distance from stage center", STUDIO_POINT_LIGHT_RADIUS_METERS, dist, 1e-3f)
+                assertTrue(
+                    "$label distance ($dist) must be well inside falloff (${spec.falloffMeters})",
+                    dist < spec.falloffMeters,
+                )
+            }
+
+            assertCenteredAtRadius("${preset.name}.fill", rig.fillLight)
+            assertCenteredAtRadius("${preset.name}.rim", rig.rimLight)
+        }
+
+        // Non-finite center coordinates fall back safely to origin/default Z.
+        val sanitizedRig = resolveStudioPointLightRig(
+            preset = DressingRoomLightingPreset.SOFT_STUDIO,
+            centerZ = Float.NaN,
+            centerX = Float.POSITIVE_INFINITY,
+            centerY = Float.NEGATIVE_INFINITY,
+        )
+        val defaultRig = resolveStudioPointLightRig(DressingRoomLightingPreset.SOFT_STUDIO)
+        assertEquals(defaultRig.fillLight.position, sanitizedRig.fillLight.position)
+        assertEquals(defaultRig.rimLight.position, sanitizedRig.rimLight.position)
     }
 }

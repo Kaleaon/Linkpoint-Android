@@ -1798,7 +1798,6 @@ class TextureFetcher(
                     isPartialTarget = cachedCompressed.isPreviewMip
                     cachedCompressed
                 } else {
-                    telemetry.recordMiss()
                     var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
                     var stagedBytes = 0L
                     if (diskCache != null && diskCache.enabled) {
@@ -2016,7 +2015,6 @@ class TextureFetcher(
             val reqGen = generation.get()
             return runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                telemetry.recordMiss()
                 var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
                 var stagedBytes = 0L
                 val rawSize = rawBytes!!.size.toLong()
@@ -2072,12 +2070,11 @@ class TextureFetcher(
     }
 
     /** Currently requested target max dimension for [id], or null if not yet requested. */
-    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? =
-        if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) {
-            null
-        } else {
-            getRequestedTarget(UsageCacheKey(id, usage))
-        }
+    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? = if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) {
+        null
+    } else {
+        getRequestedTarget(UsageCacheKey(id, usage))
+    }
 
     /**
      * Start (or join) a distance-targeted full-resolution async stream for [id] and invoke
@@ -2231,7 +2228,6 @@ class TextureFetcher(
                     isPreview = cachedCompressed.isPreviewMip
                     cachedCompressed
                 } else {
-                    telemetry.recordMiss()
                     var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = true)
                     var stagedBytes = 0L
                     if (diskCache != null && diskCache.enabled) {
@@ -2907,6 +2903,7 @@ class TextureFetcher(
                     ?: throw NoCapabilityException("No capability for Texture $id")
                 val expectedDirGen = diskCache?.dirGeneration()
                 val url = capabilityAssetUrl(activeCap, "texture_id", id)
+                telemetry.recordMiss()
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 if (diskCache != null && diskCache.enabled) {

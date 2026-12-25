@@ -3,7 +3,9 @@
     <string name="a11y_state_collapsed">Collapsed</string>
     <string name="a11y_state_expanded">Expanded</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
     <string name="action_retry">Retry</string>
+    <string name="action_undo">Undo</string>
     <string name="app_name" translatable="false">Linkpoint</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
     <string name="appearance_grid_hover_min">-2.00 m</string>
@@ -426,6 +428,7 @@
     <string name="core_notice_save_shape_failed">Could not save shape.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Some old outfit links could not be removed.</string>
     <string name="core_notice_stand_up_before_flying">Stand up before flying</string>
+    <string name="core_notice_stand_up_before_moving">Stand up before moving</string>
     <string name="core_notice_system_folder_cannot_empty">Cannot empty system folder %1$s.</string>
     <string name="core_notice_system_folder_protected">System folder %1$s cannot be modified.</string>
     <string name="core_notice_teleport_failed">Teleport failed</string>
@@ -571,6 +574,28 @@
     <string name="enum_attachment_point_tail_base">Tail Base</string>
     <string name="enum_attachment_point_tail_tip">Tail Tip</string>
     <string name="enum_attachment_point_tongue">Tongue</string>
+    <string name="enum_bom_channel_aux1">Aux 1</string>
+    <string name="enum_bom_channel_aux2">Aux 2</string>
+    <string name="enum_bom_channel_aux3">Aux 3</string>
+    <string name="enum_bom_channel_eyes">Eyes</string>
+    <string name="enum_bom_channel_hair">Hair</string>
+    <string name="enum_bom_channel_head">Head</string>
+    <string name="enum_bom_channel_left_arm">Left Arm</string>
+    <string name="enum_bom_channel_left_leg">Left Leg</string>
+    <string name="enum_bom_channel_lower_body">Lower Body</string>
+    <string name="enum_bom_channel_short_aux1">Aux 1</string>
+    <string name="enum_bom_channel_short_aux2">Aux 2</string>
+    <string name="enum_bom_channel_short_aux3">Aux 3</string>
+    <string name="enum_bom_channel_short_eyes">Eyes</string>
+    <string name="enum_bom_channel_short_hair">Hair</string>
+    <string name="enum_bom_channel_short_head">Head</string>
+    <string name="enum_bom_channel_short_left_arm">L. Arm</string>
+    <string name="enum_bom_channel_short_left_leg">L. Leg</string>
+    <string name="enum_bom_channel_short_lower_body">Lower</string>
+    <string name="enum_bom_channel_short_skirt">Skirt</string>
+    <string name="enum_bom_channel_short_upper_body">Upper</string>
+    <string name="enum_bom_channel_skirt">Skirt</string>
+    <string name="enum_bom_channel_upper_body">Upper Body</string>
     <string name="error_recovery_reconnecting">Network disconnected. Reconnecting automatically…</string>
     <string name="error_recovery_reconnecting_attempt">Reconnecting (attempt %1$d of %2$d)…</string>
     <string name="error_recovery_retrying">Retrying failed requests…</string>
@@ -857,13 +882,22 @@
     <string name="group_preferences_subtitle">Control notifications and profile listing for this group</string>
     <string name="group_preferences_title">Preferences</string>
     <string name="group_role_abilities_clear">Clear</string>
-    <string name="group_role_abilities_count">%1$d of %2$d enabled</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d of %2$d enabled</item>
+        <item quantity="other">%1$d of %2$d enabled</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Enabled only</string>
     <string name="group_role_abilities_heading">Abilities</string>
     <string name="group_role_abilities_no_matches">No abilities match your filter.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d more</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Clear ability search</string>
-    <string name="group_role_abilities_search_placeholder">Search %1$d abilities…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Search %1$d ability…</item>
+        <item quantity="other">Search %1$d abilities…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Select all</string>
     <string name="group_role_action_delete">Delete</string>
     <string name="group_role_action_edit">Edit</string>
@@ -1298,7 +1332,6 @@
     <string name="inventory_nav_back_cd">Back</string>
     <string name="inventory_nav_forward_cd">Forward</string>
     <string name="inventory_nav_target_missing">Previous folder is no longer available.</string>
-    <string name="inventory_new_window_short">New Window</string>
     <string name="inventory_open_folder_action">Open folder</string>
     <string name="inventory_open_item_action">Open item</string>
     <string name="inventory_picker_root_my_inventory">My Inventory</string>
@@ -1451,6 +1484,7 @@
     <string name="inventory_undo_action_move">move</string>
     <string name="inventory_undo_action_rename">rename</string>
     <string name="inventory_undo_action_trash">move to Trash</string>
+    <string name="inventory_undo_action_triage">triage</string>
     <string name="inventory_undo_applied">Undid %1$s</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="one">Undid %1$s for %2$d item (%3$d failed).</item>
@@ -1723,7 +1757,7 @@
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>
     <string name="offline_grid_active_resident_label">Active resident: %1$s</string>
     <string name="offline_grid_asset_add_btn">ADD</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee" tools:ignore="PluralsCandidate">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee" tools:ignore="PluralsCandidate">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via the inventory upload service.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Uploading %1$s (%2$s) to Second Life is free on this grid (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirm Second Life Upload</string>
     <string name="offline_grid_asset_quoting">Requesting Second Life upload fee quote…</string>
@@ -1738,7 +1772,7 @@
     <string name="offline_grid_asset_type_sound">Sound</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">UPLOAD TO SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">Current region does not advertise the NewFileAgentInventory upload capability.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Current region does not advertise the inventory upload capability.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Stage local assets and upload to an active Second Life session</string>
     <string name="offline_grid_asset_upload_center_title">Local Asset &amp; SL Upload Center</string>
     <string name="offline_grid_asset_upload_failed">Asset upload failed: %1$s</string>
@@ -1903,20 +1937,51 @@
     <string name="outfits_hygiene_button_cd">Open Wardrobe Hygiene audit</string>
     <string name="outfits_hygiene_cancel">Cancel</string>
     <string name="outfits_hygiene_clean_badge">All clear</string>
-    <string name="outfits_hygiene_cleaned_broken">Removed %1$d broken links.</string>
-    <string name="outfits_hygiene_cleaned_combined">Removed %1$d broken links and deleted %2$d empty folders.</string>
-    <string name="outfits_hygiene_cleaned_empty">Deleted %1$d empty outfit folders.</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Removed %1$d broken link.</item>
+        <item quantity="other">Removed %1$d broken links.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Removed %1$d broken link</item>
+        <item quantity="other">Removed %1$d broken links</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s and %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Deleted %1$d empty outfit folder.</item>
+        <item quantity="other">Deleted %1$d empty outfit folders.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">deleted %1$d empty outfit folder</item>
+        <item quantity="other">deleted %1$d empty outfit folders</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">Cleaning wardrobe…</string>
     <string name="outfits_hygiene_cleanup_failed">Some wardrobe cleanup actions could not be completed.</string>
     <string name="outfits_hygiene_close_cd">Close Wardrobe Hygiene</string>
     <string name="outfits_hygiene_confirm_action">Clean Now</string>
-    <string name="outfits_hygiene_confirm_broken_body">Remove %1$d broken links from My Outfits? Active Current Outfit and Library links are never modified.</string>
-    <string name="outfits_hygiene_confirm_combined_body">Remove %1$d broken links and move %2$d empty outfit folders to Trash?</string>
-    <string name="outfits_hygiene_confirm_empty_body">Move %1$d empty outfit folders to Trash?</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Remove %1$d broken link from My Outfits? Active Current Outfit and Library links are never modified.</item>
+        <item quantity="other">Remove %1$d broken links from My Outfits? Active Current Outfit and Library links are never modified.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Remove %1$d broken link</item>
+        <item quantity="other">Remove %1$d broken links</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s and %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Move %1$d empty outfit folder to Trash?</item>
+        <item quantity="other">Move %1$d empty outfit folders to Trash?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">move %1$d empty outfit folder to Trash</item>
+        <item quantity="other">move %1$d empty outfit folders to Trash</item>
+    </plurals>
     <string name="outfits_hygiene_confirm_title">Confirm Wardrobe Cleanup</string>
     <string name="outfits_hygiene_crawl_incomplete">Inventory sync is still in progress. Broken-link checks wait until all folders finish loading to prevent false positives.</string>
     <string name="outfits_hygiene_delete_empty_folders">Delete empty folders</string>
-    <string name="outfits_hygiene_duplicate_summary">%1$d matching items</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d matching item</item>
+        <item quantity="other">%1$d matching items</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">Duplicates (%1$d)</string>
     <string name="outfits_hygiene_empty_category">No issues found in this category.</string>
     <string name="outfits_hygiene_empty_folders_row">Empty folders (%1$d)</string>
@@ -2092,6 +2157,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">Pause parcel audio</string>
     <string name="pocket_mode_parcel_audio_play_cd">Play parcel audio</string>
     <string name="pocket_mode_parcel_audio_playing">Stream active</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Muted</string>
+    <string name="pocket_mode_parcel_audio_state_paused">Paused</string>
+    <string name="pocket_mode_parcel_audio_state_playing">Playing</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Unmuted</string>
     <string name="pocket_mode_parcel_audio_title">Parcel Audio</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">Unmute parcel audio</string>
     <string name="pocket_mode_ptt_transmitting">Transmitting…</string>
@@ -2105,6 +2174,8 @@
     <string name="pocket_mode_topbar_pill_label">3D Off</string>
     <string name="pocket_mode_topbar_state_active">3D rendering paused</string>
     <string name="pocket_mode_view_radar">View Radar</string>
+    <string name="pocket_mode_voice_mic_state_muted">Microphone muted</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Microphone live</string>
     <string name="pocket_mode_voice_ready">Voice Ready</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Earpiece</string>
@@ -2277,6 +2348,7 @@
     <string name="settings_local_region_entity_invite_code">Invite code</string>
     <string name="settings_local_region_entity_login_url">Login URL</string>
     <string name="shell_more_back_cd">Back</string>
+    <string name="shortcut_fallback_favorite_landmark">Favorite Landmark</string>
     <string name="shortcut_run_routine_long">Run routine: %1$s</string>
     <string name="shortcut_switch_account_long">Switch to %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleport Home</string>
@@ -2508,10 +2580,12 @@
     <string name="transactions_session_outflow">Session Outflow</string>
     <string name="try_on_action_copy_and_try_on">Copy &amp; Try On</string>
     <string name="try_on_action_keep">Keep</string>
+    <string name="try_on_action_keep_and_file">Keep &amp; File</string>
     <string name="try_on_action_remove_item_cd">Remove %1$s</string>
     <string name="try_on_action_restore_item_cd">Restore %1$s</string>
     <string name="try_on_action_revert">Revert</string>
     <string name="try_on_action_reverting">Reverting…</string>
+    <string name="try_on_action_trash_demo_folders">Trash Demo Folders</string>
     <string name="try_on_action_try_on_folder">Try On (Reversible)</string>
     <string name="try_on_action_try_on_folder_desc">Wear in sandbox with live diff &amp; one-tap revert</string>
     <string name="try_on_action_unpack_and_try_on">Unpack &amp; Try On</string>
@@ -2538,16 +2612,71 @@
     <string name="try_on_diff_wearable_reordered">%1$s moved Layer %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s replaced %2$s</string>
     <string name="try_on_diff_wearables_section_title">Wearable &amp; Alpha Layers</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="one">Filed %1$d folder into %2$s.</item>
+        <item quantity="other">Filed %1$d folders into %2$s.</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="one">Moved %1$d demo folder to Trash.</item>
+        <item quantity="other">Moved %1$d demo folders to Trash.</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">File Try-On Folders</string>
     <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Failed to update Current Outfit folder while reverting try-on changes.</string>
     <string name="try_on_notice_revert_not_connected">Not connected to Second Life. Connect first to revert try-on changes.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa blocked revert for: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
     <string name="try_on_notice_unresolved_revert">Could not restore missing baseline items: %1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="one">Move %1$d rejected demo folder to Trash?</item>
+        <item quantity="other">Move %1$d rejected demo folders to Trash?</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">Reverted %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d slot changed</item>
         <item quantity="other">%1$d slots changed</item>
     </plurals>
+    <string name="unpack_triage_action_button">Triage &amp; File</string>
+    <string name="unpack_triage_category_attachments">Attachments</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">Demo &amp; Alternate Sizes</string>
+    <string name="unpack_triage_category_huds">HUDs</string>
+    <string name="unpack_triage_category_landmarks">Landmarks</string>
+    <string name="unpack_triage_category_notecards">Notecards</string>
+    <string name="unpack_triage_category_other">Other Items</string>
+    <string name="unpack_triage_category_scripts">Scripts</string>
+    <string name="unpack_triage_category_wearables">Wearables</string>
+    <string name="unpack_triage_choose_folder">Choose Folder…</string>
+    <string name="unpack_triage_confirm_default">Apply</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="one">File &amp; Trash %1$d</item>
+        <item quantity="other">File &amp; Trash %1$d</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">File Folder</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="one">Trash %1$d Item</item>
+        <item quantity="other">Trash %1$d Items</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">Wardrobe Destination</string>
+    <string name="unpack_triage_done_filed">Folder filed into wardrobe.</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="one">Folder filed and %1$d item moved to Trash.</item>
+        <item quantity="other">Folder filed and %1$d items moved to Trash.</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="one">Moved %1$d item to Trash.</item>
+        <item quantity="other">Moved %1$d items to Trash.</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">Select Clutter to Move to Trash</string>
+    <string name="unpack_triage_keep_current_folder">Keep in current folder</string>
+    <string name="unpack_triage_no_copy_badge">No Copy</string>
+    <string name="unpack_triage_no_items">No items found in this folder.</string>
+    <string name="unpack_triage_picker_title">Choose Wardrobe Folder</string>
+    <string name="unpack_triage_selected_destination">Move folder to %1$s</string>
+    <string name="unpack_triage_sheet_title">Triage &amp; File</string>
+    <string name="unpack_triage_spent_box_section">Spent Box</string>
+    <string name="unpack_triage_trash_spent_box_hint">Move spent box to Trash</string>
+    <string name="unpack_triage_undone">Triage changes undone.</string>
     <string name="upload_encoding_on_device">Encoding %1$s on-device…</string>
     <string name="upload_failed_detail">Asset upload failed: %1$s</string>
     <string name="upload_failed_generic">Asset upload failed</string>

@@ -69,6 +69,7 @@ object VisualSnapshotSuiteRegistry {
         CatalogVisualSnapshotSpec,
         CatalogOverlayVisualSnapshotSpec,
         CompactDockVisualSnapshotSpec,
+        DesktopFloaterChromeMatrixVisualSnapshotSpec,
         LayoutPackVisualSnapshotSpec,
         LcarsVisualSnapshotSpec,
         M3ExpressiveVisualSnapshotSpec,

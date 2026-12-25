@@ -263,8 +263,13 @@ class SceneStore(
     /** Live reflection probe volumes in the current region ($O(\text{probes})$). */
     fun reflectionProbeObjects(): List<SimObject> = collectBucket(reflectionProbeIds)
 
+    /** Optional test-only callback invoked at the start of each [forEachReflectionProbe] scan. */
+    @PublishedApi
+    internal var onReflectionProbeScan: (() -> Unit)? = null
+
     /** Iterates live reflection probe objects without allocating a snapshot list. */
     inline fun forEachReflectionProbe(action: (SimObject) -> Unit) {
+        onReflectionProbeScan?.invoke()
         for (id in reflectionProbeIds) {
             val obj = get(id) ?: continue
             if (obj.reflectionProbe != null) action(obj)
@@ -1816,6 +1821,53 @@ class SceneStore(
     }
 
     /**
+     * Computes the region-space position and rotation of [o], composing a linkset's parents without
+     * allocating a [Pair], [Vec3], or [Quat], writing `(px, py, pz, rx, ry, rz, rw)` into [out]
+     * starting at [offset]. Returns `true` when the parent chain resolves, or `false` if a parent
+     * is unknown or cyclic.
+     */
+    fun worldTransformInto(o: SimObject, out: FloatArray, offset: Int = 0): Boolean {
+        var px = o.position.x
+        var py = o.position.y
+        var pz = o.position.z
+        var rx = o.rotation.x
+        var ry = o.rotation.y
+        var rz = o.rotation.z
+        var rw = o.rotation.w
+        var cur = o
+        var depth = 0
+        while (cur.parentId != 0L) {
+            val p = objects[cur.parentId] ?: return false
+            val q = p.rotation
+            val tx = 2f * (q.y * pz - q.z * py)
+            val ty = 2f * (q.z * px - q.x * pz)
+            val tz = 2f * (q.x * py - q.y * px)
+            px = p.position.x + px + q.w * tx + (q.y * tz - q.z * ty)
+            py = p.position.y + py + q.w * ty + (q.z * tx - q.x * tz)
+            pz = p.position.z + pz + q.w * tz + (q.x * ty - q.y * tx)
+
+            val nrx = q.w * rx + q.x * rw + q.y * rz - q.z * ry
+            val nry = q.w * ry - q.x * rz + q.y * rw + q.z * rx
+            val nrz = q.w * rz + q.x * ry - q.y * rx + q.z * rw
+            val nrw = q.w * rw - q.x * rx - q.y * ry - q.z * rz
+            rx = nrx
+            ry = nry
+            rz = nrz
+            rw = nrw
+            cur = p
+            if (++depth > 8) return false
+        }
+        out[offset] = px
+        out[offset + 1] = py
+        out[offset + 2] = pz
+        out[offset + 3] = rx
+        out[offset + 4] = ry
+        out[offset + 5] = rz
+        out[offset + 6] = rw
+        return true
+    }
+
+    /**
      * Resolves the non-avatar linkset root for [o]: for worn attachments returns the attachment
      * root (never the avatar), for world objects returns [root] when non-avatar, and returns
      * null for avatars themselves or when the parent chain is broken.
@@ -1929,6 +1981,16 @@ class SceneStore(
             if (++depth > 8) return null
         }
         return null
+    }
+
+    /**
+     * If [o] is attached to an avatar (either the attachment root itself or a child prim of
+     * an attachment linkset), returns the wearing avatar [SimObject]. Returns null for avatars
+     * themselves, world objects, or attachments whose wearing avatar is not in [SceneStore].
+     */
+    fun wearingAvatar(o: SimObject): SimObject? {
+        val attachRoot = attachmentRoot(o) ?: return null
+        return objects[attachRoot.parentId]?.takeIf { it.isAvatar }
     }
 
     /**

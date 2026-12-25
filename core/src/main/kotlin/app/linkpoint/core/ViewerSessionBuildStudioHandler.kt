@@ -28,6 +28,7 @@ import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
 import app.linkpoint.core.scene.PARAMS_SCULPT
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
@@ -184,6 +185,19 @@ internal class ViewerSessionBuildStudioHandler(
             val normalized = clickAction and 0xFF
             circuit!!.send(Messages.objectClickAction(agentId, sessionId, listOf(localId), normalized))
             scene.updateObjectLocal(localId) { it.copy(clickAction = normalized) }
+        }
+    }
+
+    /**
+     * Update an object's physical material (`ObjectMaterial`, Low 97) and optimistically
+     * update [SceneStore].
+     */
+    fun updateObjectMaterial(localId: Long, material: Int) {
+        with(session) {
+            requireConnected()
+            val normalized = material and PhysicalMaterial.MASK
+            circuit!!.send(Messages.objectMaterial(agentId, sessionId, listOf(localId), normalized))
+            scene.updateObjectLocal(localId) { it.copy(physicalMaterial = normalized) }
         }
     }
 
@@ -1414,7 +1428,8 @@ internal class ViewerSessionBuildStudioHandler(
                 return fetchRawTextureBytesForExport(assetId)
             }
             // Non-texture export (sound/notecard/script/animation/material):
-            // the null UUID and the blank/invisible/BoM texture sentinels can
+            // the null UUID and the blank/invisible/default-avatar/BoM
+            // texture sentinels can
             // never name such an asset, so refuse the full sentinel set before
             // any disk-cache serve or ViewerAsset/UDP fetch, matching the
             // notecard/landmark/LSL paths.

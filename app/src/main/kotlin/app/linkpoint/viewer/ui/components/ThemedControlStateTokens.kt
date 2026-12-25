@@ -636,7 +636,12 @@ internal data class ThemedTabRowStyle(
     val showDivider: Boolean = true,
 )
 
-internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
+internal fun resolveThemedTabRowStyle(
+    look: ResolvedLook,
+    inFrostedHost: Boolean = false,
+    glassEnabled: Boolean = true,
+    colorScheme: ColorScheme? = null,
+): ThemedTabRowStyle {
     if (look.look.seg == SegStyle.PIVOT) {
         return ThemedTabRowStyle(
             containerColor = Color.Transparent,
@@ -648,6 +653,17 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
             showDivider = false,
         )
     }
+    if (look.look.seg == SegStyle.TEXT) {
+        return ThemedTabRowStyle(
+            containerColor = Color.Transparent,
+            contentColor = look.segActiveContent,
+            unselectedContentColor = look.segInactiveContent,
+            dividerColor = look.headerDividerColor.copy(alpha = look.segmentedDividerAlpha),
+            dividerThickness = look.controlBorderWidth,
+            indicatorShape = RectangleShape,
+            showDivider = true,
+        )
+    }
     val containerColor = look.sectionSurface
     val dividerStyle = resolveThemedDividerStyle(
         look = look,
@@ -655,15 +671,59 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
         surfaceColor = containerColor,
     )
     if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+        val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+        val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+        val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+        if (inFrostedHost && glassEnabled) {
+            val insetContainerColor = colorScheme?.let {
+                resolveFrostedInsetContainerColor(colorScheme = it, isLight = look.isLight)
+            } ?: containerColor.copy(alpha = if (look.isLight) 0.20f else 0.18f)
+            val hostBaseSurface = colorScheme?.surfaceContainerHigh ?: containerColor
+            val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                baseSurface = hostBaseSurface,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = look.specularHighlight,
+                isLight = look.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                overlayColor = overlayColor,
+                overlayOpacity = overlayOpacity,
+                overlayBlendMode = overlayBlendMode,
+            )
+            val insetEnvelope = hostEnvelope.map { ColorContrast.compositeOver(insetContainerColor, it) }
+            val nestedEnvelope = hostEnvelope + insetEnvelope
+            val contentColor = ColorContrast.ensureMinContrastAgainstAll(
+                look.textButtonContent,
+                nestedEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            val unselectedContentColor = ColorContrast.ensureMinContrastAgainstAll(
+                look.segInactiveContent,
+                nestedEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            val dividerColor = ColorContrast.ensureMinContrastAgainstAll(
+                dividerStyle.color,
+                nestedEnvelope,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            return ThemedTabRowStyle(
+                containerColor = insetContainerColor,
+                contentColor = contentColor,
+                unselectedContentColor = unselectedContentColor,
+                dividerColor = dividerColor,
+                dividerThickness = dividerStyle.thickness,
+                indicatorShape = look.navIndicatorShape,
+            )
+        }
         val envelope = ColorContrast.frostedControlCompositeEnvelope(
             baseSurface = containerColor,
             alpha = ColorContrast.LIQUID_GLASS_TAB_ROW_ALPHA,
             highlight = look.specularHighlight,
             isLight = look.isLight,
             refractionStrength = ColorContrast.LIQUID_GLASS_TAB_ROW_REFRACTION,
-            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
-            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
-            overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
         )
         val contentColor = ColorContrast.ensureMinContrastAgainstAll(
             look.textButtonContent,
@@ -907,7 +967,11 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         nestedInFrostedHost && isNeutralSurfaceContainer ->
             resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLightBackdrop)
 
-        (surfaceTreatment == SurfaceTreatment.FROSTED || surfaceTreatment == SurfaceTreatment.GLOSS) &&
+        (
+            surfaceTreatment == SurfaceTreatment.FROSTED ||
+                surfaceTreatment == SurfaceTreatment.GLOSS ||
+                surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+            ) &&
             !glassEnabled &&
             eligibleForBackdrop ->
             resolvedContainerColor.copy(alpha = 1f)
@@ -954,7 +1018,7 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         isFrostedShader && callerBorder == null -> null
         routeCallerBorderToFrostedRim -> null
         nestedInFrostedHost && callerBorder != null -> callerBorder
-        nestedInFrostedHost && useDefaultBorder -> BorderStroke(1.dp, defaultFrostedRimBorderColor.copy(alpha = 0.42f))
+        nestedInFrostedHost && useDefaultBorder -> LookResolver.borderStroke(color = defaultFrostedRimBorderColor.copy(alpha = 0.42f), width = 1.dp)
         nestedInFrostedHost -> null
         useShaderBackdrop -> callerBorder
         else -> resolvedBorder
@@ -1092,6 +1156,36 @@ internal fun resolveThemedCardAccentBarColor(
     return look.cardAccentBarColor
 }
 
+private fun resolveContainerAwareCallerBorder(
+    look: ResolvedLook,
+    border: BorderStroke?,
+    borderColor: Color?,
+    resolvedContainerColor: Color,
+    hasExplicitContainerColor: Boolean,
+): BorderStroke? = when {
+    border != null -> {
+        val solidColor = (border.brush as? SolidColor)?.value
+        if (hasExplicitContainerColor && solidColor != null) {
+            val clampedColor = look.resolveInteractiveBorderColor(
+                color = solidColor,
+                containerColor = resolvedContainerColor,
+                clampOpaque = true,
+            )
+            if (clampedColor == solidColor) border else BorderStroke(border.width, clampedColor)
+        } else {
+            border
+        }
+    }
+
+    borderColor != null -> look.borderStroke(
+        color = borderColor,
+        containerColor = resolvedContainerColor,
+        clampOpaque = hasExplicitContainerColor,
+    )
+
+    else -> null
+}
+
 internal fun resolveThemedCardSurfacePolicy(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -1127,7 +1221,13 @@ internal fun resolveThemedCardSurfacePolicy(
     val callerBorder = if (suppressCallerBorder) {
         null
     } else {
-        border ?: borderColor?.let { look.borderStroke(it) }
+        resolveContainerAwareCallerBorder(
+            look = look,
+            border = border,
+            borderColor = borderColor,
+            resolvedContainerColor = resolvedContainerColor,
+            hasExplicitContainerColor = containerColor != null,
+        )
     }
     return resolveThemedSurfaceBackdropPolicy(
         surfaceTreatment = look.surfaceTreatment,
@@ -1190,7 +1290,13 @@ internal fun resolveThemedSurfacePolicy(
     val effectiveBorder = if (suppressCallerBorder) {
         null
     } else {
-        border ?: borderColor?.let { look.borderStroke(it) }
+        resolveContainerAwareCallerBorder(
+            look = look,
+            border = border,
+            borderColor = borderColor,
+            resolvedContainerColor = resolvedContainerColor,
+            hasExplicitContainerColor = containerColor != null,
+        )
     }
     val style = resolveThemedSurfaceStyle(
         look = look,
