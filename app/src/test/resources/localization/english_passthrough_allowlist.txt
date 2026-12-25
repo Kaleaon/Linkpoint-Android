@@ -820,8 +820,6 @@ string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
 string:dest_grid_console_severity_info
 string:hop_itinerary_hud_pause
-string:offline_build_studio_alpha
-string:offline_build_studio_position_section
 string:shell_soft_key_options
 string:split_detail_label_distance
 string:split_detail_label_position
@@ -871,6 +869,7 @@ string:cmd_palette_slot_teleport_to_slurl_destination_label
 string:cmd_palette_slot_voice_media_control_action_label
 string:cmd_palette_slot_wear_or_detach_inventory_action_label
 plurals:social_chat_landmark_avatars
+string:world_build_studio_hollow_shape_triangle
 [values-de]
 string:world_build_studio_filter_limit_distance_on_chip
 string:settings_theme_combo_cyberpunk_vaporwave_label
@@ -1246,8 +1245,6 @@ string:world_lag_meter_severity_normal
 string:dest_grid_console_severity_info
 string:hop_itinerary_hud_pause
 string:offline_build_shape_torus
-string:offline_build_studio_alpha
-string:offline_build_studio_position_section
 string:split_detail_label_position
 string:split_detail_label_prims
 string:split_detail_label_region
@@ -1290,6 +1287,8 @@ string:cmd_palette_slot_apply_avatar_pose_preset_label
 plurals:social_chat_landmark_avatars[one]
 string:world_build_studio_filter_limit_distance_on_chip
 string:world_build_edit_kind_legacy_material
+string:outfits_color_swatch_gold
+string:world_build_studio_sculpt_stitching_torus
 [values-it]
 plurals:social_chat_landmark_avatars
 string:settings_theme_combo_cyberpunk_vaporwave_label

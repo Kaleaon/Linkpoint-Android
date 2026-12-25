@@ -578,7 +578,7 @@ internal class WorldScreenState(
     var effectiveShowVoiceCaptionBubbles by mutableStateOf(false)
     var effectiveShowEdgeVoiceCaptionPills by mutableStateOf(false)
     var rlvaCanReceiveChat by mutableStateOf(true)
-    var chatBubbleOpacity by mutableStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
+    var chatBubbleOpacity by mutableFloatStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
     var rlvaCanAlwaysRun by mutableStateOf(true)
     var rlvaCanFly by mutableStateOf(true)
     var rlvaCanSitGround by mutableStateOf(true)

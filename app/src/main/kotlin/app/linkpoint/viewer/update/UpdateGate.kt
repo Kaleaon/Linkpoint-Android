@@ -4,12 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +21,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.asString
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /**
  * Root-level self-update UI: runs the throttled automatic check once per
@@ -69,19 +68,22 @@ internal fun UpdateGate(
                 }
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = { controller.downloadAndInstall(s.release) },
+                    variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier.testTag("update_now_button"),
                 ) { Text(stringResource(R.string.shell_update_now)) }
             },
             dismissButton = {
                 Row {
-                    TextButton(
+                    ThemedButton(
                         onClick = { controller.skip(s.release) },
+                        variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier.testTag("update_skip_button"),
                     ) { Text(stringResource(R.string.shell_update_skip_version)) }
-                    TextButton(
+                    ThemedButton(
                         onClick = { controller.dismiss() },
+                        variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier.testTag("update_later_button"),
                     ) { Text(stringResource(R.string.shell_update_later)) }
                 }
@@ -123,7 +125,11 @@ internal fun UpdateGate(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = {}, enabled = false) { Text(stringResource(R.string.shell_update_please_wait)) }
+                ThemedButton(
+                    onClick = {},
+                    variant = ThemedButtonVariant.TEXT,
+                    enabled = false,
+                ) { Text(stringResource(R.string.shell_update_please_wait)) }
             },
             modifier = Modifier.testTag("update_downloading_dialog"),
         )
@@ -149,19 +155,22 @@ internal fun UpdateGate(
                 }
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = { controller.installReady() },
+                    variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier.testTag("update_ready_install_button"),
                 ) { Text(stringResource(R.string.shell_update_install)) }
             },
             dismissButton = {
                 Row {
-                    TextButton(
+                    ThemedButton(
                         onClick = { controller.skip(s.release) },
+                        variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier.testTag("update_ready_skip_button"),
                     ) { Text(stringResource(R.string.shell_update_skip_version)) }
-                    TextButton(
+                    ThemedButton(
                         onClick = { controller.dismiss() },
+                        variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier.testTag("update_ready_later_button"),
                     ) { Text(stringResource(R.string.shell_update_later)) }
                 }
@@ -179,19 +188,22 @@ internal fun UpdateGate(
                 )
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = { controller.openInstallSettings() },
+                    variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier.testTag("update_open_settings_button"),
                 ) { Text(stringResource(R.string.shell_update_open_settings)) }
             },
             dismissButton = {
                 Row {
-                    TextButton(
+                    ThemedButton(
                         onClick = { controller.retryInstall() },
+                        variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier.testTag("update_install_button"),
                     ) { Text(stringResource(R.string.shell_update_install)) }
-                    TextButton(
+                    ThemedButton(
                         onClick = { controller.dismiss() },
+                        variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier.testTag("update_permission_later_button"),
                     ) { Text(stringResource(R.string.shell_update_later)) }
                 }
@@ -210,14 +222,16 @@ internal fun UpdateGate(
                 )
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = { controller.retry() },
+                    variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier.testTag("update_retry_button"),
                 ) { Text(stringResource(R.string.shell_update_retry)) }
             },
             dismissButton = {
-                TextButton(
+                ThemedButton(
                     onClick = { controller.dismiss() },
+                    variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier.testTag("update_dismiss_button"),
                 ) { Text(stringResource(R.string.shell_update_dismiss)) }
             },
@@ -241,8 +255,9 @@ fun UpdateSettingsRow(host: ViewerHost) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        OutlinedButton(
+        ThemedButton(
             onClick = { controller.checkManual() },
+            variant = ThemedButtonVariant.OUTLINED,
             enabled = state !is UpdateUiState.Checking && state !is UpdateUiState.Downloading,
             modifier = Modifier.testTag("settings_check_updates"),
         ) { Text(stringResource(R.string.shell_update_check_for_updates)) }

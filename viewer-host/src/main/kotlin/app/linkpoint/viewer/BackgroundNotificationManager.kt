@@ -2417,8 +2417,33 @@ class BackgroundNotificationManager constructor(
         companionResidentName: String,
         entry: ChatEntry,
     ) {
-        if (entry.isHistorical) return
-        if (session.doNotDisturb.value) return
+        if (appInForeground.value || entry.isHistorical) return
+        val senderId = entry.fromId
+        val isVipIm = entry.kind == ChatKind.IM && senderId != null && isVipFriend(senderId)
+        if (session.doNotDisturb.value && !isVipIm) return
+        if (senderId != null && senderId in mutedIdsProvider()) return
+        val classification = AlertEventClassifier.classifyChat(
+            entry,
+            keywordMatcher = keywordMatcherProvider(),
+            isVipFriend = isVipFriend,
+        ) ?: return
+        val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
+        if (isVipIm) {
+            if (!isKeywordMatch && !notifyVipFriendIm.value) return
+        } else {
+            if (!isKeywordMatch && !notifyPrivateIm.value) return
+        }
+        val deliveryChannel = classification.backgroundChannel.toNotificationChannel()
+        val effectiveDeliveryChannel = if (isVipIm) {
+            BackgroundNotificationChannel.VIP_FRIEND_IM
+        } else {
+            deliveryChannel
+        }
+        val baseChannel = if (isVipIm) {
+            BackgroundNotificationChannel.VIP_FRIEND_IM
+        } else {
+            BackgroundNotificationChannel.PRIVATE_IM
+        }
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val showNames = canShowNames()
@@ -2439,8 +2464,8 @@ class BackgroundNotificationManager constructor(
             ?: companionImNameKey(accountScope, rawSender)
         val snapshot = store.appendMessage(
             conversationKey = convoKey,
-            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
-            deliveryChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            baseChannel = baseChannel,
+            deliveryChannel = effectiveDeliveryChannel,
             title = title,
             lineText = visibleText,
             timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -2453,6 +2478,7 @@ class BackgroundNotificationManager constructor(
         ) ?: return
         postIncomingConversation(
             snapshot = snapshot.copy(allowReply = false),
+            bypassCooldown = isKeywordMatch || isVipIm,
         )
         syncSummary()
     }
@@ -2462,7 +2488,7 @@ class BackgroundNotificationManager constructor(
         companionResidentName: String,
         notice: GroupNotice,
     ) {
-        if (session.doNotDisturb.value || !notifyGroupChat.value) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
         if (isGroupMuted(notice.groupId)) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
@@ -2512,7 +2538,7 @@ class BackgroundNotificationManager constructor(
         val alertKey = "companion:$accountScope:${offerAlertKey(offer)}"
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
-        if (session.doNotDisturb.value || !notifyInventoryOffers.value) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyInventoryOffers.value) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val title = if (privacyShieldActive) {
@@ -2549,7 +2575,7 @@ class BackgroundNotificationManager constructor(
         val alertKey = "companion:$accountScope:payment:${notice.id}"
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
-        if (session.doNotDisturb.value || !notifyWorldAlerts.value) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyWorldAlerts.value) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val title = if (privacyShieldActive) {

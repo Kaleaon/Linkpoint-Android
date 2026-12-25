@@ -129,6 +129,7 @@ import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -1778,6 +1779,7 @@ private fun FriendListCard(
                         label = messageLabel,
                         icon = Icons.AutoMirrored.Filled.Chat,
                         active = friend.online == true,
+                        stateDescription = presenceLabel,
                         enabled = friend.name != null,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             messageLabel,
@@ -2464,7 +2466,7 @@ internal fun RadarScreenContent(
                         nearbyList(Modifier.weight(1f).fillMaxHeight(), false, true, availH < 460.dp)
                     }
                 } else {
-                    val isCompactHeight = availH < if (LocalDensity.current.fontScale >= 1.8f) 640.dp else 460.dp
+                    val isCompactHeight = availH < if (currentEffectiveFontScale() >= 1.8f) 640.dp else 460.dp
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2789,7 +2791,7 @@ private fun RadarPlotPanel(
         if (portraitLayout) {
             val portraitGap = minOf(listSpacing, 2.dp)
             val horizontalGap = minOf(look.densityTokens.sectionSpacing, 8.dp)
-            val isScaledText = LocalDensity.current.fontScale > 1.15f
+            val isScaledText = currentEffectiveFontScale() > 1.15f
             Column(
                 modifier = mod.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 1.dp),
                 verticalArrangement = Arrangement.spacedBy(portraitGap),
@@ -2961,7 +2963,7 @@ private fun RadarPlotPanel(
             }
         } else {
             BoxWithConstraints(modifier = mod) {
-                val fontScale = LocalDensity.current.fontScale
+                val fontScale = currentEffectiveFontScale()
                 val hPad = 10.dp
                 val vPad = 6.dp
                 val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)

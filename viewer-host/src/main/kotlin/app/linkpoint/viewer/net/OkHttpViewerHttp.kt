@@ -134,8 +134,10 @@ class OkHttpViewerHttp @JvmOverloads constructor(
      * skipped, matching the official viewer (which never checks hostname).
      * Default grids never touch this client.
      */
+    // Lint: trust-all is intentional and reachable only via the user's explicit
+    // per-grid allowInsecureTls opt-in (see clientFor); default grids never use it.
     val insecureTlsPolicyClient: OkHttpClient by lazy {
-        @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
+        @SuppressLint("CustomX509TrustManager")
         val trustAll = object : X509TrustManager {
             @SuppressLint("TrustAllX509TrustManager")
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
@@ -157,6 +159,10 @@ class OkHttpViewerHttp @JvmOverloads constructor(
     @Volatile
     private var cachedPinnedTlsClient: Pair<String, OkHttpClient>? = null
 
+    // Lint: pinned manager rejects unless the leaf is valid and its SHA-256
+    // fingerprint matches the configured pin (constant-time compare); the
+    // hostname verifier additionally requires a SAN match. No CA fallback.
+    @SuppressLint("CustomX509TrustManager")
     private fun pinnedTlsPolicyClientFor(rawFingerprint: String): OkHttpClient? {
         val normalized = EndpointPolicy.normalizeTlsFingerprint(rawFingerprint) ?: return null
         val cached = cachedPinnedTlsClient

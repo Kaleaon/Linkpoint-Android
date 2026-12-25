@@ -49,6 +49,7 @@
         "tools/ci/*.py",
         "tools/ci/*.sh",
         "tools/ci/filament_matc.sha256",
+        "tools/ci/ccache.sha256",
         "tools/ci/gradle-cache-retention.init.gradle.kts",
         "tools/opensim/",
         "tools/compile_materials.sh",

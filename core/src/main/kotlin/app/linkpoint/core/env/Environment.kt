@@ -1,8 +1,8 @@
 package app.linkpoint.core.env
 
 import app.linkpoint.core.llsd.asLlsdList
-import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.scene.AvatarTextureSlots
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.acos

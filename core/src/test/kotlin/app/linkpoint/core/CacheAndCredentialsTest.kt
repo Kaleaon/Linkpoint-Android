@@ -34,11 +34,13 @@ import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
@@ -1343,13 +1345,17 @@ class CacheAndCredentialsTest {
     }
 
     @Test
-    fun prefetchAvatarAssetsResolvesGltfPbrBomSentinelsAndDropsUnresolvedSentinels() {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun prefetchAvatarAssetsResolvesGltfPbrBomSentinelsAndDropsUnresolvedSentinels() = runTest {
         val manager = AssetCacheManager(
             initialRootDir = File(tempRoot, "prefetch-bom-pbr"),
             initialTotalLimitBytes = 64L * 1024L * 1024L,
         )
-        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
-        val engine = BackgroundAssetCacheEngine(cacheManager = manager, scope = scope)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = backgroundScope,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
         try {
             val avatarId = UUID.randomUUID()
             val matId = UUID.randomUUID()
@@ -1459,18 +1465,21 @@ class CacheAndCredentialsTest {
             )
         } finally {
             engine.stop()
-            scope.cancel()
         }
     }
 
     @Test
-    fun prefetchAvatarAssetsWarmsGltfOverrideTexturesResolvesBomAndDeduplicates() {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun prefetchAvatarAssetsWarmsGltfOverrideTexturesResolvesBomAndDeduplicates() = runTest {
         val manager = AssetCacheManager(
             initialRootDir = File(tempRoot, "prefetch-gltf-overrides"),
             initialTotalLimitBytes = 64L * 1024L * 1024L,
         )
-        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
-        val engine = BackgroundAssetCacheEngine(cacheManager = manager, scope = scope)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = backgroundScope,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
         try {
             val avatarId = UUID.randomUUID()
             val matId = UUID.randomUUID()
@@ -1598,7 +1607,6 @@ class CacheAndCredentialsTest {
             )
         } finally {
             engine.stop()
-            scope.cancel()
         }
     }
 
