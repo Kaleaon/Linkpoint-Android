@@ -276,6 +276,9 @@ class PendingDeviceTierSignal {
         pending.set(tier)
     }
 
+    /** Deferred EGL retries must not overwrite a newer tier request. */
+    fun requestIfAbsent(tier: DeviceTier): Boolean = pending.compareAndSet(null, tier)
+
     /** Atomically consumes and clears the pending tier update, or returns `null` if none is pending. */
     fun consume(): DeviceTier? = pending.getAndSet(null)
 
