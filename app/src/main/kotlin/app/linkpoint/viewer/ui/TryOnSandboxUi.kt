@@ -211,6 +211,7 @@ internal fun TryOnSandboxBannerHost(
                                 destinationFolderId = dest.id,
                                 executor = activeUndoExecutor,
                                 undoCoordinator = host.inventoryUndoCoordinator,
+                                context = host.app,
                             )
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.movedFolderCount > 0) {
@@ -268,6 +269,7 @@ internal fun TryOnSandboxBannerHost(
                                 folderIds = handoff.folderIds,
                                 executor = activeUndoExecutor,
                                 undoCoordinator = host.inventoryUndoCoordinator,
+                                context = host.app,
                             )
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.trashedCount > 0) {
@@ -557,6 +559,7 @@ internal fun TryOnDiffBottomSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.try_on_diff_sheet_title),
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current

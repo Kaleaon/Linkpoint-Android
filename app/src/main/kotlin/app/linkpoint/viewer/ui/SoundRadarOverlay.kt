@@ -97,12 +97,12 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.consumeModalSurfaceTaps
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
@@ -1505,12 +1505,20 @@ private fun SoundRadarQuickMutePopover(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
+                val muteStateDescription = stringResource(
+                    if (isMuted) {
+                        R.string.world_sound_live_mixer_unmute_session
+                    } else {
+                        R.string.world_sound_live_mixer_mute_session
+                    },
+                )
                 ThemedButton(
                     onClick = onToggleSessionMute,
                     variant = if (isMuted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
+                        .semantics { stateDescription = muteStateDescription }
                         .testTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG),
                 ) {
                     Icon(

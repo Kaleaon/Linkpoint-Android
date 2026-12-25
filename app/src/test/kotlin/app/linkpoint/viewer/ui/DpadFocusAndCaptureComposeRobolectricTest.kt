@@ -795,13 +795,13 @@ class DpadFocusAndCaptureComposeRobolectricTest {
             }
         }
 
-        val posBtn = composeRule.onNodeWithTag("voice_captions_position_button")
-        val _ = posBtn.requestFocus()
+        composeRule.onNodeWithTag("voice_captions_position_button").assertDoesNotExist()
+        val hideBtn = composeRule.onNodeWithTag("voice_captions_hide_button")
+        val _ = hideBtn.requestFocus()
         composeRule.waitForIdle()
-        val _ = posBtn.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
 
         // Uncaptured DirectionUp moves focus to the button above instead of trapping inside the overlay.
-        val _ = posBtn.performKeyInput { pressKey(Key.DirectionUp) }
+        val _ = hideBtn.performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("above_captions_button").assertIsFocused()
     }

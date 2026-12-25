@@ -6653,8 +6653,23 @@ class LookTokenAndControlContractTest {
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 border = expectedHudStroke,
             )
-            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in style", expectedHudStroke, explicitOverlayStyle.border)
-            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in policy", expectedHudStroke, explicitOverlayPolicy.surfaceBorder)
+            // Explicit SolidColor strokes are contrast-clamped against the
+            // container (alpha raised minimally); width/hue routing preserved.
+            val hudContrastBg = if (look.viewportOverlaySurface.alpha < 1f) {
+                ColorContrast.compositeOver(look.viewportOverlaySurface, cs.surface)
+            } else {
+                look.viewportOverlaySurface
+            }
+            val clampedHudStroke = BorderStroke(
+                expectedHudStroke.width,
+                look.resolveInteractiveBorderColor(
+                    color = hudBorderColor,
+                    containerColor = hudContrastBg,
+                    clampOpaque = true,
+                ),
+            )
+            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in style (contrast-clamped)", clampedHudStroke, explicitOverlayStyle.border)
+            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in policy (contrast-clamped)", clampedHudStroke, explicitOverlayPolicy.surfaceBorder)
 
             // 3. ThemedCard opt-outs and gradient border preservation
             val cardNoDefault = resolveThemedCardSurfacePolicy(

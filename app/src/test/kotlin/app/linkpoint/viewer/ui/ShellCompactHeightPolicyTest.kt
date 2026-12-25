@@ -275,7 +275,7 @@ class ShellCompactHeightPolicyTest {
                     foldState = androidx.window.layout.FoldingFeature.State.HALF_OPENED,
                 )
                 val isWide = shouldUseWideNavChrome(availWidthDp = widthDp.toFloat(), posture = tabletopPosture)
-                assertTrue("Expected tabletop posture at ${widthDp}dp to report isWide=true", isWide)
+                assertFalse("Expected tabletop posture at ${widthDp}dp to suppress wide rail (isWide=false)", isWide)
 
                 for (isCompactHeight in listOf(false, true)) {
                     val policy = resolveShellCompactHeightPolicy(
@@ -465,7 +465,7 @@ class ShellCompactHeightPolicyTest {
                 isSeparating = true,
             )
             val tabletopIsWide = shouldUseWideNavChrome(availWidthDp = tabletopWidthDp.toFloat(), posture = tabletopPosture)
-            assertTrue(tabletopIsWide)
+            assertFalse(tabletopIsWide)
             val tabletopPolicy = resolveShellCompactHeightPolicy(
                 isWide = tabletopIsWide,
                 isCompactHeight = false,

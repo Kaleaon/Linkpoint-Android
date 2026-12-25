@@ -504,7 +504,7 @@ class ChatAndPeopleHubTest {
                 richSrc.contains("landmark_card_view_map") &&
                 richSrc.contains("landmark_card_save"),
         )
-        assertTrue("ChatScreen must match and render LureCard", chatSrc.contains("matchLuresForPeer(") && chatSrc.contains("LureCard("))
+        assertTrue("ChatScreen must match and render LureCard", chatSrc.contains("matchTranscriptLuresForPeer(") && chatSrc.contains("LureCard("))
         assertTrue(
             "ChatScreen must wire LureCard to acceptOffer and declineOffer",
             chatSrc.contains("host.session.acceptOffer(") && chatSrc.contains("host.session.declineOffer("),

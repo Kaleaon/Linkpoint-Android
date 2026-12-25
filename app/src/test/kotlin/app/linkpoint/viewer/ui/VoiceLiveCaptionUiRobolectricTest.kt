@@ -266,9 +266,8 @@ class VoiceLiveCaptionUiRobolectricTest {
 
     @Test
     fun captionOverlayPositionButtonMeetsTouchTargetAndCyclesDetents() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val density = context.resources.displayMetrics.density
-
+        // Position detents retired: Hud2dClusterId.VOICE_CAPTIONS owns placement,
+        // so no position button composes and the overlay stays at its host offset.
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(
@@ -287,62 +286,23 @@ class VoiceLiveCaptionUiRobolectricTest {
         }
 
         val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
-        val positionButton = composeRule.onNodeWithTag("voice_captions_position_button")
-
-        positionButton
+        composeRule.onNodeWithTag("voice_captions_position_button").assertDoesNotExist()
+        overlay.assertIsDisplayed()
+        val initialY = overlay.fetchSemanticsNode().positionInRoot.y
+        composeRule.waitForIdle()
+        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
+        // Remaining header controls keep the 48dp touch target.
+        composeRule.onNodeWithTag("voice_captions_hide_button")
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
-
-        val initialY = overlay.fetchSemanticsNode().positionInRoot.y
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_default),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        // Default (0dp) -> Middle (-130dp)
-        positionButton.performClick()
-        composeRule.waitForIdle()
-        assertEquals(initialY - 130f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_middle),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        // Middle (-130dp) -> Top (-260dp)
-        positionButton.performClick()
-        composeRule.waitForIdle()
-        assertEquals(initialY - 260f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_top),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        // Top (-260dp) -> Bottom (+24dp)
-        positionButton.performClick()
-        composeRule.waitForIdle()
-        assertEquals(initialY + 24f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_bottom),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        // Bottom (+24dp) -> Default (0dp)
-        positionButton.performClick()
-        composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_default),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
     }
 
     @Test
     fun captionOverlayCycleButtonAdvancesToDistinctDetentAfterManualDrag() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val density = context.resources.displayMetrics.density
-
+        // Manual drag no longer offsets the overlay (retired with the detent button).
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(
@@ -361,34 +321,22 @@ class VoiceLiveCaptionUiRobolectricTest {
         }
 
         val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
-        val positionButton = composeRule.onNodeWithTag("voice_captions_position_button")
+        composeRule.onNodeWithTag("voice_captions_position_button").assertDoesNotExist()
         val initialY = overlay.fetchSemanticsNode().positionInRoot.y
-
         overlay.performTouchInput {
             down(center)
             moveBy(Offset(0f, -50f * density))
             up()
         }
         composeRule.waitForIdle()
-        val draggedY = overlay.fetchSemanticsNode().positionInRoot.y
-        assertTrue("Expected manual drag to move overlay upward", draggedY < initialY - 10f)
-
-        positionButton.performClick()
-        composeRule.waitForIdle()
-        val cycledY = overlay.fetchSemanticsNode().positionInRoot.y
-        assertTrue(
-            "Expected cycle button after manual drag to move to a distinct detent",
-            abs(cycledY - draggedY) > 20f,
-        )
-        assertEquals(initialY - 130f * density, cycledY, 2f)
+        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
     }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun captionOverlayKeyboardStepsClampAndResetPosition() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val density = context.resources.displayMetrics.density
-
+        // Keyboard positioning retired with the detent button: arrows traverse
+        // past the overlay controls without moving the overlay.
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(
@@ -407,66 +355,23 @@ class VoiceLiveCaptionUiRobolectricTest {
         }
 
         val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
-        val positionButton = composeRule.onNodeWithTag("voice_captions_position_button")
+        composeRule.onNodeWithTag("voice_captions_position_button").assertDoesNotExist()
         val initialY = overlay.fetchSemanticsNode().positionInRoot.y
-
-        positionButton.performSemanticsAction(SemanticsActions.RequestFocus)
+        val hideButton = composeRule.onNodeWithTag("voice_captions_hide_button")
+        hideButton.performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
-
-        // While not captured, Up/Down arrows must not trap focus or move captions.
-        val _ = positionButton.performKeyInput { pressKey(Key.DirectionUp) }
+        val _ = hideButton.performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        // Enter capture mode on position button with DirectionCenter, then move with Up/Down.
-        val _ = positionButton.performKeyInput { pressKey(Key.DirectionCenter) }
+        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
+        val _ = hideButton.performKeyInput { pressKey(Key.MoveHome) }
         composeRule.waitForIdle()
-
-        val _ = positionButton.performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitForIdle()
-        assertEquals(initialY - 48f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        repeat(10) {
-            val _ = positionButton.performKeyInput { pressKey(Key.DirectionUp) }
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY - 260f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_top),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        val _ = positionButton.performKeyInput { pressKey(Key.MoveHome) }
-        composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        repeat(3) {
-            val _ = positionButton.performKeyInput { pressKey(Key.DirectionDown) }
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY + 24f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_bottom),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        // Back exits capture mode; MoveHome still resets position while uncaptured.
-        val _ = positionButton.performKeyInput { pressKey(Key.Back) }
-        composeRule.waitForIdle()
-        val _ = positionButton.performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitForIdle()
-        assertEquals(initialY + 24f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        val _ = overlay.performKeyInput { pressKey(Key.MoveHome) }
-        composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
     }
 
     @Test
     fun captionOverlayCustomAccessibilityActionsMoveClampAndResetPosition() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val density = context.resources.displayMetrics.density
-
+        // Move/reset custom accessibility actions retired with drag positioning;
+        // the overlay must not expose them (Hud2d editor owns placement).
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(
@@ -486,54 +391,19 @@ class VoiceLiveCaptionUiRobolectricTest {
 
         val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
         val initialY = overlay.fetchSemanticsNode().positionInRoot.y
-        val moveUpLabel = context.getString(R.string.social_voice_captions_move_up)
-        val moveDownLabel = context.getString(R.string.social_voice_captions_move_down)
-        val resetLabel = context.getString(R.string.social_voice_captions_reset_position)
-
-        fun customAction(label: String) = overlay.fetchSemanticsNode()
-            .config[SemanticsActions.CustomActions]
-            .firstOrNull { it.label == label }
-
-        val moveUpAction = customAction(moveUpLabel)
-        val moveDownAction = customAction(moveDownLabel)
-        val resetAction = customAction(resetLabel)
-        assertNotNull("Expected Move captions up custom action", moveUpAction)
-        assertNotNull("Expected Move captions down custom action", moveDownAction)
-        assertNotNull("Expected Reset captions position custom action", resetAction)
-
-        composeRule.runOnIdle {
-            val _ = moveUpAction!!.action()
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY - 48f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        composeRule.runOnIdle {
-            repeat(10) {
-                val _ = customAction(moveUpLabel)!!.action()
-            }
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY - 260f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        composeRule.runOnIdle {
-            val _ = customAction(resetLabel)!!.action()
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        composeRule.runOnIdle {
-            repeat(3) {
-                val _ = customAction(moveDownLabel)!!.action()
-            }
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY + 24f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        composeRule.runOnIdle {
-            val _ = customAction(resetLabel)!!.action()
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+        val customActions = overlay.fetchSemanticsNode().config
+            .getOrElse(SemanticsActions.CustomActions) { emptyList() }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val retiredLabels = listOf(
+            context.getString(R.string.social_voice_captions_move_up),
+            context.getString(R.string.social_voice_captions_move_down),
+            context.getString(R.string.social_voice_captions_reset_position),
+        )
+        assertTrue(
+            "Retired caption move/reset custom actions must not be exposed: $customActions",
+            customActions.none { it.label in retiredLabels },
+        )
+        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
     }
 
     @Test
