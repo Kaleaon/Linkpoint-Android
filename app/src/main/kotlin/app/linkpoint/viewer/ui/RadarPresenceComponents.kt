@@ -513,7 +513,7 @@ internal fun RadarModerationBar(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
         containerColor = barBg,
-        borderColor = cs.error.copy(alpha = 0.45f),
+        borderColor = cs.error,
     ) {
         Column(
             modifier = Modifier

@@ -47,7 +47,6 @@ import com.google.android.filament.ToneMapper
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
-import com.google.android.filament.filamat.MaterialBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -437,11 +436,7 @@ class ArSpatialInspectorRenderer(
     )
 
     init {
-        val targetApi = if (activeFilamentApi == FilamentBackendApi.VULKAN) {
-            MaterialBuilder.TargetApi.VULKAN
-        } else {
-            MaterialBuilder.TargetApi.OPENGL
-        }
+        val targetApi = activeFilamentApi.toMaterialTargetApi()
         renderer = engine.createRenderer()
         scene = engine.createScene()
         view = engine.createView()

@@ -570,7 +570,7 @@
     <string name="performance_deck_feedback_parcel_pushed">已推送音频流到地块：%1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">已感谢 %1$s</string>
     <string name="performance_deck_feedback_track_announced">已在聊天中播报曲目。</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">金额：L$ %1$s</string>
     <string name="performance_deck_location_hidden">位置已隐藏</string>
     <string name="performance_deck_no_station">无活动电台</string>
     <string name="performance_deck_notif_summary_desc">在前台通知中显示实时演出状态</string>
@@ -586,7 +586,7 @@
     <string name="performance_deck_status_idle">待机</string>
     <string name="performance_deck_status_live">直播中</string>
     <string name="performance_deck_stream_switcher_title">场地音频流切换</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">金额：L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">感谢</string>
     <string name="performance_deck_thank_template_label">感谢模板 ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">已感谢</string>

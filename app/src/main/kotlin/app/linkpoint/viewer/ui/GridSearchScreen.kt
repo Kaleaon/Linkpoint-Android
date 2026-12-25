@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +91,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -304,14 +306,20 @@ fun GridSearchScreen(host: ViewerHost) {
     val myGroups by host.session.groups.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_SEARCH] ?: "places"
-    val tab = when (activeSubView) {
+    val isDestinationsSubView = activeSubView == "destinations"
+    val resolvedDirectoryTab = when (activeSubView) {
+        "places" -> GridSearchTab.PLACES
         "land_sales" -> GridSearchTab.LAND_SALES
         "events" -> GridSearchTab.EVENTS
         "groups" -> GridSearchTab.GROUPS
         "people" -> GridSearchTab.PEOPLE
         "classifieds" -> GridSearchTab.CLASSIFIEDS
-        else -> GridSearchTab.PLACES
+        else -> null
     }
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+    val destinationsUrl = remember(activeGrid) { PlacesUiLogic.destinationsUrlForGrid(activeGrid) }
+    val destinationsWebController = rememberSlurlWebViewController()
+    val tab = resolvedDirectoryTab ?: GridSearchTab.PLACES
     val queryState = rememberSaveable { mutableStateOf(searchState.query) }
     val filtersExpandedState = rememberSaveable { mutableStateOf(false) }
     val includeGeneralState = rememberSaveable { mutableStateOf(searchState.filter.includeGeneral) }
@@ -373,7 +381,9 @@ fun GridSearchScreen(host: ViewerHost) {
             initialTab = tab,
         )
     }
-    state.tab = tab
+    if (resolvedDirectoryTab != null) {
+        state.tab = resolvedDirectoryTab
+    }
     state.moderateAllowed = moderateAllowed
     state.adultAllowed = adultAllowed
     state.disconnectedMsg = disconnectedMsg
@@ -443,8 +453,8 @@ fun GridSearchScreen(host: ViewerHost) {
             }
         }
 
-        LaunchedEffect(tab) {
-            if (tab != lastRequestedTab) {
+        LaunchedEffect(isDestinationsSubView, tab) {
+            if (!isDestinationsSubView && tab != lastRequestedTab) {
                 lastRequestedTab = tab
                 categoryMenuOpen = false
                 filtersExpanded = false
@@ -463,7 +473,8 @@ fun GridSearchScreen(host: ViewerHost) {
             GridSearchTab.CLASSIFIEDS -> searchState.classifieds.isNotEmpty()
         }
         val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
-        val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+        val shellOverlayBottomPadding = LocalShellOverlayInsets.current.calculateBottomPadding()
+        val hasShellOverlayBottom = shellOverlayBottomPadding > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
@@ -479,28 +490,100 @@ fun GridSearchScreen(host: ViewerHost) {
                 subtitle = stringResource(R.string.commerce_grid_search_subtitle),
                 modifier = Modifier.fillMaxSize().testTag("grid_search_screen"),
             ) {
-                ResultsAndPaginationSection(
-                    columnScope = this,
-                    isConnected = isConnected,
-                    searchState = searchState,
-                    myGroups = myGroups,
-                    showPaginationBar = showPaginationBar,
-                    localizedTabLabel = localizedTabLabel,
-                    supportsAdvancedFilters = supportsAdvancedFilters,
-                    activeAdvancedFilterCount = activeAdvancedFilterCount,
-                    timedOutMsg = timedOutMsg,
-                    searchingTabLabel = searchingTabLabel,
-                    teleportLabel = teleportLabel,
-                    inspectLabel = inspectLabel,
-                    profileLabel = profileLabel,
-                    detailsLabel = detailsLabel,
-                    forSaleLabel = forSaleLabel,
-                    auctionLabel = auctionLabel,
-                    mainlandLabel = mainlandLabel,
-                    estateLabel = estateLabel,
-                    parcelFallbackLabel = parcelFallbackLabel,
-                    memberBadgeLabel = memberBadgeLabel,
-                )
+                if (isDestinationsSubView) {
+                    if (destinationsUrl.isBlank()) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(
+                                    top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                    bottom = LocalLinkpointDensity.current.menuItemVerticalPadding +
+                                        shellOverlayBottomPadding,
+                                )
+                                .testTag("grid_search_destinations_empty_state"),
+                            verticalArrangement = Arrangement.spacedBy(
+                                LocalLinkpointLook.current.densityTokens.listSpacing,
+                            ),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.dest_guide_empty_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.linkpointHeading(),
+                            )
+                            Text(
+                                text = stringResource(R.string.dest_guide_empty_body, activeGrid.label),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ThemedButton(
+                                onClick = {
+                                    host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "places")
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("grid_search_destinations_switch_places"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                                Text(
+                                    text = stringResource(
+                                        R.string.commerce_grid_search_search,
+                                        stringResource(R.string.commerce_grid_search_section_places),
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    } else {
+                        DestinationsGuidePane(
+                            host = host,
+                            activeGrid = activeGrid,
+                            destinationsUrl = destinationsUrl,
+                            reloadKey = "grid-search-destinations-${activeGrid.key}",
+                            controller = destinationsWebController,
+                            onSlurlSelected = { dest ->
+                                host.pendingTeleportPrompt.value = dest
+                            },
+                            paneTestTag = "grid_search_destinations_pane",
+                            backButtonTestTag = "grid_search_destinations_back",
+                            reloadButtonTestTag = "grid_search_destinations_reload",
+                            webViewTestTag = "grid_search_destinations_webview",
+                            modifier = Modifier.padding(bottom = shellOverlayBottomPadding),
+                        )
+                    }
+                } else {
+                    ResultsAndPaginationSection(
+                        columnScope = this,
+                        isConnected = isConnected,
+                        searchState = searchState,
+                        myGroups = myGroups,
+                        showPaginationBar = showPaginationBar,
+                        localizedTabLabel = localizedTabLabel,
+                        supportsAdvancedFilters = supportsAdvancedFilters,
+                        activeAdvancedFilterCount = activeAdvancedFilterCount,
+                        timedOutMsg = timedOutMsg,
+                        searchingTabLabel = searchingTabLabel,
+                        teleportLabel = teleportLabel,
+                        inspectLabel = inspectLabel,
+                        profileLabel = profileLabel,
+                        detailsLabel = detailsLabel,
+                        forSaleLabel = forSaleLabel,
+                        auctionLabel = auctionLabel,
+                        mainlandLabel = mainlandLabel,
+                        estateLabel = estateLabel,
+                        parcelFallbackLabel = parcelFallbackLabel,
+                        memberBadgeLabel = memberBadgeLabel,
+                    )
+                }
             }
         }
 
@@ -2304,6 +2387,7 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
 
     eventReminderDraft?.let { draft ->
         val existing = savedReminders.firstOrNull { it.id == draft.id }
+        val readyKitSources = rememberReadyKitPickerSources(host)
         val scheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
         val approximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
         val canceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
@@ -2312,7 +2396,22 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
             draft = draft,
             existingReminder = existing,
             onSelectLeadTime = { lead ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead)
+                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = existing?.readyKit)
+                val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                val feedback = resolveReminderScheduleFeedback(
+                    usedExactAlarm = usedExact,
+                    hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                    exactScheduledMessage = scheduledMsg,
+                    approximateScheduledMessage = approximateMsg,
+                    permissionDeniedMessage = permDeniedMsg,
+                )
+                statusIsError = feedback.isError
+                statusMessage = feedback.message
+                showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
+                eventReminderDraft = null
+            },
+            onSaveReminder = { lead, kit ->
+                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = kit)
                 val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
                 val feedback = resolveReminderScheduleFeedback(
                     usedExactAlarm = usedExact,
@@ -2334,6 +2433,8 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
                 eventReminderDraft = null
             },
             onDismiss = { eventReminderDraft = null },
+            readyKitSources = readyKitSources,
+            initialReadyKitExpanded = existing?.hasReadyKit == true,
         )
     }
 }
