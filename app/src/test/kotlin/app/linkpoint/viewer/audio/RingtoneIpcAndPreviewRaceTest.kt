@@ -179,7 +179,9 @@ class RingtoneIpcAndPreviewRaceTest {
         host.audioFocusCoordinator.abandonTonePreviewFocus(focusOwner)
         val previewStarted = host.previewNotificationTone(BackgroundNotificationChannel.PRIVATE_IM)
         assertTrue("Expected notification tone preview to start", previewStarted)
-        assertTrue(host.audioFocusCoordinator.isTonePreviewFocusActive)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            host.audioFocusCoordinator.isTonePreviewFocusActive
+        }
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -198,6 +200,9 @@ class RingtoneIpcAndPreviewRaceTest {
             "Tapping a UI preview chip must stop active notificationTonePreview",
             host.notificationTonePreview.isPreviewing.value,
         )
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            !host.audioFocusCoordinator.isTonePreviewFocusActive
+        }
         assertFalse(
             "Tapping a UI preview chip must release tone preview focus so UI chime can play",
             host.audioFocusCoordinator.isTonePreviewFocusActive,

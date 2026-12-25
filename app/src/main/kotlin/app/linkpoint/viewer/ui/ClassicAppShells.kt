@@ -1545,7 +1545,7 @@ internal fun FrutigerAeroShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .safeBottomBarPadding()
-                        .padding(horizontal = panelGap, vertical = 2.dp)
+                        .padding(horizontal = panelGap, vertical = 1.dp)
                         .heightIn(min = dockBarHeight)
                         .shadow(chromeElevation, railContainerShape)
                         .clip(railContainerShape)
@@ -1565,7 +1565,7 @@ internal fun FrutigerAeroShell(
                         // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = 2.dp,
+                            vertical = 1.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
@@ -1713,6 +1713,12 @@ internal fun PspXmbShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val activeHaloShape = RoundedCornerShape(layout.cornerLarge)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railBaseGap = panelGap.coerceIn(6.dp, 12.dp)
+    val railBudget = resolveCompactDockRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
 
     Box(
         modifier = Modifier
@@ -1727,6 +1733,7 @@ internal fun PspXmbShell(
             if (compactPolicy.useStartRail) {
                 DecoratedScrollableShellRail(
                     color = cs.surfaceContainerLow,
+                    contentColor = chromeColors.primaryForeground,
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
                     border = chromeBorder,
                     tonalElevation = chromeElevation,
@@ -1740,10 +1747,13 @@ internal fun PspXmbShell(
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    baseGap = panelGap.coerceIn(6.dp, 12.dp),
+                    baseGap = railBaseGap,
                     baseItemHeight = 71.dp,
+                    baseHeaderHeight = railBudget.baseHeaderHeight,
                     primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    minHeaderHeight = railBudget.minHeaderHeight,
                     secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    extraFixedHeight = railBudget.extraFixedHeight,
                 ) {
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
@@ -2193,7 +2203,6 @@ internal fun MacAquaShell(
                             .padding(vertical = if (isCompressed) 2.dp else 5.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}")
                         if (isCompressed) {
-                            val badgeCount = state.badgeCount(dest)
                             Row(
                                 modifier = itemModifier,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2210,7 +2219,7 @@ internal fun MacAquaShell(
                                 }
                                 ShellBadgedTabIcon(
                                     destination = dest,
-                                    badgeCount = 0,
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
@@ -2225,13 +2234,6 @@ internal fun MacAquaShell(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
-                                if (badgeCount > 0) {
-                                    ShellTabBadge(
-                                        count = badgeCount,
-                                        destination = dest,
-                                        active = active,
-                                    )
-                                }
                             }
                         } else {
                             Column(
@@ -2330,7 +2332,6 @@ internal fun MacAquaShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
-                            overflowFadeColor = cs.surfaceContainerHigh,
                             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
