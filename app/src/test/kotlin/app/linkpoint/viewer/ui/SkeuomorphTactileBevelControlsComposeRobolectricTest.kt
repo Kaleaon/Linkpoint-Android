@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
 import app.linkpoint.viewer.ui.components.skeuomorphRecessedWellBrush
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -479,5 +480,61 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
             "Non-Skeuomorph ThemedStackedTrack must not install RoundedTactileBevelElement",
             collectRoundedBevels(composeRule.onNodeWithTag("skeuo_stacked_track").fetchSemanticsNode()).isEmpty(),
         )
+    }
+
+    @Test
+    fun filledTonalIconButtonForwardsActiveDrawBevelRimAndEnabledUnderSkeuomorph() {
+        var active by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette(), layout = LayoutPacks.SKEUOMORPH) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedFilledTonalIconButton(
+                        onClick = { active = !active },
+                        active = active,
+                        modifier = Modifier.testTag("skeuo_tonal_default_rim"),
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Default rim")
+                    }
+                    ThemedFilledTonalIconButton(
+                        onClick = {},
+                        drawBevelRim = false,
+                        modifier = Modifier.testTag("skeuo_tonal_no_rim"),
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "No rim")
+                    }
+                    ThemedFilledTonalIconButton(
+                        onClick = {},
+                        enabled = false,
+                        drawBevelRim = false,
+                        modifier = Modifier.testTag("skeuo_tonal_disabled"),
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Disabled")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val defaultNode = composeRule.onNodeWithTag("skeuo_tonal_default_rim")
+        val defaultBevel = collectRoundedBevels(defaultNode.fetchSemanticsNode()).single()
+        assertTrue("Default ThemedFilledTonalIconButton must keep drawRim = true", defaultBevel.drawRim)
+        assertTrue("Inactive ThemedFilledTonalIconButton must be raised", defaultBevel.raised)
+        assertTrue("Enabled ThemedFilledTonalIconButton must propagate enabled = true", defaultBevel.enabled)
+
+        val _ = defaultNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicking toggles active state", active)
+        val activeBevel = collectRoundedBevels(defaultNode.fetchSemanticsNode()).single()
+        assertTrue("Default active ThemedFilledTonalIconButton must keep drawRim = true", activeBevel.drawRim)
+        assertFalse("Active ThemedFilledTonalIconButton must depress (raised = false)", activeBevel.raised)
+
+        val noRimBevel = collectRoundedBevels(composeRule.onNodeWithTag("skeuo_tonal_no_rim").fetchSemanticsNode()).single()
+        assertFalse("drawBevelRim = false must suppress RoundedTactileBevelElement.drawRim", noRimBevel.drawRim)
+        assertTrue("Inactive drawBevelRim = false button must remain raised", noRimBevel.raised)
+
+        val disabledBevel = collectRoundedBevels(composeRule.onNodeWithTag("skeuo_tonal_disabled").fetchSemanticsNode()).single()
+        assertFalse("Disabled drawBevelRim = false button must suppress drawRim", disabledBevel.drawRim)
+        assertFalse("Disabled ThemedFilledTonalIconButton must propagate enabled = false", disabledBevel.enabled)
     }
 }
