@@ -80,6 +80,8 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "world_camera_controls_sheet",
         "my_environments_picker_sheet",
         "estate_top_objects_sheet",
+        "teleport_rally_detail_sheet",
+        "world_target_picker_sheet",
     )
 
     val ALL_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
