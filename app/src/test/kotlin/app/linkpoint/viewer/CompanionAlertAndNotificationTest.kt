@@ -13,6 +13,8 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
+import app.linkpoint.viewer.audio.SpokenReadoutChannel
+import app.linkpoint.viewer.audio.SpokenReadoutItem
 import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
 import app.linkpoint.viewer.audio.SpokenReadoutTtsEngine
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -1216,5 +1218,99 @@ class CompanionAlertAndNotificationTest {
         assertEquals(scopeAlt to UiSoundEffect.IM_RECEIVED, playedCompanionEffects[2])
         assertEquals(2, spokenTexts.size)
         assertTrue(spokenTexts[1].contains("VIP breakthrough spoken and chimed"))
+    }
+
+    @Test
+    fun queuedSpeechNeverCoalescesAcrossAccountsAndRechecksCompanionMute() {
+        val peerId = UUID.randomUUID()
+        val altMutedId = UUID.randomUUID()
+        val altScope = "osgrid|aria.trader"
+        var altDnd = false
+        var altMutedIds = emptySet<UUID>()
+        var ready: ((SpokenReadoutEngineStatus) -> Unit)? = null
+        val spoken = ArrayList<Pair<String, String?>>()
+        val tts = object : SpokenReadoutTtsEngine {
+            override fun initialize(onReady: (SpokenReadoutEngineStatus) -> Unit) {
+                ready = onReady
+            }
+
+            override fun isLanguageAvailable(localeTag: String): Boolean = true
+
+            override fun speak(
+                utteranceId: String,
+                text: String,
+                localeTag: String?,
+                volume: Float,
+                speechRate: Float,
+                onDone: (String) -> Unit,
+                onError: (String, Int) -> Unit,
+            ): Boolean {
+                val _ = spoken.add(text to localeTag)
+                onDone(utteranceId)
+                return true
+            }
+
+            override fun stop() = Unit
+
+            override fun shutdown() = Unit
+        }
+        val focus = object : AppAudioFocusCoordinator.FocusBridge {
+            override fun requestVoiceFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+            override fun abandonVoiceFocus(token: Long) = Unit
+
+            override fun requestSpokenReadoutFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+            override fun abandonSpokenReadoutFocus(token: Long) = Unit
+
+            override fun requestMediaFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+            override fun abandonMediaFocus(token: Long) = Unit
+        }
+        val coordinator = SpokenReadoutCoordinator(
+            engine = tts,
+            audioFocusCoordinator = AppAudioFocusCoordinator(focus),
+            settingsProvider = {
+                AudioSettings(
+                    spokenReadoutEnabled = true,
+                    spokenReadoutPrivateIm = true,
+                    spokenReadoutHeadsetOnly = false,
+                )
+            },
+            isDoNotDisturbForAccount = { it == altScope && altDnd },
+            mutedIdsForAccount = { if (it == altScope) altMutedIds else emptySet() },
+            detectedLanguagesProvider = { mapOf("shared-conversation" to "fr-FR") },
+            coalesceWindowMs = 5_000L,
+            clockMs = { 1_000L },
+        )
+        fun enqueue(text: String, sender: UUID, accountScope: String?, bypassDnd: Boolean = false) {
+            coordinator.enqueue(
+                SpokenReadoutItem(
+                    channel = SpokenReadoutChannel.PRIVATE_IM,
+                    priority = AlertPriority.HIGH,
+                    rawText = text,
+                    senderId = sender,
+                    senderName = "Shared sender",
+                    conversationId = "shared-conversation",
+                    accountScope = accountScope,
+                    enqueuedAtMs = 1_000L,
+                    respectDoNotDisturb = !bypassDnd,
+                ),
+            )
+        }
+
+        // Queue while TTS initialization is pending, then change the alt's policy.
+        enqueue("primary message", peerId, null)
+        enqueue("private alt message", peerId, altScope)
+        enqueue("muted after enqueue", altMutedId, altScope, bypassDnd = true)
+        enqueue("allowed alt VIP", UUID.randomUUID(), altScope, bypassDnd = true)
+        altDnd = true
+        altMutedIds = setOf(altMutedId)
+        checkNotNull(ready).invoke(SpokenReadoutEngineStatus.READY)
+
+        assertEquals(2, spoken.size)
+        assertTrue(spoken.any { (text, locale) -> text.contains("primary message") && locale == "fr-FR" })
+        assertTrue(spoken.any { (text, locale) -> text.contains("allowed alt VIP") && locale == null })
+        assertFalse(spoken.any { (text, _) -> text.contains("private alt message") || text.contains("muted after enqueue") })
     }
 }

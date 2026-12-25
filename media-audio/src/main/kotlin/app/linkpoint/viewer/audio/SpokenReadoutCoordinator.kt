@@ -598,6 +598,7 @@ class SpokenReadoutCoordinator(
         val channel: SpokenReadoutChannel,
         val priority: AlertPriority,
         val senderKey: String?,
+        val senderId: UUID?,
         val senderName: String?,
         val bodyText: String,
         val spokenText: String,
@@ -876,8 +877,9 @@ class SpokenReadoutCoordinator(
                 messageId = item.messageId,
                 conversationId = item.conversationId,
                 explicitLocaleTag = item.explicitLocaleTag,
-                translationStates = translationStatesProvider(),
-                detectedLanguages = detectedLanguagesProvider(),
+                // Host translation maps belong to the primary account; companion message IDs can collide.
+                translationStates = if (item.accountScope == null) translationStatesProvider() else emptyMap(),
+                detectedLanguages = if (item.accountScope == null) detectedLanguagesProvider() else emptyMap(),
                 isLanguageSupported = { tag -> engine.isLanguageAvailable(tag) },
             )
             missingLocale = resolved.missingRequestedLocaleTag
@@ -921,6 +923,7 @@ class SpokenReadoutCoordinator(
             val coalesced = if (!item.isExplicitBriefing && !privacyActive && senderKey != null) {
                 tryCoalesceLocked(
                     senderKey = senderKey,
+                    accountScope = item.accountScope,
                     channel = item.channel,
                     incomingBody = bodyText,
                     incomingPriority = item.priority,
@@ -938,6 +941,7 @@ class SpokenReadoutCoordinator(
                     channel = item.channel,
                     priority = item.priority,
                     senderKey = senderKey,
+                    senderId = item.senderId,
                     senderName = senderName,
                     bodyText = bodyText,
                     spokenText = spokenText,
@@ -1332,7 +1336,8 @@ class SpokenReadoutCoordinator(
                 val candidate = queue.removeAt(0)
                 val blockedBySlDnd = isDoNotDisturbFor(candidate.accountScope) && candidate.respectDoNotDisturb
                 val blockedByOsDnd = policyGate?.allowsSpokenReadout(bypassDnd = !candidate.respectDoNotDisturb) == false
-                if (!blockedBySlDnd && !blockedByOsDnd) {
+                val blockedByMute = candidate.senderId?.let { it in mutedIdsFor(candidate.accountScope) } == true
+                if (!blockedBySlDnd && !blockedByOsDnd && !blockedByMute) {
                     eligible = candidate
                     break
                 }
@@ -1387,6 +1392,7 @@ class SpokenReadoutCoordinator(
                     sessionMuted ||
                     dictationListening ||
                     (isDoNotDisturbFor(next.accountScope) && next.respectDoNotDisturb) ||
+                    next.senderId?.let { it in mutedIdsFor(next.accountScope) } == true ||
                     policyGate?.allowsSpokenReadout(bypassDnd = !next.respectDoNotDisturb) == false
                 ) {
                     // Superseded while acquiring focus.
@@ -1511,6 +1517,7 @@ class SpokenReadoutCoordinator(
 
     private fun tryCoalesceLocked(
         senderKey: String,
+        accountScope: String?,
         channel: SpokenReadoutChannel,
         incomingBody: String,
         incomingPriority: AlertPriority,
@@ -1523,6 +1530,7 @@ class SpokenReadoutCoordinator(
             val existing = queue[i]
             if (existing.redacted) continue
             if (existing.senderKey == senderKey &&
+                existing.accountScope == accountScope &&
                 existing.channel == channel &&
                 nowMs - existing.enqueuedAtMs <= coalesceWindowMs
             ) {
