@@ -496,8 +496,6 @@
     <string name="settings_audio_voice_3d_ambient_title">Sonidos ambientales 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Espacialización estéreo fija sin seguimiento de cabeza</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Audio espacial con seguimiento de cabeza activado para auriculares compatibles</string>
-    <string name="settings_audio_voice_listen_only_summary">Escuchar canales de voz sin transmitir tu micrófono</string>
-    <string name="settings_audio_voice_listen_only_title">Modo solo escucha</string>
     <string name="settings_audio_voice_master_note">Controla el audio del mundo, la música y los medios de parcela.</string>
     <string name="settings_audio_voice_master_volume_label">Volumen maestro</string>
     <string name="settings_audio_voice_open_mixer_button">Abrir mezclador de sonido en vivo</string>
@@ -2675,6 +2673,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Permitir omitir No molestar</string>
     <string name="sound_notif_vip_dnd_status_off">Omitir No molestar: Desactivado — actívalo en los ajustes del canal de Android</string>
     <string name="sound_notif_vip_dnd_status_on">Omitir No molestar: Activado</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Omitir No molestar: —</string>
     <string name="sound_ui_categories_section">Categorías de sonido</string>
     <string name="sound_ui_category_camera_summary">Sonidos del obturador en capturas 2D y 360°</string>
     <string name="sound_ui_category_camera_title">Cámara e interfaz</string>
