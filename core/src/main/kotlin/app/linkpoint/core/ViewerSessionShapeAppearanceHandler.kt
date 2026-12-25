@@ -4466,7 +4466,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                     }
                 }
             } finally {
-                val _ = pendingLayerOrderMutations.remove(mutationToken)
+                releaseWearableLayerOrderMutation(mutationToken)
             }
             return@with HypergridSuitcaseRemediationItemResult(
                 sourceItemId = oldItemId,
