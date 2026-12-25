@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Build
@@ -253,6 +254,8 @@ class GlesWorldRenderer(
     override val backend: RenderEngineBackend = RenderEngineBackend.OPENGL_ES
 
     private val glContext = GlesContextManager()
+    private val isDebuggableApp: Boolean =
+        ((context.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     private var softwareRendererCaps: GlesSoftwareRendererCapabilities = GlesSoftwareRendererCapabilities.HARDWARE_DEFAULT
     private val useEs3Pipeline: Boolean
         get() = glContext.isEs3 && softwareRendererCaps.allowEs3ShaderPipeline
@@ -309,7 +312,7 @@ class GlesWorldRenderer(
         val detail: Int = 24,
         val planarKey: PlanarUvCacheKey? = null,
     )
-    private val legacyBumpCache = GlesLegacyBumpCache()
+    private val legacyBumpCache = GlesLegacyBumpCache(stagingPool = sharedPool.textureStagingPool)
     private val splitSpecularPackCache: SplitSpecularPackCache
         get() = sharedPool.splitSpecularPackCache
     private val splitSpecularGpuCache = GlesSplitSpecularCache(
@@ -1180,6 +1183,7 @@ class GlesWorldRenderer(
                     deviceTier = deviceTier,
                     maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                     allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
+                    strictPerTextureGlErrorCheck = isDebuggableApp,
                 ),
                 textureFetcher = textureFetcher,
                 waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1425,6 +1429,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                 allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
+                strictPerTextureGlErrorCheck = isDebuggableApp,
             ),
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1708,6 +1713,11 @@ class GlesWorldRenderer(
         val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
         val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
         legacyBumpCache.configureAnisotropy(glContext.maxTextureAnisotropy)
+        splitSpecularGpuCache.configureContext(
+            maxTextureSize = glContext.maxTextureSize,
+            isEs3 = es3Pipeline,
+            maxHardwareAnisotropy = glContext.maxTextureAnisotropy,
+        )
         val texCache =
             GlesTextureCache(
                 fetcher = textureFetcher,
@@ -1719,6 +1729,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                 allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
+                strictPerTextureGlErrorCheck = isDebuggableApp,
             ).also {
                 it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
                 it.initFallbacks()
@@ -3037,6 +3048,7 @@ class GlesWorldRenderer(
         )
         val _ = tex.setAnisotropy(targetAnisotropy)
         val _ = legacyBumpCache.setAnisotropy(targetAnisotropy)
+        val _ = splitSpecularGpuCache.setAnisotropy(targetAnisotropy)
     }
 
     private fun resolveEffectsBudget(): ResolvedEffectsBudget = SharedEffectsBudgetResolver.resolve(
@@ -9099,9 +9111,19 @@ class GlesWorldRenderer(
         if (nextTier == deviceTier) return
         val previousEffectiveArc = effectiveMaxAvatarComplexity()
         deviceTier = nextTier
+        if (glInitialized) {
+            softwareRendererCaps = resolveGlesSoftwareRendererCapabilities(
+                isSoftwareRenderer = softwareRendererCaps.isSoftwareRenderer,
+                maxTextureSize = glContext.maxTextureSize,
+                deviceTier = nextTier,
+            )
+        }
         envPasses?.releaseParticleBuffers()
         envPasses?.releaseWeatherBuffers()
-        envPasses?.updateDeviceTier(nextTier)
+        envPasses?.updateDeviceTier(
+            tier = nextTier,
+            hasCurrentGlContext = nextTier != DeviceTier.CONSTRAINED && glInitialized,
+        )
         shaders?.updateWarmupPolicy(deviceTier = nextTier, shadowDetail = shadowDetail)
         textures?.updateDeviceTier(nextTier)
         skyIblManager?.updateDeviceTier(nextTier)
@@ -9136,6 +9158,8 @@ class GlesWorldRenderer(
                 waterReflectionPass?.releaseTargets()
                 localProbeCapturePass?.releaseTargets()
                 planarMirrorPass?.releaseTargets()
+                envPasses?.releaseShadowTargets()
+                envPasses?.releaseTerrainPbrArrays()
             },
             resetLocalProbeBinding = ::resetLocalProbeBindingState,
             refreshGpuMemoryStats = {
@@ -9183,7 +9207,9 @@ class GlesWorldRenderer(
     private fun hasAllocatedOffscreenPostTargets(): Boolean = postBloomPass?.hasAllocatedTargets == true ||
         waterReflectionPass?.hasAllocatedTargets == true ||
         localProbeCapturePass?.hasAllocatedTargets == true ||
-        planarMirrorPass?.hasAllocatedTargets == true
+        planarMirrorPass?.hasAllocatedTargets == true ||
+        envPasses?.hasAllocatedShadowTargets == true ||
+        envPasses?.hasAllocatedTerrainPbrArrays == true
 
     private fun releaseOffscreenPostTargets() {
         postBloomPass?.releaseTargets()
