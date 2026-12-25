@@ -51,7 +51,7 @@ import kotlin.math.sqrt
 internal class ViewerSessionMessageSyncHandler(
     private val session: ViewerSession,
 ) {
-    fun onMessage(rx: Received, allowMovementRetry: Boolean = true) {
+    fun onMessage(rx: Received, allowMovementRetry: Boolean = true, sourceCircuit: Circuit? = null) {
         with(session) {
             _raw.tryEmit(rx)
             if (rx.id in ObjectDecoder.MESSAGE_IDS) {
@@ -903,7 +903,12 @@ internal class ViewerSessionMessageSyncHandler(
                         } else {
                             m.animations.map { it to 0 }
                         }
-                        localOneShotAnimationCoordinator.onLocalAnimationsUpdated(sequencedAnims)
+                        localOneShotAnimationCoordinator.onLocalAnimationsUpdated(
+                            sequencedAnims,
+                            sourcesUnambiguous = m.animationSourcesComplete && m.animationSources.isEmpty() &&
+                                (m.animationSequences.isNotEmpty() || m.animations.isEmpty()),
+                            packetCurrent = { sourceCircuit != null && circuit === sourceCircuit },
+                        )
                         reconcileOwnAvatarAnimations(m.animations)
                         followOwnAvatar()
                     }

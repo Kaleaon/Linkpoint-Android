@@ -13,99 +13,118 @@ import java.util.UUID
 import kotlin.math.roundToLong
 
 /**
- * Session-owned lifecycle coordinator that automatically stops finished non-looping (one-shot)
- * local avatar animations on the simulator.
- *
- * Tracks active `(UUID, AnimSequenceID)` pairs reported in `Incoming.AvatarAnimation` for the
- * local avatar, resolves clip metadata through the shared [app.linkpoint.core.scene.AnimFetcher],
- * schedules a coroutine timer for `!anim.loop` clips with a positive [KeyframeAnim.safeDuration],
- * and invokes [onStopAnimation] at most once per `(UUID, AnimSequenceID)` when playback finishes.
+ * Auto-stop only explicitly viewer-started non-looping clips, acknowledged by the next
+ * complete self AvatarAnimation packet without an external animation source.
+ * Scripted/ambiguous animation sources and unrequested sequence changes fail closed.
  */
 internal class LocalOneShotAnimationCoordinator(
     private val scope: CoroutineScope,
     private val resolveAnim: suspend (UUID) -> KeyframeAnim?,
-    private val onStopAnimation: (UUID) -> Unit,
     private val isBuiltInAnimation: (UUID) -> Boolean = AvatarAnimations::isBuiltIn,
     private val delayFn: suspend (Long) -> Unit = { delay(it) },
 ) {
-    private data class TrackedEntry(
+    private data class Authorization(
+        val previousSequence: Int?,
+        val stop: (UUID) -> Unit,
+    )
+
+    private class TrackedEntry(
         val sequenceId: Int,
+        val authorization: Authorization,
         var stopSent: Boolean = false,
         var job: Job? = null,
     )
 
     private val lock = Any()
+    private val reported = HashMap<UUID, Int>()
+    private val pending = HashMap<UUID, Authorization>()
     private val tracked = HashMap<UUID, TrackedEntry>()
-    private var generation: Long = 0L
 
     /**
-     * Reconcile the coordinator against the latest local avatar `(UUID, AnimSequenceID)` list from
-     * `Incoming.AvatarAnimation`.
+     * Serialize a local command with acknowledgement/expiry. Only explicit one-shot-eligible
+     * starts may acquire authorization; ordinary AO/presence and explicit stops revoke it.
+     * The callback must itself validate and use the captured simulator identity.
      */
-    fun onLocalAnimationsUpdated(animationSequences: List<Pair<UUID, Int>>) {
+    fun sendLocalCommands(
+        updates: List<Pair<UUID, Boolean>>,
+        autoStopOneShots: Boolean,
+        send: () -> Boolean,
+        stop: (UUID) -> Unit,
+    ) {
+        synchronized(lock) {
+            val candidates = HashMap<UUID, Authorization>()
+            for ((id, start) in updates.toMap()) {
+                val previous = reported[id]
+                val old = tracked.remove(id)
+                old?.job?.cancel()
+                val oldPending = pending.remove(id)
+                if (oldPending == null && autoStopOneShots && start && id != Messages.NULL_UUID && !isBuiltInAnimation(id) &&
+                    (previous == null || old != null && old.sequenceId == previous && !old.stopSent)
+                ) {
+                    candidates[id] = Authorization(previousSequence = previous, stop = stop)
+                }
+            }
+            if (send()) pending.putAll(candidates)
+        }
+    }
+
+    /** Only the next complete, source-free acknowledgement can consume a local authorization. */
+    fun onLocalAnimationsUpdated(
+        animationSequences: List<Pair<UUID, Int>>,
+        sourcesUnambiguous: Boolean,
+        packetCurrent: () -> Boolean = { true },
+    ) {
         val incoming = HashMap<UUID, Int>(animationSequences.size)
         for ((id, seqId) in animationSequences) {
             if (id == Messages.NULL_UUID || isBuiltInAnimation(id)) continue
             val prev = incoming[id]
-            if (prev == null || seqId > prev) {
-                incoming[id] = seqId
-            }
+            if (prev == null || seqId > prev) incoming[id] = seqId
         }
 
-        val jobsToCancel = mutableListOf<Job>()
-        val jobsToStart = mutableListOf<Job>()
-
         synchronized(lock) {
-            val currentGen = generation
+            if (!packetCurrent()) return
+            reported.clear()
+            reported.putAll(incoming)
+            if (!sourcesUnambiguous) {
+                pending.clear()
+                tracked.values.forEach { it.job?.cancel() }
+                tracked.clear()
+                return
+            }
+
             val iter = tracked.entries.iterator()
             while (iter.hasNext()) {
                 val (id, entry) = iter.next()
-                if (id !in incoming) {
-                    entry.job?.let(jobsToCancel::add)
+                if (incoming[id] != entry.sequenceId) {
+                    entry.job?.cancel()
                     iter.remove()
                 }
             }
 
-            for ((id, seqId) in incoming) {
-                val existing = tracked[id]
-                if (existing == null) {
-                    val entry = TrackedEntry(sequenceId = seqId)
-                    val job = createStopJobLocked(id, seqId, currentGen)
-                    entry.job = job
-                    tracked[id] = entry
-                    jobsToStart.add(job)
-                } else if (seqId > existing.sequenceId) {
-                    existing.job?.let(jobsToCancel::add)
-                    val entry = TrackedEntry(sequenceId = seqId)
-                    val job = createStopJobLocked(id, seqId, currentGen)
-                    entry.job = job
-                    tracked[id] = entry
-                    jobsToStart.add(job)
-                }
+            // Consume every pending local start on this acknowledgement, including
+            // missing/unchanged IDs. A later unrelated scripted start cannot claim it.
+            val acknowledgements = pending.toMap()
+            pending.clear()
+            for ((id, authorization) in acknowledgements) {
+                val seqId = incoming[id] ?: continue
+                val previous = authorization.previousSequence
+                if (previous != null && seqId <= previous) continue
+                val entry = TrackedEntry(sequenceId = seqId, authorization = authorization)
+                val job = createStopJobLocked(id, entry)
+                entry.job = job
+                tracked[id] = entry
+                val _ = job.start()
             }
-        }
-
-        for (job in jobsToCancel) {
-            job.cancel()
-        }
-        for (job in jobsToStart) {
-            val _ = job.start()
         }
     }
 
-    /**
-     * Cancel all pending timers and clear tracked animation state (e.g. on disconnect, logout,
-     * or region transition) without sending stop packets.
-     */
+    /** Cancel all pending timers and authorizations without sending stop packets. */
     fun reset() {
-        val jobsToCancel = synchronized(lock) {
-            generation += 1L
-            val jobs = tracked.values.mapNotNull { it.job }
+        synchronized(lock) {
+            pending.clear()
+            reported.clear()
+            tracked.values.forEach { it.job?.cancel() }
             tracked.clear()
-            jobs
-        }
-        for (job in jobsToCancel) {
-            job.cancel()
         }
     }
 
@@ -113,7 +132,7 @@ internal class LocalOneShotAnimationCoordinator(
         tracked.values.count { it.job?.isActive == true }
     }
 
-    private fun createStopJobLocked(animId: UUID, seqId: Int, expectedGen: Long): Job = scope.launch(start = CoroutineStart.LAZY) {
+    private fun createStopJobLocked(animId: UUID, expected: TrackedEntry): Job = scope.launch(start = CoroutineStart.LAZY) {
         val anim = try {
             resolveAnim(animId)
         } catch (e: CancellationException) {
@@ -122,37 +141,33 @@ internal class LocalOneShotAnimationCoordinator(
             null
         }
         if (anim == null || anim.loop) {
-            clearJobIfCurrent(animId, seqId, expectedGen)
+            clearJobIfCurrent(animId, expected)
             return@launch
         }
         val safeDurSec = anim.safeDuration()
         if (safeDurSec <= 0f) {
-            clearJobIfCurrent(animId, seqId, expectedGen)
+            clearJobIfCurrent(animId, expected)
             return@launch
         }
         val delayMs = (safeDurSec.toDouble() * 1000.0).roundToLong().coerceAtLeast(1L)
         delayFn(delayMs)
 
-        val shouldStop = synchronized(lock) {
-            if (generation != expectedGen) return@synchronized false
-            val current = tracked[animId] ?: return@synchronized false
-            if (current.sequenceId != seqId || current.stopSent) return@synchronized false
-            current.stopSent = true
-            current.job = null
-            true
-        }
-        if (shouldStop) {
-            onStopAnimation(animId)
+        synchronized(lock) {
+            // Object identity prevents ABA if an old timer survives cancellation and
+            // the same UUID/sequence is removed then freshly authorized.
+            if (tracked[animId] !== expected || expected.stopSent || reported[animId] != expected.sequenceId) {
+                return@synchronized
+            }
+            expected.stopSent = true
+            expected.job = null
+            // Linearize dispatch with reset, new acknowledgement, or explicit commands.
+            expected.authorization.stop(animId)
         }
     }
 
-    private fun clearJobIfCurrent(animId: UUID, seqId: Int, expectedGen: Long) {
+    private fun clearJobIfCurrent(animId: UUID, expected: TrackedEntry) {
         synchronized(lock) {
-            if (generation != expectedGen) return
-            val current = tracked[animId] ?: return
-            if (current.sequenceId == seqId) {
-                current.job = null
-            }
+            if (tracked[animId] === expected) expected.job = null
         }
     }
 }

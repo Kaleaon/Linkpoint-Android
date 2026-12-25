@@ -2804,12 +2804,33 @@ internal class ViewerSessionShapeAppearanceHandler(
     }
 
     /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */
-    fun sendAnimations(updates: List<Pair<UUID, Boolean>>) {
+    fun sendAnimations(updates: List<Pair<UUID, Boolean>>, autoStopOneShots: Boolean = false) {
         with(session) {
             if (updates.isEmpty() || tearingDown || _state.value != ConnectionState.CONNECTED) return
             val identity = snapshotSessionIdentity() ?: return
             val root = circuit ?: return
-            root.send(Messages.agentAnimations(identity.agentId, identity.sessionId, updates))
+            val epoch = _simulatorAnimationEpoch.value
+            fun isCurrent(): Boolean = !tearingDown && _state.value == ConnectionState.CONNECTED &&
+                circuit === root && snapshotSessionIdentity() == identity && _simulatorAnimationEpoch.value == epoch
+            localOneShotAnimationCoordinator.sendLocalCommands(
+                updates = updates,
+                autoStopOneShots = autoStopOneShots,
+                send = {
+                    if (!isCurrent()) {
+                        false
+                    } else {
+                        root.send(Messages.agentAnimations(identity.agentId, identity.sessionId, updates))
+                        true
+                    }
+                },
+                stop = { animationId ->
+                    // The coordinator serializes this with reset/retrigger. Never send
+                    // via a replacement session or circuit, even if the UUID matches.
+                    if (isCurrent()) {
+                        root.send(Messages.agentAnimation(identity.agentId, identity.sessionId, animationId, start = false))
+                    }
+                },
+            )
         }
     }
 

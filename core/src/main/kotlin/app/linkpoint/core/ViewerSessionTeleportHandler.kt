@@ -1179,7 +1179,7 @@ internal class ViewerSessionTeleportHandler(
                             syncAgentPauseOnConnected()
                             syncSimulatorAlwaysRun()
                         }
-                        onMessage(rx)
+                        onCircuitMessage(rx, fresh)
                     }
                 },
             )
@@ -1479,7 +1479,7 @@ internal class ViewerSessionTeleportHandler(
                                 syncAgentPauseOnConnected()
                                 syncSimulatorAlwaysRun()
                             }
-                            onMessage(rx)
+                            onCircuitMessage(rx, previous)
                         }
                     },
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
