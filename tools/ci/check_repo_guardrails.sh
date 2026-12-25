@@ -703,15 +703,10 @@ PY
 ./tools/ci/check_test_fork_and_robolectric_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
 ./tools/ci/check_xml_localization_guardrails.py --repo-root "$REPO_ROOT"
-python3 ./tools/ci/report_benchmarks.py \
-  --validate-baseline tools/ci/benchmark_baseline.json \
-  --require-commit \
-  --require-max-spread \
-  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
-  --check-suites-root "$REPO_ROOT"
 # One-way CI ratchets flipped from 0 -> 1 automatically by tools/ci/promote_device_baselines.py
 # on the first calibrated promotion PR for each scope (also auto-enforced whenever a committed
 # baseline carries CI run provenance or renderer* trace metrics).
+JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-0}"
 EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"
 PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"
 PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"
@@ -730,6 +725,14 @@ import sys
 path, kind = sys.argv[1], sys.argv[2]
 with open(path, encoding="utf-8") as fh:
     data = json.load(fh)
+
+if kind == "jvm":
+    commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+    has_provenance = any(
+        bool(str(commit.get(k) or "").strip())
+        for k in ("workflow", "runId")
+    )
+    sys.exit(0 if has_provenance else 1)
 
 if kind == "macrobenchmark":
     commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
@@ -762,6 +765,19 @@ has_provenance = any(
 sys.exit(0 if has_provenance else 1)
 PY
 }
+
+JVM_BENCHMARK_ARGS=()
+if [ "$JVM_BENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/benchmark_baseline.json jvm; then
+    JVM_BENCHMARK_ARGS+=(--require-run-provenance)
+fi
+python3 ./tools/ci/report_benchmarks.py \
+  --validate-baseline tools/ci/benchmark_baseline.json \
+  --require-commit \
+  --require-max-spread \
+  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
+  --check-suites-root "$REPO_ROOT" \
+  --require-static-benchmark-metrics \
+  "${JVM_BENCHMARK_ARGS[@]}"
 
 OPENSIM_WORKLOAD_ARGS=()
 if [ "$OPENSIM_WORKLOAD_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_workload_baseline.json commit_provenance; then
