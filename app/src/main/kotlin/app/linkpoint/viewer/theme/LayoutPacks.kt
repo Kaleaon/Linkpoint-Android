@@ -806,7 +806,7 @@ object LayoutPacks {
                 color = Color(0x33003C78),
             ),
         ),
-        sweep = DesktopAdaptation.DEFAULT.sweep,
+        sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),
     )
 
     val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO.copy(
@@ -976,7 +976,7 @@ object LayoutPacks {
                 color = Color(0x26000000),
             ),
         ),
-        sweep = DesktopAdaptation.DEFAULT.sweep,
+        sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),
     )
 
     val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS.copy(

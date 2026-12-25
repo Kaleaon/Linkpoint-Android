@@ -2157,6 +2157,7 @@ class ThemeAndLayoutTest {
                     assertEquals(12.dp, pack.desktopAdaptation.windowChrome.controlRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.buttonRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                    assertFalse("FRUTIGER_AERO layout must disable LCARS sweep elbow bar", pack.desktopAdaptation.sweep.showElbowBar)
                 }
 
                 LayoutPacks.RULE_RAIL.key -> {
@@ -2244,6 +2245,7 @@ class ThemeAndLayoutTest {
                     assertEquals(999.dp, lgDa.taskbar.quickChatBorderRadius)
                     assertEquals(22.dp, lgDa.cameraHud.panelRadius)
                     assertEquals(999.dp, lgDa.cameraHud.buttonRadius)
+                    assertFalse("LIQUID_GLASS layout must disable LCARS sweep elbow bar", lgDa.sweep.showElbowBar)
                 }
 
                 LayoutPacks.M3_EXPRESSIVE.key -> {
@@ -2766,16 +2768,32 @@ class ThemeAndLayoutTest {
         assertNotEquals(baseFloater.accentBand, mutatedAccentBand.accentBand)
         assertNotEquals(baseFloater.elbowBadge.background, mutatedAccentBand.elbowBadge.background)
 
-        // 24. sweep.showElbowBar
-        val mutatedShowElbowBar = LookResolver.resolveFloaterChrome(
-            layout = layout,
-            colorScheme = scheme,
+        // 24. sweep.showElbowBar (gated on sweep desk layouts such as LayoutPacks.LCARS)
+        assertFalse("POLISHED must not show elbow bar even with DEFAULT sweep.showElbowBar=true", baseFloater.showElbowBar)
+        assertFalse("POLISHED must not show elbow badge even with DEFAULT sweep.showElbowBar=true", baseFloater.elbowBadge.visible)
+        val lcarsLayout = LayoutPacks.LCARS
+        val lcarsScheme = buildLinkpointColorScheme(palette, lcarsLayout)
+        val lcarsBase = lcarsLayout.desktopAdaptation
+        val lcarsBaseFloater = LookResolver.resolveFloaterChrome(
+            layout = lcarsLayout,
+            colorScheme = lcarsScheme,
             isActive = true,
             isShaded = false,
-            desktopAdaptation = base.copy(sweep = base.sweep.copy(showElbowBar = false)),
+            desktopAdaptation = lcarsBase,
         )
-        assertNotEquals(baseFloater.showElbowBar, mutatedShowElbowBar.showElbowBar)
-        assertNotEquals(baseFloater.elbowBadge.visible, mutatedShowElbowBar.elbowBadge.visible)
+        val mutatedShowElbowBar = LookResolver.resolveFloaterChrome(
+            layout = lcarsLayout,
+            colorScheme = lcarsScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = lcarsBase.copy(sweep = lcarsBase.sweep.copy(showElbowBar = false)),
+        )
+        assertTrue(lcarsBaseFloater.showElbowBar)
+        assertTrue(lcarsBaseFloater.elbowBadge.visible)
+        assertFalse(mutatedShowElbowBar.showElbowBar)
+        assertFalse(mutatedShowElbowBar.elbowBadge.visible)
+        assertNotEquals(lcarsBaseFloater.showElbowBar, mutatedShowElbowBar.showElbowBar)
+        assertNotEquals(lcarsBaseFloater.elbowBadge.visible, mutatedShowElbowBar.elbowBadge.visible)
     }
 
     @Test

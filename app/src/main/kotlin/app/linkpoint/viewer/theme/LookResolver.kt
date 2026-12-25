@@ -3377,10 +3377,7 @@ object LookResolver {
         val isSweepDesk = !isEditorialPress &&
             !isSwissGrid &&
             !isBrutalist &&
-            (
-                layout.look.head == HeadStyle.SWEEP ||
-                    (!isGlossTreatment && !isAquaPorcelainTreatment && rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW)
-                ) &&
+            layout.look.head == HeadStyle.SWEEP &&
             layout.look.card != CardStyle.CHAMFER
         val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
         val shadowPolicy = layout.shadowPolicy
@@ -3740,14 +3737,8 @@ object LookResolver {
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
         val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
-        val showElbowBar = !isEditorialPress && !isSwissGrid && !isBrutalist && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
-        val elbowBadgeVisible = !isEditorialPress &&
-            !isSwissGrid &&
-            !isBrutalist &&
-            (
-                (isSweepDesk && (layout.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
-                    (sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER)
-                )
+        val showElbowBar = isSweepDesk && sweep.showElbowBar
+        val elbowBadgeVisible = isSweepDesk && sweep.showElbowBar
         val elbowBadge = FloaterElbowBadgeTokens(
             visible = elbowBadgeVisible,
             label = if (isActive) "LCARS" else "SYS",
