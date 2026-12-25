@@ -497,7 +497,7 @@ class WorldQuickTouchSitTest {
         val scene = SceneStore()
         val hit = pickHit(obj = chair)
 
-        for (finiteLimit in listOf(1.5f, 0f)) {
+        for ((finiteLimit, seated) in listOf(1.5f, 0f).flatMap { limit -> listOf(limit to false, limit to true) }) {
             var queriedTarget: UUID? = null
             val outcome = dispatchQuickTouch(
                 hit = hit,
@@ -514,8 +514,8 @@ class WorldQuickTouchSitTest {
                     )
                 },
                 canSit = true,
-                isSeated = false,
-                canUnsit = true,
+                isSeated = seated,
+                canUnsit = !seated,
                 onSit = { _, _ -> false },
                 onTouch = { error("touchObject must not be called when sitTargetId is non-null") },
             )
@@ -527,7 +527,7 @@ class WorldQuickTouchSitTest {
             )
         }
 
-        for (unknownLimit in listOf<Float?>(null, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -1f)) {
+        for ((unknownLimit, seated) in listOf<Float?>(null, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -1f).flatMap { limit -> listOf(limit to false, limit to true) }) {
             val outcome = dispatchQuickTouch(
                 hit = hit,
                 liveObj = chair,
@@ -542,8 +542,8 @@ class WorldQuickTouchSitTest {
                     )
                 },
                 canSit = true,
-                isSeated = false,
-                canUnsit = true,
+                isSeated = seated,
+                canUnsit = !seated,
                 onSit = { _, _ -> false },
                 onTouch = { error("touchObject must not be called when sitTargetId is non-null") },
             )
@@ -580,6 +580,29 @@ class WorldQuickTouchSitTest {
         assertFalse("Offline sit failure must not fall through to evaluateSitReach", sitReachEvaluated)
         assertFalse(offlineOutcome.performHaptic)
         assertEquals(UiText.DynamicString(disconnectedMsg), offlineOutcome.bannerMessage)
+    }
+
+    @Test
+    fun parentedAvatarUnsitRestrictionUsesStandBlockedBannerWithoutHaptic() {
+        val chairId = UUID(0x604, 1L)
+        val chair = SimObject(localId = 64L, fullId = chairId, clickAction = ClickAction.SIT)
+        val outcome = dispatchQuickTouch(
+            hit = pickHit(obj = chair),
+            liveObj = chair,
+            scene = SceneStore(),
+            label = "Armchair",
+            rlvaEnabled = true,
+            evaluateSitReach = {
+                ViewerSession.RlvaSitReach(allowed = false, blockedByUnsitRestriction = true)
+            },
+            canSit = true,
+            isSeated = false,
+            canUnsit = false,
+            onSit = { _, _ -> false },
+            onTouch = { error("sit must not fall back to touch") },
+        )
+        assertFalse(outcome.performHaptic)
+        assertEquals(UiText.StringResource(app.linkpoint.viewer.R.string.world_action_stand_blocked_rlva), outcome.bannerMessage)
     }
 
     @Test

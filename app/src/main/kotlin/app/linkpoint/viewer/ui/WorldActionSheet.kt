@@ -489,8 +489,12 @@ fun WorldActionSheet(
         }
     val maxTouchDist = touchReach.maxDistanceMeters
     val touchBlockedByRlva = touchReach.blockedByRlva
+    val unsitBlockedByRlva =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !session.rlva.canUnsit()
+        }
     val sitReach =
-        remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, targetId) {
+        remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
             session.queryRlvaSitReach(
                 targetId = targetId,
                 rlvaEnabled = rlvaEnabled,
@@ -498,6 +502,7 @@ fun WorldActionSheet(
         }
     val maxSitDist = sitReach.maxDistanceMeters
     val sitTooFarByRlva = sitReach.blockedByDistance
+    val sitBlockedByUnsitRlva = sitReach.blockedByUnsitRestriction
     val sitBlockedByRlva = sitReach.blockedByRlva
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -1100,6 +1105,8 @@ fun WorldActionSheet(
                                 icon = Icons.Filled.EventSeat,
                                 active = true,
                                 accent = cs.tertiary,
+                                enabled = !unsitBlockedByRlva,
+                                stateDescription = if (unsitBlockedByRlva) stringResource(R.string.world_rlva_locked_state) else null,
                                 onClick = {
                                     var ok = false
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
@@ -1122,10 +1129,10 @@ fun WorldActionSheet(
                                 stateDescription = if (sitBlockedByRlva) stringResource(R.string.world_rlva_locked_state) else null,
                                 onClick = {
                                     if (sitBlockedByRlva) {
-                                        statusMsg = if (sitTooFarByRlva) {
-                                            context.rlvaReachBlockedMessage(rlvaSitBlockedNotice(maxSitDist))
-                                        } else {
-                                            context.getString(R.string.world_action_sit_blocked_rlva)
+                                        statusMsg = when {
+                                            sitTooFarByRlva -> context.rlvaReachBlockedMessage(rlvaSitBlockedNotice(maxSitDist))
+                                            sitBlockedByUnsitRlva -> context.getString(R.string.world_action_stand_blocked_rlva)
+                                            else -> context.getString(R.string.world_action_sit_blocked_rlva)
                                         }
                                     } else {
                                         var ok = false
@@ -1237,10 +1244,10 @@ fun WorldActionSheet(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = if (sitTooFarByRlva && maxSitDist != null) {
-                                stringResource(R.string.world_action_sit_blocked_rlva_max, maxSitDist)
-                            } else {
-                                stringResource(R.string.world_action_sit_blocked_rlva)
+                            text = when {
+                                sitTooFarByRlva && maxSitDist != null -> stringResource(R.string.world_action_sit_blocked_rlva_max, maxSitDist)
+                                sitBlockedByUnsitRlva -> stringResource(R.string.world_action_stand_blocked_rlva)
+                                else -> stringResource(R.string.world_action_sit_blocked_rlva)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.tertiary,
@@ -2340,7 +2347,7 @@ fun ObjectDetailsDialog(
             !rlvaEnabled || session.rlva.canUnsit()
         }
     val sitReach =
-        remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, targetId) {
+        remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
             session.queryRlvaSitReach(
                 targetId = targetId,
                 rlvaEnabled = rlvaEnabled,
@@ -2348,6 +2355,7 @@ fun ObjectDetailsDialog(
         }
     val maxSitDist = sitReach.maxDistanceMeters
     val sitTooFarByRlva = sitReach.blockedByDistance
+    val sitBlockedByUnsitRlva = sitReach.blockedByUnsitRestriction
     val sitBlockedByRlva = sitReach.blockedByRlva
     val unsitBlockedByRlva = !canUnsitByRlva
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
@@ -2571,10 +2579,10 @@ fun ObjectDetailsDialog(
                         enabled = !sitBlockedByRlva,
                         onClick = {
                             if (sitBlockedByRlva) {
-                                feedback = if (sitTooFarByRlva) {
-                                    dialogSitBlockedMaxMsg
-                                } else {
-                                    dialogContext.getString(R.string.world_action_sit_blocked_rlva)
+                                feedback = when {
+                                    sitTooFarByRlva -> dialogSitBlockedMaxMsg
+                                    sitBlockedByUnsitRlva -> dialogContext.getString(R.string.world_action_stand_blocked_rlva)
+                                    else -> dialogContext.getString(R.string.world_action_sit_blocked_rlva)
                                 }
                             } else {
                                 var ok = false

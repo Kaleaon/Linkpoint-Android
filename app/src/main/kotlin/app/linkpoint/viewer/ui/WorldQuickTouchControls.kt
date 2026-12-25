@@ -257,8 +257,6 @@ internal fun dispatchQuickTouch(
 
                     rlvaEnabled && !canSit -> UiText.StringResource(R.string.world_action_sit_blocked_rlva)
 
-                    rlvaEnabled && isSeated && !canUnsit -> UiText.StringResource(R.string.world_action_stand_blocked_rlva)
-
                     rlvaEnabled -> {
                         val sitReach = evaluateSitReach(sitTargetId)
                         when {
@@ -273,6 +271,10 @@ internal fun dispatchQuickTouch(
 
                             sitReach.blockedBySitRestriction -> {
                                 UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                            }
+
+                            sitReach.blockedByUnsitRestriction || (isSeated && !canUnsit) -> {
+                                UiText.StringResource(R.string.world_action_stand_blocked_rlva)
                             }
 
                             else -> {
