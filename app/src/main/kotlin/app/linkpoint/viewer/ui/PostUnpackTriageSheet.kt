@@ -482,6 +482,7 @@ private fun NoCopyBadge(
             style = MaterialTheme.typography.labelSmall,
             color = warningColors.content,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = 2.dp),
         )
     }

@@ -292,6 +292,14 @@ internal class WorldRendererParticleDelegate(
                         d.appliedPbrPreview[i] = false
                         drawnCleared = true
                     }
+                    if (d.appliedTransmission[i] == textureId || d.appliedThickness[i] == textureId) {
+                        if (d.appliedTransmission[i] == textureId) d.appliedTransmission[i] = null
+                        if (d.appliedThickness[i] == textureId) d.appliedThickness[i] = null
+                        d.appliedTransmissionThicknessChannelMask[i] = 0f
+                        d.appliedTransmissionThicknessPacked[i] = false
+                        d.appliedPbrPreview[i] = false
+                        drawnCleared = true
+                    }
                 }
                 if (drawnCleared) {
                     d.staticSingletonSynced = false
