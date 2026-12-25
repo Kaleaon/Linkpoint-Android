@@ -213,7 +213,7 @@ internal fun WinampClassicShell(
                     color = cs.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                 )
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
@@ -227,7 +227,7 @@ internal fun WinampClassicShell(
                         indicatorShape = navShape,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .shellChatDropTarget(state, dest, navShape),
                     )
                 }
@@ -259,7 +259,7 @@ internal fun WinampClassicShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 22.dp)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp)
                                 .testTag("shell_winamp_titlebar"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -350,7 +350,7 @@ internal fun WinampClassicShell(
                             modifier = Modifier
                                 .testTag("shell_winamp_led_strip")
                                 .padding(
-                                    horizontal = 6.dp,
+                                    horizontal = LocalLinkpointDensity.current.compactSpacing,
                                     vertical = if (compactPolicy.collapseHeaderToSingleLine || state.isDesktopMode) 0.dp else 2.dp,
                                 )
                                 .background(cs.background)
@@ -371,7 +371,7 @@ internal fun WinampClassicShell(
                                 .heightIn(min = winampMenuHeight)
                                 .background(cs.surfaceContainer)
                                 .bevel3DFrame(sunken = false, doubleBevel = false)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -401,7 +401,7 @@ internal fun WinampClassicShell(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
                             contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                                horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
                                 vertical = 2.dp,
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
@@ -498,7 +498,7 @@ private fun WinampTransportTabButton(
             .background(if (active) cs.background else cs.surfaceContainer)
             .bevel3DFrame(sunken = active, doubleBevel = false)
             .shellTabSelectable(selected = active, shape = indicatorShape, onClick = onClick)
-            .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 4.dp, vertical = if (compactHorizontal) 2.dp else 3.dp)
+            .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.microSpacing, vertical = if (compactHorizontal) 2.dp else 3.dp)
             .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,
     ) {
@@ -514,7 +514,7 @@ private fun WinampTransportTabButton(
         if (compactHorizontal) {
             Row(
                 modifier = Modifier
-                    .padding(top = 4.dp)
+                    .padding(top = LocalLinkpointDensity.current.microSpacing)
                     .testTag("winamp_tab_content_${destination.testTagKey}"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
@@ -541,7 +541,7 @@ private fun WinampTransportTabButton(
         } else {
             Column(
                 modifier = Modifier
-                    .padding(top = 6.dp)
+                    .padding(top = LocalLinkpointDensity.current.compactSpacing)
                     .testTag("winamp_tab_content_${destination.testTagKey}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -622,7 +622,7 @@ internal fun Win95ClassicShell(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minWidth = 48.dp)
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .background(if (active) cs.surfaceContainerHigh else cs.surface)
                             .bevel3DFrame(sunken = active)
@@ -632,7 +632,7 @@ internal fun Win95ClassicShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(horizontal = 6.dp, vertical = if (isCompressed) 2.dp else 6.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -684,7 +684,7 @@ internal fun Win95ClassicShell(
                             leadingContent = {
                                 Box(
                                     modifier = Modifier
-                                        .padding(end = 6.dp)
+                                        .padding(end = LocalLinkpointDensity.current.compactSpacing)
                                         .size(18.dp)
                                         .background(cs.surface)
                                         .bevel3DFrame(sunken = false, doubleBevel = false),
@@ -718,7 +718,7 @@ internal fun Win95ClassicShell(
                                         listOf(cs.primary, cs.primary.copy(alpha = 0.85f)),
                                     ),
                                 )
-                                .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = 4.dp),
+                                .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing),
                         )
                     } else {
                         Column(
@@ -736,7 +736,7 @@ internal fun Win95ClassicShell(
                                             listOf(cs.primary, cs.primary.copy(alpha = 0.85f)),
                                         ),
                                     )
-                                    .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                                    .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing, top = 3.dp, bottom = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             ) {
@@ -777,7 +777,7 @@ internal fun Win95ClassicShell(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(cs.surface)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = if (state.isDesktopMode) {
                                     Arrangement.spacedBy(state.look.densityTokens.listSpacing)
@@ -841,8 +841,8 @@ internal fun Win95ClassicShell(
                                 selectedItem = selectedTaskbarItem,
                                 forceScroll = state.isWide,
                                 contentPadding = PaddingValues(
-                                    horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
-                                    vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                                    horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
+                                    vertical = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                                 scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
@@ -869,7 +869,7 @@ internal fun Win95ClassicShell(
                                                 role = Role.Button,
                                                 sound = null,
                                             ) { state.onSelectDestination(NavDestination.MORE) }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                                            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                                             .testTag("win95_start_button"),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -908,11 +908,11 @@ internal fun Win95ClassicShell(
                                         onClick = { state.onSelectDestination(dest) },
                                     )
                                     .shellChatDropTarget(state, dest, navShape)
-                                    .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp, vertical = 4.dp)
+                                    .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp, vertical = LocalLinkpointDensity.current.microSpacing)
                                     .testTag("nav_tab_${dest.testTagKey}")
                                 if (state.isWide) {
                                     Row(
-                                        modifier = tabModifier,
+                                        modifier = tabModifier.railTabFullLabelSemantics(destination = dest),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     ) {
@@ -1144,7 +1144,7 @@ private fun Win95MenuBarStrip(
                     shape = RectangleShape,
                     containerColor = if (expanded) cs.surfaceContainerHigh else cs.surface,
                     contentColor = cs.onSurface,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                     frameModifier = Modifier.bevel3DFrame(sunken = expanded, doubleBevel = false),
                     interactionSource = interactionSource,
                     labelStyle = MaterialTheme.typography.labelSmall,
@@ -1158,9 +1158,7 @@ private fun Win95MenuBarStrip(
                     onDismissRequest = { openMenu = null },
                     shape = RectangleShape,
                     containerColor = cs.surface,
-                    modifier = Modifier
-                        .bevel3DFrame(sunken = false)
-                        .testTag("win95_menu_${section.testTagKey}_dropdown"),
+                    modifier = Modifier.testTag("win95_menu_${section.testTagKey}_dropdown"),
                 ) {
                     when (section) {
                         Win95MenuSection.FILE -> {
@@ -1454,7 +1452,7 @@ internal fun FrutigerAeroShell(
                         val active = state.isDestinationActive(dest)
                         val itemModifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .then(
                                 if (active) {
@@ -1475,7 +1473,7 @@ internal fun FrutigerAeroShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(vertical = 2.dp, horizontal = 4.dp)
+                            .padding(vertical = 2.dp, horizontal = LocalLinkpointDensity.current.microSpacing)
                             .testTag("nav_tab_${dest.testTagKey}")
                         if (isCompressed) {
                             Row(
@@ -1576,7 +1574,7 @@ internal fun FrutigerAeroShell(
                             )
                             .padding(
                                 start = LocalLinkpointDensity.current.screenPadding,
-                                end = 6.dp,
+                                end = LocalLinkpointDensity.current.compactSpacing,
                                 top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 1.dp,
                                 bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 1.dp,
                             ),
@@ -1810,7 +1808,7 @@ internal fun PspXmbShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp)
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .shellTabSelectable(
                                 selected = active,
@@ -1818,7 +1816,7 @@ internal fun PspXmbShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(vertical = if (isCompressed) 2.dp else 4.dp, horizontal = if (isCompressed) 4.dp else 0.dp)
+                            .padding(vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing, horizontal = if (isCompressed) LocalLinkpointDensity.current.microSpacing else 0.dp)
                             .testTag("nav_tab_${dest.testTagKey}")
                         if (isCompressed) {
                             Row(
@@ -1924,7 +1922,7 @@ internal fun PspXmbShell(
                                             items = NavDestination.COMPACT_PIVOT_ITEMS,
                                             selectedItem = state.selectedDestination.takeIf { it in NavDestination.COMPACT_PIVOT_ITEMS },
                                             contentPadding = PaddingValues(
-                                                horizontal = (spacingUnit * 0.25f).coerceIn(2.dp, 6.dp),
+                                                horizontal = (spacingUnit * 0.25f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing),
                                                 vertical = 0.dp,
                                             ),
                                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1943,7 +1941,7 @@ internal fun PspXmbShell(
                                                         shape = navShape,
                                                         onClick = { state.onSelectDestination(dest) },
                                                     )
-                                                    .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 4.dp, vertical = 4.dp)
+                                                    .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.microSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                                                     .testTag("xmb_pivot_tab_${dest.testTagKey}"),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 verticalArrangement = Arrangement.Center,
@@ -1986,7 +1984,7 @@ internal fun PspXmbShell(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(top = 2.dp, bottom = 4.dp)
+                                                .padding(top = 2.dp, bottom = LocalLinkpointDensity.current.microSpacing)
                                                 .testTag("shell_psp_xmb_dot_axis"),
                                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -2005,7 +2003,7 @@ internal fun PspXmbShell(
                                     }
                                 }
                                 if (!compactPolicy.collapseHeaderToSingleLine) {
-                                    Spacer(Modifier.height((spacingUnit * 0.5f).coerceIn(2.dp, 6.dp)))
+                                    Spacer(Modifier.height((spacingUnit * 0.5f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing)))
                                 }
                                 ThemedHorizontalDivider(thickness = chromeRuleWidth, color = chromeColors.primaryForeground.copy(alpha = 0.16f))
                             },
@@ -2224,7 +2222,7 @@ internal fun MacAquaShell(
                         val active = state.isDestinationActive(dest)
                         val itemModifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .then(
                                 if (active) {
@@ -2243,7 +2241,7 @@ internal fun MacAquaShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(vertical = if (isCompressed) 2.dp else 5.dp, horizontal = 4.dp)
+                            .padding(vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing, horizontal = LocalLinkpointDensity.current.microSpacing)
                             .testTag("nav_tab_${dest.testTagKey}")
                         if (isCompressed) {
                             val badgeCount = state.badgeCount(dest)
@@ -2353,9 +2351,9 @@ internal fun MacAquaShell(
                             },
                             modifier = Modifier.padding(
                                 start = LocalLinkpointDensity.current.screenPadding,
-                                end = 6.dp,
-                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
-                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                                end = LocalLinkpointDensity.current.compactSpacing,
+                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                             ),
                         )
                     }
@@ -2366,7 +2364,7 @@ internal fun MacAquaShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .safeBottomBarPadding()
-                        .padding(horizontal = panelGap, vertical = (panelGap * 0.5f).coerceAtLeast(4.dp)),
+                        .padding(horizontal = panelGap, vertical = (panelGap * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.microSpacing)),
                 ) {
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
@@ -2413,7 +2411,7 @@ internal fun MacAquaShell(
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
-                                    .padding(vertical = 4.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                    .padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
