@@ -2415,7 +2415,6 @@
     <string name="split_detail_empty_transactions">اختر معاملة لفحص إيصالها وإجراءاتها.</string>
     <string name="split_detail_inventory_rename_failed">تعذرت إعادة تسمية \"%1$s\"</string>
     <string name="split_detail_inventory_renamed_notice">تمت إعادة التسمية إلى \"%1$s\"</string>
-    <string name="split_detail_inventory_restore_failed">تعذرت استعادة \"%1$s\"</string>
     <string name="split_detail_inventory_restored_notice">تمت استعادة \"%1$s\"</string>
     <string name="split_detail_inventory_rez_failed">تعذر استحضار \"%1$s\"</string>
     <string name="split_detail_inventory_rezzed_notice">تم استحضار \"%1$s\"</string>
