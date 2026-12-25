@@ -109,6 +109,7 @@ import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -1527,6 +1528,7 @@ fun WorldChatBar(
     onFeedExpandedChange: ((Boolean) -> Unit)? = null,
     onInputBarHeightChanged: ((Int) -> Unit)? = null,
     onOpenCommandPaletteVoice: (() -> Unit)? = null,
+    recessed: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1729,10 +1731,10 @@ fun WorldChatBar(
 
     val isTopPivot = worldChatBarUsesTopPivotChrome(pack.navChrome)
     val feedShape: Shape = if (isTopPivot) RectangleShape else look.feedShape
-    val containerColor = if (pack.navChrome == NavChrome.M3_EXPRESSIVE) {
-        look.panelSurface.copy(alpha = 1f)
-    } else {
-        look.panelSurface
+    val containerColor = when {
+        recessed -> cs.hudRecessedOverlaySurface(look)
+        pack.navChrome == NavChrome.M3_EXPRESSIVE -> look.panelSurface.copy(alpha = 1f)
+        else -> look.panelSurface
     }
     val border: BorderStroke? = resolveWorldChatBarBorder(
         pack = pack,
@@ -1744,12 +1746,15 @@ fun WorldChatBar(
         look = look,
         inputFocused = inputFocused,
         glassEnabled = glassEnabled,
+        colorScheme = cs,
+        recessed = recessed,
     )
     val chatBarContentColors = resolveWorldChatBarContentColors(
         colorScheme = cs,
         look = look,
         extra = lp,
         glassEnabled = glassEnabled,
+        recessed = recessed,
     )
 
     val scope = rememberCoroutineScope()
@@ -2088,7 +2093,7 @@ fun WorldChatBar(
                     .testTag("world_chat_stargate_chevron_accent"),
             )
         }
-        val chatBarModifier = if (worldChatBarChromeDelegatesToSurfaceTreatment(look.worldChatChrome.barChromeStyle)) {
+        val chatBarModifier = if (recessed || worldChatBarChromeDelegatesToSurfaceTreatment(look.worldChatChrome.barChromeStyle)) {
             Modifier.fillMaxWidth()
         } else {
             when (look.worldChatChrome.barChromeStyle) {
