@@ -20,6 +20,51 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 VALID_COMMIT_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 
 
+def _build_valid_jvm_benchmark_candidate(
+    *,
+    workflow: str = "Benchmark Baseline Refresh",
+    run_id: str = "567890123",
+    extra_benchmarks: dict[str, dict] | None = None,
+) -> dict:
+    benchmarks: dict[str, dict] = {
+        "SampleJvmBenchmarkTest::sample_op": {
+            "suite": "SampleJvmBenchmarkTest",
+            "metric": "sample_op",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 30,
+            "median": 1.25,
+            "p05": 1.05,
+            "p95": 1.85,
+        },
+    }
+    if extra_benchmarks:
+        benchmarks.update(extra_benchmarks)
+    digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
+    return {
+        "schemaVersion": 1,
+        "defaults": {
+            "softThresholdPct": 35.0,
+            "hardThresholdPct": 50.0,
+            "p95SoftThresholdPct": 50.0,
+            "p95HardThresholdPct": 75.0,
+            "minDeltaAbs": 0.05,
+            "minDeltaRelCap": 0.15,
+            "minSamples": 30,
+            "maxP95ToMedianRatio": 4.0,
+        },
+        "commit": {
+            "sha": VALID_COMMIT_SHA,
+            "ref": "main",
+            "timestampUtc": "2026-12-24T07:30:00Z",
+            "workflow": workflow,
+            "runId": run_id,
+            "benchmarksSha256": digest,
+        },
+        "benchmarks": benchmarks,
+    }
+
+
 def _build_valid_macrobenchmark_candidate(
     *,
     physical: bool = False,
@@ -363,6 +408,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
 
         # Mirror the real refresh workflows, guardrails, and current baselines into temp repo.
         rel_files = (
+            ".github/workflows/benchmark-baseline-refresh.yml",
             ".github/workflows/macrobenchmark-baseline-refresh.yml",
             ".github/workflows/pss-soak-baseline-refresh.yml",
             ".github/workflows/thermal-stability-baseline-refresh.yml",
@@ -372,6 +418,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             ".github/workflows/reusable-verify.yml",
             "tools/ci/check_repo_guardrails.sh",
             "tools/ci/device_baseline_ratchet.json",
+            "tools/ci/benchmark_baseline.json",
             "tools/ci/macrobenchmark_baseline.json",
             "tools/ci/macrobenchmark_baseline_physical.json",
             "tools/ci/pss_soak_baseline.json",
@@ -399,6 +446,11 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         return target
 
     def _populate_all_valid_candidates(self) -> None:
+        self._write_candidate(
+            "jvm",
+            "benchmark_baseline_candidate.json",
+            _build_valid_jvm_benchmark_candidate(),
+        )
         self._write_candidate(
             "macrobenchmark",
             "macrobenchmark_baseline_candidate.json",
@@ -798,6 +850,119 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             )
         self.assertIn("benchmarksSha256", str(ctx.exception))
 
+    def test_jvm_scope_promotes_baseline_and_activates_jvm_ratchet(self) -> None:
+        self._populate_all_valid_candidates()
+        original_macro = (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8")
+        summary_path = self.root / "build/reports/jvm-summary.md"
+
+        validated, ratchets, summary = promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="jvm",
+            artifacts_dir=self.artifacts_dir,
+            summary_out=summary_path,
+        )
+
+        self.assertEqual([v.artifact_key for v in validated], ["jvm_benchmark"])
+        self.assertTrue(summary_path.is_file())
+        self.assertIn("567890123", summary)
+        self.assertIn("Benchmark Baseline Refresh", summary)
+
+        promoted_jvm = json.loads(
+            (self.root / "tools/ci/benchmark_baseline.json").read_text(encoding="utf-8")
+        )
+        report_benchmarks.validate_baseline_document(
+            promoted_jvm,
+            require_commit=True,
+            require_run_provenance=True,
+            require_max_spread=True,
+        )
+
+        guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"', guardrails)
+        self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertEqual(ratchets, ["check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1"])
+        self.assertEqual(
+            (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8"),
+            original_macro,
+        )
+
+    def test_jvm_scope_rejects_missing_provenance_or_tampered_digest(self) -> None:
+        for field in ("workflow", "runId", "benchmarksSha256"):
+            with self.subTest(missing_field=field):
+                candidate = _build_valid_jvm_benchmark_candidate()
+                del candidate["commit"][field]
+                path = self._write_candidate(
+                    f"jvm-missing-{field}",
+                    "benchmark_baseline_candidate.json",
+                    candidate,
+                )
+                with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                    promote_device_baselines.validate_jvm_benchmark_candidate(
+                        path, repo_root=self.root
+                    )
+                self.assertIn(field, str(ctx.exception))
+
+        tampered = _build_valid_jvm_benchmark_candidate()
+        tampered["benchmarks"]["SampleJvmBenchmarkTest::sample_op"]["median"] = 99.0
+        tampered_path = self._write_candidate(
+            "jvm-tampered",
+            "benchmark_baseline_candidate.json",
+            tampered,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_jvm_benchmark_candidate(
+                tampered_path, repo_root=self.root
+            )
+        self.assertIn("benchmarksSha256", str(ctx.exception))
+
+    def test_jvm_scope_rejects_missing_static_benchmark_metric(self) -> None:
+        suite_path = self.root / "core/src/benchmarkTest/kotlin/app/linkpoint/core/SampleJvmBenchmarkTest.kt"
+        suite_path.parent.mkdir(parents=True, exist_ok=True)
+        suite_path.write_text(
+            'package app.linkpoint.core\n'
+            'class SampleJvmBenchmarkTest {\n'
+            '    fun run() {\n'
+            '        BenchmarkReporter.recordNanos(suite = "SampleJvmBenchmarkTest", metric = "sample_op", samplesNanos = longArrayOf())\n'
+            '        BenchmarkReporter.recordNanos(suite = "SampleJvmBenchmarkTest", metric = "missing_op", samplesNanos = longArrayOf())\n'
+            '    }\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        candidate = _build_valid_jvm_benchmark_candidate()
+        path = self._write_candidate("jvm-incomplete", "benchmark_baseline_candidate.json", candidate)
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_jvm_benchmark_candidate(
+                path, repo_root=self.root
+            )
+        self.assertIn("SampleJvmBenchmarkTest::missing_op", str(ctx.exception))
+
+    def test_jvm_scope_dry_run_validates_without_modifying_repo(self) -> None:
+        self._populate_all_valid_candidates()
+        original_jvm = (self.root / "tools/ci/benchmark_baseline.json").read_text(encoding="utf-8")
+        original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+
+        rc = promote_device_baselines.main(
+            [
+                "--repo-root",
+                str(self.root),
+                "--scope",
+                "jvm",
+                "--artifacts-dir",
+                str(self.artifacts_dir),
+                "--dry-run",
+            ]
+        )
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            (self.root / "tools/ci/benchmark_baseline.json").read_text(encoding="utf-8"),
+            original_jvm,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
+            original_guardrails,
+        )
+
     def test_all_scope_promotes_every_artifact_and_flips_all_ratchets(self) -> None:
         self._populate_all_valid_candidates()
         original_reusable = (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
@@ -809,12 +974,13 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             artifacts_dir=self.artifacts_dir,
         )
 
-        self.assertEqual(len(validated), 10)
-        self.assertEqual(len(ratchets), 11)
+        self.assertEqual(len(validated), 11)
+        self.assertEqual(len(ratchets), 12)
         self.assertTrue((self.root / "app/src/main/startup-prof.txt").is_file())
         self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
         self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())
         guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"', guardrails)
         self.assertIn('OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"', guardrails)
         self.assertIn('OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-1}"', guardrails)
         ratchet_config = json.loads(

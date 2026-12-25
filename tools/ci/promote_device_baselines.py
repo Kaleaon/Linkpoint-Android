@@ -37,6 +37,7 @@ from strict_json import load_json_strict
 import verify_thermal_stability_report
 
 VALID_SCOPES: tuple[str, ...] = (
+    "jvm",
     "emulator-macrobenchmark",
     "emulator",
     "profile",
@@ -47,6 +48,7 @@ VALID_SCOPES: tuple[str, ...] = (
 )
 
 SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
+    "jvm": ("jvm_benchmark",),
     "emulator-macrobenchmark": ("macrobenchmark",),
     "emulator": ("macrobenchmark", "pss_soak", "thermal_stability"),
     "profile": ("baseline_profile", "startup_profile"),
@@ -64,6 +66,7 @@ SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
     ),
     "opensim": ("opensim_live_latency", "opensim_workload"),
     "all": (
+        "jvm_benchmark",
         "macrobenchmark",
         "pss_soak",
         "thermal_stability",
@@ -78,6 +81,7 @@ SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
 }
 
 DEFAULT_CANDIDATE_FILENAMES: dict[str, str] = {
+    "jvm_benchmark": "benchmark_baseline_candidate.json",
     "macrobenchmark": "macrobenchmark_baseline_candidate.json",
     "pss_soak": "pss_soak_baseline_candidate.json",
     "thermal_stability": "thermal_stability_baseline_candidate.json",
@@ -91,6 +95,7 @@ DEFAULT_CANDIDATE_FILENAMES: dict[str, str] = {
 }
 
 TARGET_REL_PATHS: dict[str, str] = {
+    "jvm_benchmark": "tools/ci/benchmark_baseline.json",
     "macrobenchmark": "tools/ci/macrobenchmark_baseline.json",
     "pss_soak": "tools/ci/pss_soak_baseline.json",
     "thermal_stability": "tools/ci/thermal_stability_baseline.json",
@@ -104,6 +109,7 @@ TARGET_REL_PATHS: dict[str, str] = {
 }
 
 REFRESH_WORKFLOW_REL_PATHS: dict[str, str] = {
+    "jvm_benchmark": ".github/workflows/benchmark-baseline-refresh.yml",
     "macrobenchmark": ".github/workflows/macrobenchmark-baseline-refresh.yml",
     "pss_soak": ".github/workflows/pss-soak-baseline-refresh.yml",
     "thermal_stability": ".github/workflows/thermal-stability-baseline-refresh.yml",
@@ -180,6 +186,58 @@ def _resolve_candidate_path(
 
 def _format_json_document(data: dict[str, Any]) -> str:
     return json.dumps(data, indent=2) + "\n"
+
+
+def validate_jvm_benchmark_candidate(
+    candidate_path: Path,
+    *,
+    repo_root: Path,
+) -> ValidatedArtifact:
+    try:
+        data = load_json_strict(str(candidate_path))
+        validated = report_benchmarks.validate_baseline_document(
+            data,
+            source=str(candidate_path),
+            require_commit=True,
+            require_run_provenance=True,
+            require_max_spread=True,
+        )
+        workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["jvm_benchmark"]
+        if workflow_path.is_file():
+            report_benchmarks.validate_baseline_workflow_alignment(
+                validated,
+                str(workflow_path),
+                baseline_source=str(candidate_path),
+            )
+        suite_errors = report_benchmarks.validate_benchmark_suite_completeness(
+            str(repo_root),
+            baseline_doc=validated,
+            require_static_metrics=True,
+        )
+        if suite_errors:
+            details = "; ".join(f"{e['file']}: {e['message']}" for e in suite_errors)
+            raise ValueError(f"Benchmark suite completeness check failed: {details}")
+    except (OSError, ValueError) as exc:
+        raise PromotionValidationError(
+            f"JVM benchmark candidate failed validation: {exc}"
+        ) from exc
+
+    commit = validated["commit"]
+    benchmarks = validated["benchmarks"]
+    digest = str(commit["benchmarksSha256"])
+    return ValidatedArtifact(
+        artifact_key="jvm_benchmark",
+        source_path=candidate_path,
+        target_rel_path=TARGET_REL_PATHS["jvm_benchmark"],
+        rendered_text=_format_json_document(validated),
+        workflow=str(commit["workflow"]),
+        run_id=str(commit["runId"]),
+        commit_sha=str(commit["sha"]),
+        detail=(
+            f"{len(benchmarks)} benchmark(s), "
+            f"benchmarksSha256={digest[:12]}..."
+        ),
+    )
 
 
 def validate_macrobenchmark_candidate(
@@ -503,6 +561,14 @@ def apply_ci_ratchets(
     guardrails_path = repo_root / "tools" / "ci" / "check_repo_guardrails.sh"
     ratchet_config_path = repo_root / "tools" / "ci" / "device_baseline_ratchet.json"
 
+    if "jvm_benchmark" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^JVM_BENCHMARK_STRICT="\$\{JVM_BENCHMARK_STRICT:-0\}"$',
+            'JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1")
+
     if "macrobenchmark" in promoted_keys:
         if _replace_ratchet_token(
             guardrails_path,
@@ -645,7 +711,11 @@ def promote_baselines(
         candidate_path = _resolve_candidate_path(
             key, explicit.get(key), artifacts_dir
         )
-        if key in ("macrobenchmark", "physical_macrobenchmark"):
+        if key == "jvm_benchmark":
+            validated.append(
+                validate_jvm_benchmark_candidate(candidate_path, repo_root=repo_root)
+            )
+        elif key in ("macrobenchmark", "physical_macrobenchmark"):
             validated.append(
                 validate_macrobenchmark_candidate(
                     candidate_path, repo_root=repo_root, artifact_key=key
@@ -748,6 +818,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Directory containing downloaded refresh workflow candidate artifacts.",
     )
     parser.add_argument(
+        "--jvm-benchmark-candidate",
+        default=None,
+        help="Explicit path to benchmark_baseline_candidate.json.",
+    )
+    parser.add_argument(
         "--macrobenchmark-candidate",
         default=None,
         help="Explicit path to macrobenchmark_baseline_candidate.json.",
@@ -819,6 +894,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     explicit: dict[str, Path] = {}
     flag_map = (
+        ("jvm_benchmark", args.jvm_benchmark_candidate),
         ("macrobenchmark", args.macrobenchmark_candidate),
         ("pss_soak", args.pss_soak_candidate),
         ("thermal_stability", args.thermal_stability_candidate),

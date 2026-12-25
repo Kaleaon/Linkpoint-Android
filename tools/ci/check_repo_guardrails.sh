@@ -703,15 +703,10 @@ PY
 ./tools/ci/check_test_fork_and_robolectric_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
 ./tools/ci/check_xml_localization_guardrails.py --repo-root "$REPO_ROOT"
-python3 ./tools/ci/report_benchmarks.py \
-  --validate-baseline tools/ci/benchmark_baseline.json \
-  --require-commit \
-  --require-max-spread \
-  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
-  --check-suites-root "$REPO_ROOT"
 # One-way CI ratchets flipped from 0 -> 1 automatically by tools/ci/promote_device_baselines.py
 # on the first calibrated promotion PR for each scope (also auto-enforced whenever a committed
 # baseline carries CI run provenance or renderer* trace metrics).
+JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-0}"
 EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"
 PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"
 PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"
@@ -730,6 +725,14 @@ import sys
 path, kind = sys.argv[1], sys.argv[2]
 with open(path, encoding="utf-8") as fh:
     data = json.load(fh)
+
+if kind == "jvm":
+    commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+    has_provenance = any(
+        bool(str(commit.get(k) or "").strip())
+        for k in ("workflow", "runId")
+    )
+    sys.exit(0 if has_provenance else 1)
 
 if kind == "macrobenchmark":
     commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
@@ -762,6 +765,19 @@ has_provenance = any(
 sys.exit(0 if has_provenance else 1)
 PY
 }
+
+JVM_BENCHMARK_ARGS=()
+if [ "$JVM_BENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/benchmark_baseline.json jvm; then
+    JVM_BENCHMARK_ARGS+=(--require-run-provenance)
+fi
+python3 ./tools/ci/report_benchmarks.py \
+  --validate-baseline tools/ci/benchmark_baseline.json \
+  --require-commit \
+  --require-max-spread \
+  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
+  --check-suites-root "$REPO_ROOT" \
+  --require-static-benchmark-metrics \
+  "${JVM_BENCHMARK_ARGS[@]}"
 
 OPENSIM_WORKLOAD_ARGS=()
 if [ "$OPENSIM_WORKLOAD_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_workload_baseline.json commit_provenance; then
@@ -2304,6 +2320,7 @@ else
 end
 
 required_ci_tasks = %w[
+  :build-logic:test
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
@@ -2495,6 +2512,7 @@ end
 
 required_common_verification_tasks = %w[
   :build-logic:compileKotlin
+  :build-logic:compileTestKotlin
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
   resolveVerificationDependencies
@@ -3305,6 +3323,65 @@ config_cache_saves_by_key.each do |cache_key, entries|
   errors << "gradle configuration-cache: duplicate static save key #{cache_key.inspect} shared across unallowlisted distinct jobs (#{locs})"
 end
 
+# 8c. Enforce persist-credentials: false on every actions/checkout step across workflows and composite actions,
+#     except the strict 4-entry allowlist of git-pushing checkout steps.
+allowed_persisted_checkout_steps = [
+  [".github/workflows/branch-hygiene.yml", "prune-branches", "Check out repository"],
+  [".github/workflows/promote-device-baselines.yml", "open-promotion-pr", "Check out main"],
+  [".github/workflows/refresh-verification-metadata.yml", "commit-and-comment", "Check out PR commit"],
+  [".github/workflows/sync-branches.yml", "sync-branches", "Check out repository"],
+]
+matched_persisted_checkout_steps = Hash.new(0)
+(workflow_paths + action_paths).each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash)
+
+  step_groups = []
+  if doc["jobs"].is_a?(Hash)
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      step_groups << [job_id.to_s, "job #{job_id}", job["steps"]]
+    end
+  end
+  if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
+    step_groups << ["composite", "composite", doc["runs"]["steps"]]
+  end
+
+  step_groups.each do |group_key, group_label, steps|
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      next unless uses == "actions/checkout" || uses.start_with?("actions/checkout@")
+
+      step_name = step["name"].to_s.strip
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (#{group_label}, #{step_label.inspect})"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      persist = with_cfg["persist-credentials"]
+      has_persist_false = (persist == false || persist.to_s.strip.downcase == "false")
+
+      allowlist_key = [rel_path, group_key, step_name]
+      if allowed_persisted_checkout_steps.include?(allowlist_key)
+        matched_persisted_checkout_steps[allowlist_key] += 1
+        if has_persist_false
+          errors << "#{loc}: allowlisted actions/checkout step sets persist-credentials: false; remove stale entry #{allowlist_key.inspect} from allowed_persisted_checkout_steps"
+        end
+      elsif !has_persist_false
+        errors << "#{loc}: actions/checkout must set persist-credentials: false (got #{persist.inspect})"
+      end
+    end
+  end
+end
+
+allowed_persisted_checkout_steps.each do |entry|
+  if matched_persisted_checkout_steps[entry] == 0
+    errors << "actions/checkout persist-credentials allowlist: stale allowlist entry #{entry.inspect} does not match any actions/checkout step"
+  end
+end
+
 # 9. Validate checkReleaseBuilds parity in AGENTS.md, app-build task parity in docs/AUTO-PUBLISH.md,
 #    and omit dead lint-results uploads from non-lint build jobs when checkReleaseBuilds is false.
 app_gradle_path = File.join(repo_root, "app", "build.gradle.kts")
@@ -3876,6 +3953,15 @@ else
   unless check_runs.include?("exit 1")
     errors << "publish.yml (job check-changes): must fail loud (exit 1) when unreleased non-docs changes are blocked"
   end
+  unless check_runs.include?("actions/workflows/ci.yml/runs?branch=main&status=success&per_page=100")
+    errors << "publish.yml (job check-changes): must query ci.yml runs with branch=main&status=success&per_page=100 so cancelled runs do not hide green runs"
+  end
+  if check_runs.include?("/commits?sha=")
+    errors << "publish.yml (job check-changes): must not rely on unpaginated /commits?sha= history scan; validate ancestry via /compare/ instead"
+  end
+  unless check_runs.include?("/compare/${candidate_sha}...${HEAD_SHA}")
+    errors << "publish.yml (job check-changes): must validate candidate ancestry against HEAD_SHA via /compare/${candidate_sha}...${HEAD_SHA}"
+  end
 end
 
 verify_full_job = publish_jobs["verify-full"]
@@ -3888,6 +3974,11 @@ else
   vf_if = verify_full_job["if"].to_s
   unless vf_if.include?("needs.check-changes.outputs.verification_mode == 'reusable-verify'")
     errors << "publish.yml (job verify-full): must gate on needs.check-changes.outputs.verification_mode == 'reusable-verify' (got #{verify_full_job["if"].inspect})"
+  end
+  vf_with = verify_full_job["with"].is_a?(Hash) ? verify_full_job["with"] : {}
+  expected_non_blocking = "${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}"
+  unless vf_with["instrumentation_non_blocking"].to_s.strip == expected_non_blocking
+    errors << "publish.yml (job verify-full): instrumentation_non_blocking must be #{expected_non_blocking.inspect} so schedule events require full blocking verification (got #{vf_with["instrumentation_non_blocking"].inspect})"
   end
 end
 
@@ -3914,6 +4005,9 @@ if verify_job.is_a?(Hash)
   verify_runs = verify_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
   unless verify_runs.include?("verify / Verify Gate")
     errors << "publish.yml (job verify): must validate required \"verify / Verify Gate\" job status for promoted ci.yml runs"
+  end
+  unless verify_runs.include?('!= "workflow_dispatch" ] && [ "${EVENT_NAME:-}" != "schedule"')
+    errors << "publish.yml (job verify): must allow verification_mode=reusable-verify for both workflow_dispatch and schedule events"
   end
 end
 

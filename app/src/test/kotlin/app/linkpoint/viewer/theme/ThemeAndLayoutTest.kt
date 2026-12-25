@@ -2251,6 +2251,12 @@ class ThemeAndLayoutTest {
                     assertEquals(0.dp, swissDa.cameraHud.panelRadius)
                     assertEquals(0.dp, swissDa.cameraHud.buttonRadius)
                     assertEquals(0.dp, swissDa.sweep.titleCapRadius)
+                    assertFalse("SWISS layout must disable windowChrome shadow", swissDa.windowChrome.shadow.enabled)
+                    assertEquals(DesktopShadowSpec.NONE, swissDa.windowChrome.shadow)
+                    assertFalse("SWISS layout must disable menuBar dropdownShadow", swissDa.menuBar.dropdownShadow.enabled)
+                    assertEquals(DesktopShadowSpec.NONE, swissDa.menuBar.dropdownShadow)
+                    assertFalse("SWISS layout must disable cameraHud shadow", swissDa.cameraHud.shadow.enabled)
+                    assertEquals(DesktopShadowSpec.NONE, swissDa.cameraHud.shadow)
                     assertFalse("SWISS layout must disable LCARS sweep elbow bar", swissDa.sweep.showElbowBar)
                 }
 
@@ -2972,6 +2978,38 @@ class ThemeAndLayoutTest {
         assertTrue(
             "Non-sharp-bevel desktop dropdown must retain non-zero shadow elevation when dropdownShadow is enabled",
             roundedChrome.dropdownShadowElevation > 0.dp,
+        )
+
+        val flatOverlayChrome = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = win95Adaptation,
+            isSharpBevel = false,
+            flatOverlayChrome = true,
+        )
+        assertEquals(
+            "Flat overlay desktop dropdown must suppress dropdownShadow to DesktopShadowSpec.NONE",
+            DesktopShadowSpec.NONE,
+            flatOverlayChrome.dropdownShadow,
+        )
+        assertEquals(
+            "Flat overlay desktop dropdown must suppress shadow elevation to 0.dp",
+            0.dp,
+            flatOverlayChrome.dropdownShadowElevation,
+        )
+
+        val swissMenuChrome = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = LayoutPacks.SWISS.desktopAdaptation,
+            isSharpBevel = false,
+            flatOverlayChrome = resolveLook(LayoutPacks.SWISS).flatOverlayChrome,
+        )
+        assertEquals(
+            "Swiss Grid desktop dropdown must resolve DesktopShadowSpec.NONE",
+            DesktopShadowSpec.NONE,
+            swissMenuChrome.dropdownShadow,
+        )
+        assertEquals(
+            "Swiss Grid desktop dropdown must resolve 0.dp shadow elevation",
+            0.dp,
+            swissMenuChrome.dropdownShadowElevation,
         )
     }
 
