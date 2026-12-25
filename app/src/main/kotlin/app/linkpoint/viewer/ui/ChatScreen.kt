@@ -1220,8 +1220,8 @@ private fun LocalChatComposerSection(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val activeChannel = resolveActiveChatChannel(text)
-    val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
-    val activeInputDescription = resolveWorldChatInputDescription(text, range)
+    val activeChannelLabel = resolveWorldChatChannelLabel(text, range, context)
+    val activeInputDescription = resolveWorldChatInputDescription(text, range, context)
     Composer(
         host = host,
         text = text,
@@ -1284,14 +1284,28 @@ private fun LocalChatComposerSection(
                 ),
             )
         },
-        previewBanner = if (replyTranslateEnabled) {
+        previewBanner = if (replyTranslateEnabled || activeChannel != 0) {
             {
-                OutgoingTranslationPreviewStrip(
-                    replyLanguageCode = replyLanguageCode,
-                    previewState = outgoingPreview,
-                    onPickLanguage = { showReplyLanguagePicker = true },
-                    onClose = { replyTranslateEnabled = false },
-                )
+                // An explicit nonzero destination must remain visible even when the
+                // leading controls collapse into the overflow menu.
+                if (activeChannel != 0) {
+                    Text(
+                        text = activeChannelLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                        modifier = Modifier
+                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing)
+                            .testTag("local_chat_channel_label"),
+                    )
+                }
+                if (replyTranslateEnabled) {
+                    OutgoingTranslationPreviewStrip(
+                        replyLanguageCode = replyLanguageCode,
+                        previewState = outgoingPreview,
+                        onPickLanguage = { showReplyLanguagePicker = true },
+                        onClose = { replyTranslateEnabled = false },
+                    )
+                }
             }
         } else {
             null
@@ -1330,8 +1344,8 @@ private fun LocalChatComposerSection(
             val nextRangeLabel = stringResource(nextRange.shortLabelRes)
             val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, rangeLabel, nextRangeLabel)
             val isNonZeroChannel = activeChannel != 0
-            val channelBg = if (isNonZeroChannel) cs.primaryContainer else cs.surfaceContainerHighest
-            val channelFg = if (isNonZeroChannel) cs.onPrimaryContainer else cs.onSurfaceVariant
+            val channelBg = cs.surfaceContainerHighest
+            val channelFg = cs.onSurfaceVariant
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -1375,24 +1389,26 @@ private fun LocalChatComposerSection(
                         )
                     }
                 }
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    containerColor = channelBg,
-                    contentColor = channelFg,
-                    useDefaultBorder = false,
-                    modifier = Modifier
-                        .widthIn(max = 60.dp)
-                        .semantics(mergeDescendants = true) {}
-                        .testTag("local_chat_channel_label"),
-                ) {
-                    Text(
-                        text = activeChannelLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isNonZeroChannel) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                    )
+                if (!isNonZeroChannel) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = channelBg,
+                        contentColor = channelFg,
+                        useDefaultBorder = false,
+                        modifier = Modifier
+                            .widthIn(max = 60.dp)
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("local_chat_channel_label"),
+                    ) {
+                        Text(
+                            text = activeChannelLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
         },

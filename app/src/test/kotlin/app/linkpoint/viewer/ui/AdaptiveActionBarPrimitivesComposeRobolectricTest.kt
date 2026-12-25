@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -46,6 +47,7 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -339,6 +341,14 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("chat_composer_send")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
+        composeRule.runOnIdle { host.chatDrafts.setDraft(ChatDraftKey.Local, "/42 test") }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("local_chat_channel_label")
+            .assertIsDisplayed()
+            .assertTextEquals(app.getString(R.string.world_chat_channel_label, 42))
+        val _ = composeRule.onNodeWithTag("chat_composer_input").assertWidthIsAtLeast(160.dp)
+        composeRule.runOnIdle { host.chatDrafts.setDraft(ChatDraftKey.Local, "") }
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("chat_composer_more_button")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
