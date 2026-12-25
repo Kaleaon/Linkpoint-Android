@@ -542,8 +542,9 @@ internal fun FloaterWindowFrame(
         val resizeInteractionSource = remember(panelId) { MutableInteractionSource() }
         val isTitlebarHovered by titlebarInteractionSource.collectIsHoveredAsState()
         val isResizeHovered by resizeInteractionSource.collectIsHoveredAsState()
+        // Resting shadow is rendered by desktopShadow; only add Surface shadowElevation lift while dragging.
         val effectiveElevation = resolveFloaterEffectiveElevation(
-            baseElevation = chrome.elevation,
+            baseElevation = 0.dp,
             isDragging = isDraggingWindow,
             dragElevationDelta = stateTokens.dragElevationDelta,
         )

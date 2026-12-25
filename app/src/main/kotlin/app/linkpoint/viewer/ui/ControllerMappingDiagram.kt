@@ -732,7 +732,7 @@ private fun ShoulderButtonHotspot(
     val borderColor = when {
         pressed -> cs.primary
         selected -> cs.secondary
-        isBound -> cs.primary.copy(alpha = 0.45f)
+        isBound -> cs.primary
         else -> cs.outlineVariant
     }
 
@@ -1010,7 +1010,7 @@ private fun PadNodeButton(
     val borderColor = when {
         pressed -> cs.primary
         selected -> cs.secondary
-        isBound -> cs.primary.copy(alpha = 0.5f)
+        isBound -> cs.primary
         else -> cs.outlineVariant
     }
 

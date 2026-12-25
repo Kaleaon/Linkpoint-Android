@@ -4663,6 +4663,106 @@ class UiSemanticTokenGuardrailTest {
         )
     }
 
+    private val lowAlphaSemanticBorderTokenRegex = Regex(
+        """\b(primary|secondary|tertiary|error|ok|warn|controlBorder)\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?(0(?:\.[0-9]+)?)f?\b""",
+    )
+    private val semanticBorderContextRegex = Regex(
+        """\b(?:borderColor|border|badgeBorder|pillBorder|avatarBorder|statusBorder|headerBorder|cardBorder|modeBorderColor|borderStroke|themedBorder)\b|\.border\s*\(""",
+    )
+    private val decorativeDividerContextRegex = Regex(
+        """\b(?:ThemedHorizontalDivider|HorizontalDivider|VerticalDivider)\s*\(""",
+    )
+    private val nonBorderSemanticLineRegex = Regex(
+        """\.background\s*\(|\b(?:containerColor|backgroundColor|contentColor|badgeBackground|trackColor|indicatorColor|disabledStroke|buttonOutlinedDisabledBorderColor|ThemedHorizontalDivider|HorizontalDivider|VerticalDivider)\b|\bval\s+(?:contour|gridLineColor|hatchColor|unlitColor|selectionFill|fingerRingFillColor|fingerRingStrokeColor|crosshairColor|reticleFillColor)\s*=|\b(?:drawLine|drawCircle|drawRect|drawArc|drawPath|RadarCrosshairStyle)\b|^\s*!(?:enabled|runEnabled)\s*->|\bif\s*\(\s*(?:enabled|itemEval\.isEligible)\s*\)|//\s*guardrail-allow-(?:disabled|contrast-clamped)-border:\s*\S+""",
+    )
+    private val borderBlockStartRegex = Regex(
+        """\b(?:borderColor|border|badgeBorder|pillBorder|avatarBorder|statusBorder|headerBorder|cardBorder|modeBorderColor)\s*=|\bborderStroke\s*\(|\bthemedBorder\s*\(|\.border\s*\(""",
+    )
+    private val disabledEnforceContrastRegex = Regex(
+        """\benforceContrast\s*=\s*(?:false|enabled|inScene)\b""",
+    )
+
+    private fun findLowAlphaSemanticBorderViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val match = lowAlphaSemanticBorderTokenRegex.find(line) ?: return@forEachIndexed
+            val alpha = match.groupValues[2].toFloatOrNull() ?: return@forEachIndexed
+            if (alpha >= 1.0f) return@forEachIndexed
+            if (nonBorderSemanticLineRegex.find(line) != null) return@forEachIndexed
+            val dividerLookbackStart = (idx - 3).coerceAtLeast(0)
+            if ((dividerLookbackStart..idx).any { decorativeDividerContextRegex.find(lines[it]) != null }) {
+                return@forEachIndexed
+            }
+            val hasBorderOnLine = semanticBorderContextRegex.find(line) != null
+            val lookbackStart = (idx - 10).coerceAtLeast(0)
+            val lookbackHasBorder = (lookbackStart..idx).any { borderBlockStartRegex.find(lines[it]) != null }
+            if (!hasBorderOnLine && !lookbackHasBorder) return@forEachIndexed
+            val lookaheadEnd = (idx + 3).coerceAtMost(lines.lastIndex)
+            val hasDisabledEnforceContrast = (lookbackStart..lookaheadEnd).any {
+                disabledEnforceContrastRegex.find(lines[it]) != null
+            }
+            if (hasDisabledEnforceContrast && Regex("""\belse\b""").find(line) != null) {
+                return@forEachIndexed
+            }
+            violations += "$relPath:${idx + 1}: $trimmed"
+        }
+        return violations
+    }
+
+    @Test
+    fun interactiveBordersDoNotUseLowAlphaSemanticTokens() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findLowAlphaSemanticBorderViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found low-alpha semantic border token(s) (.copy(alpha < 1f) on primary, secondary, tertiary, error, ok, warn, controlBorder) under viewer/ui/. " +
+                "Use opaque semantic tokens or container-clamped ResolvedLook border helpers " +
+                "(or an explicit disabled branch with enforceContrast = false/enabled):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lowAlphaSemanticBorderGuardrailRejectsAllSevenTokensAndAllowsExemptions() {
+        val sampleLines = listOf(
+            "ThemedSurface(borderColor = cs.primary.copy(alpha = 0.5f)) {}",
+            "ThemedSurface(borderColor = cs.secondary.copy(alpha = 0.45f)) {}",
+            "ThemedSurface(borderColor = cs.tertiary.copy(alpha = 0.4f)) {}",
+            "ThemedSurface(borderColor = cs.error.copy(alpha = 0.6f)) {}",
+            "ThemedSurface(borderColor = lp.ok.copy(alpha = 0.7f)) {}",
+            "ThemedSurface(borderColor = lp.warn.copy(alpha = 0.7f)) {}",
+            "Box(modifier = Modifier.border(1.dp, resolved.controlBorder.copy(alpha = 0.65f), CircleShape))",
+            "ThemedSurface(borderColor = cs.primary) {}",
+            "Box(modifier = Modifier.background(cs.primary.copy(alpha = 0.2f)))",
+            "val selectionFill = cs.primary.copy(alpha = 0.35f)",
+            "drawLine(cs.tertiary.copy(alpha = 0.65f), a, b, strokeWidth = 2f)",
+            "borderColor = if (enabled) cs.primary else cs.primary.copy(alpha = 0.38f)",
+            "stateTokens?.buttonOutlinedDisabledBorderColor ?: primary.copy(alpha = 0.38f)",
+        )
+        val violations = findLowAlphaSemanticBorderViolations("Sample.kt", sampleLines)
+        assertEquals(
+            "Expected all 7 low-alpha semantic border lines (1..7) to be flagged and exemptions (8..13) allowed, got: $violations",
+            listOf(
+                "Sample.kt:1: ThemedSurface(borderColor = cs.primary.copy(alpha = 0.5f)) {}",
+                "Sample.kt:2: ThemedSurface(borderColor = cs.secondary.copy(alpha = 0.45f)) {}",
+                "Sample.kt:3: ThemedSurface(borderColor = cs.tertiary.copy(alpha = 0.4f)) {}",
+                "Sample.kt:4: ThemedSurface(borderColor = cs.error.copy(alpha = 0.6f)) {}",
+                "Sample.kt:5: ThemedSurface(borderColor = lp.ok.copy(alpha = 0.7f)) {}",
+                "Sample.kt:6: ThemedSurface(borderColor = lp.warn.copy(alpha = 0.7f)) {}",
+                "Sample.kt:7: Box(modifier = Modifier.border(1.dp, resolved.controlBorder.copy(alpha = 0.65f), CircleShape))",
+            ),
+            violations,
+        )
+    }
+
     @Test
     fun lowAlphaOutlineVariantBorderGuardrailRejectsInteractiveBordersAndAllowsExemptions() {
         val sampleLines = listOf(

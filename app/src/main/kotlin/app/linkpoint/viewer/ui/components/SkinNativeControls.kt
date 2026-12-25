@@ -876,7 +876,14 @@ private fun SkinSwitchIndicatorContent(
                                 ),
                             ),
                         )
-                        .border(1.dp, resolved.controlBorder.copy(alpha = 0.7f), resolved.controlThumbShape)
+                        .border(
+                            1.dp,
+                            resolveSkeuomorphSwitchThumbBorderColor(
+                                look = resolved,
+                                containerColor = cs.surfaceContainerHigh,
+                            ),
+                            resolved.controlThumbShape,
+                        )
                         .testTag("skin_switch_skeuomorph_thumb"),
                 )
             }
@@ -2329,7 +2336,11 @@ private fun SkinRadioIndicatorContent(
                     .circularSunkenBevel(thickness = 1.5.dp)
                     .border(
                         1.dp,
-                        if (selected) resolved.controlTrackOn else resolved.controlBorder.copy(alpha = 0.65f),
+                        resolveSkeuomorphRadioRingBorderColor(
+                            look = resolved,
+                            selected = selected,
+                            containerColor = cs.surfaceContainerLowest,
+                        ),
                         CircleShape,
                     )
                     .testTag("skin_radio_skeuomorph"),
@@ -3548,3 +3559,22 @@ internal fun SkinRetroCircularProgressIndicator(
         }
     }
 }
+
+internal fun resolveSkeuomorphSwitchThumbBorderColor(
+    look: ResolvedLook,
+    containerColor: Color,
+): Color = look.resolveInteractiveBorderColor(
+    color = look.controlBorder,
+    containerColor = containerColor,
+    clampOpaque = true,
+)
+
+internal fun resolveSkeuomorphRadioRingBorderColor(
+    look: ResolvedLook,
+    selected: Boolean,
+    containerColor: Color,
+): Color = look.resolveInteractiveBorderColor(
+    color = if (selected) look.controlTrackOn else look.controlBorder,
+    containerColor = containerColor,
+    clampOpaque = true,
+)
