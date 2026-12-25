@@ -1,7 +1,8 @@
 name: Set up ccache
 description: >-
-  Resolves and caches a SHA-256-verified static Linux x86_64 ccache binary via
-  tools/ci/ccache.sha256 and tools/ci/install_ccache.sh (falling back to
+  Caches only the pinned static Linux x86_64 ccache archive, verifies its
+  SHA-256 and freshly extracts the executable via tools/ci/ccache.sha256
+  and tools/ci/install_ccache.sh (falling back to
   apt-get only on static install failure), verifies `ccache --version`,
   prepends it to GITHUB_PATH, prepares ~/.cache/ccache, exports path-portable
   ccache environment variables (CCACHE_DIR, CCACHE_MAXSIZE, CCACHE_COMPRESS,
@@ -37,11 +38,11 @@ runs:
       shell: bash
       run: ./tools/ci/install_ccache.sh --resolve
 
-    - name: Cache static ccache binary
+    - name: Cache official static ccache archive
       id: cache-ccache-bin
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ steps.ccache-bin.outputs.dir }}
+        path: ${{ steps.ccache-bin.outputs.archive_path }}
         key: ${{ steps.ccache-bin.outputs.cache_key }}
 
     - name: Install ccache and export portable environment
@@ -49,31 +50,23 @@ runs:
       shell: bash
       env:
         INPUT_BASE_DIR: ${{ inputs.base_dir }}
-        CCACHE_BIN_CACHE_HIT: ${{ steps.cache-ccache-bin.outputs.cache-hit }}
         CCACHE_STATIC_VERSION: ${{ steps.ccache-bin.outputs.version }}
         CCACHE_INSTALL_DIR: ${{ steps.ccache-bin.outputs.dir }}
         CCACHE_STATIC_BIN: ${{ steps.ccache-bin.outputs.bin }}
       run: |
         set -euo pipefail
-        STAMP_FILE="${CCACHE_INSTALL_DIR}/.ccache-version"
         CCACHE_BIN=""
-
-        if [ "${CCACHE_BIN_CACHE_HIT}" = "true" ] \
-          && [ -x "${CCACHE_STATIC_BIN}" ] \
-          && [ -f "${STAMP_FILE}" ] \
-          && [ "$(tr -d '[:space:]' < "${STAMP_FILE}")" = "${CCACHE_STATIC_VERSION}" ] \
-          && "${CCACHE_STATIC_BIN}" --version >/dev/null 2>&1; then
+        # The installer validates the pinned archive before extraction on every
+        # invocation, even on an exact cache hit. Never execute a restored binary.
+        if ./tools/ci/install_ccache.sh --static; then
           CCACHE_BIN="${CCACHE_STATIC_BIN}"
-          echo "[setup-ccache] Using cached static ccache v${CCACHE_STATIC_VERSION} at ${CCACHE_BIN}."
         else
-          if ./tools/ci/install_ccache.sh --static \
-            && [ -x "${CCACHE_STATIC_BIN}" ] \
-            && "${CCACHE_STATIC_BIN}" --version >/dev/null 2>&1; then
-            CCACHE_BIN="${CCACHE_STATIC_BIN}"
-          else
-            echo "[setup-ccache] WARNING: static ccache setup failed; falling back to tools/ci/install_ccache.sh." >&2
-            ./tools/ci/install_ccache.sh
-            CCACHE_BIN="$(command -v ccache)"
+          echo "[setup-ccache] WARNING: static ccache setup failed; falling back to tools/ci/install_ccache.sh." >&2
+          ./tools/ci/install_ccache.sh
+          CCACHE_BIN="$(command -v ccache)"
+          if [ "${CCACHE_BIN}" = "${CCACHE_STATIC_BIN}" ]; then
+            echo "[setup-ccache] ERROR: Refusing an unverified static executable after installation failure." >&2
+            exit 1
           fi
         fi
 

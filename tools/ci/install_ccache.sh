@@ -7,7 +7,8 @@
 #       from tools/ci/ccache.sha256, cache key, install directory, and binary
 #       path, writing them to $GITHUB_OUTPUT when running in GitHub Actions.
 #   ./tools/ci/install_ccache.sh --static
-#       Downloads, verifies SHA-256 against tools/ci/ccache.sha256, extracts
+#       Restores or downloads the official archive, verifies SHA-256 against
+#       tools/ci/ccache.sha256 before extraction on every invocation, extracts
 #       the static ccache binary into the resolved directory, verifies
 #       `ccache --version`, and writes a `.ccache-version` stamp file.
 #   ./tools/ci/install_ccache.sh
@@ -99,7 +100,9 @@ EOF
     CCACHE_DIR_INSTALL="${CCACHE_INSTALL_DIR:-${RUNNER_TEMP:-/tmp}/ccache-bin-${CCACHE_STATIC_VERSION}}"
     CCACHE_BIN="${CCACHE_DIR_INSTALL}/bin/ccache"
     STAMP_FILE="${CCACHE_DIR_INSTALL}/.ccache-version"
-    CACHE_KEY="ccache-bin-linux-x86_64-${CCACHE_STATIC_VERSION}-${EXPECTED_SHA256:0:8}"
+    ARCHIVE_CACHE_DIR="${CCACHE_ARCHIVE_CACHE_DIR:-${CCACHE_DIR_INSTALL}-archive}"
+    CACHED_ARCHIVE="${ARCHIVE_CACHE_DIR}/${ARCHIVE_NAME}"
+    CACHE_KEY="ccache-bin-linux-x86_64-${CCACHE_STATIC_VERSION}-${EXPECTED_SHA256:0:8}-archive-v1"
 }
 
 if [[ "${MODE}" == "resolve" ]]; then
@@ -108,6 +111,7 @@ if [[ "${MODE}" == "resolve" ]]; then
         {
             echo "version=${CCACHE_STATIC_VERSION}"
             echo "archive=${ARCHIVE_NAME}"
+            echo "archive_path=${CACHED_ARCHIVE}"
             echo "sha256=${EXPECTED_SHA256}"
             echo "cache_key=${CACHE_KEY}"
             echo "dir=${CCACHE_DIR_INSTALL}"
@@ -116,6 +120,7 @@ if [[ "${MODE}" == "resolve" ]]; then
     fi
     echo "version=${CCACHE_STATIC_VERSION}"
     echo "archive=${ARCHIVE_NAME}"
+    echo "archive_path=${CACHED_ARCHIVE}"
     echo "sha256=${EXPECTED_SHA256}"
     echo "cache_key=${CACHE_KEY}"
     echo "dir=${CCACHE_DIR_INSTALL}"
@@ -135,13 +140,14 @@ if [[ "${MODE}" == "static" ]]; then
         fi
     fi
 
-    if [[ -x "${CCACHE_BIN}" && -f "${STAMP_FILE}" ]]; then
-        EXISTING_VERSION="$(tr -d '[:space:]' < "${STAMP_FILE}")"
-        if [[ "${EXISTING_VERSION}" == "${CCACHE_STATIC_VERSION}" ]] && "${CCACHE_BIN}" --version >/dev/null 2>&1; then
-            echo "[install_ccache] Static ccache v${CCACHE_STATIC_VERSION} already installed at ${CCACHE_BIN}."
-            exit 0
-        fi
+    # Cache entries are untrusted. Only the pinned archive may be restored; never
+    # execute an existing or restored binary, even with a matching version stamp.
+    if [[ -L "${CCACHE_DIR_INSTALL}" || -L "${ARCHIVE_CACHE_DIR}" ]]; then
+        echo "[install_ccache] ERROR: Refusing symlinked static ccache directories." >&2
+        exit 1
     fi
+    rm -rf "${CCACHE_DIR_INSTALL}/bin" "${STAMP_FILE}"
+    mkdir -p "${ARCHIVE_CACHE_DIR}"
 
     DOWNLOAD_URL="${CCACHE_DOWNLOAD_URL:-https://github.com/ccache/ccache/releases/download/v${CCACHE_STATIC_VERSION}/${ARCHIVE_NAME}}"
     WORK_TMP="$(mktemp -d)"
@@ -151,8 +157,23 @@ if [[ "${MODE}" == "static" ]]; then
     }
     trap cleanup_static_tmp EXIT
 
+    archive_verified=false
+    if [[ -f "${CACHED_ARCHIVE}" && ! -L "${CACHED_ARCHIVE}" ]]; then
+        if cp -- "${CACHED_ARCHIVE}" "${ARCHIVE_PATH}" &&
+            verify_sha256_file "${EXPECTED_SHA256}" "${ARCHIVE_PATH}"; then
+            archive_verified=true
+            echo "[install_ccache] Using checksum-verified cached official archive."
+        else
+            echo "[install_ccache] WARNING: Cached archive failed checksum; downloading official archive." >&2
+            rm -f "${ARCHIVE_PATH}"
+        fi
+    fi
+
     last_rc=0
     for ((attempt = 1; attempt <= MAX_ATTEMPTS; attempt++)); do
+        if [[ "${archive_verified}" == "true" ]]; then
+            break
+        fi
         echo "[install_ccache] Attempt ${attempt}/${MAX_ATTEMPTS}: downloading static ccache v${CCACHE_STATIC_VERSION} (${ARCHIVE_NAME})..."
         rm -f "${ARCHIVE_PATH}"
         rc=0
@@ -162,6 +183,7 @@ if [[ "${MODE}" == "static" ]]; then
         fi
         if [[ "${rc}" -eq 0 ]]; then
             last_rc=0
+            archive_verified=true
             break
         fi
         last_rc="${rc}"
@@ -174,9 +196,17 @@ if [[ "${MODE}" == "static" ]]; then
         fi
     done
 
-    if [[ "${last_rc}" -ne 0 ]]; then
+    if [[ "${archive_verified}" != "true" ]]; then
+        if [[ "${last_rc}" -eq 0 ]]; then
+            exit 1
+        fi
         exit "${last_rc}"
     fi
+
+    # Store only the verified official archive under the cache path. The binary
+    # is freshly extracted from the verified private copy every invocation.
+    rm -f -- "${CACHED_ARCHIVE}"
+    cp -- "${ARCHIVE_PATH}" "${CACHED_ARCHIVE}"
 
     EXTRACT_DIR="${WORK_TMP}/extract"
     mkdir -p "${EXTRACT_DIR}"
