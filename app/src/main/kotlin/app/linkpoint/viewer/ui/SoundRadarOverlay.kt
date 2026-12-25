@@ -1112,8 +1112,10 @@ internal fun SoundRadarOverlayContent(
         } ?: snapshot
     }
 
-    val startPad = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH
-    val endPad = maxOf(LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH, trailingDrawerClearance)
+    // Fixed outer inset (pack-invariant footprint): do not derive from the
+    // density-varying textButtonHorizontalPadding button-interior token.
+    val startPad = 8.dp + extraHudPadH
+    val endPad = maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = modifier
