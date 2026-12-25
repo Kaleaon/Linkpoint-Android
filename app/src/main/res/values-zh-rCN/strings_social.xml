@@ -1072,11 +1072,17 @@
     <string name="social_logs_clear_cd">清空聊天日志</string>
     <string name="social_logs_clear_search_cd">清除日志搜索</string>
     <string name="social_logs_export_open_failed">无法打开目标文件。</string>
+    <string name="social_logs_ic_only_summary">在预览和导出中隐藏用 (( )) 或 [[ ]] 包裹的 OOC 消息</string>
+    <string name="social_logs_ic_only_title">仅限角色内（IC）</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="other">加载更早记录（还有 %1$d 条）</item>
     </plurals>
     <string name="social_logs_no_matching_entries">没有日志条目匹配当前筛选条件。</string>
     <string name="social_logs_no_saved_transcripts">此账号暂无已保存的聊天记录。</string>
+    <string name="social_logs_range_1h">最近 1 小时</string>
+    <string name="social_logs_range_24h">最近 24 小时</string>
+    <string name="social_logs_range_3h">最近 3 小时</string>
+    <string name="social_logs_range_all">全部时间</string>
     <string name="social_logs_record_summary">按居民账号私密保存在此设备上</string>
     <string name="social_logs_record_title">记录本地聊天、即时消息和群组聊天</string>
     <string name="social_logs_save_text_cd">将日志保存为文本文件</string>

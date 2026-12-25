@@ -880,6 +880,7 @@ class Prefs(
         const val KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX = "chat_ai_optout_threads_v1_"
         const val KEY_MULTI_HUD_STATE_PREFIX = "multi_hud_state_"
         const val KEY_HUD_TAP_MACROS_PREFIX = "hud_tap_macros_"
+        const val KEY_ROLEPLAY_PERSONAS_PREFIX = "roleplay_personas_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
@@ -1257,6 +1258,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, KEY_HUD_TAP_MACROS_PREFIX, scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, KEY_ROLEPLAY_PERSONAS_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_MEDIA_FILTER_V1_PREFIX, scopes) ||
@@ -3051,6 +3053,44 @@ class Prefs(
             remove(key)
         }
     }
+
+    /**
+     * Saved roleplay character personas per avatar UUID, scoped per grid.
+     * Encoded as a versioned bounded JSON payload via [RoleplayPersonaCodec].
+     */
+    fun loadRoleplayPersonas(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ): RoleplayPersonaStoreState {
+        val scope = resolveGridScope(gridScope)
+        val key = roleplayPersonasKey(avatarId, scope)
+        return RoleplayPersonaCodec.decode(sp.getString(key, null))
+    }
+
+    fun saveRoleplayPersonas(
+        avatarId: UUID,
+        state: RoleplayPersonaStoreState,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = roleplayPersonasKey(avatarId, scope)
+        sp.edit {
+            putString(key, RoleplayPersonaCodec.encode(state))
+        }
+    }
+
+    fun clearRoleplayPersonas(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = roleplayPersonasKey(avatarId, scope)
+        sp.edit {
+            remove(key)
+        }
+    }
+
+    private fun roleplayPersonasKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_ROLEPLAY_PERSONAS_PREFIX}${resolvedGridScope}_$avatarId"
 
     private fun hudTapMacrosKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_HUD_TAP_MACROS_PREFIX}${resolvedGridScope}_$avatarId"
 

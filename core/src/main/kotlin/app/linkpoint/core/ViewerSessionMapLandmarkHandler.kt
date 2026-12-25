@@ -344,7 +344,7 @@ internal class ViewerSessionMapLandmarkHandler(
             if (groupId !in _activeGroupSessions.value || !startedGroupSessions.containsKey(groupId) || needsUpgrade) {
                 startGroupSession(groupId)
             }
-            val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking)
+            val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
             if (chunks.isEmpty()) return
             val selfFullName = login!!.fullName
             for (chunk in chunks) {
@@ -483,7 +483,7 @@ internal class ViewerSessionMapLandmarkHandler(
             if (t.isEmpty()) return
             if (conferenceSessionId !in _conferenceSessions.value) return
             recordUserActivity()
-            val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking)
+            val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
             if (chunks.isEmpty()) return
             val selfFullName = login!!.fullName
             for (chunk in chunks) {

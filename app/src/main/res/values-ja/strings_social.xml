@@ -1072,11 +1072,17 @@
     <string name="social_logs_clear_cd">チャットログを消去</string>
     <string name="social_logs_clear_search_cd">ログ検索をクリア</string>
     <string name="social_logs_export_open_failed">保存先ファイルを開けませんでした。</string>
+    <string name="social_logs_ic_only_summary">(( )) または [[ ]] で囲まれたOOC行をプレビューとエクスポートから除外</string>
+    <string name="social_logs_ic_only_title">キャラクター内（IC）のみ</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="other">過去の履歴を読み込む (残り %1$d 件)</item>
     </plurals>
     <string name="social_logs_no_matching_entries">現在のフィルターに一致するログはありません。</string>
     <string name="social_logs_no_saved_transcripts">このアカウントの保存済みチャット記録はまだありません。</string>
+    <string name="social_logs_range_1h">過去1時間</string>
+    <string name="social_logs_range_24h">過去24時間</string>
+    <string name="social_logs_range_3h">過去3時間</string>
+    <string name="social_logs_range_all">全期間</string>
     <string name="social_logs_record_summary">住人アカウントごとにこの端末へ非公開で保存されます</string>
     <string name="social_logs_record_title">ローカルチャット・IM・グループチャットを記録</string>
     <string name="social_logs_save_text_cd">ログをテキストファイルとして保存</string>

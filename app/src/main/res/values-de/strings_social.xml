@@ -1128,12 +1128,18 @@
     <string name="social_logs_clear_cd">Chat-Protokolle löschen</string>
     <string name="social_logs_clear_search_cd">Protokollsuche löschen</string>
     <string name="social_logs_export_open_failed">Zieldatei konnte nicht geöffnet werden.</string>
+    <string name="social_logs_ic_only_summary">OOC-Zeilen in (( )) oder [[ ]] in Vorschau und Export ausblenden</string>
+    <string name="social_logs_ic_only_title">Nur In-Character (IC)</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Ältere Einträge laden (%1$d weitere)</item>
         <item quantity="other">Ältere Einträge laden (%1$d weitere)</item>
     </plurals>
     <string name="social_logs_no_matching_entries">Keine Protokolleinträge entsprechen deinem aktuellen Filter.</string>
     <string name="social_logs_no_saved_transcripts">Für dieses Konto gibt es noch keine gespeicherten Chatprotokolle.</string>
+    <string name="social_logs_range_1h">Letzte 1 Std.</string>
+    <string name="social_logs_range_24h">Letzte 24 Std.</string>
+    <string name="social_logs_range_3h">Letzte 3 Std.</string>
+    <string name="social_logs_range_all">Gesamt</string>
     <string name="social_logs_record_summary">Privat auf diesem Gerät pro Bewohnerkonto gespeichert</string>
     <string name="social_logs_record_title">Lokalen Chat, IMs &amp; Gruppenchat aufzeichnen</string>
     <string name="social_logs_save_text_cd">Protokolle als Textdatei speichern</string>
