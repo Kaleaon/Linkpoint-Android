@@ -488,8 +488,6 @@
     <string name="settings_audio_voice_3d_ambient_title">3D-Umgebungsgeräusche</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Festes Stereo-Raumklangprofil ohne Kopfverfolgung</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Kopfverfolgtes Raumklang-Audio für unterstützte Kopfhörer aktiviert</string>
-    <string name="settings_audio_voice_listen_only_summary">Sprachkanäle anhören, ohne das eigene Mikrofon zu übertragen</string>
-    <string name="settings_audio_voice_listen_only_title">Nur-Hören-Modus</string>
     <string name="settings_audio_voice_master_note">Steuert Weltaudio, Musik und Parzellenmedien.</string>
     <string name="settings_audio_voice_master_volume_label">Gesamtlautstärke</string>
     <string name="settings_audio_voice_open_mixer_button">Live-Audiomixer öffnen</string>
@@ -2618,6 +2616,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Ausnahme erlauben</string>
     <string name="sound_notif_vip_dnd_status_off">Bitte nicht stören ignorieren: Aus — in Android-Kanaleinstellungen aktivieren</string>
     <string name="sound_notif_vip_dnd_status_on">Bitte nicht stören ignorieren: Aktiviert</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Bitte nicht stören ignorieren: —</string>
     <string name="sound_ui_categories_section">Klangkategorien</string>
     <string name="sound_ui_category_camera_summary">Auslösergeräusche für 2D- und 360°-Schnappschüsse</string>
     <string name="sound_ui_category_camera_title">Kamera &amp; UI</string>
