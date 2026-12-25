@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.net
 
 import android.annotation.SuppressLint
-
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http

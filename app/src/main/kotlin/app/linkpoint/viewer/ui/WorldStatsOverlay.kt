@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +24,7 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
@@ -62,6 +64,7 @@ internal fun WorldStatsAndPerformanceOverlay(
     avatarComplexityProvider: () -> AvatarComplexitySummary? = { null },
     perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxOverlayHeight: Dp = Dp.Unspecified,
+    telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
 ) {
     val perOverlayMaxHeight = if (showLagMeter && perfMonitorEnabled && maxOverlayHeight != Dp.Unspecified) {
         ((maxOverlayHeight - 6.dp) / 2f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
@@ -81,6 +84,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
             perfOverlayScale = perfOverlayScale,
             maxOverlayHeight = perOverlayMaxHeight,
+            telemetryVerbosity = telemetryVerbosity,
         )
     }
     if (!perfMonitorEnabled && !showRenderStats) return
@@ -116,52 +120,100 @@ internal fun WorldStatsAndPerformanceOverlay(
             .scaledForHudOverlay(clampedScale, minMetadataDp)
         val statsContent: @Composable () -> Unit = {
             Column(Modifier.padding(horizontal = (8f * clampedScale).dp, vertical = (5f * clampedScale).dp)) {
-                val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
-                val syncSuffix = when {
-                    stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
-                    stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
-                    else -> ""
-                }
-                Text(
-                    stringResource(
-                        R.string.world_world_objs_fps_mb,
-                        stats.engineLabel,
-                        stats.drawn,
-                        stats.objectsInRegion,
-                        cullSuffix,
-                        stats.fps,
-                        syncSuffix,
-                        stats.vramUsedMb,
-                    ),
-                    style = scaledStatsStyle,
-                )
-                val jellySuffix = if (stats.jellyDolls > 0) stringResource(R.string.world_hud_stats_jelly_dolls_suffix, stats.jellyDolls) else ""
-                val attachSuffix = if (stats.attachments > 0) stringResource(R.string.world_hud_stats_attachments_suffix, stats.attachments) else ""
-                val gpuSuffix = if (stats.gpuSkinned > 0) stringResource(R.string.world_hud_stats_gpu_skin_suffix, stats.gpuSkinned) else ""
-                val particlesLabel = pluralStringResource(R.plurals.world_hud_stats_particles, stats.particles, stats.particles)
-                val shadowSuffix = if (stats.sunShadowsActive) stringResource(R.string.world_hud_stats_shadows_suffix) else ""
-                Text(
-                    stringResource(
-                        R.string.world_world_avatars_particles,
-                        stats.avatars,
-                        attachSuffix,
-                        gpuSuffix,
-                        jellySuffix,
-                        particlesLabel,
-                        shadowSuffix,
-                    ),
-                    style = scaledStatsStyle,
-                )
-                if (stats.meshesPending > 0 || stats.texturesPending > 0) {
-                    Text(
+                if (telemetryVerbosity == TelemetryVerbosity.SIMPLE) {
+                    val fpsSummary = if (stats.fps > 0) {
+                        val healthLabel = when {
+                            stats.fps >= 30 -> stringResource(R.string.world_telemetry_health_smooth)
+                            stats.fps >= 15 -> stringResource(R.string.world_telemetry_health_moderate)
+                            else -> stringResource(R.string.world_telemetry_health_heavy)
+                        }
+                        val saverSuffix = if (stats.batterySaverActive) {
+                            stringResource(R.string.world_stats_simple_battery_saver_suffix)
+                        } else {
+                            ""
+                        }
                         stringResource(
-                            R.string.world_world_loading_meshes_textures,
-                            stats.meshesPending,
-                            stats.texturesPending,
+                            R.string.world_stats_simple_fps_summary,
+                            healthLabel,
+                            stats.fps,
+                            saverSuffix,
+                        )
+                    } else {
+                        stringResource(R.string.world_stats_simple_fps_measuring)
+                    }
+                    Text(
+                        text = fpsSummary,
+                        style = scaledStatsStyle,
+                    )
+                    val shadowSuffix = if (stats.sunShadowsActive) {
+                        stringResource(R.string.world_stats_simple_shadows_suffix)
+                    } else {
+                        ""
+                    }
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.world_stats_simple_avatars,
+                            stats.avatars,
+                            stats.avatars,
+                            shadowSuffix,
                         ),
                         style = scaledStatsStyle,
-                        color = cs.onSurfaceVariant,
                     )
+                    if (stats.meshesPending > 0 || stats.texturesPending > 0) {
+                        Text(
+                            text = stringResource(R.string.world_stats_simple_loading),
+                            style = scaledStatsStyle,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
+                    val syncSuffix = when {
+                        stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
+                        stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
+                        else -> ""
+                    }
+                    Text(
+                        stringResource(
+                            R.string.world_world_objs_fps_mb,
+                            stats.engineLabel,
+                            stats.drawn,
+                            stats.objectsInRegion,
+                            cullSuffix,
+                            stats.fps,
+                            syncSuffix,
+                            stats.vramUsedMb,
+                        ),
+                        style = scaledStatsStyle,
+                    )
+                    val jellySuffix = if (stats.jellyDolls > 0) stringResource(R.string.world_hud_stats_jelly_dolls_suffix, stats.jellyDolls) else ""
+                    val attachSuffix = if (stats.attachments > 0) stringResource(R.string.world_hud_stats_attachments_suffix, stats.attachments) else ""
+                    val gpuSuffix = if (stats.gpuSkinned > 0) stringResource(R.string.world_hud_stats_gpu_skin_suffix, stats.gpuSkinned) else ""
+                    val particlesLabel = pluralStringResource(R.plurals.world_hud_stats_particles, stats.particles, stats.particles)
+                    val shadowSuffix = if (stats.sunShadowsActive) stringResource(R.string.world_hud_stats_shadows_suffix) else ""
+                    Text(
+                        stringResource(
+                            R.string.world_world_avatars_particles,
+                            stats.avatars,
+                            attachSuffix,
+                            gpuSuffix,
+                            jellySuffix,
+                            particlesLabel,
+                            shadowSuffix,
+                        ),
+                        style = scaledStatsStyle,
+                    )
+                    if (stats.meshesPending > 0 || stats.texturesPending > 0) {
+                        Text(
+                            stringResource(
+                                R.string.world_world_loading_meshes_textures,
+                                stats.meshesPending,
+                                stats.texturesPending,
+                            ),
+                            style = scaledStatsStyle,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -170,6 +222,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             ThemedHudSurface(
                 modifier = modifier
                     .widthIn(max = maxOverlayWidth)
+                    .semantics(mergeDescendants = true) {}
                     .testTag("world_render_stats_overlay"),
                 accentColor = cs.primary,
                 showTopStrip = false,
@@ -193,6 +246,7 @@ internal fun WorldStatsAndPerformanceOverlay(
                 useDefaultBorder = false,
                 modifier = modifier
                     .widthIn(max = maxOverlayWidth)
+                    .semantics(mergeDescendants = true) {}
                     .testTag("world_render_stats_overlay"),
                 content = statsContent,
             )
@@ -254,6 +308,7 @@ private fun WorldScopedLagMeterOverlay(
     circuitPacketLossRatioProvider: () -> Float? = { null },
     perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxOverlayHeight: Dp = Dp.Unspecified,
+    telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
 ) {
     val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
     val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
@@ -269,5 +324,6 @@ private fun WorldScopedLagMeterOverlay(
         circuitPacketLossRatio = circuitPacketLossRatioProvider(),
         scale = perfOverlayScale,
         maxHeight = maxOverlayHeight,
+        telemetryVerbosity = telemetryVerbosity,
     )
 }

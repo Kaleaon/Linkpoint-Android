@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -68,9 +72,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.QuickReplyToastHost
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -1544,6 +1550,7 @@ class MetroVisualSnapshotTest {
         }
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpMetroWorldToolsSheetDark() {
@@ -1569,54 +1576,65 @@ class MetroVisualSnapshotTest {
         composeRule.setContent {
             MetroThemeFixture(light = false) {
                 CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                            .padding(12.dp),
+                            .background(MaterialTheme.colorScheme.background),
                     ) {
-                        WorldToolsMenuSheetContent(
-                            avatarPoseEnabled = false,
-                            aoEnabled = true,
-                            aoSlotShortLabel = "AO",
-                            activeTool = ActiveWorldTool.TOOLS_MENU,
-                            miniMapVisible = true,
-                            quickTouch = false,
-                            statsVisible = true,
-                            lagMeterVisible = false,
-                            pictureInPictureEnabled = false,
-                            developerMode = false,
-                            diagnosticPickMode = false,
-                            rlvaEnabled = false,
-                            rlvaRestrictionsCount = 0,
-                            lovenseEnabled = true,
-                            lovensePanicStopped = false,
-                            mcpActiveOrKilled = true,
-                            recentTeleports = recentTeleports,
-                            canTeleportNow = true,
-                            rlvaTeleportBlocked = false,
-                            isOffline = false,
-                            onSelectTool = {},
-                            onToggleMiniMap = {},
-                            onToggleQuickTouch = {},
-                            onTogglePictureInPicture = {},
-                            onToggleStats = {},
-                            onToggleDiagnosticPick = {},
-                            onPanicStopLovense = {},
-                            onTriggerMcpKillSwitch = {},
-                            onOpenMoreDestination = {},
-                            onOpenAreaSearch = {},
-                            onOpenDiagnosticsMore = {},
-                            onTeleportHistoryEntry = {},
-                            onOpenFullTeleportHistory = {},
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            title = stringResource(R.string.world_tools_sheet_title),
+                            sheetState = sheetState,
                             onClose = {},
-                            onHapticChipTap = {},
-                        )
+                            closeTestTag = "world_tools_close_button",
+                            scrollableBody = true,
+                            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                            modifier = Modifier.testTag("world_tools_drawer"),
+                        ) {
+                            WorldToolsMenuSheetContent(
+                                avatarPoseEnabled = false,
+                                aoEnabled = true,
+                                aoSlotShortLabel = "AO",
+                                activeTool = ActiveWorldTool.TOOLS_MENU,
+                                miniMapVisible = true,
+                                quickTouch = false,
+                                statsVisible = true,
+                                lagMeterVisible = false,
+                                pictureInPictureEnabled = false,
+                                developerMode = false,
+                                diagnosticPickMode = false,
+                                rlvaEnabled = false,
+                                rlvaRestrictionsCount = 0,
+                                lovenseEnabled = true,
+                                lovensePanicStopped = false,
+                                mcpActiveOrKilled = true,
+                                recentTeleports = recentTeleports,
+                                canTeleportNow = true,
+                                rlvaTeleportBlocked = false,
+                                isOffline = false,
+                                onSelectTool = {},
+                                onToggleMiniMap = {},
+                                onToggleQuickTouch = {},
+                                onTogglePictureInPicture = {},
+                                onToggleStats = {},
+                                onToggleDiagnosticPick = {},
+                                onPanicStopLovense = {},
+                                onTriggerMcpKillSwitch = {},
+                                onOpenMoreDestination = {},
+                                onOpenAreaSearch = {},
+                                onOpenDiagnosticsMore = {},
+                                onTeleportHistoryEntry = {},
+                                onOpenFullTeleportHistory = {},
+                                onClose = {},
+                                onHapticChipTap = {},
+                            )
+                        }
                     }
                 }
             }
         }
-        captureRootSnapshot(frameCount = 6)
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 1_000L, useDialogRootIfPresent = true)
     }
 
     private companion object {

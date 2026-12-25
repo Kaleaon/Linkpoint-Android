@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1434,7 +1432,6 @@ internal fun WorldRadialPieMenuContent(
             .scale(effectiveScale)
             .alpha(effectiveAlpha)
 
-        val moreActionsExpandIcon = Icons.Filled.ExpandMore
         if (secondaryPillLabel != null && onSecondaryPillClick != null) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -1476,7 +1473,7 @@ internal fun WorldRadialPieMenuContent(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Icon(
-                            imageVector = moreActionsExpandIcon,
+                            imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = null,
                             tint = pillColors.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
@@ -1558,7 +1555,7 @@ internal fun WorldRadialPieMenuContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Icon(
-                        imageVector = moreActionsExpandIcon,
+                        imageVector = LinkpointIcons.Nav.ChevronDown,
                         contentDescription = null,
                         tint = pillColors.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),

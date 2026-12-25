@@ -70,6 +70,7 @@ import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.formatLocalized
 import app.linkpoint.viewer.ui.runConnectedSessionAction
 import app.linkpoint.viewer.ui.safeTopBarPadding
 
@@ -628,10 +629,11 @@ fun TeleportModalSheetContent(
                             modifier = Modifier.testTag("teleport_maturity_account_summary"),
                         )
                     }
-                    if (isMaturityRestricted && !accountMaturity.lastError.isNullOrBlank()) {
+                    val maturityErrorReason = accountMaturity.lastErrorReason
+                    if (isMaturityRestricted && maturityErrorReason != null) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = accountMaturity.lastError.orEmpty(),
+                            text = maturityErrorReason.formatLocalized(),
                             style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
                             modifier = Modifier.testTag("teleport_maturity_update_error"),
                         )

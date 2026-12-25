@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -635,7 +636,7 @@ class MotionAndDensityComposeRobolectricTest {
     fun sharedControlChromeRendersCleanlyAcrossBevelShapedLcarsCrtAndGlassPacks() {
         var activePack by mutableStateOf(LayoutPacks.LCARS)
         var glassEnabled by mutableStateOf(true)
-        var sliderValue by mutableStateOf(0.5f)
+        var sliderValue by mutableFloatStateOf(0.5f)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {

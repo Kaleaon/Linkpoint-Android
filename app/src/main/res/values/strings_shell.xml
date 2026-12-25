@@ -413,6 +413,8 @@
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
     <string name="more_parcel_label">Land &amp; parcel admin</string>
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
+    <string name="more_performance_deck_label">Performance Deck</string>
+    <string name="more_performance_deck_subtitle">DJ announcer, tip jar, host cues &amp; venue stream</string>
     <string name="more_report_abuse_label">Report Abuse</string>
     <string name="more_report_abuse_subtitle">Report harassment, griefing &amp; TOS violations</string>
     <string name="more_section_social_and_grid">Social and Grid</string>
@@ -1813,6 +1815,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Username, id or address</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
     <string name="shell_more_where_region_slurl">Where (region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s nearby</item>
+        <item quantity="other">%1$s nearby</item>
+    </plurals>
     <string name="shell_notification_badge_new">NEW</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Do Not Disturb enabled</string>
     <string name="shell_notification_bell_security_warning_cd">security warning pending</string>
@@ -2010,6 +2016,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">OFF</string>
     <string name="shell_subview_people_online_short">ONL</string>
     <string name="shell_subview_search_classifieds_short">ADS</string>
+    <string name="shell_subview_search_destinations_short">DEST</string>
     <string name="shell_subview_search_events_short">EVT</string>
     <string name="shell_subview_search_people_short">PPL</string>
     <string name="shell_subview_search_places_short">PLC</string>
