@@ -4370,7 +4370,14 @@ class ViewerHost(
     /** Manages up to two concurrent headless companion alt sessions alongside the primary 3D [session]. */
     val companionSessionManager: CompanionSessionManager = CompanionSessionManager(
         parentScope = scope,
-        activePrimaryAccountScope = ::activeAccountKey,
+        activePrimaryAccountScope = {
+            val primaryGrid = retainedGrid
+            if (primaryGrid != null && retainedName.isNotBlank() && isLindenSessionActiveOrReconnecting()) {
+                companionCanonicalAccountScope(primaryGrid, retainedName)
+            } else {
+                activeAccountKey()
+            }
+        },
         endpointPolicyForGrid = ::endpointPolicyForGrid,
         sessionFactory = { grid, _, gridPolicy, sessionScope ->
             val (compCapHttp, compEqHttp) = companionHttpClientsFor(grid, gridPolicy)
@@ -4405,7 +4412,10 @@ class ViewerHost(
                 criticalRead = true,
             )
             val result = LoginClient.login(compCapHttp, req, endpointPolicy = gridPolicy)
-            result.mfaHash?.let { prefs.saveMfaHash(grid.key, profile.residentName, it) }
+            val currentGrid = Grid.byKey(profile.gridKey, customGrids.value)
+            if (sameCompanionGridEndpoint(grid, currentGrid)) {
+                result.mfaHash?.let { prefs.saveMfaHash(grid.key, profile.residentName, it) }
+            }
             result
         },
         listener = object : CompanionEventListener {
@@ -4517,12 +4527,20 @@ class ViewerHost(
         autoReconnectEnabledProvider = { autoReconnect.value },
         credentialsProvider = { profile ->
             val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
-            CompanionReconnectCredentials(
-                grid = targetGrid,
-                password = prefs.savedPassword(profile.gridKey, profile.residentName),
-                mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName),
-                tosAccepted = prefs.tosAccepted(targetGrid.key),
-            )
+            // Grid.byKey intentionally defaults to Agni for UI selection. Never use
+            // that fallback to transmit a removed custom grid's saved credentials.
+            if (profile.gridKey != targetGrid.key &&
+                !(profile.gridKey == Grid.LEGACY_MOCK_KEY && targetGrid.key == Grid.LOCAL.key)
+            ) {
+                null
+            } else {
+                CompanionReconnectCredentials(
+                    grid = targetGrid,
+                    password = prefs.savedPassword(profile.gridKey, profile.residentName),
+                    mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName),
+                    tosAccepted = prefs.tosAccepted(targetGrid.key),
+                )
+            }
         },
         withWakeLock = { reason, block ->
             powerAndWifiLocks.withWakeLock(reason) {
@@ -8671,10 +8689,7 @@ class ViewerHost(
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
         val isLocalGrid = grid.key == Grid.LOCAL.key
-        val targetScope = prefs.canonicalAccountScope(grid.key, name)
-        if (companionSessionManager.isMonitoring(targetScope)) {
-            val _ = scope.launch { companionSessionManager.disconnectCompanion(targetScope) }
-        }
+        val targetScope = companionCanonicalAccountScope(grid, name)
         // TPV compliance: never assert agree_to_tos on the user's behalf for external grids.
         // The login screen presents the grid's Terms of Service and collects explicit acceptance first.
         // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
@@ -8738,6 +8753,9 @@ class ViewerHost(
             }
             connectivityObserver?.start()
             try {
+                // The companion key uses a legacy display identity, not the primary
+                // canonical storage key. Cancel and await the actual matching session.
+                companionSessionManager.disconnectCompanionForPrimaryAccount(targetScope)
                 var effectiveGrid = grid
                 var effectivePassword = password
                 if (isLocalGrid) {
