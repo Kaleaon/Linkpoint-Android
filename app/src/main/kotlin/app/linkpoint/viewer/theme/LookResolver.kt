@@ -566,6 +566,8 @@ data class ResolvedDensityTokens(
     val cardPadding: Dp,
     val sectionSpacing: Dp,
     val minTouchTarget: Dp = MIN_TOUCH_TARGET,
+    val hudChipHorizontalPadding: Dp = 6.dp,
+    val hudChipIconGap: Dp = 4.dp,
 ) {
     val itemSpacing: Dp
         get() = compactSpacing
@@ -605,6 +607,12 @@ data class ResolvedDensityTokens(
             horizontal = controlHorizontalPadding,
             vertical = rowVerticalPadding,
         )
+
+    val microContentPadding: PaddingValues
+        get() = PaddingValues(microSpacing)
+
+    val compactContentPadding: PaddingValues
+        get() = PaddingValues(compactSpacing)
 
     val screenContentPadding: PaddingValues
         get() = PaddingValues(screenPadding)
@@ -1862,6 +1870,8 @@ object LookResolver {
             cardPadding = 8.dp,
             sectionSpacing = 12.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
+            hudChipHorizontalPadding = 5.dp,
+            hudChipIconGap = 3.dp,
         )
 
         DensityProfile.STANDARD -> ResolvedDensityTokens(
@@ -1879,6 +1889,8 @@ object LookResolver {
             cardPadding = 12.dp,
             sectionSpacing = 16.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
+            hudChipHorizontalPadding = 6.dp,
+            hudChipIconGap = 4.dp,
         )
 
         DensityProfile.COMFORTABLE -> ResolvedDensityTokens(
@@ -1896,6 +1908,8 @@ object LookResolver {
             cardPadding = 16.dp,
             sectionSpacing = 20.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
+            hudChipHorizontalPadding = 7.dp,
+            hudChipIconGap = 5.dp,
         )
     }
 
@@ -2522,6 +2536,7 @@ object LookResolver {
         NavChrome.PIP_BOY,
         NavChrome.TOP_PIVOT,
         NavChrome.LEFT_RAIL,
+        NavChrome.WIN95_CLASSIC,
         -> RectangleShape
 
         NavChrome.CYBERPUNK,
@@ -2539,7 +2554,6 @@ object LookResolver {
         NavChrome.LIQUID_GLASS,
         NavChrome.M3_EXPRESSIVE,
         NavChrome.WINAMP_CLASSIC,
-        NavChrome.WIN95_CLASSIC,
         NavChrome.FRUTIGER_AERO,
         NavChrome.PSP_XMB,
         NavChrome.MAC_AQUA,
@@ -3408,10 +3422,7 @@ object LookResolver {
             !isEditorialPress &&
             !isSwissGrid &&
             !isBrutalist &&
-            (
-                layout.look.head == HeadStyle.SWEEP ||
-                    (!isGlossTreatment && !isAquaPorcelainTreatment && rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW)
-                ) &&
+            layout.look.head == HeadStyle.SWEEP &&
             layout.look.card != CardStyle.CHAMFER
         val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
         val shadowPolicy = layout.shadowPolicy
@@ -3771,20 +3782,8 @@ object LookResolver {
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
         val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
-        val showElbowBar = isLcarsSplitFrame &&
-            !isEditorialPress &&
-            !isSwissGrid &&
-            !isBrutalist &&
-            sweep.showElbowBar &&
-            layout.look.card != CardStyle.CHAMFER
-        val elbowBadgeVisible = isLcarsSplitFrame &&
-            !isEditorialPress &&
-            !isSwissGrid &&
-            !isBrutalist &&
-            (
-                (isSweepDesk && (layout.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
-                    (sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER)
-                )
+        val showElbowBar = isSweepDesk && sweep.showElbowBar
+        val elbowBadgeVisible = isSweepDesk && sweep.showElbowBar
         val elbowBadge = FloaterElbowBadgeTokens(
             visible = elbowBadgeVisible,
             label = if (isActive) "LCARS" else "SYS",
