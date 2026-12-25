@@ -754,6 +754,9 @@
     <string name="social_chat_logs_chip">Logs</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
     <string name="social_chat_lure_from">From %1$s</string>
+    <string name="social_chat_lure_offline_hint">Connect to respond to this teleport offer</string>
+    <string name="social_chat_lure_status_accepted">Accepted</string>
+    <string name="social_chat_lure_status_declined">Declined</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s and %2$d other are typing…</item>
         <item quantity="other">%1$s and %2$d others are typing…</item>

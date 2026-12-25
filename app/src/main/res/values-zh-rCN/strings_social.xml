@@ -707,6 +707,9 @@
     <string name="social_chat_logs_chip">日志</string>
     <string name="social_chat_logs_loading">正在加载聊天记录…</string>
     <string name="social_chat_lure_from">从 %1$s</string>
+    <string name="social_chat_lure_offline_hint">请先连接以回应此传送邀请</string>
+    <string name="social_chat_lure_status_accepted">已接受</string>
+    <string name="social_chat_lure_status_declined">已拒绝</string>
     <plurals name="social_chat_many_typing">
         <item quantity="other">%1$s 和其他 %2$d 人正在输入…</item>
     </plurals>

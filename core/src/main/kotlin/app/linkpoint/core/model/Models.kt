@@ -4952,6 +4952,22 @@ data class LandStatReportState(
     val hasReceivedReply: Boolean = false,
 )
 
+/** Response status for a teleport lure card in an IM transcript. */
+enum class LureResponseStatus {
+    PENDING,
+    ACCEPTED,
+    DECLINED,
+}
+
+/** Session-scoped record of a teleport lure that the resident has accepted or declined. */
+data class ResolvedLure(
+    val lure: PendingOffer.Lure,
+    val status: LureResponseStatus,
+    val resolvedAtMs: Long,
+) {
+    val id: UUID get() = lure.id
+}
+
 /** Something another resident or scripted object asked of us that needs an explicit answer. */
 sealed class PendingOffer {
     abstract val id: UUID

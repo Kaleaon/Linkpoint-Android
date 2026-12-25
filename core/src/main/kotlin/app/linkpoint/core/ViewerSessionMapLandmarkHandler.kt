@@ -1161,6 +1161,9 @@ internal class ViewerSessionMapLandmarkHandler(
                 }
             }
             _offers.update { list -> list.filterNot { it.id == offer.id } }
+            if (offer is PendingOffer.Lure) {
+                recordResolvedLure(offer, LureResponseStatus.ACCEPTED)
+            }
             resolveNotificationsByReference(offer.id.toString(), NotificationStatus.RESOLVED, "Accepted")
         }
     }
@@ -1240,6 +1243,9 @@ internal class ViewerSessionMapLandmarkHandler(
                 }
             }
             _offers.update { list -> list.filterNot { it.id == offer.id } }
+            if (offer is PendingOffer.Lure) {
+                recordResolvedLure(offer, LureResponseStatus.DECLINED)
+            }
             resolveNotificationsByReference(offer.id.toString(), NotificationStatus.DISMISSED, "Declined")
         }
     }

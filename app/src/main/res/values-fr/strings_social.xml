@@ -785,6 +785,9 @@
     <string name="social_chat_logs_chip">Journaux</string>
     <string name="social_chat_logs_loading">Chargement des journaux de discussion…</string>
     <string name="social_chat_lure_from">À partir de %1$s</string>
+    <string name="social_chat_lure_offline_hint">Connectez-vous pour répondre à cette offre de téléportation</string>
+    <string name="social_chat_lure_status_accepted">Acceptée</string>
+    <string name="social_chat_lure_status_declined">Refusée</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s et %2$d autre personne écrivent…</item>
         <item quantity="many">%1$s et %2$d autres personnes écrivent…</item>
