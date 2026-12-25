@@ -408,7 +408,6 @@ internal fun CommandPaletteSheetContent(
                         feedback = CommandPaletteFeedback(
                             message = context.getString(R.string.world_command_palette_routine_started, entry.title),
                             isError = false,
-                            canUndo = true,
                         )
                     }
 
@@ -735,7 +734,7 @@ internal fun CommandPaletteSheetContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.weight(1f),
                             )
-                            if (fb.canUndo || (!fb.isError && canUndo)) {
+                            if (canUndo && (fb.canUndo || !fb.isError)) {
                                 ThemedButton(
                                     onClick = {
                                         performHaptic(HapticEffect.CONFIRM)

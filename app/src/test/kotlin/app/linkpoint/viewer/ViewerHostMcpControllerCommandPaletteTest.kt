@@ -149,4 +149,39 @@ class ViewerHostMcpControllerCommandPaletteTest {
             host.canUndoQuickRoutine.value,
         )
     }
+
+    @Test
+    fun successfulCommandWithoutNewSnapshotInvalidatesPriorUndo() = runTest {
+        val host = createHost("stale_snapshot")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var failCapture = false
+        lateinit var controller: ViewerHostMcpController
+        controller = ViewerHostMcpController(
+            host = host,
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+            scope = TestScope(dispatcher),
+            undoSnapshotProvider = {
+                if (failCapture) throw IllegalStateException("graphics snapshot unavailable")
+                val capture = ViewerHostMcpController::class.java.getDeclaredMethod("captureUndoSnapshot")
+                capture.isAccessible = true
+                capture.invoke(controller) as AutomationUndoSnapshot
+            },
+        )
+        val args = buildJsonObject { put("preset", "clear") }
+        assertFalse(controller.executeCommandPaletteTool("set_weather", args).isError)
+        assertTrue(host.canUndoQuickRoutine.value)
+
+        failCapture = true
+        assertFalse(controller.executeCommandPaletteTool("set_weather", args).isError)
+        assertFalse("A newer successful operation without a snapshot cannot undo an earlier operation", host.canUndoQuickRoutine.value)
+
+        failCapture = false
+        assertFalse(controller.executeCommandPaletteTool("set_weather", args).isError)
+        assertTrue(host.canUndoQuickRoutine.value)
+
+        failCapture = true
+        assertEquals(QuickRoutineStartResult.Started, controller.startQuickRoutine(BuiltInRoutines.PRIVACY_SHIELD))
+        assertFalse("Winning routine start invalidates the previous snapshot if capture failed", host.canUndoQuickRoutine.value)
+    }
 }
