@@ -3,6 +3,7 @@ package app.linkpoint.core.scene
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.sqrt
 
 /**
  * Reflection probe extra-parameter block (`PARAMS_REFLECTION_PROBE = 0x90`,
@@ -109,6 +110,9 @@ object ReflectionProbeEvaluator {
 
     /** Default spatial hysteresis margin (meters) to prevent probe toggling at boundaries. */
     const val DEFAULT_HYSTERESIS_METERS = 0.25f
+
+    /** Default maximum number of active non-mirror probes selected per frame (matches 4-slot LRU cache). */
+    const val DEFAULT_MAX_ACTIVE_PROBES = 4
     private const val MAX_HYSTERESIS_HALF_EXTENT_RATIO = 0.25f
 
     /** Volume of a probe prim's influence region (`|sx*sy*sz|` for box, `(pi/6)*|sx*sy*sz|` for ellipsoid). */
@@ -241,6 +245,183 @@ object ReflectionProbeEvaluator {
             }
         }
         return best
+    }
+
+    /**
+     * Selects up to [maxCount] prioritized active non-mirror reflection probes near `(camX, camY, camZ)`.
+     *
+     * Slot 0 is always the camera-enclosing probe (resolved via [findEnclosingProbe] with
+     * [previousCameraProbeLocalId] and [hysteresisMeters] so doorway hysteresis is preserved).
+     * Remaining slots are filled with the nearest visible probes within [maxDistanceMeters] and
+     * intersecting [culler] (when non-null), ordered by ascending surface distance, then smaller
+     * volume, then ascending `localId`.
+     */
+    fun selectActiveProbes(
+        scene: SceneStore,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        maxCount: Int = DEFAULT_MAX_ACTIVE_PROBES,
+        includeMirrors: Boolean = false,
+        previousCameraProbeLocalId: Long? = null,
+        hysteresisMeters: Float = DEFAULT_HYSTERESIS_METERS,
+        maxDistanceMeters: Float = Float.POSITIVE_INFINITY,
+        culler: FrustumCuller? = null,
+    ): List<SimObject> {
+        if (!scene.hasReflectionProbes || maxCount <= 0) return emptyList()
+        val cameraProbe = findEnclosingProbe(
+            scene = scene,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            includeMirrors = includeMirrors,
+            previousProbeLocalId = previousCameraProbeLocalId,
+            hysteresisMeters = hysteresisMeters,
+        )
+        if (maxCount == 1) {
+            return if (cameraProbe != null) listOf(cameraProbe) else emptyList()
+        }
+
+        val remainingSlots = maxCount - if (cameraProbe != null) 1 else 0
+        val selected = arrayOfNulls<SimObject>(remainingSlots)
+        val selectedDist = FloatArray(remainingSlots) { Float.POSITIVE_INFINITY }
+        val selectedVol = FloatArray(remainingSlots) { Float.POSITIVE_INFINITY }
+        val selectedId = LongArray(remainingSlots) { Long.MAX_VALUE }
+        var selectedCount = 0
+
+        scene.forEachReflectionProbe { obj ->
+            if (cameraProbe != null && obj.localId == cameraProbe.localId) return@forEachReflectionProbe
+            val probe = obj.reflectionProbe ?: return@forEachReflectionProbe
+            if (!includeMirrors && probe.isMirror) return@forEachReflectionProbe
+            val sx = abs(obj.scale.x)
+            val sy = abs(obj.scale.y)
+            val sz = abs(obj.scale.z)
+            if (sx * 0.5f < MIN_HALF_EXTENT || sy * 0.5f < MIN_HALF_EXTENT || sz * 0.5f < MIN_HALF_EXTENT) {
+                return@forEachReflectionProbe
+            }
+            val worldPos = resolveWorldPosition(scene, obj) ?: return@forEachReflectionProbe
+            val boundingRadius = 0.5f * sqrt(sx * sx + sy * sy + sz * sz)
+            val dx = worldPos.x - camX
+            val dy = worldPos.y - camY
+            val dz = worldPos.z - camZ
+            val centerDist = sqrt(dx * dx + dy * dy + dz * dz)
+            val surfaceDist = (centerDist - boundingRadius).coerceAtLeast(0f)
+            if (maxDistanceMeters.isFinite() && surfaceDist > maxDistanceMeters) {
+                return@forEachReflectionProbe
+            }
+            if (culler != null && !culler.intersectsSphere(worldPos.x, worldPos.y, worldPos.z, boundingRadius)) {
+                return@forEachReflectionProbe
+            }
+            val vol = volume(sx, sy, sz, probe.isBox)
+            // Insertion sort into the small bounded array (remainingSlots <= 3).
+            var insertAt = selectedCount
+            while (insertAt > 0 && isBetterCandidate(
+                    dist = surfaceDist,
+                    vol = vol,
+                    localId = obj.localId,
+                    otherDist = selectedDist[insertAt - 1],
+                    otherVol = selectedVol[insertAt - 1],
+                    otherLocalId = selectedId[insertAt - 1],
+                )
+            ) {
+                if (insertAt < remainingSlots) {
+                    selected[insertAt] = selected[insertAt - 1]
+                    selectedDist[insertAt] = selectedDist[insertAt - 1]
+                    selectedVol[insertAt] = selectedVol[insertAt - 1]
+                    selectedId[insertAt] = selectedId[insertAt - 1]
+                }
+                insertAt--
+            }
+            if (insertAt < remainingSlots) {
+                selected[insertAt] = obj
+                selectedDist[insertAt] = surfaceDist
+                selectedVol[insertAt] = vol
+                selectedId[insertAt] = obj.localId
+                if (selectedCount < remainingSlots) selectedCount++
+            }
+        }
+
+        val total = (if (cameraProbe != null) 1 else 0) + selectedCount
+        if (total == 0) return emptyList()
+        val result = ArrayList<SimObject>(total)
+        if (cameraProbe != null) result.add(cameraProbe)
+        for (i in 0 until selectedCount) {
+            selected[i]?.let { result.add(it) }
+        }
+        return result
+    }
+
+    /**
+     * Finds the smallest reflection probe among [candidates] (typically the up-to-4 active probes
+     * returned by [selectActiveProbes]) that encloses `(pointX, pointY, pointZ)`, or `null` if
+     * none encloses the point.
+     */
+    fun findEnclosingProbeAmong(
+        scene: SceneStore,
+        pointX: Float,
+        pointY: Float,
+        pointZ: Float,
+        candidates: List<SimObject>,
+        boxOnly: Boolean = true,
+    ): SimObject? {
+        if (candidates.isEmpty()) return null
+        var best: SimObject? = null
+        var bestVolume = Float.POSITIVE_INFINITY
+        var bestLocalId = Long.MAX_VALUE
+        for (obj in candidates) {
+            val probe = obj.reflectionProbe ?: continue
+            if (probe.isMirror) continue
+            if (boxOnly && !probe.isBox) continue
+            val vol = volume(obj.scale.x, obj.scale.y, obj.scale.z, probe.isBox)
+            if (vol > bestVolume || (vol == bestVolume && obj.localId >= bestLocalId)) {
+                continue
+            }
+            if (containsObjectPoint(scene, obj, probe.isBox, pointX, pointY, pointZ, marginMeters = 0f)) {
+                best = obj
+                bestVolume = vol
+                bestLocalId = obj.localId
+            }
+        }
+        return best
+    }
+
+    private fun isBetterCandidate(
+        dist: Float,
+        vol: Float,
+        localId: Long,
+        otherDist: Float,
+        otherVol: Float,
+        otherLocalId: Long,
+    ): Boolean {
+        if (dist != otherDist) return dist < otherDist
+        if (vol != otherVol) return vol < otherVol
+        return localId < otherLocalId
+    }
+
+    private fun resolveWorldPosition(scene: SceneStore, obj: SimObject): Vec3? {
+        var px = obj.position.x
+        var py = obj.position.y
+        var pz = obj.position.z
+        var curParentId = obj.parentId
+        var depth = 0
+        while (curParentId != 0L) {
+            val parent = scene.get(curParentId)
+            if (parent == null || ++depth > MAX_PARENT_DEPTH) {
+                return null
+            }
+            val prx = parent.rotation.x
+            val pry = parent.rotation.y
+            val prz = parent.rotation.z
+            val prw = parent.rotation.w
+            val tx = 2f * (pry * pz - prz * py)
+            val ty = 2f * (prz * px - prx * pz)
+            val tz = 2f * (prx * py - pry * px)
+            px = parent.position.x + px + prw * tx + (pry * tz - prz * ty)
+            py = parent.position.y + py + prw * ty + (prz * tx - prx * tz)
+            pz = parent.position.z + pz + prw * tz + (prx * ty - pry * tx)
+            curParentId = parent.parentId
+        }
+        return Vec3(px, py, pz)
     }
 
     private fun containsObjectPoint(
