@@ -25,6 +25,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.isHeading
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
@@ -45,7 +47,9 @@ import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -719,8 +723,57 @@ class SoundRadarOverlayComposeRobolectricTest {
         // Re-open and verify outside tap dismisses popover.
         val _ = blipTarget.performClick()
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG).performClick()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG).performTouchInput { click(Offset(2f, 2f)) }
         composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun editPreviewLanesResolveSharpZeroCornerOneDpStrokeInBrutalistAndRoundedInDefault() {
+        var layout by mutableStateOf(LayoutPacks.BRUTALIST)
+        var observedLook: ResolvedLook? = null
+        val blipsFlow = MutableStateFlow(emptyList<SoundRadarBlip>())
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = layout,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
+                        editPreviewMode = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
+        val brutalistStyle = resolveSoundRadarEditPreviewLaneStyle(requireNotNull(observedLook))
+        assertEquals(0.dp, brutalistStyle.cornerRadius)
+        assertEquals(1.dp, brutalistStyle.strokeWidth)
+
+        composeRule.runOnUiThread {
+            layout = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
+        val defaultStyle = resolveSoundRadarEditPreviewLaneStyle(requireNotNull(observedLook))
+        assertEquals(10.dp, defaultStyle.cornerRadius)
+        assertEquals(1.5.dp, defaultStyle.strokeWidth)
+
+        composeRule.runOnUiThread {
+            layout = LayoutPacks.CYBERPUNK
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
+        val cyberpunkStyle = resolveSoundRadarEditPreviewLaneStyle(requireNotNull(observedLook))
+        assertEquals(0.dp, cyberpunkStyle.cornerRadius)
+        assertEquals(requireNotNull(observedLook).hudOverlayBorderWidth, cyberpunkStyle.strokeWidth)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -820,7 +873,7 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextContains("Close")
 
         // Tapping empty space inside the popover card must not dismiss it.
-        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).performClick()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).performTouchInput { click(Offset(2f, 2f)) }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
 

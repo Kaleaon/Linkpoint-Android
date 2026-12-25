@@ -23,6 +23,8 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.PresetGroupHeaderStrip
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -203,5 +205,88 @@ class PackChromeModalSheetBadgeRobolectricTest {
         val _ = composeRule.onNodeWithTag("cyberpunk_settings_group_header").assertIsDisplayed()
         // Decorative telemetry marker "[//]" uses clearAndSetSemantics {} so screen readers do not announce it.
         composeRule.onNodeWithText("[//]").assertDoesNotExist()
+    }
+
+    @Test
+    fun masterAudioMuteButtonUsesRetroBevelPolarityOnWinampAndWin95AndFlatBorderOnNonRetroPacks() {
+        var activePack by mutableStateOf("winamp")
+        var muted by mutableStateOf(false)
+
+        composeRule.setContent {
+            val paletteKey = when (activePack) {
+                "winamp" -> "winamp_classic"
+                "win95" -> "win95_classic"
+                else -> "cyber_ice"
+            }
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePack),
+            ) {
+                MasterAudioMuteButton(
+                    muted = muted,
+                    onToggle = { muted = !muted },
+                    modifier = Modifier.testTag("bevel_master_mute"),
+                )
+            }
+        }
+
+        for (retroPack in listOf("winamp", "win95")) {
+            activePack = retroPack
+            muted = false
+            composeRule.waitForIdle()
+
+            val raisedNode = composeRule.onNodeWithTag("bevel_master_mute", useUnmergedTree = true).fetchSemanticsNode()
+            val raisedModifiers = raisedNode.layoutInfo.getModifierInfo().map { it.modifier }
+            val raisedBevels = raisedModifiers.filterIsInstance<Bevel3DFrameElement>()
+            assertEquals(
+                "$retroPack unmuted MasterAudioMuteButton must attach one Bevel3DFrameElement",
+                1,
+                raisedBevels.size,
+            )
+            assertFalse(
+                "$retroPack unmuted MasterAudioMuteButton must render raised bevel",
+                raisedBevels.single().sunken,
+            )
+            assertTrue(
+                "$retroPack MasterAudioMuteButton must not attach a flat border modifier",
+                raisedModifiers.none { it.javaClass.simpleName.contains("Border") },
+            )
+
+            val _ = composeRule.onNodeWithTag("bevel_master_mute").performClick()
+            composeRule.waitForIdle()
+            assertTrue("$retroPack MasterAudioMuteButton click must toggle muted=true", muted)
+
+            val sunkenNode = composeRule.onNodeWithTag("bevel_master_mute", useUnmergedTree = true).fetchSemanticsNode()
+            val sunkenBevels = sunkenNode.layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<Bevel3DFrameElement>()
+            assertEquals(
+                "$retroPack muted MasterAudioMuteButton must attach one Bevel3DFrameElement",
+                1,
+                sunkenBevels.size,
+            )
+            assertTrue(
+                "$retroPack muted MasterAudioMuteButton must render sunken bevel",
+                sunkenBevels.single().sunken,
+            )
+        }
+
+        for (flatPack in listOf("firestorm", "metro", "cyberpunk")) {
+            activePack = flatPack
+            muted = false
+            composeRule.waitForIdle()
+
+            val node = composeRule.onNodeWithTag("bevel_master_mute", useUnmergedTree = true).fetchSemanticsNode()
+            val modifiers = node.layoutInfo.getModifierInfo().map { it.modifier }
+            assertTrue(
+                "$flatPack MasterAudioMuteButton must not attach Bevel3DFrameElement",
+                modifiers.none { it is Bevel3DFrameElement },
+            )
+            assertTrue(
+                "$flatPack MasterAudioMuteButton must keep a flat border modifier",
+                modifiers.any { it.javaClass.simpleName.contains("Border") },
+            )
+        }
     }
 }

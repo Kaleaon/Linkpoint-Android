@@ -82,6 +82,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -168,6 +169,25 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyHost
 import java.util.Locale
+
+/**
+ * Propagates the paired semantic `on*Container` contrast color from a colored [ThemedSurface]
+ * (`primaryContainer`, `secondaryContainer`, `tertiaryContainer`, or `errorContainer`) to
+ * descendant [ThemedButton] controls with [ThemedButtonVariant.OUTLINED]. Standard surfaces reset
+ * this local to `null` so nested cards restore default surface calibration.
+ */
+internal val LocalThemedContainerContrastColor = compositionLocalOf<Color?> { null }
+
+internal fun resolveThemedContainerContrastColor(
+    containerColor: Color,
+    colorScheme: ColorScheme,
+): Color? = when (containerColor) {
+    colorScheme.primaryContainer -> colorScheme.onPrimaryContainer
+    colorScheme.secondaryContainer -> colorScheme.onSecondaryContainer
+    colorScheme.tertiaryContainer -> colorScheme.onTertiaryContainer
+    colorScheme.errorContainer -> colorScheme.onErrorContainer
+    else -> null
+}
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
 enum class ThemedButtonVariant {
@@ -293,10 +313,18 @@ fun ThemedButton(
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
     val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
     val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val containerContrastColor = LocalThemedContainerContrastColor.current
     val resolvedColors = if (colors != null) {
         calibrateThemedButtonColors(
             colors = colors,
             variant = variant,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+    } else if (variant == ThemedButtonVariant.OUTLINED && containerContrastColor != null) {
+        themedContainerOutlinedButtonColors(
+            contentColor = containerContrastColor,
             look = look,
             colorScheme = cs,
             stateTokens = stateTokens,
@@ -316,6 +344,21 @@ fun ThemedButton(
         false
     }
     val highlightColor = ColorContrast.specularHighlightFor(cs, lp)
+    val effectiveCallerBorder = if (
+        variant == ThemedButtonVariant.OUTLINED &&
+        border == null &&
+        containerContrastColor != null
+    ) {
+        themedContainerOutlinedButtonBorder(
+            borderColor = containerContrastColor,
+            enabled = enabled,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+    } else {
+        border
+    }
     val outlinedBorderPolicy = if (variant == ThemedButtonVariant.OUTLINED) {
         resolveThemedOutlinedButtonBorderPolicy(
             enabled = enabled,
@@ -323,7 +366,7 @@ fun ThemedButton(
             look = look,
             stateTokens = stateTokens,
             glassEnabled = glassEnabled,
-            callerBorder = border,
+            callerBorder = effectiveCallerBorder,
         )
     } else {
         null
@@ -3549,6 +3592,10 @@ fun ThemedSurface(
         contentColor = frostedSurfaceSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
     )
+    val containerContrastColor = resolveThemedContainerContrastColor(
+        containerColor = style.containerColor,
+        colorScheme = cs,
+    )
 
     Surface(
         modifier = modifier,
@@ -3595,11 +3642,16 @@ fun ThemedSurface(
                     CompositionLocalProvider(
                         LocalFrostedBackdropHost provides true,
                         LocalContentColor provides resolvedSurfaceColors.contentColor,
+                        LocalThemedContainerContrastColor provides containerContrastColor,
                     ) {
                         content()
                     }
                 } else {
-                    content()
+                    CompositionLocalProvider(
+                        LocalThemedContainerContrastColor provides containerContrastColor,
+                    ) {
+                        content()
+                    }
                 }
             }
         }

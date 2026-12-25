@@ -72,6 +72,7 @@ import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -152,6 +153,22 @@ internal const val SOUND_RADAR_SIDE_TICK_ALPHA: Float = 0.88f
 internal const val SOUND_RADAR_BLIP_MIN_ALPHA: Float = 0.88f
 internal const val SOUND_RADAR_BLIP_MAX_ALPHA: Float = 1.0f
 internal const val SOUND_RADAR_HALO_ALPHA: Float = 0.94f
+
+/** Resolved corner radius and dashed stroke width for edit-mode safe-lane preview boxes. */
+internal data class SoundRadarEditPreviewLaneStyle(
+    val cornerRadius: Dp,
+    val strokeWidth: Dp,
+)
+
+/**
+ * Resolves edit-mode safe-lane preview box geometry from [look]: sharp packs (including Brutalist)
+ * use `0.dp` corners while rounded packs keep `10.dp` corners, and dashed stroke width tracks
+ * [ResolvedLook.hudOverlayBorderWidth].
+ */
+internal fun resolveSoundRadarEditPreviewLaneStyle(look: ResolvedLook): SoundRadarEditPreviewLaneStyle = SoundRadarEditPreviewLaneStyle(
+    cornerRadius = if (look.cornerProfile == CornerProfile.SHARP) 0.dp else 10.dp,
+    strokeWidth = look.hudOverlayBorderWidth,
+)
 
 /** Resolved dual-layer foreground and halo colors for all [SoundRadarOverlay] drawing passes. */
 internal data class SoundRadarContrastColors(
@@ -1215,19 +1232,21 @@ internal fun SoundRadarOverlayContent(
             }
         }
         if (editPreviewMode && maxWidth > 0.dp && maxHeight > 0.dp) {
+            val previewLaneStyle = remember(look) { resolveSoundRadarEditPreviewLaneStyle(look) }
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG),
             ) {
                 val laneStroke = Stroke(
-                    width = 1.5.dp.toPx(),
+                    width = previewLaneStyle.strokeWidth.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
                 )
                 val edgeMarginPx = SOUND_RADAR_PILL_EDGE_MARGIN_DP.dp.toPx()
                 val laneFill = cs.primary.copy(alpha = 0.08f)
                 val laneBorder = colors.guideRingActive.copy(alpha = 0.72f)
-                val corner = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                val cornerPx = previewLaneStyle.cornerRadius.toPx()
+                val corner = CornerRadius(cornerPx, cornerPx)
                 if (obstacleLayout.leftEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
                     val wPx = obstacleLayout.leftEdgeMaxPillWidthDp.dp.toPx()
                     for (interval in obstacleLayout.leftEdgeSafeIntervals) {
