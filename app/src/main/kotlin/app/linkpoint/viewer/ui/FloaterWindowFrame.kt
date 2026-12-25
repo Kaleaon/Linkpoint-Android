@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1568,6 +1567,7 @@ internal fun MacAquaTrafficLightOrbButton(
     orbAlignment: Alignment = Alignment.Center,
     orbPadding: PaddingValues = PaddingValues(0.dp),
 ) {
+    val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
@@ -1597,7 +1597,7 @@ internal fun MacAquaTrafficLightOrbButton(
                 }
             }
             .linkpointFocusable(
-                shape = CircleShape,
+                shape = look.buttonShape,
                 interactionSource = interactionSource,
             )
             .audioClickable(
@@ -1613,13 +1613,13 @@ internal fun MacAquaTrafficLightOrbButton(
             modifier = Modifier
                 .padding(orbPadding)
                 .size(12.dp)
-                .clip(CircleShape)
+                .clip(look.statusDotShape)
                 .macAquaGel(
                     base = dotColor,
                     highlight = lp.specularHighlight,
                     cornerRadius = 6.dp,
                 )
-                .themedBorder(color = rimColor, width = 0.5.dp, shape = CircleShape)
+                .themedBorder(width = 0.5.dp, color = rimColor, shape = look.statusDotShape)
                 .then(
                     if (chromeTestTag != null) {
                         Modifier.testTag(chromeTestTag)

@@ -104,9 +104,7 @@ class UiSemanticTokenGuardrailTest {
      * panels in Brutalist mode. Do not add UI container exemptions or increase counts here.
      */
     private val decorativeOrGlassGatedSurfaceFillCounts = mapOf(
-        "AppearancePicker.kt" to 1,
         "ControllerMappingDiagram.kt" to 1,
-        "SoundRadarOverlay.kt" to 1,
         "WorldPhototoolsOverlay.kt" to 1,
         "components/SkinNativeControls.kt" to 6,
     )
@@ -759,6 +757,7 @@ class UiSemanticTokenGuardrailTest {
      */
     private val coreChromeWrapperFiles = setOf(
         "components/ThemedControls.kt",
+        "components/ThemedControlStateTokens.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
@@ -875,8 +874,6 @@ class UiSemanticTokenGuardrailTest {
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
-        "ClassicAppShells.kt" to 2,
-        "FloaterWindowFrame.kt" to 2,
         "components/LiquidGlassShaders.kt" to 1,
         "components/SkinNativeControls.kt" to 12,
     )
@@ -884,7 +881,7 @@ class UiSemanticTokenGuardrailTest {
     /**
      * Narrow allowlist for any non-comment, non-import [CircleShape] reference (including helper
      * functions and property assignments outside direct composable arguments). Restricted strictly
-     * to the 3 geometric optics files and 7 shell / skin-native / core shape-inspection files.
+     * to the 3 geometric optics files and 4 shell / skin-native / core shape-inspection files.
      */
     private val circleShapeExpressionAllowlist = setOf(
         // Geometric viewport optics
@@ -892,10 +889,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldRadialPieMenu.kt",
         "WorldViewportLabelsAndReticle.kt",
         // Shell & skin-native circular controls / core shape-inspection utilities
-        "ClassicAppShells.kt",
-        "FloaterWindowFrame.kt",
         "WorldChatBarSupport.kt",
-        "components/DesktopChromeControls.kt",
         "components/LiquidGlassShaders.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedControls.kt",
@@ -913,11 +907,11 @@ class UiSemanticTokenGuardrailTest {
      * `CardStyle.CHAMFER` or `HudOverlayCornerStyle.CHAMFER`.
      */
     private val drawRoundRectNonChamferAllowlist = mapOf(
-        "AppearancePicker.kt" to 24,
+        "AppearancePicker.kt" to 23,
         "ControllerMappingDiagram.kt" to 1,
         "HudOverlayLayoutControls.kt" to 1,
         "ProjectedWorldLabelOverlay.kt" to 1,
-        "components/LiquidGlassShaders.kt" to 16,
+        "components/LiquidGlassShaders.kt" to 12,
         "components/SegmentedMeter.kt" to 1,
         "components/SkinNativeControls.kt" to 10,
         "components/ThemedControls.kt" to 1,
@@ -4015,6 +4009,7 @@ class UiSemanticTokenGuardrailTest {
         val wrapperViolations = evaluateCountRatchetGuardrail(
             files = listOf(
                 "components/ThemedControls.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
+                "components/ThemedControlStateTokens.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/SkinNativeControls.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/ThemedBottomSheet.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/UndoSnackbar.kt" to listOf("Modifier.border(1.dp, cs.outline)"),

@@ -1046,7 +1046,7 @@ internal fun SoundRadarOverlayContent(
         )
     }
     val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
-    val aeroRingBase = remember(cs) { cs.surfaceContainerHigh.copy(alpha = 0.86f) }
+    val aeroRingBase = remember(cs, look, glassEnabled) { cs.hudOverlaySurface(look, glassEnabled = glassEnabled) }
     val pillColors = remember(cs, lp, look, glassEnabled) {
         resolveSoundRadarCaptionPillContrastColors(cs, lp, look, glassEnabled = glassEnabled)
     }

@@ -1052,8 +1052,8 @@ private fun InspectedAttachmentCard(
                     Modifier.defaultMinSize(minHeight = 48.dp)
                 }
                 ThemedFlowActionRow(
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = {
