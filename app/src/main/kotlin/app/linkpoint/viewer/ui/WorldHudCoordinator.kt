@@ -1882,10 +1882,14 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
 }
 
 /**
- * Pure visibility predicate for [HudMacroStripOverlay], aligning its suppression guards with
- * bottom HUD controls (`!imeVisible`, `!effectiveOneHandedMode.isActive`) while keeping enabled
- * macro strips interactive on the snap grid during `hud2dEditLayoutMode`.
+ * Pure live-content visibility predicate for [HudMacroStripOverlay], aligning its suppression
+ * guards with bottom HUD controls (`!imeVisible`, `!effectiveOneHandedMode.isActive`).
+ *
+ * Edit-mode placeholder mounting is handled separately by [shouldShowHudMacroStripPlaceholder] so
+ * toggling [hudMacroStripVisible] off or having no saved macros still mounts the `MACRO_STRIP`
+ * placeholder during `hud2dEditLayoutMode`.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun shouldShowHudMacroStrip(
     zenMode: Boolean,
     anyOverlayOpen: Boolean,
@@ -1908,7 +1912,23 @@ internal fun shouldShowHudMacroStrip(
     !hasSelectedPick &&
     !dockedBottomSheetActive &&
     hudMacroStripVisible &&
-    (hasMacros || recordModeEnabled || hud2dEditLayoutMode)
+    (hasMacros || recordModeEnabled)
+
+/**
+ * Pure predicate for mounting [Hud2dClusterPlaceholder] for `MACRO_STRIP` during 2D HUD layout
+ * editing when live [HudMacroStripOverlay] content is hidden.
+ */
+internal fun shouldShowHudMacroStripPlaceholder(
+    zenMode: Boolean,
+    imeVisible: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    effectiveOneHandedMode: OneHandedHudMode,
+    activeToolPresentationMode: WorldToolPresentationMode = WorldToolPresentationMode.NONE,
+): Boolean = hud2dEditLayoutMode &&
+    !zenMode &&
+    !imeVisible &&
+    !effectiveOneHandedMode.isActive &&
+    activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
 
 /**
  * Computes the viewport-space dp bounding box of [HudMacroStripOverlay] when docked at the bottom

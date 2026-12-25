@@ -1880,4 +1880,149 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         assertEquals(expectedBounds.right, geometry.highlightBoundsDp.right, 1f)
         assertEquals(expectedBounds.bottom, geometry.highlightBoundsDp.bottom, 1f)
     }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allFourSecondaryPlaceholdersRenderDraggableHandlesPersistPositionsAndUnmountOnExit() {
+        val secondaryClusters = listOf(
+            Hud2dClusterId.DESKTOP_CAMERA_HUD to Alignment.BottomEnd,
+            Hud2dClusterId.MACRO_STRIP to Alignment.BottomCenter,
+            Hud2dClusterId.VOICE_CAPTIONS to Alignment.BottomCenter,
+            Hud2dClusterId.HOP_ITINERARY to Alignment.TopCenter,
+        )
+        val viewportWidthDp = 960.dp
+        val viewportHeightDp = 640.dp
+        val orientation = Hud2dLayoutOrientation.fromViewport(viewportWidthDp.value, viewportHeightDp.value)
+        assertEquals(Hud2dLayoutOrientation.LANDSCAPE, orientation)
+
+        var editMode by mutableStateOf(true)
+        var layoutSettings by mutableStateOf(HudOverlayLayoutSettings.DEFAULT)
+        var liveCaptionHeightPx by mutableIntStateOf(0)
+        val liveContentActive = mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val activeSpecs = secondaryClusters.map { (clusterId, _) ->
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                        clusterId = clusterId,
+                        widthDp = 120f,
+                        heightDp = 48f,
+                        customPosition = layoutSettings.clusterPositionFor(clusterId, orientation),
+                    )
+                }
+                val resolvedPlacements = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = activeSpecs,
+                    layoutSettings = layoutSettings,
+                )
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    for ((clusterId, defaultAlignment) in secondaryClusters) {
+                        val isLive = liveContentActive.value
+                        if (isLive || editMode) {
+                            Hud2dClusterSlotBox(
+                                clusterId = clusterId,
+                                editMode = editMode,
+                                viewportWidthDp = viewportWidthDp,
+                                viewportHeightDp = viewportHeightDp,
+                                layoutSettings = layoutSettings,
+                                thumbstickPlacement = ThumbstickPlacement.LEFT,
+                                protectedTopEndBounds = null,
+                                defaultAlignment = defaultAlignment,
+                                resolvedBoundsOverride = resolvedPlacements[clusterId]?.bounds,
+                                resolvedSnappedPositionOverride = resolvedPlacements[clusterId]?.snappedPosition,
+                                onCommitPosition = { id, pos ->
+                                    layoutSettings = layoutSettings.withClusterPosition(id, pos, orientation)
+                                },
+                                onResetClusterPosition = { id ->
+                                    layoutSettings = layoutSettings.withoutClusterPosition(id, orientation)
+                                },
+                                onDragGuideChange = {},
+                            ) {
+                                if (isLive) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 120.dp, height = 48.dp)
+                                            .testTag("live_secondary_${clusterId.key}")
+                                            .then(
+                                                if (clusterId == Hud2dClusterId.VOICE_CAPTIONS) {
+                                                    Modifier.onSizeChanged { liveCaptionHeightPx = it.height }
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
+                                    )
+                                } else {
+                                    Hud2dClusterPlaceholder(clusterId = clusterId)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Placeholder-only VOICE_CAPTIONS must not touch liveCaptionHeightPx.
+        assertEquals(0, liveCaptionHeightPx)
+
+        // All four secondary placeholders render with >= 48dp drag handles and TalkBack nudge actions.
+        for ((clusterId, _) in secondaryClusters) {
+            val _ = composeRule
+                .onNodeWithTag("world_hud_2d_placeholder_${clusterId.key}")
+                .assertIsDisplayed()
+            val handleNode = composeRule
+                .onNodeWithTag("world_hud_2d_drag_handle_${clusterId.key}")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val customActions = handleNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            assertTrue(
+                "Expected TalkBack nudge actions on ${clusterId.key} drag handle",
+                customActions.size >= 4,
+            )
+
+            // Invoke a TalkBack nudge action to move and commit a custom normalized position.
+            val beforePos = layoutSettings.clusterPositionFor(clusterId, orientation)
+            val nudgeAction = customActions.first()
+            composeRule.runOnUiThread {
+                val _ = nudgeAction.action()
+            }
+            composeRule.waitForIdle()
+            val afterPos = layoutSettings.clusterPositionFor(clusterId, orientation)
+            assertNotNull("Expected saved custom position for ${clusterId.key}", afterPos)
+            assertTrue(
+                "Expected custom position for ${clusterId.key} to update after nudge (before=$beforePos, after=$afterPos)",
+                afterPos != beforePos,
+            )
+        }
+
+        // Persist through Prefs and verify all four saved positions round-trip for landscape.
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prefs = Prefs(context)
+        prefs.hudOverlayLayoutSettings = layoutSettings
+        val reloaded = Prefs(context).hudOverlayLayoutSettings
+        for ((clusterId, _) in secondaryClusters) {
+            val expected = layoutSettings.clusterPositionFor(clusterId, orientation)!!
+            val actual = reloaded.clusterPositionFor(clusterId, orientation)!!
+            assertEquals(expected.x, actual.x, 1e-3f)
+            assertEquals(expected.y, actual.y, 1e-3f)
+        }
+
+        // Exiting edit mode immediately unmounts all four placeholders.
+        composeRule.runOnUiThread { editMode = false }
+        composeRule.waitForIdle()
+        for ((clusterId, _) in secondaryClusters) {
+            composeRule.onNodeWithTag("world_hud_2d_placeholder_${clusterId.key}").assertDoesNotExist()
+        }
+        assertEquals(0, liveCaptionHeightPx)
+
+        // Activating live overlays mounts them at their saved grid positions.
+        composeRule.runOnUiThread { liveContentActive.value = true }
+        composeRule.waitForIdle()
+        for ((clusterId, _) in secondaryClusters) {
+            val _ = composeRule.onNodeWithTag("live_secondary_${clusterId.key}").assertIsDisplayed()
+        }
+        assertTrue("Expected live VOICE_CAPTIONS to report non-zero height", liveCaptionHeightPx > 0)
+    }
 }

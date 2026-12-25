@@ -1793,9 +1793,11 @@ internal fun Hud2dLayoutEditBanner(
 }
 
 /**
- * Compact placeholder shown inside optional clusters (Minimap, Performance & Lag) only while
- * 2D HUD layout edit mode is active and the underlying overlay is currently hidden, so users
- * can still drag and snap all 6 clusters onto the grid.
+ * Compact placeholder shown inside any of the ten 2D HUD clusters (the six primary clusters:
+ * Top Essentials, Movement Pad, Action Cluster, Chat Bar, Minimap, and Performance & Lag; plus
+ * the four promoted secondary overlays: Desktop Camera HUD, Macro Strip, Voice Captions, and
+ * Hop Itinerary) only while 2D HUD layout edit mode is active and the underlying overlay is
+ * currently hidden, so users can still drag and snap all eligible clusters onto the grid.
  */
 @Composable
 internal fun Hud2dClusterPlaceholder(
@@ -1816,7 +1818,7 @@ internal fun Hud2dClusterPlaceholder(
 }
 
 /**
- * Positions one of the six 2D HUD clusters either at its default [BoxScope.align] slot (when no
+ * Positions one of the ten 2D HUD clusters either at its default [BoxScope.align] slot (when no
  * custom position is stored and 2D edit mode is off) or at its safe-area clamped normalized grid
  * coordinates. During 2D edit mode, attaches a >= 48dp drag handle with live snap preview and
  * TalkBack nudge actions without intercepting normal touches when edit mode is inactive.
