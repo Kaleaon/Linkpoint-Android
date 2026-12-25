@@ -876,8 +876,10 @@ internal class WorldRendererFrameLoopDelegate(
             // budget is deferred, the main-view binding below rejects incompatible cached depth.
             val refractionSuppliesParticleDepth = runRefraction &&
                 (
-                    (hasValidRefractionTarget && refractionPass.depthTexture != null &&
-                        FilamentRenderPolicy.isParticleDepthPoseCompatible(monoRefractionLastPose, lastCameraPose)) ||
+                    (
+                        hasValidRefractionTarget && refractionPass.depthTexture != null &&
+                            FilamentRenderPolicy.isParticleDepthPoseCompatible(monoRefractionLastPose, lastCameraPose)
+                        ) ||
                         waterRefractionEligible
                     )
             val runSceneDepth = particleSoftDepthAllowed && !refractionSuppliesParticleDepth
