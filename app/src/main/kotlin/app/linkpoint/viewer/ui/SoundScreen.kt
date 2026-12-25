@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
@@ -889,7 +888,7 @@ fun SoundScreen(host: ViewerHost) {
                                                     minHeight = 48.dp,
                                                 ).testTag("sound_media_cast_video"),
                                         ) {
-                                            Icon(Icons.Filled.Cast, contentDescription = null)
+                                            Icon(LinkpointIcons.Media.ParcelStream, contentDescription = null)
                                             Spacer(Modifier.width(4.dp))
                                             Text(stringResource(R.string.world_sound_cast_video_button))
                                         }
