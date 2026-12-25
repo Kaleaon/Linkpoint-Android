@@ -14,26 +14,31 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -2214,5 +2219,103 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_pipboy_focused_grid_card", useUnmergedTree = true)
             .assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun folderKeyboardFocusInspectsListAndGridWithoutOpeningUntilActivated() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalProfile = host.session.gridCapabilityProfile.value
+        val suitcaseFolderId = UUID.fromString("00000000-0000-4000-8000-000000000194")
+        val suitcaseFolder = InventoryFolder(suitcaseFolderId, rootId, "My Suitcase", 100, 1)
+        val protectedFolder = InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to protectedFolder,
+                suitcaseFolderId to suitcaseFolder,
+            ),
+            items = linkedMapOf(outfitsFolderId to listOf(jacketItem)),
+            loaded = setOf(rootId, outfitsFolderId, suitcaseFolderId),
+            userProtectedFolderIds = setOf(outfitsFolderId),
+        )
+        try {
+            setSessionGridCapabilityProfile(host.session, GridCapabilityProfile(platform = GridPlatform.OPENSIM))
+            setSessionInventory(host.session, inv)
+            setSessionConnected(host.session, true)
+            host.setFolderProtected(outfitsFolderId, true)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PIP_BOY) {
+                    Box(Modifier.requiredSize(800.dp, 640.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Real keyboard/semantics focus inspects the protected folder, but does not enter it.
+            val folderRow = composeRule.onNode(
+                hasAnyDescendant(hasTestTag("inventory_folder_protected_icon_$outfitsFolderId")) and isFocusable(),
+                useUnmergedTree = true,
+            )
+            val _ = folderRow.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = folderRow.assertIsFocused()
+            composeRule.onNodeWithTag("inventory_suitcase_badge_$suitcaseFolderId", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithText(jacketItem.name).assertDoesNotExist()
+            val protectedLabel = app.getString(R.string.inventory_protected_folder_lock_cd).uppercase()
+            composeRule.onNode(
+                hasAnyAncestor(hasTestTag("inventory_pipboy_field_perms")) and hasText(protectedLabel, substring = true),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+
+            composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_layout_mode_toggle").performClick()
+            composeRule.waitForIdle()
+
+            // Focus the actual grid card for the Suitcase, then move focus to the protected folder.
+            val suitcaseCard = composeRule.onNodeWithTag("inventory_grid_folder_$suitcaseFolderId")
+            val _ = suitcaseCard.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = suitcaseCard.assertIsFocused()
+            val suitcaseLabel = app.getString(R.string.inventory_suitcase_badge).uppercase()
+            composeRule.onNode(
+                hasAnyAncestor(hasTestTag("inventory_pipboy_field_type")) and hasText(suitcaseLabel, substring = true),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            composeRule.onNode(
+                hasTestTag("inventory_pipboy_focused_grid_card") and
+                    hasAnyAncestor(hasTestTag("inventory_grid_folder_$suitcaseFolderId")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+
+            val protectedCard = composeRule.onNodeWithTag("inventory_grid_folder_$outfitsFolderId")
+            val _ = protectedCard.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = protectedCard.assertIsFocused()
+            composeRule.onNode(
+                hasAnyAncestor(hasTestTag("inventory_pipboy_field_perms")) and hasText(protectedLabel, substring = true),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            composeRule.onNode(
+                hasTestTag("inventory_pipboy_focused_grid_card") and
+                    hasAnyAncestor(hasTestTag("inventory_grid_folder_$suitcaseFolderId")),
+                useUnmergedTree = true,
+            ).assertDoesNotExist()
+            suitcaseCard.assertIsDisplayed()
+
+            // The original activation still opens the same folder; the user can see its contents.
+            protectedCard.performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_grid_item_${jacketItem.id}").assertIsDisplayed()
+            suitcaseCard.assertDoesNotExist()
+        } finally {
+            host.setFolderProtected(outfitsFolderId, false)
+            setSessionGridCapabilityProfile(host.session, originalProfile)
+        }
     }
 }

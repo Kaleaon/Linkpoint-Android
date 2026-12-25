@@ -91,6 +91,7 @@ internal fun ColumnScope.InventoryContentListSection(
     items: List<InventoryItem>,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
     focusedEntryId: UUID? = null,
+    onFolderFocused: ((InventoryFolder) -> Unit)? = null,
     leadingHeaderItems: List<InventoryScrollHeaderItem> = emptyList(),
     otherPaneTarget: InventoryOtherPaneTarget? = null,
     isTargetForOtherPane: Boolean = false,
@@ -300,6 +301,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             }
                         },
                         onOpenActions = { activeSheetTarget = InventoryTarget.Folder(f) },
+                        onFocused = onFolderFocused?.let { focusFolder -> { focusFolder(f) } },
                         onToggleSelect = { selectionState = selectionState.toggle(f.id) },
                         onEnterMultiSelect = {
                             if (!isLibraryTab) {
@@ -384,6 +386,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             }
                         },
                         onOpenActions = { activeSheetTarget = InventoryTarget.Folder(f) },
+                        onFocused = onFolderFocused?.let { focusFolder -> { focusFolder(f) } },
                         onToggleSelect = { selectionState = selectionState.toggle(f.id) },
                         onEnterMultiSelect = {
                             if (!isLibraryTab) {
