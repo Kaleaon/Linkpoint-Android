@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -2058,6 +2059,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             dispatchInsets(
                 view = hostView,
                 statusTopDp = 24f,
+                navBottomDp = 16f,
                 cutoutLeftDp = 16f,
                 cutoutRightDp = 16f,
             )
@@ -2084,6 +2086,24 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         assertTrue(
             "Wide floating orbitalCanopy right (${canopyBounds.right}) must not cross 50% book midline (420dp)",
             canopyBounds.right.value <= 420f + 1f,
+        )
+        assertTrue(
+            "Wide BOOK trailing split pane ($secondaryPaneBounds) must clear 24dp top status bar",
+            secondaryPaneBounds.top.value >= 24f - 1f,
+        )
+        assertTrue(
+            "Wide BOOK trailing header tools ($headerToolsBounds) must clear 24dp top status bar",
+            headerToolsBounds.top.value >= 24f - 1f,
+        )
+        assertEquals(
+            "Wide BOOK trailing split pane must clear 16dp bottom navigation bar (600dp - 16dp = 584dp)",
+            600f - 16f,
+            secondaryPaneBounds.bottom.value,
+            2f,
+        )
+        assertTrue(
+            "Wide BOOK trailing split pane ($secondaryPaneBounds) must clear 16dp trailing display cutout",
+            secondaryPaneBounds.right.value <= 840f - 16f + 1f,
         )
 
         // Closing split cockpit allows orbitalCanopy to expand back toward ORBITAL_WIDE_CANOPY_MAX_WIDTH.
@@ -2634,9 +2654,17 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             "Compact ${viewportWidthInt}dp BOOK ($layoutDirection) dock ($dockBounds) must not overlap trailing split pane ($secondaryPaneBounds)",
             intersects(dockBounds, secondaryPaneBounds),
         )
+        assertTrue(
+            "Compact ${viewportWidthInt}dp BOOK ($layoutDirection) trailing split pane ($secondaryPaneBounds) must clear 24dp top status bar",
+            secondaryPaneBounds.top.value >= 24f - 1f,
+        )
+        assertTrue(
+            "Compact ${viewportWidthInt}dp BOOK ($layoutDirection) trailing header tools ($headerToolsBounds) must clear 24dp top status bar",
+            headerToolsBounds.top.value >= 24f - 1f,
+        )
         assertEquals(
-            "Trailing split pane must reach full bottom (600dp) without unnecessary bottom padding for leading-pane dock",
-            600f,
+            "Trailing split pane must clear 16dp bottom navigation bar (600dp - 16dp = 584dp) without extra dock padding",
+            600f - 16f,
             secondaryPaneBounds.bottom.value,
             2f,
         )
@@ -2650,6 +2678,11 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 "LTR ${viewportWidthInt}dp BOOK dock ($dockBounds) must stay strictly left of hinge ($hingeBounds)",
                 dockBounds.left.value >= 0f && dockBounds.right.value <= hingeBounds.left.value + 1f,
             )
+            assertTrue(
+                "LTR ${viewportWidthInt}dp BOOK trailing split pane ($secondaryPaneBounds) must stay flush with hinge (${hingeBounds.right}) and clear 12dp trailing cutout",
+                secondaryPaneBounds.left.value >= hingeBounds.right.value - 1f &&
+                    secondaryPaneBounds.right.value <= viewportWidthInt.toFloat() - 12f + 1f,
+            )
         } else {
             assertTrue(
                 "RTL ${viewportWidthInt}dp BOOK canopy ($canopyBounds) must stay strictly right of hinge ($hingeBounds)",
@@ -2660,6 +2693,11 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 "RTL ${viewportWidthInt}dp BOOK dock ($dockBounds) must stay strictly right of hinge ($hingeBounds)",
                 dockBounds.left.value >= hingeBounds.right.value - 1f &&
                     dockBounds.right.value <= viewportWidthInt.toFloat() + 1f,
+            )
+            assertTrue(
+                "RTL ${viewportWidthInt}dp BOOK trailing split pane ($secondaryPaneBounds) must clear 12dp trailing cutout and stay flush with hinge (${hingeBounds.left})",
+                secondaryPaneBounds.left.value >= 12f - 1f &&
+                    secondaryPaneBounds.right.value <= hingeBounds.left.value + 1f,
             )
         }
 
@@ -2674,6 +2712,132 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 tabBounds.height.value >= 48f - 0.5f,
             )
         }
+    }
+
+    @Test
+    fun wideHorizontalOrbitalSplitTrailingPaneClearsStatusNavAndCutoutWithoutPrimaryDoublePadding() {
+        RuntimeEnvironment.setQualifiers("w1000dp-h600dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val widthPx = with(density) { 1000.dp.toPx() }
+            val heightPx = with(density) { 600.dp.toPx() }
+            val flatPosture = WindowPostureState(kind = DevicePostureKind.FLAT)
+            val isWide = shouldUseWideNavChrome(availWidthDp = 1000f, posture = flatPosture)
+            assertTrue("1000dp landscape viewport must classify as wide nav chrome", isWide)
+            CompositionLocalProvider(LocalWindowPosture provides flatPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "Ahern Plaza",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = isWide,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                            isSplitCockpitOpen = true,
+                            viewportWidthDp = 1000.dp,
+                        ),
+                    ) {
+                        RootSplitCockpitContent(
+                            host = app.host,
+                            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                            currentPosture = flatPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerMaxWidthPx = widthPx,
+                            containerMaxHeightPx = heightPx,
+                            worldWeight = SPLIT_COCKPIT_WORLD_WEIGHT,
+                            dockedWeight = 1f - SPLIT_COCKPIT_WORLD_WEIGHT,
+                            mountWorldViewport = true,
+                            splitPaneTab = SplitCockpitPane.CHAT,
+                            onSelectSplitPaneTab = {},
+                            onCollapseSplitCockpit = {},
+                            onNavigateToDestination = {},
+                            onNavigateToMoreSubscreen = {},
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                val overlay = LocalShellOverlayInsets.current
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .padding(overlay)
+                                        .safeAreaChromePadding()
+                                        .testTag("wide_horizontal_primary_world_hud_bounds"),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = 24f,
+                navBottomDp = 16f,
+                cutoutLeftDp = 14f,
+                cutoutRightDp = 14f,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail").getUnclippedBoundsInRoot()
+        val primaryHudBounds = composeRule.onNodeWithTag("wide_horizontal_primary_world_hud_bounds").getUnclippedBoundsInRoot()
+        val secondaryPaneBounds = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
+        val headerToolsBounds = composeRule.onNodeWithTag("split_cockpit_tools_menu_trigger").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "WIDE_HORIZONTAL trailing split pane ($secondaryPaneBounds) must clear 24dp top status bar",
+            secondaryPaneBounds.top.value >= 24f - 1f,
+        )
+        assertTrue(
+            "WIDE_HORIZONTAL trailing header tools ($headerToolsBounds) must clear 24dp top status bar",
+            headerToolsBounds.top.value >= 24f - 1f,
+        )
+        assertEquals(
+            "WIDE_HORIZONTAL trailing split pane must clear 16dp bottom navigation bar (600dp - 16dp = 584dp)",
+            600f - 16f,
+            secondaryPaneBounds.bottom.value,
+            2f,
+        )
+        assertTrue(
+            "WIDE_HORIZONTAL trailing split pane ($secondaryPaneBounds) must clear 14dp trailing display cutout",
+            secondaryPaneBounds.right.value <= 1000f - 14f + 1f,
+        )
+        assertFalse(
+            "WIDE_HORIZONTAL orbitalCanopy ($canopyBounds) must not overlap trailing split pane ($secondaryPaneBounds)",
+            intersects(canopyBounds, secondaryPaneBounds),
+        )
+        assertTrue(
+            "WIDE_HORIZONTAL primary World HUD ($primaryHudBounds) must start right below canopy (${canopyBounds.bottom}) without double-padding statusTopDp",
+            primaryHudBounds.top.value >= canopyBounds.bottom.value - 1f &&
+                primaryHudBounds.top.value <= canopyBounds.bottom.value + 16f,
+        )
+        assertTrue(
+            "WIDE_HORIZONTAL primary World HUD ($primaryHudBounds) must start at rail right (${railBounds.right}) without double-padding cutoutLeftDp",
+            primaryHudBounds.left.value >= railBounds.right.value - 1f &&
+                primaryHudBounds.left.value <= railBounds.right.value + 2f,
+        )
+        assertEquals(
+            "WIDE_HORIZONTAL primary World HUD must still clear 16dp bottom navigation bar when no bottom dock is present",
+            600f - 16f,
+            primaryHudBounds.bottom.value,
+            2f,
+        )
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
