@@ -77,6 +77,8 @@ class UiSemanticTokenGuardrailTest {
     private val hudOverlaySurfaceTokenCopyAlphaRegex = Regex(
         """\b(?:surface|surfaceContainer|surfaceContainerLowest|surfaceContainerLow|surfaceContainerHigh|surfaceContainerHighest)\.copy\s*\([^)]*?\balpha\s*=\s*[A-Za-z0-9_.]*\b(?:hudOverlaySurfaceAlpha|hudMacroStripSurfaceAlpha)\b[^)]*\)""",
     )
+    private val simpleIdentifierRegex = Regex("""^[A-Za-z_][A-Za-z0-9_]*$""")
+    private val floatLiteralRegex = Regex("""\b([0-9]+(?:\.[0-9]+)?)[fF]\b""")
 
     /**
      * Scoped per-file allowlist of verified non-container translucent (`< 1.0f`)
@@ -2284,6 +2286,125 @@ class UiSemanticTokenGuardrailTest {
                 "SampleOverlay.kt:24: val o = cs.surfaceContainer.copy(alpha = 0.97f)",
                 "SampleOverlay.kt:25: val p = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
                 "SampleOverlay.kt:26: val q = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
+            ),
+            violations,
+        )
+    }
+
+    private val liveHudOverlayFileRegex = Regex(
+        """^(?:World.*|.*(?:Hud|Overlay).*|GroupsActiveTitleBanner\.kt|PrivacyShieldBanner\.kt|VirtualTouchJoystick\.kt|VoiceActionCoordinator\.kt)$""",
+    )
+    private val modifierAlphaInlineArgRegex = Regex("""\.alpha\s*\(([^()]*+(?:\([^()]*\)[^()]*)*)\)""")
+
+    private fun isLiveHudOverlayFile(relPath: String): Boolean = '/' !in relPath && liveHudOverlayFileRegex.matches(relPath)
+
+    private fun isVerifiedTransientAlphaAnimation(
+        code: String,
+        argExpr: String,
+    ): Boolean {
+        if (!simpleIdentifierRegex.matches(argExpr)) return false
+        val candidates = linkedSetOf(argExpr)
+        val aliasRegex = Regex("""\bval\s+${Regex.escape(argExpr)}\s*=\s*if\s*\([^)]*\)\s*1(?:\.0+)?[fF]?\s*else\s+([A-Za-z_][A-Za-z0-9_]*)""")
+        aliasRegex.find(code)?.groupValues?.getOrNull(1)?.let { candidates += it }
+        for (candidate in candidates) {
+            val animDeclRegex = Regex("""\bval\s+${Regex.escape(candidate)}\s+by\s+animateFloatAsState\s*\(([^()]*+(?:\([^()]*\)[^()]*)*)\)""")
+            generateSequence(animDeclRegex.find(code)) { it.next() }.forEach { match ->
+                val animArgs = match.groupValues[1]
+                val targetValueRegex = Regex("""\btargetValue\s*=\s*([^,\n()]*+(?:\([^()]*\)[^,\n()]*)*)""")
+                val firstArgRegex = Regex("""^\s*([^,\n()]*+(?:\([^()]*\)[^,\n()]*)*)""")
+                val targetExpr = targetValueRegex.find(animArgs)?.groupValues?.getOrNull(1)
+                    ?: firstArgRegex.find(animArgs)?.groupValues?.getOrNull(1)
+                    ?: ""
+                val hasSteadyStateSubOneTarget = generateSequence(floatLiteralRegex.find(targetExpr)) { it.next() }
+                    .mapNotNull { it.groupValues[1].toFloatOrNull() }
+                    .any { it > 0.0f && it < 1.0f }
+                if (!hasSteadyStateSubOneTarget) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun findLiveHudContainerAlphaViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+        generateSequence(modifierAlphaInlineArgRegex.find(code)) { it.next() }.forEach { match ->
+            val rawArg = match.groupValues[1].trim()
+            val literalAlpha = rawArg.removeSuffix("f").removeSuffix("F").toFloatOrNull()
+            if (literalAlpha != null && literalAlpha >= 1.0f) return@forEach
+            if (isVerifiedTransientAlphaAnimation(code, rawArg)) return@forEach
+
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noLiveHudOverlayUsesSteadyStateContainerAlpha() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (!isLiveHudOverlayFile(relPath)) continue
+            violations += findLiveHudContainerAlphaViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found steady-state whole-container Modifier.alpha(...) dimming below 1.0f in live " +
+                "3D HUD overlay files (replace with ColorScheme.hudRecessedOverlayColors(look) / " +
+                "hudRecessedOverlaySurface(look) so all 128 canonical palette modes preserve >= 4.5:1 " +
+                "WCAG 2.1 AA text contrast and Brutalist mode preserves 1.0f surface opacity; only " +
+                "verified transient 0f<->1f spring animations like WorldRadialPieMenu are permitted):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun liveHudContainerAlphaGuardrailRejectsSteadyStateDimmingAndAllowsTransientSpringAnimation() {
+        val sampleLines = listOf(
+            "val alphaAnim by animateFloatAsState(",
+            "    targetValue = if (visible) 1f else 0f,",
+            "    animationSpec = spring(stiffness = 400f),",
+            ")",
+            "val effectiveAlpha = if (reducedMotion) 1f else alphaAnim",
+            "val dimAnim by animateFloatAsState(targetValue = if (recessed) 0.45f else 1f)",
+            "val padAlpha = if (expanded) 0.3f else 1f",
+            "val a = Modifier.alpha(0.45f)",
+            "val b = Modifier.alpha(0.3f)",
+            "val c = Modifier.alpha(if (hudEditLayoutMode) 0.45f else 1f)",
+            "val d = Modifier.alpha(padAlpha)",
+            "val e = Modifier.alpha(dimAnim)",
+            "val f = Modifier.alpha(1f)",
+            "val g = Modifier.alpha(1.0f)",
+            "val h = Modifier.alpha(effectiveAlpha)",
+            "// Modifier.alpha(0.45f) in comment",
+        )
+        val violations = findLiveHudContainerAlphaViolations("WorldSampleOverlay.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 5 steady-state container alpha violations, got: $violations",
+            listOf(
+                "WorldSampleOverlay.kt:8: val a = Modifier.alpha(0.45f)",
+                "WorldSampleOverlay.kt:9: val b = Modifier.alpha(0.3f)",
+                "WorldSampleOverlay.kt:10: val c = Modifier.alpha(if (hudEditLayoutMode) 0.45f else 1f)",
+                "WorldSampleOverlay.kt:11: val d = Modifier.alpha(padAlpha)",
+                "WorldSampleOverlay.kt:12: val e = Modifier.alpha(dimAnim)",
             ),
             violations,
         )
@@ -4898,6 +5019,106 @@ class UiSemanticTokenGuardrailTest {
                 "(or an explicit disabled branch with enforceContrast = enabled):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    private val lowAlphaSemanticBorderTokenRegex = Regex(
+        """\b(primary|secondary|tertiary|error|ok|warn|controlBorder)\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?(0(?:\.[0-9]+)?)f?\b""",
+    )
+    private val semanticBorderContextRegex = Regex(
+        """\b(?:borderColor|border|badgeBorder|pillBorder|avatarBorder|statusBorder|headerBorder|cardBorder|modeBorderColor|borderStroke|themedBorder)\b|\.border\s*\(""",
+    )
+    private val decorativeDividerContextRegex = Regex(
+        """\b(?:ThemedHorizontalDivider|HorizontalDivider|VerticalDivider)\s*\(""",
+    )
+    private val nonBorderSemanticLineRegex = Regex(
+        """\.background\s*\(|\b(?:containerColor|backgroundColor|contentColor|badgeBackground|trackColor|indicatorColor|disabledStroke|buttonOutlinedDisabledBorderColor|ThemedHorizontalDivider|HorizontalDivider|VerticalDivider)\b|\bval\s+(?:contour|gridLineColor|hatchColor|unlitColor|selectionFill|fingerRingFillColor|fingerRingStrokeColor|crosshairColor|reticleFillColor)\s*=|\b(?:drawLine|drawCircle|drawRect|drawArc|drawPath|RadarCrosshairStyle)\b|^\s*!(?:enabled|runEnabled)\s*->|\bif\s*\(\s*(?:enabled|itemEval\.isEligible)\s*\)|//\s*guardrail-allow-(?:disabled|contrast-clamped)-border:\s*\S+""",
+    )
+    private val borderBlockStartRegex = Regex(
+        """\b(?:borderColor|border|badgeBorder|pillBorder|avatarBorder|statusBorder|headerBorder|cardBorder|modeBorderColor)\s*=|\bborderStroke\s*\(|\bthemedBorder\s*\(|\.border\s*\(""",
+    )
+    private val disabledEnforceContrastRegex = Regex(
+        """\benforceContrast\s*=\s*(?:false|enabled|inScene)\b""",
+    )
+
+    private fun findLowAlphaSemanticBorderViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val match = lowAlphaSemanticBorderTokenRegex.find(line) ?: return@forEachIndexed
+            val alpha = match.groupValues[2].toFloatOrNull() ?: return@forEachIndexed
+            if (alpha >= 1.0f) return@forEachIndexed
+            if (nonBorderSemanticLineRegex.find(line) != null) return@forEachIndexed
+            val dividerLookbackStart = (idx - 3).coerceAtLeast(0)
+            if ((dividerLookbackStart..idx).any { decorativeDividerContextRegex.find(lines[it]) != null }) {
+                return@forEachIndexed
+            }
+            val hasBorderOnLine = semanticBorderContextRegex.find(line) != null
+            val lookbackStart = (idx - 10).coerceAtLeast(0)
+            val lookbackHasBorder = (lookbackStart..idx).any { borderBlockStartRegex.find(lines[it]) != null }
+            if (!hasBorderOnLine && !lookbackHasBorder) return@forEachIndexed
+            val lookaheadEnd = (idx + 3).coerceAtMost(lines.lastIndex)
+            val hasDisabledEnforceContrast = (lookbackStart..lookaheadEnd).any {
+                disabledEnforceContrastRegex.find(lines[it]) != null
+            }
+            if (hasDisabledEnforceContrast && Regex("""\belse\b""").find(line) != null) {
+                return@forEachIndexed
+            }
+            violations += "$relPath:${idx + 1}: $trimmed"
+        }
+        return violations
+    }
+
+    @Test
+    fun interactiveBordersDoNotUseLowAlphaSemanticTokens() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findLowAlphaSemanticBorderViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found low-alpha semantic border token(s) (.copy(alpha < 1f) on primary, secondary, tertiary, error, ok, warn, controlBorder) under viewer/ui/. " +
+                "Use opaque semantic tokens or container-clamped ResolvedLook border helpers " +
+                "(or an explicit disabled branch with enforceContrast = false/enabled):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lowAlphaSemanticBorderGuardrailRejectsAllSevenTokensAndAllowsExemptions() {
+        val sampleLines = listOf(
+            "ThemedSurface(borderColor = cs.primary.copy(alpha = 0.5f)) {}",
+            "ThemedSurface(borderColor = cs.secondary.copy(alpha = 0.45f)) {}",
+            "ThemedSurface(borderColor = cs.tertiary.copy(alpha = 0.4f)) {}",
+            "ThemedSurface(borderColor = cs.error.copy(alpha = 0.6f)) {}",
+            "ThemedSurface(borderColor = lp.ok.copy(alpha = 0.7f)) {}",
+            "ThemedSurface(borderColor = lp.warn.copy(alpha = 0.7f)) {}",
+            "Box(modifier = Modifier.border(1.dp, resolved.controlBorder.copy(alpha = 0.65f), CircleShape))",
+            "ThemedSurface(borderColor = cs.primary) {}",
+            "Box(modifier = Modifier.background(cs.primary.copy(alpha = 0.2f)))",
+            "val selectionFill = cs.primary.copy(alpha = 0.35f)",
+            "drawLine(cs.tertiary.copy(alpha = 0.65f), a, b, strokeWidth = 2f)",
+            "borderColor = if (enabled) cs.primary else cs.primary.copy(alpha = 0.38f)",
+            "stateTokens?.buttonOutlinedDisabledBorderColor ?: primary.copy(alpha = 0.38f)",
+        )
+        val violations = findLowAlphaSemanticBorderViolations("Sample.kt", sampleLines)
+        assertEquals(
+            "Expected all 7 low-alpha semantic border lines (1..7) to be flagged and exemptions (8..13) allowed, got: $violations",
+            listOf(
+                "Sample.kt:1: ThemedSurface(borderColor = cs.primary.copy(alpha = 0.5f)) {}",
+                "Sample.kt:2: ThemedSurface(borderColor = cs.secondary.copy(alpha = 0.45f)) {}",
+                "Sample.kt:3: ThemedSurface(borderColor = cs.tertiary.copy(alpha = 0.4f)) {}",
+                "Sample.kt:4: ThemedSurface(borderColor = cs.error.copy(alpha = 0.6f)) {}",
+                "Sample.kt:5: ThemedSurface(borderColor = lp.ok.copy(alpha = 0.7f)) {}",
+                "Sample.kt:6: ThemedSurface(borderColor = lp.warn.copy(alpha = 0.7f)) {}",
+                "Sample.kt:7: Box(modifier = Modifier.border(1.dp, resolved.controlBorder.copy(alpha = 0.65f), CircleShape))",
+            ),
+            violations,
         )
     }
 

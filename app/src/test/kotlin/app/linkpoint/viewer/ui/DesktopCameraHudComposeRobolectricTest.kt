@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1068,7 +1069,7 @@ class DesktopCameraHudComposeRobolectricTest {
             LayoutPacks.CYBERPUNK to Palettes.byKey("vaporwave"),
             LayoutPacks.STARGATE to Palettes.byKey("stargate_sg1"),
         )
-        var currentIndex by mutableStateOf(0)
+        var currentIndex by mutableIntStateOf(0)
         var capturedLook: ResolvedLook? = null
         val receivedActions = mutableListOf<DesktopCameraHudAction>()
         var toggleClicks = 0

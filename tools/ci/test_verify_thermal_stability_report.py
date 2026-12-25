@@ -1935,6 +1935,169 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 ])
             self.assertEqual(rc_no_diag, 1)
 
+    def _valid_live_soak_report(
+        self,
+        backend: str = "filament-vulkan",
+        *,
+        thermal_override_active: bool = False,
+        include_headroom: bool = True,
+        final_ema_ms: float = 15.2,
+        max_ema_ms: float = 21.4,
+        target_ms: float = 16.67,
+        max_allowed_pacing_ratio: float = 2.00,
+        oscillation_count: int = 2,
+        max_allowed_oscillations: int = 12,
+        passed: bool = True,
+    ) -> dict:
+        return {
+            "schemaVersion": 1,
+            "suiteName": "ThermalStabilityInstrumentationTest",
+            "mode": "live_sensor_soak",
+            "thermalOverrideActive": thermal_override_active,
+            "backend": backend,
+            "activeGraphicsApi": "VULKAN" if "vulkan" in backend else "OPENGL_ES",
+            "deviceSdkInt": 34,
+            "deviceTier": "HIGH_END",
+            "executionProfile": "physical_device",
+            "viewportWidthPx": 1080,
+            "viewportHeightPx": 2400,
+            "workload": {
+                "textureSizePx": 512,
+                "primTexturesPerRegion": 32,
+                "meshesPerRegion": 8,
+                "extraAvatarsPerRegion": 6,
+                "regionCount": 8,
+            },
+            "durationMs": 180500,
+            "sampleCount": 180,
+            "teleportsCompleted": 3,
+            "cameraOrbitSteps": 180,
+            "thermalTelemetry": {
+                "initialThermalHeadroom": 0.22 if include_headroom else None,
+                "finalThermalHeadroom": 0.68 if include_headroom else None,
+                "minThermalHeadroom": 0.21 if include_headroom else None,
+                "maxThermalHeadroom": 0.74 if include_headroom else None,
+                "headroomDelta": 0.46 if include_headroom else None,
+                "validHeadroomSampleCount": 180 if include_headroom else 0,
+                "maxOsThermalStatus": 1,
+                "observedThermalPressures": ["NONE", "ELEVATED"],
+                "observedHeadroomTiers": ["NORMAL"],
+                "sawPreferPowerEfficiencyTrue": False,
+            },
+            "framePacing": {
+                "finalEmaFrameTimeMs": final_ema_ms,
+                "maxEmaFrameTimeMs": max_ema_ms,
+                "meanEmaFrameTimeMs": 14.8,
+                "targetFrameTimeMs": target_ms,
+                "finalPacingRatio": final_ema_ms / target_ms,
+                "maxAllowedPacingRatio": max_allowed_pacing_ratio,
+                "jankPercent": 1.2,
+                "p95Ms": 19.5,
+                "p99Ms": 24.0,
+                "gpuSampleCount": 120,
+            },
+            "oscillationCount": oscillation_count,
+            "maxAllowedOscillations": max_allowed_oscillations,
+            "tierTransitions": ["FULL", "BALANCED", "FULL"],
+            "diagnosticsArtifact": f"thermal-live-soak-diagnostics-{backend}.json",
+            "passed": passed,
+            "violations": [],
+        }
+
+    def test_optional_live_soak_report_is_validated_and_rendered(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (root / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            (root / "thermal-live-soak-report-filament-vulkan.json").write_text(
+                json.dumps(self._valid_live_soak_report("filament-vulkan", include_headroom=True)),
+                encoding="utf-8",
+            )
+            (root / "thermal-live-soak-diagnostics-filament-vulkan.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+
+            summaries, diag_count, errors, warnings, comparison = verifier.verify_directory_with_baseline(str(root))
+            self.assertEqual(errors, [])
+            self.assertEqual(warnings, [])
+            self.assertEqual(len(summaries), 1)
+            self.assertEqual(diag_count, 1)
+            self.assertEqual(len(comparison["liveSoakSummaries"]), 1)
+            self.assertEqual(comparison["liveSoakDiagnosticsCount"], 1)
+            self.assertTrue(comparison["liveSoakSummaries"][0]["passed"])
+
+            md = verifier.render_markdown_summary(
+                "Physical Lab Thermal",
+                summaries,
+                diag_count,
+                errors,
+                comparison=comparison,
+            )
+            self.assertIn("Live-sensor sustained soak reports validated: **1**", md)
+            self.assertIn("### Live-Sensor Sustained Thermal Soak", md)
+            self.assertIn("`filament-vulkan`", md)
+            self.assertIn("1080x2400", md)
+            self.assertIn("0.22 -> 0.68 (max 0.74)", md)
+
+    def test_live_soak_report_with_unavailable_headroom_still_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (root / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            (root / "thermal-live-soak-report-filament.json").write_text(
+                json.dumps(self._valid_live_soak_report("filament", include_headroom=False)),
+                encoding="utf-8",
+            )
+
+            summaries, diag_count, errors, _, comparison = verifier.verify_directory_with_baseline(str(root))
+            self.assertEqual(errors, [])
+            self.assertEqual(len(comparison["liveSoakSummaries"]), 1)
+            md = verifier.render_markdown_summary(
+                "Physical Lab Thermal",
+                summaries,
+                diag_count,
+                errors,
+                comparison=comparison,
+            )
+            self.assertIn("unavailable", md)
+
+    def test_live_soak_report_rejects_active_override_and_pacing_or_oscillation_breach(self) -> None:
+        bad_override = self._valid_live_soak_report(thermal_override_active=True)
+        _, override_errors = verifier.validate_live_soak_report_payload(bad_override, "override.json")
+        self.assertTrue(any("thermalOverrideActive must be False" in e for e in override_errors), override_errors)
+
+        bad_pacing = self._valid_live_soak_report(
+            final_ema_ms=42.0,
+            max_ema_ms=45.0,
+            target_ms=16.67,
+            max_allowed_pacing_ratio=2.00,
+            oscillation_count=20,
+            max_allowed_oscillations=12,
+            passed=False,
+        )
+        _, pacing_errors = verifier.validate_live_soak_report_payload(bad_pacing, "pacing.json")
+        self.assertTrue(any("exceeds maxAllowedPacingRatio" in e for e in pacing_errors), pacing_errors)
+        self.assertTrue(any("exceeds maxAllowedOscillations" in e for e in pacing_errors), pacing_errors)
+
+        # In refresh candidate mode, soft breaches become warnings rather than hard errors.
+        breach_warnings: list[str] = []
+        _, candidate_errors = verifier.validate_live_soak_report_payload(
+            bad_pacing,
+            "pacing.json",
+            allow_ceiling_breach_candidate=True,
+            breach_warnings_out=breach_warnings,
+        )
+        self.assertEqual(candidate_errors, [])
+        self.assertTrue(any("exceeds maxAllowedPacingRatio" in w for w in breach_warnings), breach_warnings)
+
 
 if __name__ == "__main__":
     unittest.main()
