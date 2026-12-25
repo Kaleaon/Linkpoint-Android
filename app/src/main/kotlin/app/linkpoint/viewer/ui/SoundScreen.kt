@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
@@ -39,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,7 +92,10 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.TrackJournalEntry
+import app.linkpoint.viewer.media.CastMediaSource
+import app.linkpoint.viewer.media.CastRouteState
 import app.linkpoint.viewer.media.MediaPlayerRole
+import app.linkpoint.viewer.media.PreCastValidationResult
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -121,6 +126,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
@@ -217,18 +223,45 @@ fun SoundScreen(host: ViewerHost) {
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val playback by host.session.mediaPlayback.collectAsStateWithLifecycle()
     val notificationToneUris by host.notificationToneUris.collectAsStateWithLifecycle()
+    val castState by host.castCoordinator.routeState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val performUiAudio = rememberUiAudioPerformer()
+    val scope = rememberCoroutineScope()
 
     ScopedSoundScreenAudioEffects(host = host)
 
+    LaunchedEffect(Unit) {
+        host.castCoordinator.initializeIfAvailable()
+    }
+
     var customUrlDraft by remember(audio.customMusicUrl) { mutableStateOf(audio.customMusicUrl) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }
+    var pendingCastVideo by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
     var pendingBookmarkAdd by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingBookmarkRename by remember { mutableStateOf<StreamBookmark?>(null) }
     var pendingClearTracks by remember { mutableStateOf(false) }
     var showManageMediaSites by remember { mutableStateOf(false) }
+
+    val openCastPicker = rememberCastRoutePickerLauncher(
+        isConnected = castState.isConnected,
+        onEnsureInitialized = { host.castCoordinator.initializeIfAvailable() },
+    )
+
+    LaunchedEffect(castState.isConnected, pendingCastVideo) {
+        val pending = pendingCastVideo ?: return@LaunchedEffect
+        if (!castState.isConnected) return@LaunchedEffect
+        pendingCastVideo = null
+        val _ = host.castCoordinator.castMedia(
+            rawUrl = pending.first,
+            source = CastMediaSource.PARCEL_VIDEO,
+            title = pending.second,
+            isVideo = true,
+            domainFilterEvaluator = { candidate ->
+                host.evaluateMediaDomain(candidate, MediaFilterSource.PARCEL_MEDIA)
+            },
+        )
+    }
 
     val soundListState = rememberLazyListState()
     val pendingSoundTargetKey by host.openSoundTargetKey.collectAsStateWithLifecycle()
@@ -324,6 +357,8 @@ fun SoundScreen(host: ViewerHost) {
                     host = host,
                     cfg = cfg,
                     audio = audio,
+                    castState = castState,
+                    onOpenCastPicker = openCastPicker,
                     parcelMusic = parcel?.musicUrl?.takeIf { it.isNotBlank() },
                     parcelName = parcel?.name?.takeIf { it.isNotBlank() },
                     customUrlDraft = customUrlDraft,
@@ -805,6 +840,49 @@ fun SoundScreen(host: ViewerHost) {
                             val externalUrl = validatedExternalParcelMediaUrl(media.url)
                             if (isVideo || externalUrl != null) {
                                 ThemedFlowActionRow {
+                                    if (isVideo && castState.isCastAvailable) {
+                                        ThemedButton(
+                                            onClick = {
+                                                val evaluation =
+                                                    host.evaluateMediaDomain(
+                                                        url = media.url,
+                                                        source = MediaFilterSource.PARCEL_MEDIA,
+                                                    )
+                                                if (evaluation == MediaDomainEvaluation.ALLOWED) {
+                                                    val videoTitle = media.description.ifBlank { null }
+                                                    if (castState.isConnected) {
+                                                        val _ = scope.launch {
+                                                            val _ = host.castCoordinator.castMedia(
+                                                                rawUrl = media.url,
+                                                                source = CastMediaSource.PARCEL_VIDEO,
+                                                                title = videoTitle,
+                                                                isVideo = true,
+                                                                domainFilterEvaluator = { candidate ->
+                                                                    host.evaluateMediaDomain(
+                                                                        candidate,
+                                                                        MediaFilterSource.PARCEL_MEDIA,
+                                                                    )
+                                                                },
+                                                            )
+                                                        }
+                                                    } else {
+                                                        pendingCastVideo = media.url to videoTitle
+                                                        openCastPicker()
+                                                    }
+                                                }
+                                            },
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(
+                                                    minHeight = 48.dp,
+                                                ).testTag("sound_media_cast_video"),
+                                        ) {
+                                            Icon(Icons.Filled.Cast, contentDescription = null)
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(stringResource(R.string.world_sound_cast_video_button))
+                                        }
+                                    }
                                     if (isVideo) {
                                         ThemedButton(
                                             onClick = {
@@ -861,6 +939,16 @@ fun SoundScreen(host: ViewerHost) {
                                         }
                                     }
                                 }
+                            }
+                            if (castState.isConnected && castState.activeSource == CastMediaSource.PARCEL_VIDEO) {
+                                ActiveCastRouteStrip(
+                                    castState = castState,
+                                    onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
+                                    onStop = { host.castCoordinator.stopRemote() },
+                                    onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
+                                    onDisconnect = { host.castCoordinator.disconnect() },
+                                    testTagPrefix = "sound_media_cast_strip",
+                                )
                             }
                         }
                     }
@@ -936,6 +1024,8 @@ private fun ParcelMusicStreamPanel(
     host: ViewerHost,
     cfg: AudioSettings,
     audio: ParcelAudioState,
+    castState: CastRouteState,
+    onOpenCastPicker: () -> Unit,
     parcelMusic: String?,
     parcelName: String?,
     customUrlDraft: String,
@@ -957,7 +1047,30 @@ private fun ParcelMusicStreamPanel(
             meta.bitrateKbps?.let { append(" · $it kbps") }
         },
         accentColor = MaterialTheme.colorScheme.secondary,
+        headerActions = {
+            CastRouteButton(
+                castState = castState,
+                onClick = onOpenCastPicker,
+                testTag = "sound_music_cast_button",
+            )
+        },
     ) {
+        if (castState.isConnected &&
+            (
+                castState.activeSource == CastMediaSource.NONE ||
+                    castState.activeSource == CastMediaSource.PARCEL_MUSIC ||
+                    castState.activeSource == CastMediaSource.PARCEL_MEDIA_AUDIO
+                )
+        ) {
+            ActiveCastRouteStrip(
+                castState = castState,
+                onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
+                onStop = { host.castCoordinator.stopRemote() },
+                onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
+                onDisconnect = { host.castCoordinator.disconnect() },
+                testTagPrefix = "sound_music_cast_strip",
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1592,9 +1705,17 @@ internal fun ParcelVideoPlayerDialog(
     val ctx = LocalContext.current
     val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
     val streamingCacheGeneration by host.streamingCacheGeneration.collectAsStateWithLifecycle()
+    val castState by host.castCoordinator.routeState.collectAsStateWithLifecycle()
     var errorMessage by remember(url, activeGridCacheKey, streamingCacheGeneration) {
         mutableStateOf<String?>(null)
     }
+    LaunchedEffect(Unit) {
+        host.castCoordinator.initializeIfAvailable()
+    }
+    val openCastPicker = rememberCastRoutePickerLauncher(
+        isConnected = castState.isConnected,
+        onEnsureInitialized = { host.castCoordinator.initializeIfAvailable() },
+    )
     val exo =
         remember(url, activeGridCacheKey, streamingCacheGeneration) {
             val dsFactory =
@@ -1636,10 +1757,27 @@ internal fun ParcelVideoPlayerDialog(
                         },
                     )
                     setMediaItem(MediaItem.fromUri(url.toUri()))
-                    playWhenReady = true
+                    playWhenReady = !castState.isConnected
                     prepare()
                 }
         }
+    LaunchedEffect(castState.isConnected, url) {
+        if (castState.isConnected) {
+            exo.playWhenReady = false
+            exo.pause()
+            val result = host.castCoordinator.castMedia(
+                rawUrl = url,
+                source = CastMediaSource.PARCEL_VIDEO,
+                isVideo = true,
+                domainFilterEvaluator = { candidate ->
+                    host.evaluateMediaDomain(candidate, MediaFilterSource.PARCEL_MEDIA)
+                },
+            )
+            if (result is PreCastValidationResult.Rejected) {
+                errorMessage = result.detail ?: result.reason.name
+            }
+        }
+    }
     BindExoPlayerOverlayAudio(
         player = exo,
         targetVolume = volume,
@@ -1661,6 +1799,13 @@ internal fun ParcelVideoPlayerDialog(
         scrollableBody = false,
         maxWidth = 640.dp,
         modifier = Modifier.testTag("parcel_video_dialog"),
+        dismissButton = {
+            CastRouteButton(
+                castState = castState,
+                onClick = openCastPicker,
+                testTag = "parcel_video_cast_button",
+            )
+        },
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -1681,23 +1826,34 @@ internal fun ParcelVideoPlayerDialog(
                     .linkpointPoliteStatus(),
             )
         }
-        AndroidView(
-            factory = { context ->
-                PlayerView(context).apply {
-                    player = exo
-                    useController = true
-                }
-            },
-            update = { view ->
-                if (view.player !== exo) {
-                    view.player = exo
-                }
-            },
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f),
-        )
+        if (castState.isConnected) {
+            ActiveCastRouteStrip(
+                castState = castState,
+                onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
+                onStop = { host.castCoordinator.stopRemote() },
+                onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
+                onDisconnect = { host.castCoordinator.disconnect() },
+                testTagPrefix = "parcel_video_cast_strip",
+            )
+        } else {
+            AndroidView(
+                factory = { context ->
+                    PlayerView(context).apply {
+                        player = exo
+                        useController = true
+                    }
+                },
+                update = { view ->
+                    if (view.player !== exo) {
+                        view.player = exo
+                    }
+                },
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f),
+            )
+        }
     }
 }
 
