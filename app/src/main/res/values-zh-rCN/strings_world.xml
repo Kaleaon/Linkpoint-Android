@@ -2228,6 +2228,8 @@
         <item quantity="other">%1$d 个匹配项。最佳匹配：%2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">无匹配命令</string>
+    <string name="world_command_palette_routine_busy">另一个流程正在运行。请先停止它或等待其完成。</string>
+    <string name="world_command_palette_routine_busy_named">%1$s 正在运行。请先停止它或等待其完成。</string>
     <string name="world_command_palette_routine_started">已启动流程：%1$s</string>
     <string name="world_command_palette_run">运行</string>
     <string name="world_command_palette_run_cd">运行 %1$s</string>
@@ -2238,6 +2240,8 @@
     <string name="world_command_palette_section_recent">最近使用</string>
     <string name="world_command_palette_shortcut_triggered">已打开：%1$s</string>
     <string name="world_command_palette_title">命令面板</string>
+    <string name="world_command_palette_tool_failed">运行 %1$s 失败。</string>
+    <string name="world_command_palette_tool_failed_detail">运行 %1$s 失败：%2$s</string>
     <string name="world_command_palette_undo">撤销</string>
     <string name="world_command_palette_undone">已恢复之前的环境和设置。</string>
     <string name="world_command_palette_voice_cd">语音命令</string>

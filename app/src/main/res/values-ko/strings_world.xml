@@ -2228,6 +2228,8 @@
         <item quantity="other">%1$d개 일치. 최상위 결과: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">일치하는 명령 없음</string>
+    <string name="world_command_palette_routine_busy">다른 루틴이 이미 실행 중입니다. 중지하거나 완료될 때까지 기다리세요.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s 루틴이 이미 실행 중입니다. 중지하거나 완료될 때까지 기다리세요.</string>
     <string name="world_command_palette_routine_started">루틴 시작됨: %1$s</string>
     <string name="world_command_palette_run">실행</string>
     <string name="world_command_palette_run_cd">%1$s 실행</string>
@@ -2238,6 +2240,8 @@
     <string name="world_command_palette_section_recent">최근 항목</string>
     <string name="world_command_palette_shortcut_triggered">열림: %1$s</string>
     <string name="world_command_palette_title">명령 팔레트</string>
+    <string name="world_command_palette_tool_failed">%1$s 실행에 실패했습니다.</string>
+    <string name="world_command_palette_tool_failed_detail">%1$s 실행에 실패했습니다: %2$s</string>
     <string name="world_command_palette_undo">실행 취소</string>
     <string name="world_command_palette_undone">이전 환경 및 설정을 복원했습니다.</string>
     <string name="world_command_palette_voice_cd">음성 명령</string>
