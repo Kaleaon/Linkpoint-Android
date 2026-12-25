@@ -575,7 +575,7 @@
     <string name="performance_deck_feedback_parcel_pushed">تم دفع البث إلى القطعة: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">تم شكر %1$s</string>
     <string name="performance_deck_feedback_track_announced">تم الإعلان عن المقطع في الدردشة.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">&#x2066;L$ %1$s&#x2069;</string>
     <string name="performance_deck_location_hidden">الموقع مخفي</string>
     <string name="performance_deck_no_station">لا توجد محطة نشطة</string>
     <string name="performance_deck_notif_summary_desc">عرض حالة الجلسة المباشرة في إشعار المقدمة</string>
@@ -591,7 +591,7 @@
     <string name="performance_deck_status_idle">استعداد</string>
     <string name="performance_deck_status_live">مباشر</string>
     <string name="performance_deck_stream_switcher_title">مبدّل بث المكان</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">&#x2066;L$ %1$s&#x2069; · %2$s</string>
     <string name="performance_deck_thank_action">شكر</string>
     <string name="performance_deck_thank_template_label">قالب الشكر ({supporter}، {amount})</string>
     <string name="performance_deck_thanked_action">تم الشكر</string>
@@ -599,8 +599,8 @@
     <string name="performance_deck_time_minutes_ago">منذ %1$d د</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="zero">%1$d إكرامية</item>
-        <item quantity="one">إكرامية واحدة</item>
-        <item quantity="two">إكراميتان</item>
+        <item quantity="one">%1$d إكرامية</item>
+        <item quantity="two">%1$d إكراميتان</item>
         <item quantity="few">%1$d إكراميات</item>
         <item quantity="many">%1$d إكرامية</item>
         <item quantity="other">%1$d إكرامية</item>
@@ -964,6 +964,8 @@
         <item quantity="other">تم التسليم من %1$s (%2$d عنصر).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s تمت إعادة الصندوق إلى المخزون.</string>
+    <string name="unpack_fallback_item">عنصر مُفرَّغ</string>
+    <string name="unpack_fallback_object">كائن مُفرَّغ</string>
     <plurals name="unpack_item_count">
         <item quantity="zero">%1$d عنصر</item>
         <item quantity="one">عنصر واحد (%1$d)</item>
@@ -3665,6 +3667,7 @@
     <string name="world_map_enter_valid_destination">أدخل اسم منطقة صالحاً أو Region/x/y/z أو SLurl</string>
     <string name="world_map_find">اعثروا على</string>
     <string name="world_map_friend_dismiss">الانصراف</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s، %3$s) · الشبكة %4$s، %5$s</string>
     <string name="world_map_friend_locating">جارٍ تحديد موقع %1$s على الخريطة…</string>
     <string name="world_map_friend_refresh">التجديد</string>
     <string name="world_map_friend_teleport">انتقال فوري إلى %1$s</string>
@@ -4924,6 +4927,19 @@
     </plurals>
     <string name="world_sound_explorer_title">مستكشف الأصوات</string>
     <string name="world_sound_head_tracked_spatial_audio">صوت مكاني مع تتبع حركة الرأس</string>
+    <string name="world_sound_live_mixer_activity_high">نشاط مرتفع</string>
+    <string name="world_sound_live_mixer_activity_moderate">متوسط</string>
+    <string name="world_sound_live_mixer_activity_muted">مكتوم</string>
+    <string name="world_sound_live_mixer_activity_quiet">هادئ</string>
+    <string name="world_sound_live_mixer_empty">لا توجد مصادر صوت ثلاثي الأبعاد نشطة بالجوار.</string>
+    <string name="world_sound_live_mixer_loudness_label">شدة الصوت المباشرة</string>
+    <string name="world_sound_live_mixer_mute_session">كتم للجلسة</string>
+    <string name="world_sound_live_mixer_muted_badge">مكتوم في الجلسة</string>
+    <string name="world_sound_live_mixer_reset_all">إعادة تعيين الكل</string>
+    <string name="world_sound_live_mixer_session_note">عناصر تحكم للجلسة فقط. يبقى الكتم الدائم في مستكشف الصوت أدناه.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">مستوى الصوت لـ %1$s</string>
+    <string name="world_sound_live_mixer_title">مازج الصوت المكاني المباشر</string>
+    <string name="world_sound_live_mixer_unmute_session">إلغاء كتم الجلسة</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="zero">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="one">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
@@ -4952,6 +4968,10 @@
     <string name="world_sound_parcel_video_stream_title">بث فيديو القطعة</string>
     <string name="world_sound_play_media">تشغيل الوسائط</string>
     <string name="world_sound_play_stream">مسرحية المسرح</string>
+    <string name="world_sound_radar_blip_cd">%1$s، على بُعد %2$s. انقر للتحكم السريع بمستوى الصوت والكتم.</string>
+    <string name="world_sound_radar_open_mixer">فتح المازج</string>
+    <string name="world_sound_radar_popover_close_cd">إغلاق عناصر التحكم السريعة بالصوت</string>
+    <string name="world_sound_radar_popover_hint">صوت الجلسة فقط · انقر خارجًا للإغلاق</string>
     <string name="world_sound_recent_tracks_clear">مسح السجل</string>
     <string name="world_sound_recent_tracks_clear_message">سيؤدي هذا إلى إزالة كل سجل الأغاني المحفوظ من هذا الجهاز.</string>
     <string name="world_sound_recent_tracks_clear_title">مسح المقاطع الأخيرة؟</string>

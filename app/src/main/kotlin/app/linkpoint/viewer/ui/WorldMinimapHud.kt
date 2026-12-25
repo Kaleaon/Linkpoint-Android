@@ -63,6 +63,8 @@ internal fun BoxScope.WorldMinimapHud(
     val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val minimapMaskedResidentName = stringResource(R.string.world_minimap_masked_resident_name)
+    val minimapResidentFallback = stringResource(R.string.world_minimap_resident_fallback)
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val avatarMarkColors by host.avatarMarkColors.collectAsStateWithLifecycle()
     val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsStateWithLifecycle()
@@ -174,7 +176,12 @@ internal fun BoxScope.WorldMinimapHud(
         onToggleShowPropertyLines = host::setMiniMapShowPropertyLines,
         onToggleShowParcelsForSale = host::setMiniMapShowParcelsForSale,
         onStartTracking = { pip ->
-            val label = MinimapAccessibility.displayNameForPip(pip, rlvaCanShowNames)
+            val label = MinimapAccessibility.displayNameForPip(
+                pip = pip,
+                rlvaCanShowNames = rlvaCanShowNames,
+                maskedName = minimapMaskedResidentName,
+                residentFallback = minimapResidentFallback,
+            )
             host.startTrackingMiniMapAvatar(
                 avatarId = pip.id,
                 displayLabel = label,
