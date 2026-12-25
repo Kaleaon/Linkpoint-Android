@@ -2770,6 +2770,7 @@ object InventoryActionLogic {
         state: InventoryState,
         query: String = "",
         locale: Locale = Locale.getDefault(),
+        folderFallback: String = "Folder",
     ): List<ProtectedFolderEntry> {
         if (state.userProtectedFolderIds.isEmpty()) return emptyList()
         val trimmed = query.trim()
@@ -2780,7 +2781,7 @@ object InventoryActionLogic {
             val parentPath = folder.parentId
                 ?.let { parentId ->
                     state.folderBreadcrumbFolders(parentId)
-                        .joinToString(" > ") { it.name.ifBlank { "Folder" } }
+                        .joinToString(" > ") { it.name.ifBlank { folderFallback } }
                 }
                 .orEmpty()
                 .ifBlank { state.folders[state.rootId]?.name.orEmpty() }

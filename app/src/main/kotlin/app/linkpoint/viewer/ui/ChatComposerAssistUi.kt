@@ -649,7 +649,9 @@ internal fun ChatRootLiveRegionAnnouncer(host: ViewerHost) {
     var liveAnnouncement by remember { mutableStateOf("") }
     var pendingVersion by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(chat, mutedIds, hideNearbyNames, hiddenSenderFallback) {
+    val unknownSenderFallback = stringResource(R.string.system_dialog_unknown_fallback)
+
+    LaunchedEffect(chat, mutedIds, hideNearbyNames, hiddenSenderFallback, unknownSenderFallback) {
         val announceSender: (ChatEntry) -> String = { entry ->
             if (entry.kind == ChatKind.LOCAL || entry.kind == ChatKind.OBJECT_IM) {
                 NearbyChatNamePolicy.displaySender(
@@ -661,7 +663,7 @@ internal fun ChatRootLiveRegionAnnouncer(host: ViewerHost) {
                     localizedFallback = hiddenSenderFallback,
                 )
             } else {
-                entry.fromName.ifBlank { "Unknown" }
+                entry.fromName.ifBlank { unknownSenderFallback }
             }
         }
         if (coalescer.ingest(chat, mutedIds, senderDisplay = announceSender)) {
