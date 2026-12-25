@@ -3865,7 +3865,6 @@
     <string name="inventory_nav_back_cd">Назад</string>
     <string name="inventory_nav_forward_cd">Вперед</string>
     <string name="inventory_nav_target_missing">Предыдущая папка больше недоступна.</string>
-    <string name="inventory_new_window_short">Новое окно</string>
     <string name="inventory_open_folder_action">Открыть папку</string>
     <string name="inventory_open_item_action">Открыть предмет</string>
     <string name="inventory_picker_root_my_inventory">Мой инвентарь</string>
@@ -6180,8 +6179,6 @@
     <string name="settings_audio_voice_3d_ambient_title">Объёмные звуки окружения 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Фиксированное стерео без отслеживания положения головы</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Пространственный звук с отслеживанием головы для совместимых наушников</string>
-    <string name="settings_audio_voice_listen_only_summary">Слушать голосовые каналы без передачи с вашего микрофона</string>
-    <string name="settings_audio_voice_listen_only_title">Режим только прослушивания</string>
     <string name="settings_audio_voice_master_note">Управляет звуком мира, музыкой и медиа участка.</string>
     <string name="settings_audio_voice_master_volume_label">Общая громкость</string>
     <string name="settings_audio_voice_open_mixer_button">Открыть аудиомикшер</string>

@@ -3769,7 +3769,6 @@
     <string name="inventory_nav_back_cd">Voltar</string>
     <string name="inventory_nav_forward_cd">Avançar</string>
     <string name="inventory_nav_target_missing">A pasta anterior não está mais disponível.</string>
-    <string name="inventory_new_window_short">Nova janela</string>
     <string name="inventory_open_folder_action">Abrir pasta</string>
     <string name="inventory_open_item_action">Abrir item</string>
     <string name="inventory_picker_root_my_inventory">Meu inventário</string>
@@ -6008,8 +6007,6 @@
     <string name="settings_audio_voice_3d_ambient_title">Sons ambientes 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Espacialização estéreo fixa sem rastreamento de cabeça</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Áudio espacial com rastreamento de cabeça ativado para fones compatíveis</string>
-    <string name="settings_audio_voice_listen_only_summary">Ouvir canais de voz sem transmitir seu microfone</string>
-    <string name="settings_audio_voice_listen_only_title">Modo somente ouvir</string>
     <string name="settings_audio_voice_master_note">Controla o áudio do mundo, a música e a mídia do terreno.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principal</string>
     <string name="settings_audio_voice_open_mixer_button">Abrir mixer de som ao vivo</string>

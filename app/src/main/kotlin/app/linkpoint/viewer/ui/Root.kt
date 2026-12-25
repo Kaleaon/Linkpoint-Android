@@ -4751,10 +4751,12 @@ internal fun resolveLcarsWorldChromePolicy(
     isWorldMode: Boolean,
     compactPolicy: ShellCompactHeightPolicy,
     lcarsViewportWidth: Dp,
+    bottomBarAvailable: Boolean = !compactPolicy.hideBottomBar,
 ): LcarsWorldChromePolicy {
     val mergeHeaderIntoRail = compactPolicy.useStartRail &&
         (compactPolicy.isCompactHeight || (isWorldMode && lcarsViewportWidth < LCARS_WORLD_RAIL_MERGE_MAX_WIDTH))
-    val collapseTopBarIntoBottomBar = isWorldMode && !compactPolicy.useStartRail && compactPolicy.isCompactHeight
+    val collapseTopBarIntoBottomBar = isWorldMode && !compactPolicy.useStartRail &&
+        compactPolicy.isCompactHeight && bottomBarAvailable
     return LcarsWorldChromePolicy(
         mergeHeaderIntoRail = mergeHeaderIntoRail,
         collapseTopBarIntoBottomBar = collapseTopBarIntoBottomBar,
@@ -4876,10 +4878,12 @@ private fun LcarsSplitFrameShell(
             posture = posture,
         )
         val useWideLcarsFrame = state.isWide && !isTabletop
+        val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
             compactPolicy = compactPolicy,
             lcarsViewportWidth = lcarsViewportWidth,
+            bottomBarAvailable = showCompactBottomBar,
         )
         val mergeHeaderIntoRail = worldChromePolicy.mergeHeaderIntoRail
         val omitTopBar = worldChromePolicy.omitTopBar
@@ -4888,7 +4892,6 @@ private fun LcarsSplitFrameShell(
         } else {
             lcars.headerHorizontalPadding
         }
-        val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
         CompositionLocalProvider(LocalShellCompactHeightPolicy provides compactPolicy) {
             Scaffold(
                 containerColor = cs.background,
