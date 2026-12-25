@@ -107,6 +107,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -2085,6 +2086,7 @@ fun WorldChatBar(
                                 surfaceBackground = chatBarSurfaceConfig.containerColor,
                                 inputFocused = inputFocused,
                             ),
+                            cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
                         )
 
                 WorldChatBarChromeStyle.ART_DECO_STEPPED ->
@@ -2943,6 +2945,7 @@ private fun WorldChatMiniFeed(
     onLinkClick: (uri: String, sender: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val pack = LocalLinkpointLayout.current
     val chatAnnounceLabels = chatAnnouncementLabels()
     val listState = rememberLazyListState()
@@ -3016,7 +3019,7 @@ private fun WorldChatMiniFeed(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.surfaceContainerHighest.copy(alpha = 0.35f))
+                    .background(cs.hudOverlaySurface(look))
                     .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,

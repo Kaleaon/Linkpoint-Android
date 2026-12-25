@@ -1180,9 +1180,9 @@
     <string name="commerce_grid_search_duration_minutes">%1$s دقيقة</string>
     <string name="commerce_grid_search_event_date_mode_by_date">حسب التاريخ</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">القادمة</string>
+    <string name="commerce_grid_search_event_day_next">اليوم التالي</string>
+    <string name="commerce_grid_search_event_day_previous">اليوم السابق</string>
     <string name="commerce_grid_search_event_day_today">اليوم</string>
-    <string name="commerce_grid_search_event_day_tomorrow">غدًا</string>
-    <string name="commerce_grid_search_event_day_yesterday">أمس</string>
     <string name="commerce_grid_search_event_details_unavailable">تفاصيل الفعالية غير متوفرة لـ %1$s</string>
     <string name="commerce_grid_search_fallback_classified">إعلان مبوّب</string>
     <string name="commerce_grid_search_fallback_event">الفعالية #%1$s</string>
@@ -5990,6 +5990,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">إيقاف صوت القطعة مؤقتاً</string>
     <string name="pocket_mode_parcel_audio_play_cd">تشغيل صوت القطعة</string>
     <string name="pocket_mode_parcel_audio_playing">البث نشط</string>
+    <string name="pocket_mode_parcel_audio_state_muted">مكتوم</string>
+    <string name="pocket_mode_parcel_audio_state_paused">متوقف مؤقتًا</string>
+    <string name="pocket_mode_parcel_audio_state_playing">قيد التشغيل</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">غير مكتوم</string>
     <string name="pocket_mode_parcel_audio_title">صوت القطعة</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">إلغاء كتم صوت القطعة</string>
     <string name="pocket_mode_ptt_transmitting">جارٍ الإرسال…</string>
@@ -6003,6 +6007,8 @@
     <string name="pocket_mode_topbar_pill_label">3D متوقف</string>
     <string name="pocket_mode_topbar_state_active">العرض ثلاثي الأبعاد متوقف مؤقتاً</string>
     <string name="pocket_mode_view_radar">عرض الرادار</string>
+    <string name="pocket_mode_voice_mic_state_muted">الميكروفون مكتوم</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">الميكروفون نشط</string>
     <string name="pocket_mode_voice_ready">الصوت جاهز</string>
     <string name="pocket_mode_voice_route_bluetooth">بلوتوث</string>
     <string name="pocket_mode_voice_route_earpiece">سماعة الأذن</string>
@@ -14581,6 +14587,8 @@
         <item quantity="other">%1$d نتيجة مطابقة. أفضل نتيجة: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">لا توجد أوامر مطابقة</string>
+    <string name="world_command_palette_routine_busy">هناك إجراء آخر قيد التشغيل بالفعل. أوقفه أو انتظر حتى ينتهي.</string>
+    <string name="world_command_palette_routine_busy_named">الإجراء %1$s قيد التشغيل بالفعل. أوقفه أو انتظر حتى ينتهي.</string>
     <string name="world_command_palette_routine_started">بدأ الإجراء: %1$s</string>
     <string name="world_command_palette_run">تشغيل</string>
     <string name="world_command_palette_run_cd">تشغيل %1$s</string>
@@ -14591,6 +14599,8 @@
     <string name="world_command_palette_section_recent">الأخيرة</string>
     <string name="world_command_palette_shortcut_triggered">تم الفتح: %1$s</string>
     <string name="world_command_palette_title">لوحة الأوامر</string>
+    <string name="world_command_palette_tool_failed">تعذر تشغيل %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">تعذر تشغيل %1$s: %2$s</string>
     <string name="world_command_palette_undo">تراجع</string>
     <string name="world_command_palette_undone">تمت استعادة البيئة والإعدادات السابقة.</string>
     <string name="world_command_palette_voice_cd">أمر صوتي</string>

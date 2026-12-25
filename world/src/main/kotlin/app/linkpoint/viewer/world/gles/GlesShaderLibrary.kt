@@ -4063,7 +4063,7 @@ class GlesShaderLibrary(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     shadowDetail: Int = 1,
     private val compilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
-    private val useEs3TerrainShader: Boolean = preferEs3 && deviceTier != DeviceTier.CONSTRAINED,
+    private val allowTerrainPbrArrays: Boolean = true,
     private val instancedCompilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
     private val programDestroyer: ((GlesProgram) -> Unit)? = null,
 ) {
@@ -4079,6 +4079,14 @@ class GlesShaderLibrary(
     /** Active ES 3.0 shader complexity profile derived from [DeviceTier]. */
     var shaderProfile: GlesShaderProfile = GlesShaderProfile.forDeviceTier(deviceTier)
         private set
+
+    /** True when the ES 3.0 4-array PBR terrain shader should be compiled for the active profile. */
+    internal val useEs3TerrainShader: Boolean
+        get() = shouldUseGlesEs3TerrainShader(
+            isEs3 = preferEs3,
+            allowTerrainPbrArrays = allowTerrainPbrArrays,
+            deviceTier = if (shaderProfile == GlesShaderProfile.CONSTRAINED) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
+        )
 
     /** Current deferred shader warmup eligibility policy for this GL context. */
     var warmupPolicy: GlesShaderWarmupPolicy =

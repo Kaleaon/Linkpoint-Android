@@ -1045,9 +1045,9 @@
     <string name="commerce_grid_search_duration_minutes">%1$s 分钟</string>
     <string name="commerce_grid_search_event_date_mode_by_date">按日期</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">即将举行</string>
+    <string name="commerce_grid_search_event_day_next">后一天</string>
+    <string name="commerce_grid_search_event_day_previous">前一天</string>
     <string name="commerce_grid_search_event_day_today">今天</string>
-    <string name="commerce_grid_search_event_day_tomorrow">明天</string>
-    <string name="commerce_grid_search_event_day_yesterday">昨天</string>
     <string name="commerce_grid_search_event_details_unavailable">无法获取 %1$s 的活动详情</string>
     <string name="commerce_grid_search_fallback_classified">分类广告</string>
     <string name="commerce_grid_search_fallback_event">活动 #%1$s</string>
@@ -5190,6 +5190,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">暂停地块音频</string>
     <string name="pocket_mode_parcel_audio_play_cd">播放地块音频</string>
     <string name="pocket_mode_parcel_audio_playing">音频流播放中</string>
+    <string name="pocket_mode_parcel_audio_state_muted">已静音</string>
+    <string name="pocket_mode_parcel_audio_state_paused">已暂停</string>
+    <string name="pocket_mode_parcel_audio_state_playing">正在播放</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">已取消静音</string>
     <string name="pocket_mode_parcel_audio_title">地块音频</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">取消静音地块音频</string>
     <string name="pocket_mode_ptt_transmitting">正在发送…</string>
@@ -5203,6 +5207,8 @@
     <string name="pocket_mode_topbar_pill_label">3D 已关</string>
     <string name="pocket_mode_topbar_state_active">3D 渲染已暂停</string>
     <string name="pocket_mode_view_radar">查看雷达</string>
+    <string name="pocket_mode_voice_mic_state_muted">麦克风已静音</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">麦克风已开启</string>
     <string name="pocket_mode_voice_ready">语音就绪</string>
     <string name="pocket_mode_voice_route_bluetooth">蓝牙</string>
     <string name="pocket_mode_voice_route_earpiece">听筒</string>
@@ -12506,6 +12512,8 @@
         <item quantity="other">%1$d 个匹配项。最佳匹配：%2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">无匹配命令</string>
+    <string name="world_command_palette_routine_busy">另一个流程正在运行。请先停止它或等待其完成。</string>
+    <string name="world_command_palette_routine_busy_named">%1$s 正在运行。请先停止它或等待其完成。</string>
     <string name="world_command_palette_routine_started">已启动流程：%1$s</string>
     <string name="world_command_palette_run">运行</string>
     <string name="world_command_palette_run_cd">运行 %1$s</string>
@@ -12516,6 +12524,8 @@
     <string name="world_command_palette_section_recent">最近使用</string>
     <string name="world_command_palette_shortcut_triggered">已打开：%1$s</string>
     <string name="world_command_palette_title">命令面板</string>
+    <string name="world_command_palette_tool_failed">运行 %1$s 失败。</string>
+    <string name="world_command_palette_tool_failed_detail">运行 %1$s 失败：%2$s</string>
     <string name="world_command_palette_undo">撤销</string>
     <string name="world_command_palette_undone">已恢复之前的环境和设置。</string>
     <string name="world_command_palette_voice_cd">语音命令</string>

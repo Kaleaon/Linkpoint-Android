@@ -1099,9 +1099,9 @@
     <string name="commerce_grid_search_duration_minutes">%1$s minutes</string>
     <string name="commerce_grid_search_event_date_mode_by_date">Par date</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">À venir</string>
+    <string name="commerce_grid_search_event_day_next">Jour suivant</string>
+    <string name="commerce_grid_search_event_day_previous">Jour précédent</string>
     <string name="commerce_grid_search_event_day_today">Aujourd\'hui</string>
-    <string name="commerce_grid_search_event_day_tomorrow">Demain</string>
-    <string name="commerce_grid_search_event_day_yesterday">Hier</string>
     <string name="commerce_grid_search_event_details_unavailable">Détails de l\'événement indisponibles pour %1$s</string>
     <string name="commerce_grid_search_fallback_classified">Petite annonce</string>
     <string name="commerce_grid_search_fallback_event">Événement n° %1$s</string>
@@ -5510,6 +5510,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">Mettre en pause l\'audio de la parcelle</string>
     <string name="pocket_mode_parcel_audio_play_cd">Lire l\'audio de la parcelle</string>
     <string name="pocket_mode_parcel_audio_playing">Flux actif</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Coupé</string>
+    <string name="pocket_mode_parcel_audio_state_paused">En pause</string>
+    <string name="pocket_mode_parcel_audio_state_playing">En lecture</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Son activé</string>
     <string name="pocket_mode_parcel_audio_title">Audio de la parcelle</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">Réactiver l\'audio de la parcelle</string>
     <string name="pocket_mode_ptt_transmitting">Transmission…</string>
@@ -5523,6 +5527,8 @@
     <string name="pocket_mode_topbar_pill_label">Sans 3D</string>
     <string name="pocket_mode_topbar_state_active">Rendu 3D en pause</string>
     <string name="pocket_mode_view_radar">Voir le radar</string>
+    <string name="pocket_mode_voice_mic_state_muted">Microphone coupé</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Microphone actif</string>
     <string name="pocket_mode_voice_ready">Voix prête</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Écouteur</string>
@@ -13336,6 +13342,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">%1$d résultats. Meilleur résultat : %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Aucune commande correspondante</string>
+    <string name="world_command_palette_routine_busy">Une autre routine est déjà en cours. Arrêtez-la ou attendez qu\'elle se termine.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s est déjà en cours. Arrêtez-la ou attendez qu\'elle se termine.</string>
     <string name="world_command_palette_routine_started">Routine lancée : %1$s</string>
     <string name="world_command_palette_run">Exécuter</string>
     <string name="world_command_palette_run_cd">Exécuter %1$s</string>
@@ -13346,6 +13354,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_command_palette_section_recent">Récentes</string>
     <string name="world_command_palette_shortcut_triggered">Ouvert : %1$s</string>
     <string name="world_command_palette_title">Palette de commandes</string>
+    <string name="world_command_palette_tool_failed">Échec de l\'exécution de %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Échec de l\'exécution de %1$s : %2$s</string>
     <string name="world_command_palette_undo">Annuler</string>
     <string name="world_command_palette_undone">Environnement et paramètres précédents restaurés.</string>
     <string name="world_command_palette_voice_cd">Commande vocale</string>
