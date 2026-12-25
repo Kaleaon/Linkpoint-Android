@@ -3885,7 +3885,10 @@ internal fun hudChipBorder(
     when {
         resolvedLook.look.card == CardStyle.TONAL -> null
 
-        resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(color = chipBorderColor, width = 1.5.dp)
+        resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(
+            color = chipBorderColor,
+            width = resolvedLook.lcars.hudSurfaceBorderWidth,
+        )
 
         else -> resolvedLook.borderStroke(
             color = chipBorderColor,

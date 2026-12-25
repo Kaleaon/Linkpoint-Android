@@ -2070,6 +2070,7 @@ class ViewerHost(
             voiceEngine.updateTelecomRoutingState(availableRoutes, activeRoute)
         },
         shouldSuppressSpatialTelecomForHeadsetPtt = ::isSpatialHeadsetHookPttActive,
+        privacyPolicyProvider = ::currentNotificationPrivacyPolicy,
     )
 
     /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
@@ -4663,6 +4664,7 @@ class ViewerHost(
                         foregroundEligible = foregroundEligible,
                         allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
                         masterMuted = snapshot.masterMuted,
+                        privacyPolicy = currentNotificationPrivacyPolicy(),
                     )
                 }
             },
@@ -4896,6 +4898,7 @@ class ViewerHost(
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
         val companionCount = companionSessionManager.activeSessionCount()
         val performanceDeckSummary = performanceDeckController.currentNotificationSummary()
+        val privacyPolicy = currentNotificationPrivacyPolicy()
         val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
         if (serviceRunning) {
             scope.launch(Dispatchers.Main) {
@@ -4919,6 +4922,7 @@ class ViewerHost(
                     companionCount = companionCount,
                     performanceDeckStatus = performanceDeckSummary,
                     clearPerformanceDeckStatus = performanceDeckSummary == null,
+                    privacyPolicy = privacyPolicy,
                 )
             }
             return
@@ -4945,6 +4949,8 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, foregroundEligible)
             .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted)
             .putExtra(ViewerService.EXTRA_COMPANION_COUNT, companionCount)
+            .putExtra(ViewerService.EXTRA_HIDE_NAMES, privacyPolicy.hideNames)
+            .putExtra(ViewerService.EXTRA_HIDE_LOCATION, privacyPolicy.hideLocation)
             .apply {
                 if (performanceDeckSummary != null) {
                     putExtra(ViewerService.EXTRA_PERFORMANCE_DECK_STATUS, performanceDeckSummary)
@@ -4960,6 +4966,12 @@ class ViewerHost(
                 }
         }
     }
+
+    internal fun currentNotificationPrivacyPolicy(): NotificationPrivacyPolicy = PrivacyShieldPolicy.resolveNotificationPrivacy(
+        privacyShieldActive = privacyShieldState.value.isActive,
+        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
+        canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
+    )
 
     private fun stopSessionForegroundService() {
         if (companionSessionManager.hasActiveCompanionSessions()) {
@@ -7655,6 +7667,7 @@ class ViewerHost(
                     regionName = snap.regionName,
                     incomingCall = snap.incomingCall,
                     headsetHookPttActive = snap.headsetHookPttActive,
+                    privacyPolicy = currentNotificationPrivacyPolicy(),
                 )
                 if (snap.incomingCall == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
                     withContext(Dispatchers.Main) {
@@ -7803,6 +7816,32 @@ class ViewerHost(
                     }
                 }
         }
+        // Silently refresh active voice, foreground service, and Telecom metadata when Privacy Shield
+        // or RLVa @shownames / @showloc restrictions change.
+        val _ = scope.launch {
+            kotlinx.coroutines.flow.combine(
+                privacyShieldState.map { it.isActive }.distinctUntilChanged(),
+                rlvaEnabled,
+                session.rlvaRestrictions,
+            ) { shieldActive, rlvaOn, _ ->
+                PrivacyShieldPolicy.resolveNotificationPrivacy(
+                    privacyShieldActive = shieldActive,
+                    canShowNames = !rlvaOn || session.rlva.canShowNames(),
+                    canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+                )
+            }.distinctUntilChanged()
+                .drop(1)
+                .collect { policy ->
+                    withContext(notificationIoDispatcher) {
+                        VoiceCallNotifications.refreshActiveNotifications(
+                            context = app,
+                            hideNames = policy.hideNames,
+                        )
+                    }
+                    syncForegroundService()
+                    voiceTelecomCoordinator.refreshPrivacyPolicy(policy)
+                }
+        }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
         scope.launch {
             kotlinx.coroutines.flow.combine(
@@ -7900,6 +7939,7 @@ class ViewerHost(
                             if (active?.call?.callId != incoming.callId || !active.isVipCaller) {
                                 val revision = incomingVoiceCallChannelRevision.value
                                 val toneUri = incomingVoiceCallRingtoneUri.value
+                                val hideNames = currentNotificationPrivacyPolicy().hideNames
                                 val posted = withContext(Dispatchers.IO) {
                                     VoiceCallNotifications.showIncomingCall(
                                         context = app,
@@ -7907,6 +7947,7 @@ class ViewerHost(
                                         channelRevision = revision,
                                         toneUri = toneUri,
                                         isVipCaller = true,
+                                        hideNames = hideNames,
                                     )
                                 }
                                 if (!posted) {
@@ -7938,6 +7979,7 @@ class ViewerHost(
                         if (incoming != null) {
                             val revision = incomingVoiceCallChannelRevision.value
                             val toneUri = incomingVoiceCallRingtoneUri.value
+                            val hideNames = currentNotificationPrivacyPolicy().hideNames
                             val posted = withContext(Dispatchers.IO) {
                                 VoiceCallNotifications.showIncomingCall(
                                     context = app,
@@ -7945,6 +7987,7 @@ class ViewerHost(
                                     channelRevision = revision,
                                     toneUri = toneUri,
                                     isVipCaller = snap.isVipCaller,
+                                    hideNames = hideNames,
                                 )
                             }
                             if (!posted) {
@@ -8012,9 +8055,20 @@ class ViewerHost(
                     presenceStatus = presenceCfg.status,
                 )
             }
-            kotlinx.coroutines.flow.combine(corePresenceFlow, controlsFlow) { core, controls ->
-                core to controls
-            }.collect { (core, controls) ->
+            val privacyPolicyFlow = kotlinx.coroutines.flow.combine(
+                privacyShieldState.map { it.isActive }.distinctUntilChanged(),
+                rlvaEnabled,
+                session.rlvaRestrictions,
+            ) { shieldActive, rlvaOn, _ ->
+                PrivacyShieldPolicy.resolveNotificationPrivacy(
+                    privacyShieldActive = shieldActive,
+                    canShowNames = !rlvaOn || session.rlva.canShowNames(),
+                    canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+                )
+            }.distinctUntilChanged()
+            kotlinx.coroutines.flow.combine(corePresenceFlow, controlsFlow, privacyPolicyFlow) { core, controls, privacyPolicy ->
+                Triple(core, controls, privacyPolicy)
+            }.collect { (core, controls, privacyPolicy) ->
                 val _ = ViewerService.publishPresenceSnapshot(
                     context = app,
                     connectionState = core.connectionState,
@@ -8024,6 +8078,7 @@ class ViewerHost(
                     voiceActive = controls.voiceActive,
                     voiceMuted = controls.voiceMuted,
                     presenceStatus = controls.presenceStatus,
+                    privacyPolicy = privacyPolicy,
                 )
             }
         }
@@ -8344,6 +8399,7 @@ class ViewerHost(
                     context = app,
                     call = call,
                     isVipCaller = isVipCaller,
+                    hideNames = currentNotificationPrivacyPolicy().hideNames,
                 )
             }
         }
