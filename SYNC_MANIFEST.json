@@ -4,6 +4,7 @@
   "included_exact_files": [
     "tools/ci/benchmark_baseline.json",
     "tools/ci/collect_as_state_allowlist.txt",
+    "tools/ci/device_baseline_ratchet.json",
     "tools/ci/macrobenchmark_baseline.json",
     "tools/ci/macrobenchmark_baseline_physical.json",
     "tools/ci/opensim_live_latency_baseline.json",
@@ -43,7 +44,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "d7087c662552aeacb3c94c3b628f7b2fb37a4ab9",
-  "tests_only_file_count": 3766,
-  "tests_only_total_files": 3767
+  "source_sha": "84248b52cd744e209847d46c39d352e25431dd30",
+  "tests_only_file_count": 3767,
+  "tests_only_total_files": 3768
 }

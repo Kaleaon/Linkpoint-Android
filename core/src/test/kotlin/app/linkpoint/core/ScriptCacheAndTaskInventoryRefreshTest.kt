@@ -1166,10 +1166,11 @@ class ScriptCacheAndTaskInventoryRefreshTest {
         val transferableMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(coroutineContext + SupervisorJob())
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
             val session = createTestViewerSession(http = stubHttp(), scope = sc)
             val collectedNotices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
-            val noticeJob = sc.launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            val noticeJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
                 session.notices.collect { val _ = collectedNotices.add(it) }
             }
             try {
