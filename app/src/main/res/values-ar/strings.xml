@@ -2690,6 +2690,7 @@
     <string name="settings_backup_security_note">تبقى كلمات المرور المحفوظة وبصمات أجهزة المصادقة متعددة العوامل ورموز MCP ومعرفات الجهاز وعلامات شروط الخدمة وضوابط الأمان (المصادقة البيومترية وحدود الإنفاق وإعدادات ثقة RLVa وLovense وMCP ونقاط نهاية إرسال الأخطاء) محلية على الجهاز ولا يتم أبدًا تصديرها أو استبدالها أو إعادة تعيينها.</string>
     <string name="settings_backup_select_all">تحديد الكل</string>
     <string name="settings_backup_select_none">إلغاء التحديد</string>
+    <string name="settings_cache_shared_group_notice_digest_label">ملخص إشعارات المجموعات</string>
     <string name="settings_cache_shared_inventory_snapshots_label">لقطات المخزون دون اتصال</string>
     <string name="settings_graphics_max_texture_res_summary">يحدد الحد الأقصى لحجم قوام العالم والأفاتار المفككة (ضمن حدود معالج الرسوميات) لموازنة الوضوح والذاكرة</string>
     <string name="settings_graphics_max_texture_res_title">الحد الأقصى لدقة القوام</string>

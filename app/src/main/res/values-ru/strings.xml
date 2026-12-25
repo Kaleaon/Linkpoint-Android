@@ -2512,6 +2512,7 @@
     <string name="settings_backup_security_note">Сохранённые пароли, хэши MFA, токены MCP, ID устройства, отметки Условий и параметры безопасности (биометрия, лимиты расходов, доверие RLVa и Lovense, MCP и адреса отправки отчётов об ошибках) хранятся локально на устройстве и никогда не экспортируются, не перезаписываются и не сбрасываются.</string>
     <string name="settings_backup_select_all">Выбрать все</string>
     <string name="settings_backup_select_none">Снять выбор</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Сводка уведомлений групп</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Офлайн-снимки инвентаря</string>
     <string name="settings_graphics_max_texture_res_summary">Ограничивает размер декодированных текстур мира и аватаров (в пределах аппаратных лимитов GPU) для баланса чёткости и памяти</string>
     <string name="settings_graphics_max_texture_res_title">Максимальное разрешение текстур</string>

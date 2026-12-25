@@ -2423,6 +2423,7 @@
     <string name="settings_backup_security_note">Las contraseñas guardadas, los hashes de dispositivos MFA, los tokens MCP, los ID de dispositivo, los indicadores de TdS y los controles de seguridad (biometría, límites de gasto, confianza de RLVa y Lovense, MCP y puntos de enlace de envío de errores) permanecen locales en el dispositivo y nunca se exportan, sobrescriben ni restablecen.</string>
     <string name="settings_backup_select_all">Seleccionar todo</string>
     <string name="settings_backup_select_none">Deseleccionar todo</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Resumen de avisos de grupo</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Instantáneas de inventario sin conexión</string>
     <string name="settings_graphics_max_texture_res_summary">Limita el tamaño decodificado de texturas del mundo y avatares (ajustado a los límites de la GPU) para equilibrar nitidez y memoria</string>
     <string name="settings_graphics_max_texture_res_title">Resolución máxima de texturas</string>

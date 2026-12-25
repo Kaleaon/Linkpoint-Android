@@ -1079,6 +1079,9 @@ class ViewerHost(
     private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
     @Volatile
+    private var groupNoticeDigestCacheStoreRef: GroupNoticeDigestCacheStore? = null
+
+    @Volatile
     private var uiSoundsRef: LocalUiSounds? = null
 
     private fun queryFreeDiskBytesFor(dir: File): Long {
@@ -1396,6 +1399,16 @@ class ViewerHost(
                 perGridBytesProvider = { offlineInventorySnapshotStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
                     offlineInventorySnapshotStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_DIGEST,
+                purgePriority = 18,
+                bytesUsedProvider = { groupNoticeDigestCacheStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { groupNoticeDigestCacheStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    groupNoticeDigestCacheStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
@@ -2760,7 +2773,7 @@ class ViewerHost(
     ).also { offlineInventorySnapshotStoreRef = it }
     val groupNoticeDigestCacheStore = GroupNoticeDigestCacheStore(
         rootDir = File(app.filesDir, GroupNoticeDigestCacheStore.DIRECTORY_NAME),
-    )
+    ).also { groupNoticeDigestCacheStoreRef = it }
     private val _cachedGroupNoticeDigest = MutableStateFlow<GroupNoticeDigestSnapshot?>(null)
     val cachedGroupNoticeDigest: StateFlow<GroupNoticeDigestSnapshot?> = _cachedGroupNoticeDigest.asStateFlow()
     private val _digestReadNoticeIds = MutableStateFlow<Set<UUID>>(emptySet())
@@ -2769,7 +2782,8 @@ class ViewerHost(
     val digestAttachmentStates: StateFlow<Map<UUID, NoticeAttachmentState>> = _digestAttachmentStates.asStateFlow()
 
     @Volatile
-    private var loadedDigestAccountScope: String? = null
+    internal var loadedDigestAccountScope: String? = null
+        private set
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
         maxRecords = prefs.deviceTierDefaults.lindenLedgerMaxRecordsPerAccount,
@@ -7125,6 +7139,9 @@ class ViewerHost(
             }.collectLatest { (live, summaries, refresh) ->
                 if (session.state.value != ConnectionState.CONNECTED) return@collectLatest
                 if (live.isEmpty() && summaries.isEmpty()) return@collectLatest
+                val accountScope = resolveActiveAccountScopeOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: return@collectLatest
+                val writeEpoch = groupNoticeDigestCacheStore.currentWriteEpoch(accountScope)
                 // Sync any ACCEPTED / DECLINED states from live notices into in-memory markers.
                 val liveClaimed = live.mapNotNull { n ->
                     if (n.attachmentState != NoticeAttachmentState.AVAILABLE) n.id to n.attachmentState else null
@@ -7139,10 +7156,13 @@ class ViewerHost(
                     }
                 }
                 delay(500L)
-                val accountScope = resolveActiveAccountScopeOrNull() ?: return@collectLatest
+                if (session.state.value != ConnectionState.CONNECTED) return@collectLatest
+                if (resolveActiveAccountScopeOrNull()?.trim() != accountScope) return@collectLatest
+                if (groupNoticeDigestCacheStore.currentWriteEpoch(accountScope) != writeEpoch) return@collectLatest
                 val _ = persistGroupNoticeDigestAsync(
                     accountScope = accountScope,
                     lastRefreshedAtMs = refresh.lastRefreshedAtMs,
+                    expectedEpoch = writeEpoch,
                 )
             }
         }
@@ -9146,11 +9166,112 @@ class ViewerHost(
         }
     }
 
+    private val groupNoticeDigestJobsLock = Any()
+    private val pendingGroupNoticeDigestJobsByAccount = HashMap<String, MutableSet<Job>>()
+
+    private fun trackGroupNoticeDigestWriteJob(
+        accountScope: String,
+        expectedEpoch: GroupNoticeDigestCacheStore.WriteEpoch? = null,
+        block: suspend (GroupNoticeDigestCacheStore.WriteEpoch) -> Unit,
+    ): Job {
+        val normalizedScope = accountScope.trim()
+        val epoch = expectedEpoch ?: groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
+        val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            block(epoch)
+        }
+        synchronized(groupNoticeDigestJobsLock) {
+            val _ = pendingGroupNoticeDigestJobsByAccount
+                .getOrPut(normalizedScope) { LinkedHashSet() }
+                .add(job)
+        }
+        val _ = job.invokeOnCompletion {
+            synchronized(groupNoticeDigestJobsLock) {
+                val jobs = pendingGroupNoticeDigestJobsByAccount[normalizedScope]
+                if (jobs != null) {
+                    val _ = jobs.remove(job)
+                    if (jobs.isEmpty()) {
+                        val _ = pendingGroupNoticeDigestJobsByAccount.remove(normalizedScope)
+                    }
+                }
+            }
+        }
+        val _ = job.start()
+        return job
+    }
+
+    private fun cancelPendingGroupNoticeDigestWritesForAccount(accountScope: String) {
+        val normalizedScope = accountScope.trim()
+        if (normalizedScope.isEmpty()) return
+        val jobsToCancel = synchronized(groupNoticeDigestJobsLock) {
+            pendingGroupNoticeDigestJobsByAccount.remove(normalizedScope)?.toList().orEmpty()
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    private fun cancelPendingGroupNoticeDigestWritesForGrid(gridCacheKey: String) {
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        val jobsToCancel = synchronized(groupNoticeDigestJobsLock) {
+            val matchingScopes = pendingGroupNoticeDigestJobsByAccount.keys.filter { scopeKey ->
+                GroupNoticeDigestCacheStore.matchesGrid(scopeKey, safeGrid)
+            }
+            val collected = ArrayList<Job>()
+            for (scopeKey in matchingScopes) {
+                pendingGroupNoticeDigestJobsByAccount.remove(scopeKey)?.let { collected.addAll(it) }
+            }
+            collected
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    private fun cancelAllPendingGroupNoticeDigestWrites() {
+        val jobsToCancel = synchronized(groupNoticeDigestJobsLock) {
+            val collected = ArrayList<Job>()
+            for (jobs in pendingGroupNoticeDigestJobsByAccount.values) {
+                collected.addAll(jobs)
+            }
+            pendingGroupNoticeDigestJobsByAccount.clear()
+            collected
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
     private fun clearInMemoryGroupNoticeDigest() {
         loadedDigestAccountScope = null
         _cachedGroupNoticeDigest.value = null
         _digestReadNoticeIds.value = emptySet()
         _digestAttachmentStates.value = emptyMap()
+    }
+
+    private fun clearInMemoryGroupNoticeDigestIfGridMatches(gridCacheKey: String) {
+        val loadedScope = loadedDigestAccountScope ?: return
+        if (GroupNoticeDigestCacheStore.matchesGrid(loadedScope, gridCacheKey)) {
+            clearInMemoryGroupNoticeDigest()
+        }
+    }
+
+    private fun clearInMemoryGroupNoticeDigestIfAccountMatches(accountScope: String) {
+        val normalizedScope = accountScope.trim()
+        if (normalizedScope.isNotEmpty() && loadedDigestAccountScope == normalizedScope) {
+            clearInMemoryGroupNoticeDigest()
+        }
+    }
+
+    internal fun seedLoadedGroupNoticeDigestForTest(
+        accountScope: String,
+        snapshot: GroupNoticeDigestSnapshot?,
+        readNoticeIds: Set<UUID> = snapshot?.readNoticeUuidSet().orEmpty(),
+        attachmentStates: Map<UUID, NoticeAttachmentState> = snapshot?.attachmentStateMap().orEmpty(),
+    ) {
+        loadedDigestAccountScope = accountScope.trim().takeIf { it.isNotEmpty() }
+        _cachedGroupNoticeDigest.value = snapshot
+        _digestReadNoticeIds.value = readNoticeIds
+        _digestAttachmentStates.value = attachmentStates
     }
 
     internal suspend fun loadGroupNoticeDigestForAccount(accountScope: String) {
@@ -9162,10 +9283,18 @@ class ViewerHost(
         if (loadedDigestAccountScope != normalizedScope) {
             clearInMemoryGroupNoticeDigest()
         }
+        val loadEpoch = groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
         val snapshot = withContext(Dispatchers.IO) {
             groupNoticeDigestCacheStore.loadDigest(normalizedScope)
         }
-        if (resolveActiveAccountScopeOrNull()?.trim() != normalizedScope && session.state.value == ConnectionState.CONNECTED) {
+        if (
+            session.state.value != ConnectionState.CONNECTED ||
+            resolveActiveAccountScopeOrNull()?.trim() != normalizedScope ||
+            groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) != loadEpoch
+        ) {
+            if (loadedDigestAccountScope == normalizedScope) {
+                clearInMemoryGroupNoticeDigest()
+            }
             return
         }
         loadedDigestAccountScope = normalizedScope
@@ -9199,9 +9328,11 @@ class ViewerHost(
     internal fun persistGroupNoticeDigestAsync(
         accountScope: String? = resolveActiveAccountScopeOrNull(),
         lastRefreshedAtMs: Long? = session.groupNoticeDigestRefresh.value.lastRefreshedAtMs,
+        expectedEpoch: GroupNoticeDigestCacheStore.WriteEpoch? = null,
+        delayMs: Long = 0L,
     ): Job? {
         val normalizedScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val epoch = groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
+        val capturedEpoch = expectedEpoch ?: groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
         val live = session.groupNotices.value
         val summaries = session.groupNoticeSummaries.value
         val groupNames = buildMap {
@@ -9214,7 +9345,16 @@ class ViewerHost(
         }
         val readIds = _digestReadNoticeIds.value
         val attachmentStates = _digestAttachmentStates.value
-        return scope.launch(Dispatchers.IO) {
+        return trackGroupNoticeDigestWriteJob(normalizedScope, capturedEpoch) { epoch ->
+            if (delayMs > 0L) {
+                delay(delayMs)
+                if (!currentCoroutineContext().isActive) return@trackGroupNoticeDigestWriteJob
+                if (session.state.value != ConnectionState.CONNECTED) return@trackGroupNoticeDigestWriteJob
+                if (resolveActiveAccountScopeOrNull()?.trim() != normalizedScope) return@trackGroupNoticeDigestWriteJob
+            }
+            if (groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) != epoch) {
+                return@trackGroupNoticeDigestWriteJob
+            }
             val saved = groupNoticeDigestCacheStore.saveDigest(
                 accountScope = normalizedScope,
                 liveNotices = live,
@@ -9225,7 +9365,12 @@ class ViewerHost(
                 lastRefreshedAtMs = lastRefreshedAtMs,
                 expectedEpoch = epoch,
             )
-            if (saved && loadedDigestAccountScope == normalizedScope) {
+            if (
+                saved &&
+                currentCoroutineContext().isActive &&
+                loadedDigestAccountScope == normalizedScope &&
+                groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) == epoch
+            ) {
                 _cachedGroupNoticeDigest.value = groupNoticeDigestCacheStore.loadDigest(normalizedScope)
             }
         }
@@ -9636,6 +9781,7 @@ class ViewerHost(
                 val _ = trackJournalStore.clearGrid(activeKey)
                 cancelPendingInventorySnapshotWritesForGrid(activeKey)
                 offlineInventorySnapshotStore.clearGrid(activeKey)
+                cancelPendingGroupNoticeDigestWritesForGrid(activeKey)
                 val _ = groupNoticeDigestCacheStore.clearGrid(activeKey)
                 clearInMemoryGroupNoticeDigest()
                 parcelAudio.clearInMemoryTrackJournalIfGridMatches(activeKey)
@@ -9682,6 +9828,7 @@ class ViewerHost(
                         val _ = trackJournalStore.clearAllGrids()
                         cancelAllPendingInventorySnapshotWrites()
                         offlineInventorySnapshotStore.clearAllGrids()
+                        cancelAllPendingGroupNoticeDigestWrites()
                         val _ = groupNoticeDigestCacheStore.clearAllGrids()
                         clearInMemoryGroupNoticeDigest()
                         parcelAudio.clearInMemoryTrackJournal()
@@ -9778,7 +9925,9 @@ class ViewerHost(
             val _ = trackJournalStore.clearGrid(targetKey)
             cancelPendingInventorySnapshotWritesForGrid(targetKey)
             offlineInventorySnapshotStore.clearGrid(targetKey)
+            cancelPendingGroupNoticeDigestWritesForGrid(targetKey)
             val _ = groupNoticeDigestCacheStore.clearGrid(targetKey)
+            clearInMemoryGroupNoticeDigestIfGridMatches(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             cachedFavoritesRevision.value += 1L
@@ -15672,7 +15821,9 @@ class ViewerHost(
                                     studioBuildSyncManifestStore.clearAccount(accountScope)
                                     cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                     offlineInventorySnapshotStore.clearAccount(accountScope)
+                                    cancelPendingGroupNoticeDigestWritesForAccount(accountScope)
                                     val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
+                                    clearInMemoryGroupNoticeDigestIfAccountMatches(accountScope)
                                 }
                                 refreshOutfitLookbookState()
                             } else {
@@ -15735,12 +15886,18 @@ class ViewerHost(
                                 }
                                 cancelPendingInventorySnapshotWritesForGrid(removedCacheKey)
                                 offlineInventorySnapshotStore.clearGrid(removedCacheKey)
+                                cancelPendingGroupNoticeDigestWritesForGrid(removedCacheKey)
                                 val _ = groupNoticeDigestCacheStore.clearGrid(removedCacheKey)
+                                clearInMemoryGroupNoticeDigestIfGridMatches(removedCacheKey)
                                 for (accountScope in exclusiveScopesToPurge) {
                                     if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, removedCacheKey)) {
                                         cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                         offlineInventorySnapshotStore.clearAccount(accountScope)
+                                    }
+                                    if (!GroupNoticeDigestCacheStore.matchesGrid(accountScope, removedCacheKey)) {
+                                        cancelPendingGroupNoticeDigestWritesForAccount(accountScope)
                                         val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
+                                        clearInMemoryGroupNoticeDigestIfAccountMatches(accountScope)
                                     }
                                 }
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
@@ -18436,10 +18593,9 @@ class ViewerHost(
         studioBuildSyncManifestStore.clearAccount(removedScope)
         cancelPendingInventorySnapshotWritesForAccount(removedScope)
         offlineInventorySnapshotStore.clearAccount(removedScope)
+        cancelPendingGroupNoticeDigestWritesForAccount(removedScope)
         val _ = groupNoticeDigestCacheStore.clearAccount(removedScope)
-        if (loadedDigestAccountScope == removedScope) {
-            clearInMemoryGroupNoticeDigest()
-        }
+        clearInMemoryGroupNoticeDigestIfAccountMatches(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
