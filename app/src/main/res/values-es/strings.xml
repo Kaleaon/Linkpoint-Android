@@ -2298,8 +2298,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s MI sin leer</string>
     <string name="presence_widget_unread_im_cd_other">%1$s MI sin leer</string>
     <string name="profile_classifieds_load_failed">No se pudieron cargar los clasificados del grid.</string>
+    <string name="profile_im_disconnected_feedback">Conéctate a una red antes de enviar un mensaje instantáneo.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s está sin conexión. Tu mensaje quedará en cola para su entrega.</string>
     <string name="profile_load_failed">La rejilla no respondió.</string>
     <string name="profile_notes_load_failed">No se pudieron cargar las notas del grid.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Conéctate a una red antes de enviar una oferta de teletransporte.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s está sin conexión. No se puede enviar la oferta de teletransporte.</string>
+    <string name="profile_offer_tp_unavailable_state">No disponible sin conexión</string>
     <string name="profile_open_editor">Abrir editor de perfil completo</string>
     <string name="profile_picks_empty">Aún no se han cargado favoritos para este residente.</string>
     <string name="profile_picks_load_failed">No se pudieron cargar los destacados del grid.</string>
