@@ -112,7 +112,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -5014,6 +5016,82 @@ class ResponsiveLayoutsComposeRobolectricTest {
         } finally {
             app.host.lindenLedger.onSessionNoticesChanged(accountKey, emptyList())
         }
+    }
+
+    @Test
+    fun nonWorldSidePaneToggleRailAndBarEmitDrawerCloseAndDrawerOpenAudioCues() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var splitMode by mutableStateOf(SplitCockpitMode.WIDE_HORIZONTAL)
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var sidePaneVisible by mutableStateOf(true)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 290, right = 600, bottom = 310),
+            isSeparating = true,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalUiAudioFeedback provides { capturedSounds += it },
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.INVENTORY,
+                        splitMode = splitMode,
+                        posture = posture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 900f,
+                        containerHeightPx = 600f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(600.dp),
+                    ) {
+                        Text("Side Pane Toggle Audio Test")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // 1. Rail toggle (SPLIT_COCKPIT): collapsing emits DRAWER_CLOSE, expanding emits DRAWER_OPEN
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        composeRule.waitForIdle()
+        assertFalse(sidePaneVisible)
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(sidePaneVisible)
+        assertEquals(
+            listOf(UiInteractionSound.DRAWER_CLOSE, UiInteractionSound.DRAWER_OPEN),
+            capturedSounds,
+        )
+
+        // 2. Bar toggle (TABLETOP): collapsing emits DRAWER_CLOSE, expanding emits DRAWER_OPEN
+        composeRule.runOnIdle {
+            splitMode = SplitCockpitMode.TABLETOP
+            posture = tabletopPosture
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        composeRule.waitForIdle()
+        assertFalse(sidePaneVisible)
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(sidePaneVisible)
+        assertEquals(
+            listOf(UiInteractionSound.DRAWER_CLOSE, UiInteractionSound.DRAWER_OPEN),
+            capturedSounds,
+        )
     }
 
     private fun extractModifierShapes(modifiers: List<Modifier>): List<Shape> = modifiers.mapNotNull { modifier ->

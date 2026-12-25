@@ -93,6 +93,7 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -966,23 +967,96 @@ fun WorldActionSheet(
                         }
                     }
                     add {
-                        ThemedHudChip(
-                            label = touchLabel,
-                            icon = Icons.Filled.TouchApp,
+                        var touchHeld by remember(obj.localId, hit.faceIndex) { mutableStateOf(false) }
+                        val releaseHeldTouch = {
+                            if (touchHeld) {
+                                touchHeld = false
+                                val _ = session.endTouchObject(
+                                    obj.localId,
+                                    hit.faceIndex,
+                                    hit.worldPoint,
+                                    hit.uv,
+                                    hit.st,
+                                    hit.normal,
+                                    hit.binormal,
+                                )
+                                statusMsg = touchedObjectMsg
+                            }
+                        }
+                        LaunchedEffect(touchBlockedByRlva) {
+                            if (touchBlockedByRlva) {
+                                releaseHeldTouch()
+                            }
+                        }
+                        ThemedHoldActionButton(
+                            active = touchHeld,
                             enabled = !touchBlockedByRlva,
-                            stateDescription = if (touchBlockedByRlva) stringResource(R.string.world_action_sheet_blocked_by_rlva) else null,
-                            onClick = {
+                            pointerInputKey = Triple(obj.localId, hit.faceIndex, touchBlockedByRlva),
+                            onHoldStart = {
+                                if (touchBlockedByRlva) {
+                                    statusMsg = context.rlvaReachBlockedMessage(rlvaTouchBlockedNotice(maxTouchDist))
+                                } else {
+                                    var started = false
+                                    val _ = runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        started = session.beginTouchObject(
+                                            obj.localId,
+                                            hit.faceIndex,
+                                            hit.worldPoint,
+                                            hit.uv,
+                                            hit.st,
+                                            hit.normal,
+                                            hit.binormal,
+                                        )
+                                    }
+                                    touchHeld = started
+                                }
+                            },
+                            onHoldEnd = releaseHeldTouch,
+                            onAccessibleActivate = {
                                 if (touchBlockedByRlva) {
                                     statusMsg = context.rlvaReachBlockedMessage(rlvaTouchBlockedNotice(maxTouchDist))
                                 } else if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                        session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
+                                        val _ = session.touchObject(
+                                            obj.localId,
+                                            hit.faceIndex,
+                                            hit.worldPoint,
+                                            hit.uv,
+                                            hit.st,
+                                            hit.normal,
+                                            hit.binormal,
+                                        )
                                     }
                                 ) {
                                     statusMsg = touchedObjectMsg
                                 }
                             },
+                            contentDescription = touchLabel,
+                            stateDescription = if (touchBlockedByRlva) {
+                                stringResource(R.string.world_action_sheet_blocked_by_rlva)
+                            } else {
+                                ""
+                            },
+                            shape = LocalLinkpointLook.current.chipShape,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
-                        )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.TouchApp,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = touchLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                     add {
                         ThemedHudChip(
