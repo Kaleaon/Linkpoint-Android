@@ -969,7 +969,6 @@
     <string name="social_info_new_name">新名称</string>
     <string name="social_info_new_notecard_here">在此新建备注卡</string>
     <string name="social_info_no_archived_notices_returned_by">没有模拟器返回的存档通知 。</string>
-    <string name="social_info_no_group_notices_received_during">本届会议期间没有收到集团通知。</string>
     <string name="social_info_no_matching_destination_folders">没有匹配的目标文件夹 。</string>
     <string name="social_info_notice_added_item">已添加 %1$s。</string>
     <string name="social_info_notice_added_to_point">已将 %1$s 添加到 %2$s。</string>

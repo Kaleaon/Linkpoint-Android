@@ -969,7 +969,6 @@
     <string name="social_info_new_name">お名前 (必須)</string>
     <string name="social_info_new_notecard_here">新しいノートカードはこちら</string>
     <string name="social_info_no_archived_notices_returned_by">シミュレータが返した通知はアーカイブしません。</string>
-    <string name="social_info_no_group_notices_received_during">セッション中にグループ通知が届かない場合</string>
     <string name="social_info_no_matching_destination_folders">マッチング先のフォルダはありません。</string>
     <string name="social_info_notice_added_item">%1$s を追加しました。</string>
     <string name="social_info_notice_added_to_point">%1$s を %2$s に追加しました。</string>
