@@ -538,11 +538,10 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
             .assertIsDisplayed()
             .assertTextContains("5.4", substring = true)
-            .assertTextContains("—", substring = true)
+            .assertTextContains("GPU: —", substring = true)
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
             .assertIsDisplayed()
-            .assertTextContains("GPU: —", substring = true)
     }
 
     @Test

@@ -2546,6 +2546,7 @@ fun SkinSlider(
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val stateTokens = rememberThemedControlStateTokens()
     val isHovered by interactionSource.collectIsHoveredAsState()

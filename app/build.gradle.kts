@@ -849,6 +849,7 @@ dependencies {
         androidTestImplementation(libs.androidx.test.rules)
         androidTestImplementation(libs.compose.ui.test.junit4)
         androidTestImplementation(libs.filament.android)
+        androidTestImplementation(libs.stream.webrtc.android)
         // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
         // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
         androidTestImplementation(libs.androidx.work.runtime) {
