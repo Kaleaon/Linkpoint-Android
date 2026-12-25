@@ -11,14 +11,10 @@ import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -129,8 +125,8 @@ class DozeExitRecoveryTest {
     }
 
     @Test
-    fun dozeExitCoordinatorWakesScheduledAutoReconnectAndRunsBoundedWakeLockCircuitProbe(): Unit = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun dozeExitCoordinatorWakesScheduledAutoReconnectAndRunsBoundedWakeLockCircuitProbe(): Unit = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val acquiredTimeouts = CopyOnWriteArrayList<Long>()
         var wakeHeld = false
         var wakeReleaseCalls = 0
@@ -228,8 +224,8 @@ class DozeExitRecoveryTest {
     }
 
     @Test
-    fun dozeExitCoordinatorRunsHttpEvictProbeVoiceHandoverAndParcelAudioInOrderUnderWakeLockWhenOnline(): Unit = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun dozeExitCoordinatorRunsHttpEvictProbeVoiceHandoverAndParcelAudioInOrderUnderWakeLockWhenOnline(): Unit = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val acquiredTimeouts = CopyOnWriteArrayList<Long>()
         var wakeHeld = false
         var wakeReleased = CompletableDeferred<Unit>()
@@ -320,8 +316,8 @@ class DozeExitRecoveryTest {
     }
 
     @Test
-    fun dozeExitCoordinatorSkipsWakeLockAndProbeWhenDisconnectedOrOfflineAndCoalescesOverlappingExits(): Unit = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun dozeExitCoordinatorSkipsWakeLockAndProbeWhenDisconnectedOrOfflineAndCoalescesOverlappingExits(): Unit = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         var wakeHeld = false
         val wakeAcquireCalls = AtomicInteger(0)
         var wakeReleased = CompletableDeferred<Unit>()
@@ -431,8 +427,8 @@ class DozeExitRecoveryTest {
     }
 
     @Test
-    fun offlineDozeExitDefersToNetworkHandoverCoordinatorWhenValidationCompletes(): Unit = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun offlineDozeExitDefersToNetworkHandoverCoordinatorWhenValidationCompletes(): Unit = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val monitor = BasicNetworkMonitor(initialOnline = false)
         val observer = AndroidConnectivityObserver(
             connectivityAccess = null,
@@ -499,7 +495,6 @@ class DozeExitRecoveryTest {
         }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun companionOnlyDozeExitEvictsHttpAndProbesCompanionsWithoutPrimaryVoiceOrParcelAudio() = runTest {
         val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
@@ -548,15 +543,13 @@ class DozeExitRecoveryTest {
 
         try {
             coordinator.onDozeExited()
-            runCurrent()
-            assertTrue("Expected companion recovery to complete", probeCompleted.isCompleted)
+            withTimeout(2_000L) { probeCompleted.await() }
             assertEquals(
                 listOf("wake_reconnect", "wake_lock_enter", "evict_http", "companion_probe", "wake_lock_exit"),
                 events,
             )
         } finally {
             sc.cancel()
-            runCurrent()
         }
     }
 }
