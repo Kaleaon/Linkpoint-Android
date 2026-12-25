@@ -10,7 +10,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -641,6 +643,59 @@ internal fun HingeSplitGeometry.resolveForLayoutDirection(
         hingeGapPx = hingeGapPx,
         endSizePx = trailingSizePx,
     )
+}
+
+/**
+ * Pure, JVM-testable helper computing the leading (logical start) book-pane width in dp from
+ * [posture], [viewportWidthDp], [density], and [layoutDirection].
+ *
+ * Returns `null` when [posture] is not `BOOK`, when [viewportWidthDp] is `null` or non-positive,
+ * or when `posture.hingeBoundsPx` is `null` or does not divide the viewport into two usable panes
+ * via [computeHingeSplitGeometry].
+ */
+internal fun resolveBookLeadingPaneWidthDp(
+    posture: WindowPostureState,
+    viewportWidthDp: Dp?,
+    density: Density,
+    layoutDirection: LayoutDirection,
+    containerOriginXPx: Float = 0f,
+): Dp? {
+    if (!posture.isBook || viewportWidthDp == null || viewportWidthDp <= 0.dp) {
+        return null
+    }
+    val bounds = posture.hingeBoundsPx ?: return null
+    return with(density) {
+        val minGapDp = resolveMinHingeGapDp(posture)
+        computeHingeSplitGeometry(
+            containerOriginPx = containerOriginXPx,
+            containerSizePx = viewportWidthDp.toPx(),
+            hingeStartPx = bounds.left.toFloat(),
+            hingeEndPx = bounds.right.toFloat(),
+            minHingeGapPx = minGapDp.dp.toPx(),
+            minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
+        )?.resolveForLayoutDirection(layoutDirection)?.startSizePx?.toDp()
+    }
+}
+
+/**
+ * Remembers the leading (logical start) book-pane width in dp for floating shells using
+ * [LocalWindowPosture], [LocalDensity], and [LocalLayoutDirection].
+ */
+@Composable
+internal fun rememberBookLeadingPaneWidthDp(
+    viewportWidthDp: Dp?,
+    posture: WindowPostureState = LocalWindowPosture.current,
+    layoutDirection: LayoutDirection = LocalLayoutDirection.current,
+): Dp? {
+    val density = LocalDensity.current
+    return remember(posture, viewportWidthDp, density, layoutDirection) {
+        resolveBookLeadingPaneWidthDp(
+            posture = posture,
+            viewportWidthDp = viewportWidthDp,
+            density = density,
+            layoutDirection = layoutDirection,
+        )
+    }
 }
 
 /**
