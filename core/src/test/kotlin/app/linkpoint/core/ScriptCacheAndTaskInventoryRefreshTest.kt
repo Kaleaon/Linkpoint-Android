@@ -1279,7 +1279,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     },
                 )
 
-                // 3. Self-owned and metadata-pending prims permit no-transfer items when RLVa is unrestricted.
+                // 3. Only verified self-owned prims permit no-transfer items.
                 sim.packets.clear()
                 session.copyInventoryToTask(1001L, noTransferItem)
                 val _ = sim.awaitState(what = "UpdateTaskInventory for self-owned no-transfer") { f ->
@@ -1287,10 +1287,14 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 }
 
                 sim.packets.clear()
-                session.copyInventoryToTask(1004L, noTransferItem)
-                val _ = sim.awaitState(what = "UpdateTaskInventory for metadata-pending no-transfer") { f ->
-                    f.packets.firstOrNull { it.first == Msg.UpdateTaskInventory }
+                var pendingThrew = false
+                try {
+                    session.copyInventoryToTask(1004L, noTransferItem)
+                } catch (_: IllegalArgumentException) {
+                    pendingThrew = true
                 }
+                assertTrue("Unknown ownership cannot exempt no-transfer items", pendingThrew)
+                assertEquals(0, sim.packets.count { it.first == Msg.UpdateTaskInventory })
 
                 // 4. RLVa @rez=n blocks drops even on self-owned prims.
                 session.setRlvaEnabled(true)
@@ -1344,6 +1348,16 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                         (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaShareRestricted
                     },
                 )
+
+                sim.packets.clear()
+                var pendingShareBlocked = false
+                try {
+                    session.copyInventoryToTask(1004L, transferableItem)
+                } catch (_: IllegalArgumentException) {
+                    pendingShareBlocked = true
+                }
+                assertTrue("Unknown ownership cannot exempt share restrictions", pendingShareBlocked)
+                assertEquals(0, sim.packets.count { it.first == Msg.UpdateTaskInventory })
 
                 // Self-owned drop still succeeds under @share=n.
                 sim.packets.clear()

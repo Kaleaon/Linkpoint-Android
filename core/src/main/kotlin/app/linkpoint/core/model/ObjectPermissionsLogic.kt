@@ -284,12 +284,11 @@ object ObjectPermissionsLogic {
         val ownership: TaskDropTargetOwnership,
         val recipientOwnerId: UUID? = null,
     ) {
-        /** True when Second Life requires `PERM_TRANSFER` on items dropped into this target. */
+        /** No self-owned exemption until ownership is known; require `PERM_TRANSFER` meanwhile. */
         val requiresTransferPermission: Boolean
-            get() = ownership == TaskDropTargetOwnership.GROUP_OWNED ||
-                ownership == TaskDropTargetOwnership.THIRD_PARTY
+            get() = ownership != TaskDropTargetOwnership.SELF_OWNED
 
-        /** True when dropping into this target transfers inventory ownership and requires RLVa `@share`. */
+        /** Unknown ownership may transfer inventory; require a global RLVa share allowance. */
         val requiresRlvaShareCheck: Boolean
             get() = requiresTransferPermission
     }
@@ -304,8 +303,7 @@ object ObjectPermissionsLogic {
 
     /**
      * Classifies an in-world drop target as self-owned, group-owned, third-party, or
-     * metadata-pending, preserving [canUnpackObject]'s metadata-pending fallback when object
-     * ownership properties have not arrived yet.
+     * metadata-pending. Pending ownership does not establish a self-owned exemption.
      */
     fun classifyTaskDropTarget(
         objectProperties: ObjectPropertiesInfo?,
@@ -342,7 +340,7 @@ object ObjectPermissionsLogic {
     /**
      * Evaluates target-level RLVa eligibility for dropping inventory into [target].
      * `@rez=n` blocks all drops; `@share=n` (without a matching per-resident exception) blocks
-     * drops into group-owned or third-party targets.
+     * drops into group-owned, third-party, or ownership-pending targets.
      */
     fun evaluateTaskDropRlvaEligibility(
         target: TaskDropTargetInfo,
@@ -360,7 +358,7 @@ object ObjectPermissionsLogic {
 
     /**
      * Evaluates full drop eligibility for adding an inventory item into [target], enforcing RLVa
-     * `@rez` and `@share` rules as well as `PERM_TRANSFER` for group-owned and third-party targets.
+     * `@rez` and `@share` rules as well as `PERM_TRANSFER` for any target not verified as self-owned.
      */
     fun evaluateTaskInventoryDropEligibility(
         target: TaskDropTargetInfo,
