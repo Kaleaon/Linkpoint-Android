@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -359,7 +359,7 @@ internal fun ObjectInspectorLinksetPartsCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clickable(role = Role.Button, onClick = { expanded = !expanded })
+                    .audioClickable(role = Role.Button) { expanded = !expanded }
                     .semantics { contentDescription = toggleCd }
                     .testTag("object_inspector_linkset_parts_toggle"),
                 horizontalArrangement = Arrangement.SpaceBetween,

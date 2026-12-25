@@ -179,6 +179,7 @@ internal fun RoleplayChatStrip(
                                 fontWeight = if (!oocMode) FontWeight.Bold else FontWeight.Medium,
                                 color = if (!oocMode) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Box(
@@ -202,6 +203,7 @@ internal fun RoleplayChatStrip(
                                 fontWeight = if (oocMode) FontWeight.Bold else FontWeight.Medium,
                                 color = if (oocMode) cs.onSecondaryContainer else cs.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -280,6 +282,7 @@ internal fun RoleplayChatStrip(
                                 fontWeight = FontWeight.SemiBold,
                                 color = diceColors.content,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -906,8 +909,7 @@ private fun PersonaEditorForm(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing, Alignment.End),
         ) {
             ThemedButton(
