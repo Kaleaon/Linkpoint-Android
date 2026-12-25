@@ -56,7 +56,6 @@ dependencies {
     implementation(libs.androidx.tracing)
     implementation(libs.kotlinx.coroutines.android)
     api(libs.filament.android)
-    api(libs.filamat.android)
     implementation(libs.arcore)
     if (hasWorldTestFixtures) {
         testFixturesImplementation(project(":core"))

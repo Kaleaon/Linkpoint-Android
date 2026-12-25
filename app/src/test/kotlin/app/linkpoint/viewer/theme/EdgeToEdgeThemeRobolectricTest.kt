@@ -201,6 +201,7 @@ class EdgeToEdgeThemeRobolectricTest {
 
     @Test
     @Config(qualifiers = "+night")
+    @Suppress("DEPRECATION")
     fun syncDialogWindowSystemBarsUpdatesPolarityAndDisablesContrastEnforcement() {
         var activePalette by mutableStateOf(lightPalette)
         var capturedDialogWindow: Window? = null
@@ -281,6 +282,7 @@ class EdgeToEdgeThemeRobolectricTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun configureDialogWindowSystemBarsUsesShortEdgesCutoutModeOnApi29() {
         val window = composeRule.activity.window
         window.isStatusBarContrastEnforced = true
@@ -323,6 +325,7 @@ class EdgeToEdgeThemeRobolectricTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun configureDialogWindowSystemBarsUsesAlwaysCutoutModeOnApi30() {
         val window = composeRule.activity.window
         window.isStatusBarContrastEnforced = true
