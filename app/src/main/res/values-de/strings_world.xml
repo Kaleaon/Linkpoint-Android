@@ -437,9 +437,9 @@
     <string name="hud_layout_edit_2d_nudge_left">%1$s eine Rasterzelle nach links verschieben</string>
     <string name="hud_layout_edit_2d_nudge_right">%1$s eine Rasterzelle nach rechts verschieben</string>
     <string name="hud_layout_edit_2d_nudge_up">%1$s eine Rasterzelle nach oben verschieben</string>
-    <string name="hud_layout_edit_2d_reset_button">Layout zurücksetzen</string>
+    <string name="hud_layout_edit_2d_reset_button">%1$s-Positionen zurücksetzen</string>
     <string name="hud_layout_edit_2d_reset_cluster">%1$s auf Standardposition zurücksetzen</string>
-    <string name="hud_layout_edit_2d_reset_undo">2D-HUD-Clusterpositionen auf Standard zurückgesetzt</string>
+    <string name="hud_layout_edit_2d_reset_undo">2D-HUD-Positionen (%1$s) auf Standard zurückgesetzt</string>
     <string name="hud_layout_global_scale_label">Globale HUD-Skalierung</string>
     <string name="hud_layout_global_scale_summary">Gilt für alle getragenen HUD-Overlays zusätzlich zur individuellen Pinch-Skalierung je HUD.</string>
     <string name="hud_layout_one_handed_label">Einhand-Daumenbogen</string>
@@ -447,6 +447,8 @@
     <string name="hud_layout_one_handed_off">Aus</string>
     <string name="hud_layout_one_handed_right">Rechter Daumen</string>
     <string name="hud_layout_one_handed_summary">Bewegung, Aktionen, Werkzeuge und Banner auf Hochformat-Telefonen in einer unteren Ecke andocken</string>
+    <string name="hud_layout_orientation_landscape">Querformat</string>
+    <string name="hud_layout_orientation_portrait">Hochformat</string>
     <string name="hud_layout_padding_bottom_label">Unterer Abstand</string>
     <string name="hud_layout_padding_custom_badge">Benutzerdefiniert</string>
     <string name="hud_layout_padding_horizontal_label">Horizontaler Abstand</string>
@@ -458,9 +460,9 @@
     <string name="hud_layout_padding_top_label">Oberer Abstand</string>
     <string name="hud_layout_panel_subtitle">Skalierung %1$d%% · Abstand H %2$d%% · O %3$d%% · U %4$d%%</string>
     <string name="hud_layout_panel_summary">Skaliere getragene HUDs global und passe den Randabstand des Ansichtsfensters an, damit Overlays frei von Aussparungen, abgerundeten Kanten und unteren Steuerelementen bleiben.</string>
-    <string name="hud_layout_preview_cd">Vorschau des HUD-Overlay-Layouts mit Skalierung %1$d%% und Abstand horizontal %2$d%%, oben %3$d%%, unten %4$d%%</string>
-    <string name="hud_layout_reset_button">HUD-Layout zurücksetzen</string>
-    <string name="hud_layout_reset_undo">HUD-Layout auf Standard zurückgesetzt</string>
+    <string name="hud_layout_preview_cd">Vorschau des HUD-Overlay-Layouts (%1$s, %2$d/6 sichtbar) mit Skalierung %3$d%% und Abstand horizontal %4$d%%, oben %5$d%%, unten %6$d%%</string>
+    <string name="hud_layout_reset_button">Alle Skalierungen, Abstände &amp; Positionen zurücksetzen</string>
+    <string name="hud_layout_reset_undo">Alle HUD-Skalierungen, Abstände sowie Hoch- und Querformatpositionen auf Standard zurückgesetzt</string>
     <string name="hud_layout_section_title">HUD-Overlays &amp; Randabstand</string>
     <string name="hud_visibility_action_cluster_summary">Flug-, Kamera- und getragene HUD-Steuerung</string>
     <string name="hud_visibility_action_cluster_title">Aktionsgruppe</string>
@@ -475,7 +477,7 @@
     <string name="hud_visibility_performance_summary">Render-Statistiken, FPS-Monitor und Lag-Anzeige</string>
     <string name="hud_visibility_performance_title">Leistungs-Overlays</string>
     <string name="hud_visibility_section_title">2D-HUD-Sichtbarkeit</string>
-    <string name="hud_visibility_show_all_button">Alle HUDs einblenden</string>
+    <string name="hud_visibility_show_all_button">Primäres HUD einblenden</string>
     <string name="hud_visibility_top_bar_summary">Audio-, Sprach-, Schnelleinstellungen- und Werkzeuge-Schaltflächen</string>
     <string name="hud_visibility_top_bar_title">Obere Basisleiste</string>
     <string name="land_watchdog_action_calendar">Kalender</string>
@@ -1421,6 +1423,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Diese Parzelle erlaubt dir nicht, hier Objekte zu erstellen.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Verbinde dich erneut mit einer Region, bevor du einen Studio-Plan rezzt.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Dieser Studio-Plan enthält keine Prims zum Rezzen.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">Die Spannweite des Linksets (%1$.1f m) überschreitet das zulässige Maximum (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Die Prim-Anzahl des Linksets (%1$d) überschreitet das zulässige Maximum (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Warte vor dem Rezzen auf deine Position in der Region.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Warte auf aktive Parzellendaten vom Simulator.</string>

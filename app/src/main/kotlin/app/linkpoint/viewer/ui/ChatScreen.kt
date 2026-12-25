@@ -1415,6 +1415,7 @@ private fun Messages(
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val offers by host.session.offers.collectAsStateWithLifecycle()
+    val resolvedLures by host.session.resolvedLures.collectAsStateWithLifecycle()
     val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
     val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
     val me = host.session.selfId
@@ -2091,8 +2092,8 @@ private fun Messages(
                 val lines = imsBySession[imSessionKey].orEmpty()
                 val imAiThreadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(id.toString())
                 ImUnreadCaptureEffect(host, imSessionKey, id, openName, unreadIms[imSessionKey] ?: 0, lines)
-                val peerLures = remember(offers, id, openName) {
-                    matchLuresForPeer(offers, id, openName)
+                val peerLures = remember(offers, resolvedLures, id, openName) {
+                    matchTranscriptLuresForPeer(offers, resolvedLures, id, openName)
                 }
                 val typingPeers by host.session.typingPeers.collectAsStateWithLifecycle()
                 val peerIsTyping = id in typingPeers
@@ -2352,7 +2353,7 @@ private fun Messages(
                     searchPausedAutoScroll = imSearchState.isOpen,
                     selfId = me,
                     mutedIds = mutedIds,
-                    pendingLures = peerLures,
+                    lures = peerLures,
                     queuedMessages = peerQueued,
                     onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
                     keywordMatcher = keywordMatcher,
