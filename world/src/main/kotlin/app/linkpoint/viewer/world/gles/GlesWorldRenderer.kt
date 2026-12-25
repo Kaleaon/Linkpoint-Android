@@ -309,7 +309,7 @@ class GlesWorldRenderer(
         val detail: Int = 24,
         val planarKey: PlanarUvCacheKey? = null,
     )
-    private val legacyBumpCache = GlesLegacyBumpCache()
+    private val legacyBumpCache = GlesLegacyBumpCache(stagingPool = sharedPool.textureStagingPool)
     private val splitSpecularPackCache: SplitSpecularPackCache
         get() = sharedPool.splitSpecularPackCache
     private val splitSpecularGpuCache = GlesSplitSpecularCache(
@@ -1708,6 +1708,11 @@ class GlesWorldRenderer(
         val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
         val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
         legacyBumpCache.configureAnisotropy(glContext.maxTextureAnisotropy)
+        splitSpecularGpuCache.configureContext(
+            maxTextureSize = glContext.maxTextureSize,
+            isEs3 = es3Pipeline,
+            maxHardwareAnisotropy = glContext.maxTextureAnisotropy,
+        )
         val texCache =
             GlesTextureCache(
                 fetcher = textureFetcher,
@@ -3037,6 +3042,7 @@ class GlesWorldRenderer(
         )
         val _ = tex.setAnisotropy(targetAnisotropy)
         val _ = legacyBumpCache.setAnisotropy(targetAnisotropy)
+        val _ = splitSpecularGpuCache.setAnisotropy(targetAnisotropy)
     }
 
     private fun resolveEffectsBudget(): ResolvedEffectsBudget = SharedEffectsBudgetResolver.resolve(
