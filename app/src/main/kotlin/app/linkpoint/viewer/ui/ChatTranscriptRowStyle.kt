@@ -226,8 +226,9 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
     return ChatTranscriptRowSurfaceStyle(
         containerColor = bubbleBg,
         border = if (look.isCommandPromptChrome && !isActiveSearchMessage) {
-            // Preserve the exact PipBoy runtime token color; contrast clamping would
-            // shift its alpha away from the pinned token value.
+            // Preserve the exact PipBoy runtime token color: enforceContrast = false
+            // returns it unclamped instead of contrast-clamping its alpha away
+            // from the pinned token value.
             look.borderStroke(color = borderColor, width = borderWidth, enforceContrast = false)
         } else {
             look.borderStroke(color = borderColor, width = borderWidth)

@@ -1112,7 +1112,7 @@ class OxpBackupAndImportComposeRobolectricTest {
 
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("oxp_import_rez_button")
-            .performScrollTo()
+            .assertIsDisplayed()
             .assertIsEnabled()
             .performClick()
 

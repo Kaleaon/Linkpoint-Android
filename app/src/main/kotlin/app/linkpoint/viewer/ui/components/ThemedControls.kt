@@ -39,7 +39,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ChipColors
-import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -174,6 +173,7 @@ import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.util.Locale
+import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator
 
 /**
  * Propagates the paired semantic `on*Container` contrast color from a colored [ThemedSurface]

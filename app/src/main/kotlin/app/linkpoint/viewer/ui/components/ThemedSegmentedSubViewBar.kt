@@ -105,6 +105,16 @@ internal fun shouldApplySegmentedSubViewBarSurfaceTreatment(
 
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
+/**
+ * Minimum touch height for a segmented tab: never below 48dp, whatever
+ * explicit height a caller asks for or density token a look supplies;
+ * a larger explicit height or density token still wins.
+ */
+internal fun segmentedTabMinTouchHeight(densityMinTouchTarget: Dp, explicitHeight: Dp?): Dp =
+    densityMinTouchTarget
+        .coerceAtLeast(48.dp)
+        .let { floored -> explicitHeight?.let { floored.coerceAtLeast(it) } ?: floored }
+
 internal fun shouldScrollSegmentedSubViewBar(
     entryCount: Int,
     explicitScrollable: Boolean,
@@ -810,11 +820,10 @@ fun <T> ThemedSegmentedSelector(
                                     stateTokens.chipDisabledContentColor
                                 }
                             val underlineColor = if (enabled) activeContent else stateTokens.chipDisabledSelectedBorderColor
-                            val minTouchHeight = when {
-                                minTouchTargetHeight != null -> densityTokens.minTouchTarget.coerceAtLeast(minTouchTargetHeight)
-                                isPipBoy -> densityTokens.minTouchTarget.coerceAtLeast(48.dp)
-                                else -> densityTokens.minTouchTarget.coerceAtLeast(48.dp)
-                            }
+                            val minTouchHeight = segmentedTabMinTouchHeight(
+                                densityTokens.minTouchTarget,
+                                minTouchTargetHeight,
+                            )
 
                             val itemBaseModifier = when {
                                 !fillMaxWidth -> Modifier.defaultMinSize(minHeight = minTouchHeight)
