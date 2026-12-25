@@ -188,7 +188,7 @@ private fun AsyncFailureCard(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val borderStroke = if (look.cardBorder != null) {
-        LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.45f))
+        LocalLinkpointLook.current.borderStroke(color = cs.error)
     } else {
         null
     }

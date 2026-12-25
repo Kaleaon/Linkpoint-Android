@@ -249,7 +249,7 @@ internal fun PostDisconnectChatSheet(
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
                 contentColor = cs.error,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.40f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("post_disconnect_chat_banner"),
