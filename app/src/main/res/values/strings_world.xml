@@ -3766,11 +3766,11 @@
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources unavailable on this region — showing prim counts and resident GPU VRAM estimates.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost unavailable on this region — showing prim counts and resident GPU VRAM estimates.</string>
     <string name="world_parcel_budget_empty">No rezzed objects found on this parcel yet.</string>
+    <string name="world_parcel_budget_membership_unavailable">Parcel membership unavailable. Wait for current parcel data before inspecting or returning objects.</string>
     <string name="world_parcel_budget_metric_combined">Combined</string>
     <string name="world_parcel_budget_metric_land_impact">Land Impact</string>
     <string name="world_parcel_budget_metric_script_kb">Script KB</string>
     <string name="world_parcel_budget_metric_texture_vram">Texture VRAM</string>
-    <string name="world_parcel_budget_membership_unavailable">Parcel membership unavailable. Wait for current parcel data before inspecting or returning objects.</string>
     <string name="world_parcel_budget_offline">Reconnect to inspect live parcel object budgets.</string>
     <string name="world_parcel_budget_open_button">Parcel Budget Inspector</string>
     <string name="world_parcel_budget_refresh">Refresh</string>
