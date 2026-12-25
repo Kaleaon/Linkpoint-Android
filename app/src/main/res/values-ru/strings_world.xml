@@ -1531,6 +1531,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">На этом участке запрещено создавать объекты.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Переподключитесь к региону перед созданием плана студии.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">В этом плане студии нет примов для создания.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">Размах набора (%1$.1f м) превышает допустимый максимум (%2$.0f м).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Количество примов в наборе (%1$d) превышает допустимый максимум (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Ожидание вашей позиции в регионе перед созданием объекта.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Ожидание данных активного участка от симулятора.</string>
@@ -2506,6 +2507,8 @@
         <item quantity="other">%1$d совпадения. Лучшее: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Нет подходящих команд</string>
+    <string name="world_command_palette_routine_busy">Другой сценарий уже выполняется. Остановите его или дождитесь завершения.</string>
+    <string name="world_command_palette_routine_busy_named">Сценарий %1$s уже выполняется. Остановите его или дождитесь завершения.</string>
     <string name="world_command_palette_routine_started">Сценарий запущен: %1$s</string>
     <string name="world_command_palette_run">Выполнить</string>
     <string name="world_command_palette_run_cd">Выполнить %1$s</string>
@@ -2516,6 +2519,8 @@
     <string name="world_command_palette_section_recent">Недавние</string>
     <string name="world_command_palette_shortcut_triggered">Открыто: %1$s</string>
     <string name="world_command_palette_title">Палитра команд</string>
+    <string name="world_command_palette_tool_failed">Не удалось выполнить %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Не удалось выполнить %1$s: %2$s</string>
     <string name="world_command_palette_undo">Отменить</string>
     <string name="world_command_palette_undone">Предыдущие окружение и настройки восстановлены.</string>
     <string name="world_command_palette_voice_cd">Голосовая команда</string>

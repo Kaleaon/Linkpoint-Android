@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
@@ -28,6 +29,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.resolveDecoratedChromeSurfaceStyle
 import app.linkpoint.viewer.ui.resolveFrutigerAeroChromeBase
+import app.linkpoint.viewer.ui.resolveLoginCardShellChamferSize
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.resolveWinampLoginHeaderColors
 import org.junit.Assert.assertEquals
@@ -2473,6 +2475,182 @@ class ThemedToolPanelStyleTest {
                 cornerRadii = null,
                 cornerRadius = null,
                 bottomCornerRadius = null,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveCyberpunkCornerCutsHonorsPerCornerRadiiRtlMirroringClampingAndZeroFlatCorners() {
+        val density = Density(2f)
+
+        // Default null cornerRadii applies uniform cutSize to all four corners in LTR and RTL
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val uniform = resolveCyberpunkCornerCuts(
+                cutSize = 6.dp,
+                cornerRadii = null,
+                layoutDirection = direction,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            )
+            assertEquals(12f, uniform.topLeftPx, 0.001f)
+            assertEquals(12f, uniform.topRightPx, 0.001f)
+            assertEquals(12f, uniform.bottomLeftPx, 0.001f)
+            assertEquals(12f, uniform.bottomRightPx, 0.001f)
+        }
+
+        // Positive cuts are clamped to 20% of the shortest side
+        val clamped = resolveCyberpunkCornerCuts(
+            cutSize = 30.dp,
+            cornerRadii = null,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 100f,
+            density = density,
+        )
+        assertEquals(20f, clamped.topLeftPx, 0.001f)
+        assertEquals(20f, clamped.topRightPx, 0.001f)
+        assertEquals(20f, clamped.bottomLeftPx, 0.001f)
+        assertEquals(20f, clamped.bottomRightPx, 0.001f)
+
+        // Docked bottom sheet (sheetTopShapeFor): top corners cut, bottom 0.dp edges omitted
+        val topSheetRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.CYBERPUNK,
+            shape = sheetTopShapeFor(LayoutPacks.CYBERPUNK),
+        )
+        assertEquals(0.dp, topSheetRadii.bottomStart)
+        assertEquals(0.dp, topSheetRadii.bottomEnd)
+        assertTrue(topSheetRadii.topStart > 0.dp && topSheetRadii.topEnd > 0.dp)
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val topOnly = resolveCyberpunkCornerCuts(
+                cutSize = 8.dp,
+                cornerRadii = topSheetRadii,
+                layoutDirection = direction,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            )
+            assertTrue(topOnly.topLeftPx > 0f)
+            assertTrue(topOnly.topRightPx > 0f)
+            assertEquals(0f, topOnly.bottomLeftPx, 0.001f)
+            assertEquals(0f, topOnly.bottomRightPx, 0.001f)
+        }
+
+        // Trailing side sheet (sheetLeadingEdgeShapeFor): start corners in LTR, mirrored to right corners in RTL
+        val leadingEdgeRadii = SurfaceCornerRadii(
+            topStart = 8.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 6.dp,
+        )
+        val ltrSide = resolveCyberpunkCornerCuts(
+            cutSize = 8.dp,
+            cornerRadii = leadingEdgeRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(16f, ltrSide.topLeftPx, 0.001f)
+        assertEquals(0f, ltrSide.topRightPx, 0.001f)
+        assertEquals(12f, ltrSide.bottomLeftPx, 0.001f)
+        assertEquals(0f, ltrSide.bottomRightPx, 0.001f)
+
+        val rtlSide = resolveCyberpunkCornerCuts(
+            cutSize = 8.dp,
+            cornerRadii = leadingEdgeRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(0f, rtlSide.topLeftPx, 0.001f)
+        assertEquals(16f, rtlSide.topRightPx, 0.001f)
+        assertEquals(0f, rtlSide.bottomLeftPx, 0.001f)
+        assertEquals(12f, rtlSide.bottomRightPx, 0.001f)
+
+        // Rectangular edge chrome (SurfaceCornerRadii.Zero), zero cutSize, and degenerate bounds omit all corners
+        assertEquals(
+            ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f),
+            resolveCyberpunkCornerCuts(
+                cutSize = 8.dp,
+                cornerRadii = SurfaceCornerRadii.Zero,
+                layoutDirection = LayoutDirection.Ltr,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            ),
+        )
+        assertEquals(
+            ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f),
+            resolveCyberpunkCornerCuts(
+                cutSize = 0.dp,
+                cornerRadii = null,
+                layoutDirection = LayoutDirection.Ltr,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            ),
+        )
+        assertEquals(
+            ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f),
+            resolveCyberpunkCornerCuts(
+                cutSize = 8.dp,
+                cornerRadii = null,
+                layoutDirection = LayoutDirection.Ltr,
+                widthPx = 0f,
+                heightPx = 120f,
+                density = density,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveCyberpunkChromeCornerRadiiAndSurfaceCutSizesAlignWithClippedShapes() {
+        val explicit = SurfaceCornerRadii(topStart = 8.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 8.dp)
+        assertEquals(
+            explicit,
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = explicit,
+                cornerRadius = 12.dp,
+                bottomCornerRadius = 4.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 0.dp),
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = null,
+                bottomCornerRadius = 0.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 6.dp, bottom = 6.dp),
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = 6.dp,
+                bottomCornerRadius = null,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 8.dp),
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = null,
+                bottomCornerRadius = null,
+            ),
+        )
+
+        // Login card (6.dp) and chat bar (4.dp) chamfer alignment
+        assertEquals(6.dp, resolveLoginCardShellChamferSize(LayoutPacks.CYBERPUNK))
+        assertEquals(4.dp, LayoutPacks.CYBERPUNK.cornerSmall.coerceAtLeast(4.dp))
+
+        // CutCornerShape corner extraction for Cyberpunk dropdowns
+        assertEquals(6.dp, resolveThemedSurfaceUniformCornerRadius(CutCornerShape(6.dp)))
+        assertEquals(
+            SurfaceCornerRadii(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            resolveThemedSurfaceCornerRadii(
+                CutCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
             ),
         )
     }

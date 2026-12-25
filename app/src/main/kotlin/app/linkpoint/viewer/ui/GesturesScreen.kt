@@ -707,11 +707,7 @@ private fun ActiveGestureRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        containerColor = if (isSelected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
-        },
+        containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -867,11 +863,7 @@ private fun InventoryGestureRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        containerColor = if (isSelected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f)
-        },
+        containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

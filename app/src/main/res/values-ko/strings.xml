@@ -410,6 +410,7 @@
     <string name="core_notice_save_shape_failed">체형을 저장할 수 없습니다.</string>
     <string name="core_notice_some_stale_outfit_links_failed">일부 오래된 의상 링크를 제거할 수 없습니다.</string>
     <string name="core_notice_stand_up_before_flying">비행하기 전에 일어서세요</string>
+    <string name="core_notice_stand_up_before_moving">이동하기 전에 일어서세요</string>
     <string name="core_notice_system_folder_cannot_empty">시스템 폴더 %1$s은(는) 비울 수 없습니다.</string>
     <string name="core_notice_system_folder_protected">시스템 폴더 %1$s은(는) 수정할 수 없습니다.</string>
     <string name="core_notice_teleport_failed">텔레포트에 실패했습니다</string>
@@ -1256,7 +1257,6 @@
     <string name="inventory_nav_back_cd">뒤로</string>
     <string name="inventory_nav_forward_cd">앞으로</string>
     <string name="inventory_nav_target_missing">이전 폴더를 더 이상 사용할 수 없습니다.</string>
-    <string name="inventory_new_window_short">새 창</string>
     <string name="inventory_open_folder_action">폴더 열기</string>
     <string name="inventory_open_item_action">항목 열기</string>
     <string name="inventory_picker_root_my_inventory">내 인벤토리</string>
@@ -1660,7 +1660,7 @@
     <string name="offline_grid_accounts_empty">생성된 로컬 거주민 계정이 아직 없습니다.</string>
     <string name="offline_grid_active_resident_label">활성 주민: %1$s</string>
     <string name="offline_grid_asset_add_btn">추가</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s(%2$s)을(를) Second Life에 업로드하면 NewFileAgentInventory를 통해 L$%3$d가 부과됩니다.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s(%2$s)을(를) Second Life에 업로드하면 인벤토리 업로드 서비스를 통해 L$%3$d가 부과됩니다.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">%1$s(%2$s)의 Second Life 업로드는 이 그리드에서 무료입니다(L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Second Life 업로드 확인</string>
     <string name="offline_grid_asset_quoting">Second Life 업로드 수수료 조회 중…</string>
@@ -1675,7 +1675,7 @@
     <string name="offline_grid_asset_type_sound">사운드</string>
     <string name="offline_grid_asset_type_texture">텍스처</string>
     <string name="offline_grid_asset_upload_btn">SL에 업로드</string>
-    <string name="offline_grid_asset_upload_cap_missing">현재 리전에서는 NewFileAgentInventory 업로드 기능을 제공하지 않습니다.</string>
+    <string name="offline_grid_asset_upload_cap_missing">현재 리전에서는 인벤토리 업로드 기능을 제공하지 않습니다.</string>
     <string name="offline_grid_asset_upload_center_subtitle">로컬 에셋을 준비하고 활성 Second Life 세션으로 업로드하세요</string>
     <string name="offline_grid_asset_upload_center_title">로컬 에셋 및 SL 업로드 센터</string>
     <string name="offline_grid_asset_upload_failed">에셋 업로드 실패: %1$s</string>
@@ -1861,7 +1861,7 @@
     <plurals name="outfits_hygiene_confirm_broken_fragment">
         <item quantity="other">깨진 링크 %1$d개를 제거하고</item>
     </plurals>
-    <string name="outfits_hygiene_confirm_combined_body">%1$s %2$s?</string>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s 그리고 %2$s?</string>
     <plurals name="outfits_hygiene_confirm_empty_body">
         <item quantity="other">빈 의상 폴더 %1$d개를 휴지통으로 이동하시겠습니까?</item>
     </plurals>
@@ -2046,6 +2046,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">구획 오디오 일시정지</string>
     <string name="pocket_mode_parcel_audio_play_cd">구획 오디오 재생</string>
     <string name="pocket_mode_parcel_audio_playing">스트림 재생 중</string>
+    <string name="pocket_mode_parcel_audio_state_muted">음소거됨</string>
+    <string name="pocket_mode_parcel_audio_state_paused">일시정지됨</string>
+    <string name="pocket_mode_parcel_audio_state_playing">재생 중</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">음소거 해제됨</string>
     <string name="pocket_mode_parcel_audio_title">구획 오디오</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">구획 오디오 음소거 해제</string>
     <string name="pocket_mode_ptt_transmitting">전송 중…</string>
@@ -2059,6 +2063,8 @@
     <string name="pocket_mode_topbar_pill_label">3D 꺼짐</string>
     <string name="pocket_mode_topbar_state_active">3D 렌더링 일시정지됨</string>
     <string name="pocket_mode_view_radar">레이더 보기</string>
+    <string name="pocket_mode_voice_mic_state_muted">마이크 음소거됨</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">마이크 켜짐</string>
     <string name="pocket_mode_voice_ready">음성 준비됨</string>
     <string name="pocket_mode_voice_route_bluetooth">블루투스</string>
     <string name="pocket_mode_voice_route_earpiece">수화기</string>

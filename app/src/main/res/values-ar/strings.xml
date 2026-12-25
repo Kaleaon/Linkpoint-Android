@@ -480,6 +480,7 @@
     <string name="core_notice_save_shape_failed">تعذر حفظ الشكل.</string>
     <string name="core_notice_some_stale_outfit_links_failed">تعذرت إزالة بعض روابط الزي القديمة.</string>
     <string name="core_notice_stand_up_before_flying">انهض قبل الطيران</string>
+    <string name="core_notice_stand_up_before_moving">انهض قبل التحرك</string>
     <string name="core_notice_system_folder_cannot_empty">لا يمكن إفراغ مجلد النظام %1$s.</string>
     <string name="core_notice_system_folder_protected">لا يمكن تعديل مجلد النظام %1$s.</string>
     <string name="core_notice_teleport_failed">فشل الانتقال الفوري</string>
@@ -1496,7 +1497,6 @@
     <string name="inventory_nav_back_cd">رجوع</string>
     <string name="inventory_nav_forward_cd">تقدم</string>
     <string name="inventory_nav_target_missing">المجلد السابق لم يعد متاحا.</string>
-    <string name="inventory_new_window_short">نافذة جديدة</string>
     <string name="inventory_open_folder_action">فتح المجلد</string>
     <string name="inventory_open_item_action">فتح العنصر</string>
     <string name="inventory_picker_root_my_inventory">مخزوني</string>
@@ -2010,7 +2010,7 @@
     <string name="offline_grid_accounts_empty">لم يتم إنشاء أي حسابات مقيمين محليين بعد.</string>
     <string name="offline_grid_active_resident_label">المقيم النشط: %1$s</string>
     <string name="offline_grid_asset_add_btn">إضافة</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">سيؤدي رفع %1$s (%2$s) إلى Second Life إلى خصم &#x2066;L$%3$d&#x2069; عبر NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">سيؤدي رفع %1$s (%2$s) إلى Second Life إلى خصم &#x2066;L$%3$d&#x2069; عبر خدمة رفع المخزون.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">رفع %1$s (%2$s) إلى Second Life مجاني على هذه الشبكة (&#x2066;L$0&#x2069;).</string>
     <string name="offline_grid_asset_fee_confirm_title">تأكيد الرفع إلى Second Life</string>
     <string name="offline_grid_asset_quoting">جارٍ طلب عرض رسوم الرفع في Second Life…</string>
@@ -2025,7 +2025,7 @@
     <string name="offline_grid_asset_type_sound">صوت</string>
     <string name="offline_grid_asset_type_texture">نسيج</string>
     <string name="offline_grid_asset_upload_btn">رفع إلى SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">المنطقة الحالية لا توفر إمكانية الرفع NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">المنطقة الحالية لا توفر إمكانية رفع المخزون.</string>
     <string name="offline_grid_asset_upload_center_subtitle">جهّز الأصول المحلية وارفعها إلى جلسة Second Life نشطة</string>
     <string name="offline_grid_asset_upload_center_title">مركز الأصول المحلية والرفع إلى SL</string>
     <string name="offline_grid_asset_upload_failed">فشل رفع الأصل: %1$s</string>
@@ -2466,6 +2466,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">إيقاف صوت القطعة مؤقتاً</string>
     <string name="pocket_mode_parcel_audio_play_cd">تشغيل صوت القطعة</string>
     <string name="pocket_mode_parcel_audio_playing">البث نشط</string>
+    <string name="pocket_mode_parcel_audio_state_muted">مكتوم</string>
+    <string name="pocket_mode_parcel_audio_state_paused">متوقف مؤقتًا</string>
+    <string name="pocket_mode_parcel_audio_state_playing">قيد التشغيل</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">غير مكتوم</string>
     <string name="pocket_mode_parcel_audio_title">صوت القطعة</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">إلغاء كتم صوت القطعة</string>
     <string name="pocket_mode_ptt_transmitting">جارٍ الإرسال…</string>
@@ -2479,6 +2483,8 @@
     <string name="pocket_mode_topbar_pill_label">3D متوقف</string>
     <string name="pocket_mode_topbar_state_active">العرض ثلاثي الأبعاد متوقف مؤقتاً</string>
     <string name="pocket_mode_view_radar">عرض الرادار</string>
+    <string name="pocket_mode_voice_mic_state_muted">الميكروفون مكتوم</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">الميكروفون نشط</string>
     <string name="pocket_mode_voice_ready">الصوت جاهز</string>
     <string name="pocket_mode_voice_route_bluetooth">بلوتوث</string>
     <string name="pocket_mode_voice_route_earpiece">سماعة الأذن</string>

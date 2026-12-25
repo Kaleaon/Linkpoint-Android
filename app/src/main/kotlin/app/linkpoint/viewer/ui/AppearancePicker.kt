@@ -172,6 +172,7 @@ fun AppearanceBottomSheet(
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsStateWithLifecycle()
     val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }
@@ -737,6 +738,30 @@ fun AppearanceBottomSheet(
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         ThemedSwitchRow(
+                                            title = stringResource(R.string.settings_compact_density_title),
+                                            summary = stringResource(
+                                                if (compactDensityEnabled) {
+                                                    R.string.settings_compact_density_summary_on
+                                                } else {
+                                                    R.string.settings_compact_density_summary_off
+                                                },
+                                            ),
+                                            checked = compactDensityEnabled,
+                                            onCheckedChange = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                host.setCompactDensityEnabled(it)
+                                            },
+                                            modifier = Modifier
+                                                .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding)
+                                                .testTag("appearance_compact_density_switch"),
+                                        )
+                                    }
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.TILE,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        ThemedSwitchRow(
                                             title = stringResource(R.string.settings_large_type_title),
                                             summary = stringResource(
                                                 if (largeTypeEnabled) {
@@ -1152,7 +1177,7 @@ internal fun previewCardAppliesBackdropInsideSurfaceClip(
 internal fun previewCardBorder(
     previewLook: ResolvedLook,
     colorScheme: androidx.compose.material3.ColorScheme,
-    activeLayout: LayoutPack,
+    @Suppress("UNUSED_PARAMETER") activeLayout: LayoutPack,
     glassEnabled: Boolean = true,
 ): BorderStroke? = when (previewLook.previewCardChrome) {
     PreviewCardChrome.LIQUID_GLASS -> if (glassEnabled) null else previewLook.cardBorder
@@ -1160,6 +1185,7 @@ internal fun previewCardBorder(
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.ART_DECO_STEPPED,
     PreviewCardChrome.STARGATE_COMMAND,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
     -> null
 
     PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
@@ -1181,9 +1207,6 @@ internal fun previewCardBorder(
 
     PreviewCardChrome.PSP_XMB_FROSTED ->
         previewLook.borderStroke(ColorContrast.resolveXmbFrostedCardBorder(colorScheme), width = 1.dp)
-
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
-        previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
 }
 
 internal fun previewCardTopRuleWidth(previewLook: ResolvedLook): Dp = if (previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE) {
@@ -2492,11 +2515,12 @@ internal fun wireframeOuterCornerRadius(
     NavChrome.STARGATE_COMMAND,
     NavChrome.WIN95_CLASSIC,
     NavChrome.WINAMP_CLASSIC,
-    NavChrome.BOTTOM_TERMINAL,
     NavChrome.PIP_BOY,
     -> CornerRadius(0f, 0f)
 
-    NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
+    -> CornerRadius(2f, 2f)
 }
 
 internal fun macAquaWireframeTrafficLightColors(

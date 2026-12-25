@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -60,7 +61,6 @@ class BlockKeypadHardwareModeComposeRobolectricTest {
                     BlockKeypadDialog(
                         title = "Buy L$",
                         subtitle = "Custom amount",
-                        systemCode = "FIN-01-BUY",
                         unit = "L$",
                         unitPosition = BlockKeypadUnitPosition.PREFIX,
                         minValue = 1,
@@ -173,8 +173,11 @@ class BlockKeypadHardwareModeComposeRobolectricTest {
         // Toggle expands and hides the on-screen 3x4 digit matrix
         composeRule.onNodeWithTag("block_keypad_toggle_matrix").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("block_keypad_digit_7").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        composeRule.onNodeWithTag("block_keypad_toggle_matrix").performClick()
+        val _ = composeRule.onNodeWithTag("block_keypad_digit_7")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("block_keypad_toggle_matrix").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("block_keypad_digit_7").assertDoesNotExist()
 
