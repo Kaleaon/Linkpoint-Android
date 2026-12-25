@@ -344,8 +344,10 @@ import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.loadDefaultCreationPermissions
 import app.linkpoint.viewer.data.loadLslPreprocessorConfig
 import app.linkpoint.viewer.data.saveBuildGridSettings
+import app.linkpoint.viewer.data.saveDefaultCreationPermissions
 import app.linkpoint.viewer.data.saveLslPreprocessorConfig
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
@@ -1681,6 +1683,7 @@ class ViewerHost(
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
         gesturesEnabled = { prefs.gesturesEnabled },
+        defaultCreationPermissions = { defaultCreationPermissions.value },
         muteCacheStore = prefs.muteCacheStore,
         notificationStore = prefs.notificationStore,
         assetDiskCache = caches.meshesAssets,
@@ -5290,6 +5293,17 @@ class ViewerHost(
         if (next == buildGridSettings.value) return
         prefs.saveBuildGridSettings(next)
         buildGridSettings.value = next
+    }
+
+    val defaultCreationPermissions = MutableStateFlow(prefs.loadDefaultCreationPermissions())
+
+    fun updateDefaultCreationPermissions(
+        transform: (app.linkpoint.core.model.DefaultCreationPermissions) -> app.linkpoint.core.model.DefaultCreationPermissions,
+    ) {
+        val next = transform(defaultCreationPermissions.value).sanitized()
+        if (next == defaultCreationPermissions.value) return
+        prefs.saveDefaultCreationPermissions(next)
+        defaultCreationPermissions.value = next
     }
 
     val lslPreprocessorConfig = MutableStateFlow(prefs.loadLslPreprocessorConfig())

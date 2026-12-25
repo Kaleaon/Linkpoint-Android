@@ -6,6 +6,8 @@ import androidx.core.content.edit
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.lsl.LslPreprocessorConfig
+import app.linkpoint.core.model.CategoryDefaultPermissions
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
@@ -270,6 +272,12 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_OBJECTS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_UPLOADS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_SCRIPTS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_NOTECARDS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_GESTURES, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_WEARABLES, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROCESSOR_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_OPTIMIZER, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_SWITCH, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -653,6 +661,27 @@ fun Prefs.saveBuildGridSettings(settings: BuildGridSettings) {
         putBoolean(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, clean.selectMovableOnly)
         putBoolean(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, clean.limitSelectDistance)
         putFloat(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, clean.maxSelectDistanceMeters)
+    }
+}
+
+fun Prefs.loadDefaultCreationPermissions(): DefaultCreationPermissions = DefaultCreationPermissions(
+    objects = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_OBJECTS, null)),
+    uploads = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_UPLOADS, null)),
+    scripts = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_SCRIPTS, null)),
+    notecards = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_NOTECARDS, null)),
+    gestures = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_GESTURES, null)),
+    wearables = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_WEARABLES, null)),
+).sanitized()
+
+fun Prefs.saveDefaultCreationPermissions(permissions: DefaultCreationPermissions) {
+    val clean = permissions.sanitized()
+    sp.edit {
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_OBJECTS, clean.objects.encode())
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_UPLOADS, clean.uploads.encode())
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_SCRIPTS, clean.scripts.encode())
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_NOTECARDS, clean.notecards.encode())
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_GESTURES, clean.gestures.encode())
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_WEARABLES, clean.wearables.encode())
     }
 }
 

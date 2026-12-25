@@ -1355,10 +1355,14 @@ internal class ViewerSessionShapeAppearanceHandler(
 
     private fun newCopyWearablePermissions(
         nextOwnerMask: Long = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
     ): WearablePermissions = with(session) {
         WearablePermissions.forNewOwnedCopy(
             ownerId = agentId,
             nextOwnerMask = nextOwnerMask,
+            groupMask = groupMask,
+            everyoneMask = everyoneMask,
         )
     }
 
@@ -1465,17 +1469,27 @@ internal class ViewerSessionShapeAppearanceHandler(
         name: String,
         description: String,
         targetFolderId: UUID? = null,
-        nextOwnerMask: Long = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+        nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
     ): Triple<InventoryItem, UUID, LLWearable> {
         with(session) {
             val cleanName = name.trim().take(63)
             val cleanDesc = description.trim().take(127)
             val targetFolder = resolveWearableTargetFolderId(isBodyPart = isBodyPart, targetFolderId = targetFolderId)
+            val wearableDefaults = defaultCreationPermissions().wearables
+            val resolvedNextOwnerMask = nextOwnerMask ?: wearableDefaults.nextOwnerMask
+            val resolvedGroupMask = groupMask ?: wearableDefaults.groupMask
+            val resolvedEveryoneMask = everyoneMask ?: wearableDefaults.everyoneMask
             val prepared = wearable.copy(
                 version = LLWearable.FORMAT_VERSION,
                 name = cleanName,
                 description = cleanDesc,
-                permissions = newCopyWearablePermissions(nextOwnerMask),
+                permissions = newCopyWearablePermissions(
+                    nextOwnerMask = resolvedNextOwnerMask,
+                    groupMask = resolvedGroupMask,
+                    everyoneMask = resolvedEveryoneMask,
+                ),
                 saleInfo = WearableSaleInfo(),
                 typeCode = wearableTypeCode,
             )
@@ -1486,7 +1500,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 wearableTypeCode = wearableTypeCode,
                 name = cleanName,
                 description = cleanDesc,
-                nextOwnerMask = nextOwnerMask,
+                nextOwnerMask = resolvedNextOwnerMask,
             )
             val itemToBind = createdItem.copy(
                 parentId = createdItem.parentId.takeUnless { it == Messages.NULL_UUID } ?: targetFolder,
@@ -1495,7 +1509,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 assetType = if (isBodyPart) 13 else 5,
                 invType = 18,
                 flags = if (createdItem.flags != 0) createdItem.flags else wearableTypeCode,
-                nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
+                nextOwnerMask = resolvedNextOwnerMask and 0xFFFFFFFFL,
             )
             val expectedDirGen = assetDiskCache?.dirGeneration()
             val (confirmedAssetId, _) = uploadWearableAsset(itemToBind, payload)

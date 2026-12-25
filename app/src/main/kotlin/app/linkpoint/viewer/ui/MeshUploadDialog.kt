@@ -578,10 +578,11 @@ fun AssetUploadScreen(
     }
     var bulkPickerAutoLaunched by remember { mutableStateOf(false) }
 
-    // Next-owner permission toggles & target folder option
-    var permModify by remember { mutableStateOf(true) }
-    var permCopy by remember { mutableStateOf(true) }
-    var permTransfer by remember { mutableStateOf(true) }
+    // Next-owner permission toggles & target folder option seeded from persisted Uploads defaults
+    val initialUploadPerms = remember { host.defaultCreationPermissions.value.uploads }
+    var permModify by remember { mutableStateOf(initialUploadPerms.nextOwnerModify) }
+    var permCopy by remember { mutableStateOf(initialUploadPerms.nextOwnerCopy) }
+    var permTransfer by remember { mutableStateOf(initialUploadPerms.nextOwnerTransfer) }
     var useCurrentFolder by remember(initialFolderId) { mutableStateOf(initialFolderId != null) }
 
     // Two-step server fee quote & upload confirmation state
