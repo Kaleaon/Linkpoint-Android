@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -1682,7 +1683,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     val clusterCenterXDp = displayXDp + actualContentWidthDp * 0.5f
     val safeAreaCenterXDp = safeArea.left + safeArea.width * 0.5f
     val isRightHalf = clusterCenterXDp > safeAreaCenterXDp
-    val handleAlignment = if (isRightHalf) Alignment.TopEnd else Alignment.TopStart
+    // Solver coordinates are physical viewport coordinates, including in RTL locales.
+    val handleAlignment = if (isRightHalf) AbsoluteAlignment.TopRight else AbsoluteAlignment.TopLeft
     val clusterRightDp = (displayXDp + actualContentWidthDp).coerceAtMost(safeArea.right)
     val maxHandleWidthDp = if (isRightHalf) {
         (clusterRightDp - safeArea.left).coerceAtMost(safeArea.width).coerceAtLeast(48f)
@@ -1692,8 +1694,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
 
     Box(
         modifier = Modifier
-            .align(Alignment.TopStart)
-            .offset {
+            .align(AbsoluteAlignment.TopLeft)
+            .absoluteOffset {
                 IntOffset(
                     x = (displayXDp * density.density).roundToInt(),
                     y = (displayYDp * density.density).roundToInt(),
