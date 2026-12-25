@@ -2058,57 +2058,37 @@ internal fun LiquidGlassShell(
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .shellChatDropTarget(state, dest, navShape)
-                                .padding(vertical = if (isCompressed) 2.dp else 6.dp, horizontal = 4.dp)
+                                .padding(
+                                    vertical = if (isCompressed) 2.dp else 6.dp,
+                                    horizontal = if (isCompressed) 2.dp else 4.dp,
+                                )
                                 .testTag("nav_tab_${dest.testTagKey}")
-                            if (isCompressed) {
-                                Row(
-                                    modifier = itemModifier,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                                ) {
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
-                                        iconSize = 18.dp,
-                                        active = active,
-                                    )
-                                    Text(
-                                        text = localizedTabLabel(dest, useRailLabel = true),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
-                                        textAlign = TextAlign.Center,
-                                        softWrap = true,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                }
-                            } else {
-                                Column(
-                                    modifier = itemModifier,
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                ) {
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
-                                        iconSize = 20.dp,
-                                        active = active,
-                                    )
-                                    Text(
-                                        text = localizedTabLabel(dest, useRailLabel = true),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
-                                        textAlign = TextAlign.Center,
-                                        softWrap = true,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                            Column(
+                                modifier = itemModifier,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = if (isCompressed) {
+                                    Arrangement.Center
+                                } else {
+                                    Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)
+                                },
+                            ) {
+                                ShellBadgedTabIcon(
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
+                                    tint = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
+                                    iconSize = if (isCompressed) 18.dp else 20.dp,
+                                    active = active,
+                                )
+                                Text(
+                                    text = localizedTabLabel(dest, useRailLabel = true),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
+                                    textAlign = TextAlign.Center,
+                                    softWrap = true,
+                                    maxLines = if (isCompressed) 1 else 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
