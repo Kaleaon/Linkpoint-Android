@@ -61,7 +61,7 @@ internal fun HudMacroStripOverlay(
 
     val stripContainerColor = cs.hudOverlaySurface(look)
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         containerColor = stripContainerColor,
         shape = look.chipShape,
         borderColor = cs.hudOverlayBorderColor(
