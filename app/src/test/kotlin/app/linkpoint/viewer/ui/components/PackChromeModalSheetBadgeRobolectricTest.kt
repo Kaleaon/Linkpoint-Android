@@ -13,11 +13,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -25,6 +29,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.PresetGroupHeaderStrip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -287,6 +292,76 @@ class PackChromeModalSheetBadgeRobolectricTest {
                 "$flatPack MasterAudioMuteButton must keep a flat border modifier",
                 modifiers.any { it.javaClass.simpleName.contains("Border") },
             )
+        }
+    }
+
+    @Test
+    fun masterAudioMuteButtonUsesSkeuomorphTactileBevelAndFlipsRaisedOnPressAndMute() {
+        var muted by mutableStateOf(false)
+        var tonalFloating by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                MasterAudioMuteButton(
+                    muted = muted,
+                    onToggle = { muted = !muted },
+                    tonalFloating = tonalFloating,
+                    modifier = Modifier.testTag("skeuo_master_mute"),
+                )
+            }
+        }
+
+        for (floating in listOf(false, true)) {
+            muted = false
+            tonalFloating = floating
+            composeRule.waitForIdle()
+
+            val nodeInteraction = composeRule.onNodeWithTag("skeuo_master_mute")
+            val bounds = nodeInteraction.getUnclippedBoundsInRoot()
+            assertTrue("MasterAudioMuteButton width ${bounds.width} must be >= 48.dp (floating=$floating)", bounds.width >= 47.5.dp)
+            assertTrue("MasterAudioMuteButton height ${bounds.height} must be >= 48.dp (floating=$floating)", bounds.height >= 47.5.dp)
+
+            val idleModifiers = composeRule
+                .onNodeWithTag("skeuo_master_mute", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            val idleBevels = idleModifiers.filterIsInstance<RoundedTactileBevelElement>()
+            assertEquals("Skeuomorph MasterAudioMuteButton must attach one RoundedTactileBevelElement (floating=$floating)", 1, idleBevels.size)
+            assertTrue("Skeuomorph MasterAudioMuteButton must not attach Bevel3DFrameElement (floating=$floating)", idleModifiers.none { it is Bevel3DFrameElement })
+            assertTrue("Skeuomorph MasterAudioMuteButton must not attach a flat Border modifier (floating=$floating)", idleModifiers.none { it.javaClass.simpleName.contains("Border") })
+            assertTrue("Unmuted idle Skeuomorph MasterAudioMuteButton must be raised (floating=$floating)", idleBevels.single().raised)
+            assertTrue("Skeuomorph MasterAudioMuteButton must enable drawRim (floating=$floating)", idleBevels.single().drawRim)
+            assertNotNull("Skeuomorph MasterAudioMuteButton must set rimColor (floating=$floating)", idleBevels.single().rimColor)
+
+            val _ = nodeInteraction.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val pressedBevel = composeRule
+                .onNodeWithTag("skeuo_master_mute", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Pressed Skeuomorph MasterAudioMuteButton must depress (floating=$floating)", pressedBevel.raised)
+
+            val _ = nodeInteraction.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertTrue("Releasing Skeuomorph MasterAudioMuteButton must toggle muted=true (floating=$floating)", muted)
+            val mutedBevel = composeRule
+                .onNodeWithTag("skeuo_master_mute", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Muted Skeuomorph MasterAudioMuteButton must render sunken (floating=$floating)", mutedBevel.raised)
         }
     }
 }

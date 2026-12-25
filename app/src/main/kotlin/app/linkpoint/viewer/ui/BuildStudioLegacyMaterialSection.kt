@@ -201,17 +201,17 @@ internal fun BuildStudioLegacyMapCard(
             modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Inventory.Texture,
-                    contentDescription = null,
-                    tint = if (parsedUuid != null) cs.primary else cs.onSurfaceVariant,
-                )
-                Column(modifier = Modifier.weight(1f)) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
+                leading = {
+                    Icon(
+                        imageVector = LinkpointIcons.Inventory.Texture,
+                        contentDescription = null,
+                        tint = if (parsedUuid != null) cs.primary else cs.onSurfaceVariant,
+                    )
+                },
+                title = {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
@@ -231,26 +231,28 @@ internal fun BuildStudioLegacyMapCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("${tagPrefix}_map_name"),
                     )
-                }
-                ThemedButton(
-                    onClick = onToggleManualUuid,
-                    enabled = enabled,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${tagPrefix}_map_uuid_toggle"),
-                ) {
-                    Text(
-                        stringResource(
-                            if (showManualUuid) {
-                                R.string.world_build_studio_hide_uuid
-                            } else {
-                                R.string.world_build_studio_manual_uuid
-                            },
-                        ),
-                    )
-                }
-            }
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onToggleManualUuid,
+                        enabled = enabled,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${tagPrefix}_map_uuid_toggle"),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (showManualUuid) {
+                                    R.string.world_build_studio_hide_uuid
+                                } else {
+                                    R.string.world_build_studio_manual_uuid
+                                },
+                            ),
+                        )
+                    }
+                },
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -338,29 +340,30 @@ internal fun BuildStudioLegacyUvCard(
             modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                ThemedButton(
-                    onClick = onSyncWithDiffuse,
-                    enabled = enabled,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${tagPrefix}_sync_uv"),
-                ) {
-                    Text(stringResource(R.string.world_build_studio_sync_with_diffuse_uv))
-                }
-            }
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
+                title = {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                    )
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onSyncWithDiffuse,
+                        enabled = enabled,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${tagPrefix}_sync_uv"),
+                    ) {
+                        Text(stringResource(R.string.world_build_studio_sync_with_diffuse_uv))
+                    }
+                },
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

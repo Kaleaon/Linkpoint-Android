@@ -282,11 +282,11 @@ internal fun OfflineTravelJournalTab(
                                         modifier = Modifier.weight(1f),
                                     )
                                     Text(
-                                        text = if (group.pins.size == 1) {
-                                            stringResource(R.string.offline_hub_field_notes_pin_count_single)
-                                        } else {
-                                            stringResource(R.string.offline_hub_field_notes_pin_count_format, group.pins.size)
-                                        },
+                                        text = pluralStringResource(
+                                            R.plurals.offline_hub_field_notes_pin_count_format,
+                                            group.pins.size,
+                                            group.pins.size,
+                                        ),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = cs.onSurfaceVariant,
                                     )
