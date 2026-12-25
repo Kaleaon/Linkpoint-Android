@@ -873,11 +873,19 @@
     <string name="group_preferences_subtitle">Controle as notificações e listagem de perfil para este grupo.</string>
     <string name="group_preferences_title">Preferências</string>
     <string name="group_role_abilities_clear">Limpar</string>
-    <string name="group_role_abilities_count">%1$d de %2$d ativadas</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d de %2$d ativada</item>
+        <item quantity="many">%1$d de %2$d ativadas</item>
+        <item quantity="other">%1$d de %2$d ativadas</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Somente ativadas</string>
     <string name="group_role_abilities_heading">Permissões</string>
     <string name="group_role_abilities_no_matches">Nenhuma permissão corresponde ao filtro.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d mais</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d mais</item>
+        <item quantity="many">+%1$d mais</item>
+        <item quantity="other">+%1$d mais</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpar busca de permissões</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Buscar em %1$d permissão…</item>
@@ -1792,7 +1800,7 @@
     <string name="offline_grid_accounts_empty">Nenhuma conta de residente local criada ainda.</string>
     <string name="offline_grid_active_resident_label">Residente ativo: %1$s</string>
     <string name="offline_grid_asset_add_btn">ADICIONAR</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Enviar %1$s (%2$s) para o Second Life cobrará L$%3$d via NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Enviar %1$s (%2$s) para o Second Life cobrará L$%3$d pelo serviço de envio de inventário.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Enviar %1$s (%2$s) para o Second Life é gratuito nesta grade (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirmar envio para o Second Life</string>
     <string name="offline_grid_asset_quoting">Solicitando cotação da taxa de envio do Second Life…</string>
@@ -1807,7 +1815,7 @@
     <string name="offline_grid_asset_type_sound">Som</string>
     <string name="offline_grid_asset_type_texture">Textura</string>
     <string name="offline_grid_asset_upload_btn">ENVIAR AO SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">A região atual não anuncia a capacidade de envio NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">A região atual não anuncia a capacidade de envio de inventário.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Prepare recursos locais e envie para uma sessão ativa do Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Central de recursos locais e envio ao SL</string>
     <string name="offline_grid_asset_upload_failed">Falha ao enviar recurso: %1$s</string>
@@ -1974,20 +1982,60 @@
     <string name="outfits_hygiene_button_cd">Abrir auditoria do guarda-roupa</string>
     <string name="outfits_hygiene_cancel">Cancelar</string>
     <string name="outfits_hygiene_clean_badge">Tudo em ordem</string>
-    <string name="outfits_hygiene_cleaned_broken">Links quebrados removidos: %1$d.</string>
-    <string name="outfits_hygiene_cleaned_combined">Links quebrados removidos: %1$d; pastas vazias excluídas: %2$d.</string>
-    <string name="outfits_hygiene_cleaned_empty">Pastas de visuais vazias excluídas: %1$d.</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Removido %1$d link quebrado.</item>
+        <item quantity="many">Removidos %1$d links quebrados.</item>
+        <item quantity="other">Removidos %1$d links quebrados.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Removido %1$d link quebrado</item>
+        <item quantity="many">Removidos %1$d links quebrados</item>
+        <item quantity="other">Removidos %1$d links quebrados</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s e %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Excluída %1$d pasta de roupa vazia.</item>
+        <item quantity="many">Excluídas %1$d pastas de roupas vazias.</item>
+        <item quantity="other">Excluídas %1$d pastas de roupas vazias.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">excluída %1$d pasta de roupa vazia</item>
+        <item quantity="many">excluídas %1$d pastas de roupas vazias</item>
+        <item quantity="other">excluídas %1$d pastas de roupas vazias</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">Limpando o guarda-roupa…</string>
     <string name="outfits_hygiene_cleanup_failed">Algumas ações de limpeza do guarda-roupa não puderam ser concluídas.</string>
     <string name="outfits_hygiene_close_cd">Fechar auditoria do guarda-roupa</string>
     <string name="outfits_hygiene_confirm_action">Limpar agora</string>
-    <string name="outfits_hygiene_confirm_broken_body">Remover links quebrados de Meus visuais (%1$d)? Os links do visual atual ativo e da biblioteca nunca são modificados.</string>
-    <string name="outfits_hygiene_confirm_combined_body">Remover links quebrados (%1$d) e mover pastas de visuais vazias para a lixeira (%2$d)?</string>
-    <string name="outfits_hygiene_confirm_empty_body">Mover pastas de visuais vazias para a lixeira (%1$d)?</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Remover %1$d link quebrado de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+        <item quantity="many">Remover %1$d links quebrados de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+        <item quantity="other">Remover %1$d links quebrados de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Remover %1$d link quebrado</item>
+        <item quantity="many">Remover %1$d links quebrados</item>
+        <item quantity="other">Remover %1$d links quebrados</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s e %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Mover %1$d pasta de roupa vazia para a lixeira?</item>
+        <item quantity="many">Mover %1$d pastas de roupas vazias para a lixeira?</item>
+        <item quantity="other">Mover %1$d pastas de roupas vazias para a lixeira?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">mover %1$d pasta de roupa vazia para a lixeira</item>
+        <item quantity="many">mover %1$d pastas de roupas vazias para a lixeira</item>
+        <item quantity="other">mover %1$d pastas de roupas vazias para a lixeira</item>
+    </plurals>
     <string name="outfits_hygiene_confirm_title">Confirmar limpeza do guarda-roupa</string>
     <string name="outfits_hygiene_crawl_incomplete">O inventário ainda está sincronizando. A verificação de links quebrados aguarda o carregamento de todas as pastas para evitar falsos positivos.</string>
     <string name="outfits_hygiene_delete_empty_folders">Excluir pastas vazias</string>
-    <string name="outfits_hygiene_duplicate_summary">Itens correspondentes: %1$d</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d item correspondente</item>
+        <item quantity="many">%1$d itens correspondentes</item>
+        <item quantity="other">%1$d itens correspondentes</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">Duplicatas (%1$d)</string>
     <string name="outfits_hygiene_empty_category">Nenhum problema encontrado nesta categoria.</string>
     <string name="outfits_hygiene_empty_folders_row">Pastas vazias (%1$d)</string>
