@@ -23,7 +23,7 @@
     "sha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
     "ref": "stitch/fix-jvm-benchmark-noise-p05-tail-gating-jm0-47a48c85-4fa7-47b4-874c-8c3d8a62f1a3",
     "timestampUtc": "2026-12-23T14:07:03Z",
-    "benchmarksSha256": "0bc4e6b1dd99f8f9d9ac04d64bf4042971d2c0d26f2d90f83914f3b1033b2388"
+    "benchmarksSha256": "6f3e29cf5a05dc856ba2b53add8fb4149a4078b71a0144ab06a2cb22f2810464"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -392,10 +392,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 589.184712,
-      "p05": 288.640589,
-      "p95": 972.626707,
-      "allowBimodalSpread": true
+      "median": 58.08808,
+      "p05": 51.239659,
+      "p95": 129.998167
     },
     "ChatTailScanDeltaBenchmarkTest::group4000_tail": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
@@ -403,10 +402,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 7.451301,
-      "p05": 3.058468,
-      "p95": 32.705122,
-      "allowBimodalSpread": true
+      "median": 0.94878,
+      "p05": 0.918036,
+      "p95": 3.411221
     },
     "ChatTailScanDeltaBenchmarkTest::local1000_legacy": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
@@ -414,10 +412,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 47.652841,
-      "p05": 15.541758,
-      "p95": 405.951546,
-      "allowBimodalSpread": true
+      "median": 11.053069,
+      "p05": 6.546299,
+      "p95": 22.009547
     },
     "ChatTailScanDeltaBenchmarkTest::local1000_tail": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
@@ -425,10 +422,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 0.574934,
-      "p05": 0.52784,
-      "p95": 10.035866,
-      "allowBimodalSpread": true
+      "median": 0.237697,
+      "p05": 0.162695,
+      "p95": 0.507175
     },
     "CinematicLookBenchmarkTest::preset_json_roundtrip_24_presets_x20": {
       "suite": "CinematicLookBenchmarkTest",
