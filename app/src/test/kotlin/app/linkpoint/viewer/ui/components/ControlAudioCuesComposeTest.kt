@@ -1183,9 +1183,6 @@ class ControlAudioCuesComposeTest {
                             onOpenAppearance = { appearanceClicks++ },
                             onLogout = {},
                             host = null,
-                            // 720dp is a wide-rail posture with uncollapsed headers
-                            // (WindowPostureTest); force the collapsed layout this
-                            // test exercises so the overflow button exists.
                             forceCollapseSecondary = true,
                         )
                     }
@@ -1193,33 +1190,37 @@ class ControlAudioCuesComposeTest {
             }
         }
 
+        // Direct modal-opening balance pill suppresses BUTTON_TAP so the balance sheet owns DRAWER_OPEN.
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").performClick()
         composeRule.waitForIdle()
         assertEquals(1, balanceClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         // Declutter slice 5 (#2444): at 600dp the header collapses to
-        // mute + balance + overflow; appearance/account live in the menu.
+        // mute + balance + overflow; opening the menu emits BUTTON_TAP while modal-opening
+        // appearance/account items suppress BUTTON_TAP.
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
         composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_appearance_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, appearanceClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
         composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
-        assertTrue(
-            "Tapping topbar_account_hub_button must emit BUTTON_TAP before opening the Account Hub sheet",
-            captured.firstOrNull() == UiInteractionSound.BUTTON_TAP,
+        assertEquals(
+            "Tapping topbar_account_hub_button must emit only DRAWER_OPEN with zero BUTTON_TAP",
+            listOf(UiInteractionSound.DRAWER_OPEN),
+            captured,
         )
-        assertEquals(1, captured.count { it == UiInteractionSound.BUTTON_TAP })
     }
 
     @Test
@@ -1763,18 +1764,19 @@ class ControlAudioCuesComposeTest {
         assertFalse(zenMode)
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
-        // NotificationBellButton (both standard and tonalFloating) emits exactly one BUTTON_TAP.
+        // NotificationBellButton (both standard and tonalFloating) suppresses BUTTON_TAP by default
+        // so NotificationCenterDrawer owns DRAWER_OPEN without double-firing.
         captured.clear()
         val _ = composeRule.onNodeWithTag("test_bell_standard").performClick()
         composeRule.waitForIdle()
         assertEquals(1, bellClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         captured.clear()
         val _ = composeRule.onNodeWithTag("test_bell_tonal").performClick()
         composeRule.waitForIdle()
         assertEquals(1, tonalBellClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         // AccessibleControls opt-out forwarding suppresses audio on both trigger and menu item.
         captured.clear()
