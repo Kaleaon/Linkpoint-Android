@@ -5,8 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,13 +28,10 @@ internal fun SettingsHudOverlayLayoutPanel(
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
     val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
     val thumbstickPlacement by host.thumbstickPlacement.collectAsStateWithLifecycle()
-    val windowSize = LocalWindowInfo.current.containerSize
-    val previewOrientation = with(LocalDensity.current) {
-        Hud2dLayoutOrientation.fromViewport(
-            viewportWidthDp = windowSize.width.toDp().value,
-            viewportHeightDp = windowSize.height.toDp().value,
-        )
-    }
+    val previewOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = rememberWindowWidthDp().value,
+        viewportHeightDp = rememberWindowHeightDp().value,
+    )
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHost = LocalSnackbarHostState.current

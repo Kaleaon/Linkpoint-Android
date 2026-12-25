@@ -1009,6 +1009,7 @@ internal object OfflineColladaExportHelper {
 
     private fun isLegacyLodTempDir(file: File): Boolean = isDirectoryNoFollow(file) && file.name.startsWith(LOD_TEMP_DIR_PREFIX)
 
+    // Production callers can supply allocatable bytes; this fallback only queries free storage.
     private fun defaultUsableSpaceBytes(dir: File): Long = queryAvailableStagingSpace(dir)
 
     internal fun queryAvailableStagingSpace(

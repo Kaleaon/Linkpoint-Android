@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -406,7 +407,13 @@ internal fun ObjectInspectorLinksetPartsCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("object_inspector_linkset_parts_show_more"),
                         ) {
-                            Text(stringResource(R.string.world_inspector_linkset_show_more, remaining))
+                            Text(
+                                pluralStringResource(
+                                    R.plurals.world_inspector_linkset_show_more,
+                                    remaining,
+                                    remaining,
+                                ),
+                            )
                         }
                     }
                 }
