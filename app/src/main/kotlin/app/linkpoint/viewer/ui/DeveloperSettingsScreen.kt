@@ -303,27 +303,29 @@ internal fun DeveloperSettingsScreen(
                         onCheckedChange = host::setShowPhysicsShapes,
                         modifier = Modifier.testTag("dev_settings_physics_shapes_toggle"),
                     )
-                    PhysicsShapesLegendRow(
-                        modifier = Modifier.testTag("dev_settings_physics_legend"),
-                    )
-                    ThemedLabeledSlider(
-                        label = stringResource(R.string.world_physics_range_label),
-                        value = renderDebugFilter.physicsOverlayRangeMeters,
-                        onValueChange = host::setPhysicsOverlayRangeMeters,
-                        valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS..RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
-                        unit = SliderValueUnit.METERS,
-                        valueFormatter = { "${it.roundToInt()} m" },
-                        sliderModifier = Modifier.testTag("dev_settings_physics_range_slider"),
-                    )
-                    ThemedLabeledSlider(
-                        label = stringResource(R.string.world_physics_opacity_label),
-                        value = renderDebugFilter.physicsOverlayOpacity,
-                        onValueChange = host::setPhysicsOverlayOpacity,
-                        valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_OPACITY..RenderDebugFilter.MAX_PHYSICS_OVERLAY_OPACITY,
-                        unit = SliderValueUnit.PERCENT,
-                        valueFormatter = { "${(it * 100f).roundToInt()}%" },
-                        sliderModifier = Modifier.testTag("dev_settings_physics_opacity_slider"),
-                    )
+                    if (renderDebugFilter.showPhysicsShapes) {
+                        PhysicsShapesLegendRow(
+                            modifier = Modifier.testTag("dev_settings_physics_legend"),
+                        )
+                        ThemedLabeledSlider(
+                            label = stringResource(R.string.world_physics_range_label),
+                            value = renderDebugFilter.physicsOverlayRangeMeters,
+                            onValueChange = host::setPhysicsOverlayRangeMeters,
+                            valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS..RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
+                            unit = SliderValueUnit.METERS,
+                            valueFormatter = { "${it.roundToInt()} m" },
+                            sliderModifier = Modifier.testTag("dev_settings_physics_range_slider"),
+                        )
+                        ThemedLabeledSlider(
+                            label = stringResource(R.string.world_physics_opacity_label),
+                            value = renderDebugFilter.physicsOverlayOpacity,
+                            onValueChange = host::setPhysicsOverlayOpacity,
+                            valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_OPACITY..RenderDebugFilter.MAX_PHYSICS_OVERLAY_OPACITY,
+                            unit = SliderValueUnit.PERCENT,
+                            valueFormatter = { "${(it * 100f).roundToInt()}%" },
+                            sliderModifier = Modifier.testTag("dev_settings_physics_opacity_slider"),
+                        )
+                    }
                     ThemedSwitchRow(
                         title = stringResource(R.string.world_highlight_transparent_title),
                         summary = stringResource(R.string.world_highlight_transparent_summary),

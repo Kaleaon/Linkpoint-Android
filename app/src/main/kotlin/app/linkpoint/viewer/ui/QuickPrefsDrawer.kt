@@ -983,6 +983,10 @@ private fun buildPortraitCalWlSky(): Sky = buildPhototoolsSky(
     starBrightness = 0.0,
 )
 
+private val PhysicsLegendPrimColor = Color(0xFF38BDF8) // guardrail-allow-hardcoded-color: matches 3D Physics Shapes Prim fill
+private val PhysicsLegendConvexHullColor = Color(0xFF0566D9) // guardrail-allow-hardcoded-color: matches 3D Physics Shapes Convex Hull fill
+private val PhysicsLegendNoneColor = Color(0xFFBDA2FF) // guardrail-allow-hardcoded-color: matches 3D Physics Shapes None fill
+
 /**
  * Compact horizontal color-swatch legend for the Physics Shapes overlay:
  * Prim (cyan `#38BDF8`), Convex Hull (cobalt `#0566D9`), None (lavender `#BDA2FF`).
@@ -991,9 +995,9 @@ private fun buildPortraitCalWlSky(): Sky = buildPhototoolsSky(
 internal fun PhysicsShapesLegendRow(modifier: Modifier = Modifier) {
     val swatchShape = LocalLinkpointLook.current.swatchShape
     val entries = listOf(
-        Triple(Color(0xFF38BDF8), R.string.world_physics_legend_prim, "prim"),
-        Triple(Color(0xFF0566D9), R.string.world_physics_legend_convex_hull, "convex_hull"),
-        Triple(Color(0xFFBDA2FF), R.string.world_physics_legend_none, "none"),
+        Triple(PhysicsLegendPrimColor, R.string.world_physics_legend_prim, "prim"),
+        Triple(PhysicsLegendConvexHullColor, R.string.world_physics_legend_convex_hull, "convex_hull"),
+        Triple(PhysicsLegendNoneColor, R.string.world_physics_legend_none, "none"),
     )
     FlowRow(
         modifier = modifier
