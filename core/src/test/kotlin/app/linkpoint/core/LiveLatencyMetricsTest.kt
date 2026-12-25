@@ -9,8 +9,10 @@ import app.linkpoint.core.net.EventQueueExit
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +26,33 @@ import org.junit.rules.TemporaryFolder
 class LiveLatencyMetricsTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    @Test
+    fun regionArrivalMeasuresBeforeConnectReturnsAndRejectsAlreadyReadyState() = runTest {
+        val region = MutableStateFlow<String?>(null)
+        var now = 1_000L
+        val elapsed = measureConnectionArrivalNanos(
+            state = region,
+            arrived = { it != null },
+            nanoTime = { now },
+        ) {
+            now = 12_001_000L
+            region.value = "Ready"
+            yield()
+            now = 99_001_000L
+        }
+        assertEquals(12_000_000L, elapsed)
+        assertEquals(12.0, LiveLatencyRecorder.nanosToElapsedMs(elapsed), 0.0)
+        val rejected = runCatching {
+            measureConnectionArrivalNanos(region, { it != null }, { now }) { error("Must not reconnect") }
+        }
+        assertTrue(rejected.exceptionOrNull() is IllegalStateException)
+        region.value = null
+        val zero = runCatching {
+            measureConnectionArrivalNanos(region, { it != null }, { now }) { region.value = "Ready" }
+        }
+        assertTrue(zero.exceptionOrNull() is IllegalStateException)
+    }
 
     @Test
     fun budgetsParseSplitCapabilityThresholdsAndPerTypeCompletionRatios() {
@@ -566,8 +595,19 @@ class LiveLatencyMetricsTest {
 
         val eq = byName.getValue("event_queue_get")
         assertEquals(0.45, eq.elapsedMs, 1e-6)
-        assertEquals(0L, eq.p50Ms)
-        assertEquals(0L, eq.p95Ms)
+        assertEquals(1L, eq.p50Ms)
+        assertEquals(1L, eq.p95Ms)
         assertTrue(eq.withinBudget)
+    }
+
+    @Test
+    fun nanosToSampleMsPreservesNonZeroMillisecondsForSubMillisecondDurations() {
+        assertEquals(0L, LiveLatencyRecorder.nanosToSampleMs(-500L))
+        assertEquals(0L, LiveLatencyRecorder.nanosToSampleMs(0L))
+        assertEquals(1L, LiveLatencyRecorder.nanosToSampleMs(1L))
+        assertEquals(1L, LiveLatencyRecorder.nanosToSampleMs(450_000L))
+        assertEquals(1L, LiveLatencyRecorder.nanosToSampleMs(1_000_000L))
+        assertEquals(2L, LiveLatencyRecorder.nanosToSampleMs(1_000_001L))
+        assertEquals(2L, LiveLatencyRecorder.nanosToSampleMs(1_750_000L))
     }
 }
