@@ -101,13 +101,18 @@ class StargateChromeContrastGuardrailTest {
                 )
             }
 
-            // 4. Stargate header chevron strip colors
-            val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = outerSurface)
-            checkContrast(failures, "$tag strip active", stripColors.active, outerSurface)
-            checkContrast(failures, "$tag strip engaged", stripColors.engaged, outerSurface)
-            checkContrast(failures, "$tag strip idle", stripColors.idle, outerSurface)
-            checkContrast(failures, "$tag strip activeHighlight", stripColors.activeHighlight, stripColors.active)
-            checkContrast(failures, "$tag strip engagedHighlight", stripColors.engagedHighlight, stripColors.engaged)
+            // 4. Stargate header & desktop menu bar chevron strip colors
+            for ((stripSurfaceName, stripSurface) in listOf(
+                "surfaceContainerLow" to outerSurface,
+                "surfaceContainer" to railInactiveSurface,
+            )) {
+                val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = stripSurface)
+                checkContrast(failures, "$tag strip($stripSurfaceName) active", stripColors.active, stripSurface)
+                checkContrast(failures, "$tag strip($stripSurfaceName) engaged", stripColors.engaged, stripSurface)
+                checkContrast(failures, "$tag strip($stripSurfaceName) idle", stripColors.idle, stripSurface)
+                checkContrast(failures, "$tag strip($stripSurfaceName) activeHighlight", stripColors.activeHighlight, stripColors.active)
+                checkContrast(failures, "$tag strip($stripSurfaceName) engagedHighlight", stripColors.engagedHighlight, stripColors.engaged)
+            }
         }
 
         assertTrue(

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,12 +39,16 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -104,7 +109,12 @@ class ThemedDropdownMenuComposeRobolectricTest {
 
             assertEquals("shape mismatch for $packKey", look.panelShape, style.shape)
             assertEquals("containerColor mismatch for $packKey", look.viewportOverlaySurface, style.containerColor)
-            assertEquals("border mismatch for $packKey", look.panelBorder ?: look.viewportOverlayBorder, style.border)
+            val expectedBorder = if (look.navChrome == NavChrome.STARGATE_COMMAND) {
+                null
+            } else {
+                look.panelBorder ?: look.viewportOverlayBorder
+            }
+            assertEquals("border mismatch for $packKey", expectedBorder, style.border)
             assertEquals("tonalElevation must be 0.dp for $packKey", 0.dp, style.tonalElevation)
             val expectedShadow = if (look.elevatedChrome) {
                 if (look.cardElevation > 0.dp) look.cardElevation else 4.dp
@@ -133,6 +143,11 @@ class ThemedDropdownMenuComposeRobolectricTest {
         val skeuomorphStyle = requireNotNull(capturedStyles["skeuomorph"])
         assertNotNull(skeuomorphStyle.border)
         assertTrue("Beveled pack should have non-zero shadow", skeuomorphStyle.shadowElevation > 0.dp)
+
+        // Stargate Command pack: elevated chrome with null default border so stargateTacticalFrame draws without double outlines.
+        val stargateStyle = requireNotNull(capturedStyles["stargate"])
+        assertNull("Stargate pack should suppress default dropdown border", stargateStyle.border)
+        assertTrue("Stargate pack should have non-zero shadow", stargateStyle.shadowElevation > 0.dp)
 
         // Translucent frosted pack: elevated chrome with alpha < 1f panel surface and border.
         val glassStyle = requireNotNull(capturedStyles["liquid_glass"])
@@ -438,5 +453,141 @@ class ThemedDropdownMenuComposeRobolectricTest {
                 )
             }
         }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun stargateDropdownSuppressesDefaultBorderAndRendersTacticalFrameCleanly() {
+        var capturedStyle: ThemedDropdownContainerStyle? = null
+        var capturedPolicy: ThemedSurfaceBackdropPolicy? = null
+        var capturedExplicitBorderPolicy: ThemedSurfaceBackdropPolicy? = null
+        var explicitBorder: BorderStroke? = null
+        var menuExpanded by mutableStateOf(false)
+        var exposedExpanded by mutableStateOf(false)
+        var selectedAction by mutableStateOf<String?>(null)
+        var selectedTarget by mutableStateOf("Alpha Site")
+
+        composeRule.setContent {
+            WithPackTheme("stargate") {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val callerBorder = BorderStroke(2.dp, cs.primary)
+                explicitBorder = callerBorder
+                val (style, policy) = resolveThemedDropdownSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = LocalGlassEffectsEnabled.current,
+                )
+                capturedStyle = style
+                capturedPolicy = policy
+                val (_, explicitPolicy) = resolveThemedDropdownSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = LocalGlassEffectsEnabled.current,
+                    border = callerBorder,
+                    useDefaultBorder = false,
+                )
+                capturedExplicitBorderPolicy = explicitPolicy
+
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box {
+                        ThemedButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.testTag("stargate_dropdown_trigger"),
+                            playInteractionSound = false,
+                        ) {
+                            Text("Dial Options")
+                        }
+                        ThemedDropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            modifier = Modifier.testTag("stargate_dropdown_container"),
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text("Lock Chevron") },
+                                onClick = {
+                                    selectedAction = "lock"
+                                    menuExpanded = false
+                                },
+                                modifier = Modifier.testTag("stargate_dropdown_item_lock"),
+                                playInteractionSound = false,
+                            )
+                        }
+                    }
+
+                    ExposedDropdownMenuBox(
+                        expanded = exposedExpanded,
+                        onExpandedChange = { exposedExpanded = it },
+                    ) {
+                        ThemedTextField(
+                            value = selectedTarget,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Destination") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(exposedExpanded) },
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                                .testTag("stargate_exposed_trigger"),
+                        )
+                        ThemedExposedDropdownMenu(
+                            expanded = exposedExpanded,
+                            onDismissRequest = { exposedExpanded = false },
+                            modifier = Modifier.testTag("stargate_exposed_menu"),
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text("Abydos") },
+                                onClick = {
+                                    selectedTarget = "Abydos"
+                                    exposedExpanded = false
+                                },
+                                modifier = Modifier.testTag("stargate_exposed_item_abydos"),
+                                playInteractionSound = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        assertEquals(
+            SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+            LookResolver.toolPanelChromeFor(LayoutPacks.byKey("stargate")).surfaceCornerFrame,
+        )
+        val style = requireNotNull(capturedStyle)
+        val policy = requireNotNull(capturedPolicy)
+        val explicitPolicy = requireNotNull(capturedExplicitBorderPolicy)
+        assertNull("Stargate dropdown style border must be null", style.border)
+        assertNull("Stargate dropdown surfacePolicy.surfaceBorder must be null", policy.surfaceBorder)
+        assertEquals(
+            "Explicit non-null border override must be preserved for Stargate dropdowns",
+            requireNotNull(explicitBorder),
+            explicitPolicy.surfaceBorder,
+        )
+
+        menuExpanded = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_dropdown_container").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stargate_dropdown_item_lock").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stargate_dropdown_item_lock")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("lock", selectedAction)
+        assertFalse(menuExpanded)
+
+        exposedExpanded = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_exposed_menu").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stargate_exposed_item_abydos").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stargate_exposed_item_abydos")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals("Abydos", selectedTarget)
+        assertFalse(exposedExpanded)
     }
 }
