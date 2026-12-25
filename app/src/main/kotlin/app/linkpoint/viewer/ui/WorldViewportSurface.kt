@@ -129,6 +129,8 @@ internal fun WorldScreenState.WorldViewportSurface(
                                                     val targetId = hit.fullId ?: hit.obj.fullId
                                                     if (!hit.isAvatar) {
                                                         host.session.requestObjectProperties(hit.obj.localId, targetId)
+                                                    } else if (targetId != null) {
+                                                        host.session.requestAgentName(targetId)
                                                     }
                                                     openPick(hit)
                                                 } else {
@@ -221,6 +223,11 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                         avatarLocalId = avatarLocalId,
                         fallbackDisplayName = avatarName,
                     )
+                },
+                onSelectPick = { nextHit -> selectedPick = nextHit },
+                onInspectPickedAttachment = { attachmentHit ->
+                    selectedPick = attachmentHit
+                    selectedPickPresentation = WorldPickPresentation.ACTION_SHEET
                 },
                 onDismiss = { selectedPick = null },
                 modifier = Modifier.fillMaxSize(),

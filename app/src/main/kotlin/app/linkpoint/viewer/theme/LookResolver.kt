@@ -1057,9 +1057,12 @@ data class ResolvedLook(
     fun emphasisBorderWidth(preferredWidth: Dp = 2.dp): Dp = if (usesWireframeHudChrome) controlBorderWidth else preferredWidth
 
     /**
-     * Resolves an interactive border [color] against [cardContrastSurface] and [panelSurface],
+     * Resolves an interactive border [color] against [cardContrastSurface], [panelSurface], and
+     * an optional [containerColor] (composited over [cardContrastSurface] when translucent),
      * raising translucent alpha or lightness to meet WCAG 2.1 SC 1.4.11 (`>= 3.0:1`) unless
      * [enforceContrast] is `false` (for WCAG-exempt disabled states) or [color] is transparent.
+     * When [clampOpaque] is `true` (default when [containerColor] is non-null), opaque borders
+     * that fall below `3.0:1` are also lightness-clamped.
      */
     fun resolveInteractiveBorderColor(
         color: Color,
@@ -1116,8 +1119,8 @@ data class ResolvedLook(
     /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
      * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
-     * Translucent active border colors are clamped to at least `3.0:1` against
-     * [cardContrastSurface] and [panelSurface] unless [enforceContrast] is `false`.
+     * Active border colors are clamped to at least `3.0:1` against [cardContrastSurface],
+     * [panelSurface], and an optional [containerColor] unless [enforceContrast] is `false`.
      */
     fun borderStroke(
         color: Color = controlBorder,
@@ -1888,8 +1891,23 @@ object LookResolver {
      * [NavChrome.FRUTIGER_AERO] and [NavChrome.BOTTOM_TERMINAL] spacing overrides, and clamping
      * positive [LayoutLook.gap] to `4.dp..6.dp` for [DensityProfile.COMPACT] packs (such as
      * Brutalist `4.dp`).
+     *
+     * When [compactDensityEnabled] is `true`, overrides spacing tokens to
+     * [DensityProfile.COMPACT] across all layout packs while keeping
+     * [ResolvedDensityTokens.minTouchTarget] pinned at `48.dp`.
      */
-    fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
+    fun densityTokensFor(
+        layout: LayoutPack,
+        compactDensityEnabled: Boolean = false,
+    ): ResolvedDensityTokens {
+        if (compactDensityEnabled) {
+            val compactBase = densityTokensFor(DensityProfile.COMPACT)
+            return if (layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp) {
+                compactBase.copy(listSpacing = layout.look.gap.coerceIn(4.dp, 6.dp))
+            } else {
+                compactBase
+            }
+        }
         val base = densityTokensFor(layout.densityProfile)
         return when {
             layout.navChrome == NavChrome.SWISS_GRID -> base.copy(
@@ -3371,7 +3389,9 @@ object LookResolver {
         val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
         val isFrostedTreatment = surfaceTreatment == SurfaceTreatment.FROSTED
         val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-        val isSweepDesk = !isEditorialPress &&
+        val isLcarsSplitFrame = layout.navChrome == NavChrome.LCARS_SPLIT_FRAME
+        val isSweepDesk = isLcarsSplitFrame &&
+            !isEditorialPress &&
             !isSwissGrid &&
             !isBrutalist &&
             (
@@ -3737,8 +3757,14 @@ object LookResolver {
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
         val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
-        val showElbowBar = !isEditorialPress && !isSwissGrid && !isBrutalist && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
-        val elbowBadgeVisible = !isEditorialPress &&
+        val showElbowBar = isLcarsSplitFrame &&
+            !isEditorialPress &&
+            !isSwissGrid &&
+            !isBrutalist &&
+            sweep.showElbowBar &&
+            layout.look.card != CardStyle.CHAMFER
+        val elbowBadgeVisible = isLcarsSplitFrame &&
+            !isEditorialPress &&
             !isSwissGrid &&
             !isBrutalist &&
             (
@@ -3856,8 +3882,9 @@ object LookResolver {
         extra: LinkpointColors,
         paletteEffects: PaletteEffects? = null,
         paletteDesktopAdaptation: DesktopAdaptation? = null,
+        compactDensityEnabled: Boolean = false,
     ): ResolvedLook {
-        val resolvedDesktopAdaptation = if (
+        val rawDesktopAdaptation = if (
             layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
             isPressEditorialLayout(layout) ||
             isSwissGridLayout(layout) ||
@@ -3866,6 +3893,32 @@ object LookResolver {
             layout.desktopAdaptation
         } else {
             paletteDesktopAdaptation ?: layout.desktopAdaptation
+        }
+        val resolvedDesktopAdaptation = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+            rawDesktopAdaptation
+        } else {
+            val sanitizedWindowChrome = if (rawDesktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.LCARS_ELBOW) {
+                rawDesktopAdaptation.windowChrome.copy(
+                    headerStyle = layout.desktopAdaptation.windowChrome.headerStyle.takeUnless {
+                        it == DesktopHeaderStyle.LCARS_ELBOW
+                    } ?: DesktopHeaderStyle.STANDARD,
+                )
+            } else {
+                rawDesktopAdaptation.windowChrome
+            }
+            val sanitizedSweep = if (rawDesktopAdaptation.sweep.showElbowBar) {
+                rawDesktopAdaptation.sweep.copy(showElbowBar = false)
+            } else {
+                rawDesktopAdaptation.sweep
+            }
+            if (sanitizedWindowChrome == rawDesktopAdaptation.windowChrome && sanitizedSweep == rawDesktopAdaptation.sweep) {
+                rawDesktopAdaptation
+            } else {
+                rawDesktopAdaptation.copy(
+                    windowChrome = sanitizedWindowChrome,
+                    sweep = sanitizedSweep,
+                )
+            }
         }
         val rawOverlay = paletteEffects?.overlays
         val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
@@ -4737,7 +4790,7 @@ object LookResolver {
             headerBackground = headerBg,
         )
 
-        val densityTokens = densityTokensFor(layout)
+        val densityTokens = densityTokensFor(layout, compactDensityEnabled = compactDensityEnabled)
         val rawBlur = paletteEffects?.blur
         val paletteBlurEnabled = rawBlur != null && rawBlur.enabled && rawBlur.radius > 0f
         val paletteBlurRadius = if (paletteBlurEnabled) rawBlur.radius.coerceAtLeast(0f) else 0f

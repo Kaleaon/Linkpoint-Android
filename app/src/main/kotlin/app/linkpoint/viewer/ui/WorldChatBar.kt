@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.chat.DiceRoller
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.model.ChatEntry
@@ -597,6 +598,11 @@ fun parseViewerSlashCommand(
             if (argText.isEmpty()) return null
             return parseTeleportCommandArg(argText)
         }
+
+        "roll" -> {
+            if (argText.isEmpty()) return null
+            return parseRollCommandArg(argText)
+        }
     }
 
     val fallback = parseLocalChatCommand(trimmed, range) ?: return null
@@ -772,12 +778,26 @@ internal fun validateSlashCommandError(
         cmdToken == "shout" || cmdToken == "whisper" || cmdToken == "say" ->
             context?.getString(R.string.world_chat_error_usage_message_command, cmdToken) ?: "Usage: /$cmdToken <message>"
 
+        cmdToken == "roll" ->
+            context?.getString(R.string.world_chat_error_usage_roll) ?: "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)"
+
         cmdToken.toIntOrNull() != null ->
             context?.getString(R.string.world_chat_error_usage_message_after_channel, cmdToken) ?: "Enter a message after /$cmdToken"
 
         else ->
             context?.getString(R.string.world_chat_error_invalid_slash_command, trimmed) ?: "Invalid slash command: $trimmed"
     }
+}
+
+private fun parseRollCommandArg(argText: String): SlashCommandAction.RollDice? {
+    val trimmed = argText.trim()
+    if (trimmed.isEmpty()) return null
+    val tokens = trimmed.split(Regex("\\s+"), limit = 2)
+    val firstLower = tokens[0].lowercase(Locale.ROOT)
+    val isPrivate = tokens.size == 2 && (firstLower == "private" || firstLower == "whisper" || firstLower == "secret" || firstLower == "-p")
+    val expr = if (isPrivate) tokens[1] else trimmed
+    val spec = DiceRoller.parse(expr) ?: return null
+    return SlashCommandAction.RollDice(spec = spec, isPrivate = isPrivate)
 }
 
 private fun parseMapToCommandArg(argText: String): SlashCommandAction.TeleportDestination? {
@@ -1200,11 +1220,20 @@ internal fun dispatchChatOrSlashCommandResult(
                     it.name?.contains(action.query, ignoreCase = true) == true
                 }
                 if (match != null) {
-                    session.startFollowAvatar(match.id, match.name)
-                    SlashCommandDispatchResult.Status(
-                        context?.getString(R.string.world_chat_status_following, match.name ?: action.query)
-                            ?: "Following ${match.name ?: action.query}",
-                    )
+                    val ok = session.startFollowAvatar(match.id, match.name)
+                    if (ok) {
+                        SlashCommandDispatchResult.Status(
+                            context?.getString(R.string.world_chat_status_following, match.name ?: action.query)
+                                ?: "Following ${match.name ?: action.query}",
+                        )
+                    } else {
+                        val msg = if (session.isSeated.value) {
+                            context?.getString(R.string.core_notice_stand_up_before_moving) ?: "Stand up before moving"
+                        } else {
+                            context?.getString(R.string.core_notice_resident_not_nearby) ?: "Resident is not nearby to follow"
+                        }
+                        SlashCommandDispatchResult.Error(msg, clearInput = false)
+                    }
                 } else {
                     SlashCommandDispatchResult.Error(
                         message = context?.getString(R.string.world_chat_error_no_nearby_resident, action.query) ?: "No nearby resident matching \"${action.query}\"",
@@ -1266,6 +1295,19 @@ internal fun dispatchChatOrSlashCommandResult(
                 val msg = "${action.expression} = ${action.formattedResult}"
                 session.appendSystemMessage(msg)
                 SlashCommandDispatchResult.Status(msg)
+            }
+
+            is SlashCommandAction.RollDice -> {
+                val rolled = DiceRoller.roll(action.spec)
+                val formatted = rolled.formatForChat()
+                if (action.isPrivate) {
+                    val privateMsg = context?.getString(R.string.roleplay_dice_private_result, formatted) ?: "(Private) $formatted"
+                    session.appendSystemMessage(privateMsg)
+                    SlashCommandDispatchResult.Status(privateMsg)
+                } else {
+                    onSendChat(formatted, range.chatType, 0)
+                    SlashCommandDispatchResult.Status(formatted)
+                }
             }
         }
     }.getOrElse { err ->
@@ -1538,7 +1580,12 @@ fun WorldChatBar(
     }
 
     var text by rememberSaveable { mutableStateOf("") }
-    var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
+    val range by host.localChatRange.collectAsStateWithLifecycle()
+    val oocMode by host.roleplayOocMode.collectAsStateWithLifecycle()
+    val oocStyle by host.roleplayOocStyle.collectAsStateWithLifecycle()
+    var roleplayStripExpanded by rememberSaveable { mutableStateOf(false) }
+    var showPersonaStudio by remember { mutableStateOf(false) }
+    var showIcLogExport by remember { mutableStateOf(false) }
     var replyTranslateEnabled by rememberSaveable { mutableStateOf(false) }
     var selectedReplyLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     var showReplyLanguagePicker by remember { mutableStateOf(false) }
@@ -1850,6 +1897,26 @@ fun WorldChatBar(
         )
     }
 
+    if (showPersonaStudio) {
+        PersonaStudioSheet(
+            host = host,
+            onDismiss = { showPersonaStudio = false },
+            onOpenIcLogExport = {
+                showPersonaStudio = false
+                showIcLogExport = true
+            },
+        )
+    }
+
+    if (showIcLogExport) {
+        ChatLogHistorySheet(
+            host = host,
+            onDismiss = { showIcLogExport = false },
+            initialChannelKey = app.linkpoint.viewer.data.ChatLogStore.CHANNEL_LOCAL,
+            initialIcOnly = true,
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1989,6 +2056,20 @@ fun WorldChatBar(
                 modifier = Modifier
                     .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp)
                     .testTag("local_typing_indicator"),
+            )
+        }
+
+        AnimatedVisibility(visible = roleplayStripExpanded) {
+            RoleplayChatStrip(
+                host = host,
+                onOpenPersonaStudio = {
+                    focusManager.clearFocus()
+                    showPersonaStudio = true
+                },
+                onRollDice = { spec, isPrivate ->
+                    val prefix = if (isPrivate) "/roll private " else "/roll "
+                    sendCurrentMessage(overrideText = "$prefix${spec.toNotation()}")
+                },
             )
         }
 
@@ -2240,7 +2321,7 @@ fun WorldChatBar(
                                 .clip(MaterialTheme.shapes.small)
                                 .audioClickable(role = Role.Button) {
                                     performHaptic(HapticEffect.CHIP_TAP)
-                                    range = range.next()
+                                    host.setLocalChatRange(range.next())
                                 }
                                 .semantics { contentDescription = rangeChannelCd }
                                 .padding(vertical = 4.dp)
@@ -2287,7 +2368,7 @@ fun WorldChatBar(
                                 .clip(MaterialTheme.shapes.small)
                                 .audioClickable(role = Role.Button) {
                                     performHaptic(HapticEffect.CHIP_TAP)
-                                    range = range.next()
+                                    host.setLocalChatRange(range.next())
                                 }
                                 .semantics {
                                     contentDescription = rangeOnlyCd
@@ -2384,8 +2465,13 @@ fun WorldChatBar(
                                         contentAlignment = Alignment.CenterStart,
                                     ) {
                                         if (text.isEmpty()) {
+                                            val placeholderText = if (oocMode) {
+                                                "${oocStyle.open} ${stringResource(R.string.roleplay_ooc_placeholder)} ${oocStyle.close}"
+                                            } else {
+                                                stringResource(range.placeholderRes)
+                                            }
                                             Text(
-                                                text = stringResource(range.placeholderRes),
+                                                text = placeholderText,
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = inputFontFamily),
                                                 color = chatBarContentColors.placeholder,
                                                 maxLines = 1,
@@ -2456,6 +2542,10 @@ fun WorldChatBar(
                         performHaptic(HapticEffect.CHIP_TAP)
                         replyTranslateEnabled = !replyTranslateEnabled
                     }
+                    val onRoleplayToggleClick: () -> Unit = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        roleplayStripExpanded = !roleplayStripExpanded
+                    }
 
                     WorldChatTrailingActions(
                         compactLayout = compactLayout,
@@ -2464,6 +2554,8 @@ fun WorldChatBar(
                         isListening = isListening,
                         speechRecognitionAvailable = speechRecognitionAvailable,
                         replyTranslateEnabled = replyTranslateEnabled,
+                        roleplayStripExpanded = roleplayStripExpanded,
+                        roleplayOocActive = oocMode,
                         dictateStateLabel = dictateStateLabel,
                         dictateActionLabel = dictateActionLabel,
                         translateActionLabel = translateActionLabel,
@@ -2473,6 +2565,7 @@ fun WorldChatBar(
                         onDictateClick = onDictateClick,
                         onDictateLongClick = onOpenCommandPaletteVoice,
                         onTranslateToggleClick = onTranslateToggleClick,
+                        onRoleplayToggleClick = onRoleplayToggleClick,
                         onSendClick = { sendCurrentMessage() },
                         onOverflowOpenHaptic = { performHaptic(HapticEffect.CHIP_TAP) },
                     )
@@ -2490,6 +2583,8 @@ private fun WorldChatTrailingActions(
     isListening: Boolean,
     speechRecognitionAvailable: Boolean,
     replyTranslateEnabled: Boolean,
+    roleplayStripExpanded: Boolean,
+    roleplayOocActive: Boolean,
     dictateStateLabel: String,
     dictateActionLabel: String,
     translateActionLabel: String,
@@ -2499,12 +2594,14 @@ private fun WorldChatTrailingActions(
     onDictateClick: () -> Unit,
     onDictateLongClick: (() -> Unit)? = null,
     onTranslateToggleClick: () -> Unit,
+    onRoleplayToggleClick: () -> Unit,
     onSendClick: () -> Unit,
     onOverflowOpenHaptic: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val historyPrevLabel = stringResource(R.string.social_chat_history_prev_cd)
+    val roleplayToggleLabel = stringResource(R.string.roleplay_strip_toggle_cd)
 
     if (compactLayout) {
         // Compact phones (< 420dp): keep primary row at 3 x 48dp buttons (history,
@@ -2614,6 +2711,25 @@ private fun WorldChatTrailingActions(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("world_chat_translate_toggle"),
                     )
+                    ThemedDropdownMenuItem(
+                        text = { Text(roleplayToggleLabel) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = LinkpointIcons.System.EffectsSparkle,
+                                contentDescription = null,
+                                tint = if (roleplayStripExpanded || roleplayOocActive) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        selected = roleplayStripExpanded,
+                        onClick = {
+                            compactOverflowExpanded = false
+                            onRoleplayToggleClick()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_chat_roleplay_toggle"),
+                    )
                 }
             }
         }
@@ -2691,6 +2807,22 @@ private fun WorldChatTrailingActions(
                 imageVector = LinkpointIcons.System.Locale,
                 contentDescription = translateActionLabel,
                 tint = if (replyTranslateEnabled) contentColors.activeIcon else contentColors.inactiveIcon,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        // Roleplay strip toggle (collapsed by default)
+        ThemedIconButton(
+            onClick = onRoleplayToggleClick,
+            checked = roleplayStripExpanded,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("world_chat_roleplay_toggle"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.System.EffectsSparkle,
+                contentDescription = roleplayToggleLabel,
+                tint = if (roleplayStripExpanded || roleplayOocActive) contentColors.activeIcon else contentColors.inactiveIcon,
                 modifier = Modifier.size(20.dp),
             )
         }
