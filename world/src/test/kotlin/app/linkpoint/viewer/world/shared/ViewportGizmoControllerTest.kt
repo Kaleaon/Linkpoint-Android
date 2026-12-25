@@ -285,7 +285,13 @@ class ViewportGizmoControllerTest {
                 scale = Vec3(1f, 1f, 1f),
             ),
         )
-        val controller = ViewportGizmoController(scene = scene, ownLocalIdProvider = { null })
+        var nowMs = 1_000L
+        val controller = ViewportGizmoController(
+            scene = scene,
+            ownLocalIdProvider = { null },
+            clockMs = { nowMs },
+            networkThrottleMs = 50L,
+        )
         val config = ViewportGizmoConfig(
             kind = ViewportGizmoKind.BUILD_STUDIO,
             mode = GizmoMode.TRANSLATE,
@@ -311,12 +317,17 @@ class ViewportGizmoControllerTest {
         updateDefaultFrame(controller)
         val handle = controller.gizmoState.value.handles.first { it.axis == GizmoAxis.X }
         assertTrue(controller.onGizmoGrabDown(handle.tipX, handle.tipY, MotionEvent.TOOL_TYPE_FINGER))
+        // The first move seeds the snap cursor and emits a legitimate Translate update.
+        controller.onGizmoGrabMove(handle.tipX + 120f, handle.tipY)
+        assertEquals(1, applied.size)
+        assertFalse(modeSwitched)
+        nowMs += 60L // The next crossing is eligible for an immediate network update.
         controller.onGizmoGrabMove(handle.tipX + 240f, handle.tipY)
         assertTrue("Detent must switch configuration before the pending callback", modeSwitched)
         assertTrue(controller.isMeasureMode)
         val positionAtModeEntry = scene.get(42L)?.position
         controller.onGizmoGrabUp(handle.tipX + 300f, handle.tipY)
-        assertTrue("No transform callback may escape into Measure", applied.isEmpty())
+        assertEquals("No additional transform callback may escape into Measure", 1, applied.size)
         assertEquals(positionAtModeEntry, scene.get(42L)?.position)
     }
 
