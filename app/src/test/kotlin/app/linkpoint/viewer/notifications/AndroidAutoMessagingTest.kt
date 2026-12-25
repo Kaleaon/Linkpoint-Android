@@ -31,6 +31,7 @@ import app.linkpoint.viewer.ViewerHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -556,6 +557,92 @@ class AndroidAutoMessagingTest {
         val normalActions = compatActionsOf(normalPosted)
         assertTrue(normalActions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_REPLY })
         assertTrue(normalActions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ })
+    }
+
+    @Test
+    fun shieldActivationCancelsStandalonePlaintextResultsAndRepostsTrackedConversation() {
+        var shieldActive = false
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { false },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            isPrivacyShieldActive = { shieldActive },
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = scope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            ioDispatcher = Dispatchers.Unconfined,
+            isPrivacyShieldActive = { shieldActive },
+        )
+        val peer = UUID.randomUUID()
+        val request = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = peer, sessionId = peer, peerName = "Fixture Peer"),
+            replyText = "Fixture reply",
+            notificationId = 7300,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        try {
+            poster.postDirectReplySent(request, "Fixture Self", 10_000L)
+            poster.postDirectReplyQueued(request.copy(notificationId = 7301), "Fixture Self", 10_001L, null)
+            poster.postDirectReplyDisconnected(request.copy(notificationId = 7302))
+            poster.postDirectReplyStaleSession(request.copy(notificationId = 7303))
+            poster.postDirectReplyBlocked(request.copy(notificationId = 7304))
+            val unrelatedId = 7305
+            val unrelated = NotificationCompat.Builder(context, BackgroundNotificationChannel.PRIVATE_IM.channelId)
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle("Unrelated fixture")
+                .build()
+            notificationManager.notify(unrelatedId, unrelated)
+            for (id in 7300..7305) {
+                assertNotNull("Fixture notification $id posted before Shield", shadowOf(notificationManager).getNotification(id))
+            }
+            assertTrue(manager.store.activeConversations().isEmpty())
+
+            // Existing activation returned early for the empty store and leaked these cards.
+            shieldActive = true
+            manager.onPrivacyShieldStateChanged(true)
+            for (id in 7300..7304) {
+                assertNull("Standalone unredacted direct result $id must be dismissed", shadowOf(notificationManager).getNotification(id))
+            }
+            assertNotNull(shadowOf(notificationManager).getNotification(unrelatedId))
+
+            // A live tracked card uses its normal redaction/repost path, never cancellation.
+            shieldActive = false
+            manager.onIncomingChatEntry(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.IM,
+                    fromId = peer,
+                    fromName = "Fixture Peer",
+                    text = "Fixture incoming",
+                    sessionId = peer,
+                    timestampMs = 10_002L,
+                ),
+            )
+            val trackedId = manager.store.activeConversations().single().notificationId
+            poster.postDirectReplySent(request.copy(notificationId = trackedId), "Fixture Self", 10_003L)
+            shieldActive = true
+            manager.onPrivacyShieldStateChanged(true)
+            val reposted = shadowOf(notificationManager).getNotification(trackedId)
+            assertNotNull(reposted)
+            val repostedTitle = reposted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
+            assertTrue(repostedTitle.startsWith(context.getString(R.string.privacy_shield_redacted_chat_sender)))
+            assertFalse(repostedTitle.contains("Fixture"))
+            assertFalse(reposted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString().orEmpty().contains("Fixture"))
+            assertNotNull(shadowOf(notificationManager).getNotification(unrelatedId))
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test
