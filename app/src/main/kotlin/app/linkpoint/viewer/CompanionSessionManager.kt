@@ -331,27 +331,94 @@ class CompanionSessionManager(
         publishSnapshot()
         listener.onCompanionSessionAttached(accountScope, profile.residentName, entry.session)
         attachSessionObservers(entry)
-
-        entry.connectJob = entry.sessionScope.launch {
-            try {
-                val gridPolicy = endpointPolicyForGrid(grid)
-                val result = loginAction(grid, profile, password, mfaHash, gridPolicy)
-                entry.session.connect(result, grid = grid)
-                entry.session.completePendingBackgroundPause()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                synchronized(lock) {
-                    if (companions[accountScope] === entry) {
-                        entry.connectionState = ConnectionState.DISCONNECTED
-                        entry.errorMessage = t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName
-                    }
-                }
-                publishSnapshot()
-            }
-        }
+        entry.connectJob = launchCompanionLogin(
+            entry = entry,
+            grid = grid,
+            profile = profile,
+            password = password,
+            mfaHash = mfaHash,
+        )
 
         return CompanionStartResult.Started(accountScope)
+    }
+
+    /**
+     * Reconnects a disconnected companion alt session in place while preserving its inbox history,
+     * deduplication state, and reply target. Returns [CompanionStartResult.AlreadyActive] without
+     * cancelling the active job if the session is already connecting, connected, or reconnecting.
+     */
+    fun reconnectCompanion(
+        profile: SavedAccountProfile,
+        grid: Grid,
+        password: String,
+        mfaHash: String,
+        tosAccepted: Boolean,
+    ): CompanionStartResult {
+        val accountScope = profile.normalizedIdentity()
+        if (accountScope.equals(activePrimaryAccountScope(), ignoreCase = true)) {
+            return CompanionStartResult.MatchesPrimaryAccount
+        }
+        val isLocalGrid = grid.key == Grid.LOCAL.key
+        if (!isLocalGrid && !tosAccepted) {
+            return CompanionStartResult.TermsNotAccepted
+        }
+        if (!isLocalGrid && password.isBlank()) {
+            return CompanionStartResult.MissingSavedPassword
+        }
+
+        val entry = synchronized(lock) {
+            val existing = companions[accountScope] ?: return@synchronized null
+            if (existing.connectionState != ConnectionState.DISCONNECTED) {
+                return CompanionStartResult.AlreadyActive(accountScope)
+            }
+            existing.connectJob?.cancel()
+            existing.connectJob = null
+            existing.errorMessage = null
+            existing.connectionState = ConnectionState.RECONNECTING
+            existing
+        } ?: return startCompanion(
+            profile = profile,
+            grid = grid,
+            password = password,
+            mfaHash = mfaHash,
+            tosAccepted = tosAccepted,
+        )
+
+        publishSnapshot()
+        entry.connectJob = launchCompanionLogin(
+            entry = entry,
+            grid = grid,
+            profile = profile,
+            password = password,
+            mfaHash = mfaHash,
+        )
+
+        return CompanionStartResult.Started(accountScope)
+    }
+
+    private fun launchCompanionLogin(
+        entry: ManagedCompanion,
+        grid: Grid,
+        profile: SavedAccountProfile,
+        password: String,
+        mfaHash: String,
+    ): Job = entry.sessionScope.launch {
+        try {
+            val gridPolicy = endpointPolicyForGrid(grid)
+            val result = loginAction(grid, profile, password, mfaHash, gridPolicy)
+            entry.session.connect(result, grid = grid)
+            entry.session.completePendingBackgroundPause()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            synchronized(lock) {
+                if (companions[entry.accountScope] === entry) {
+                    entry.connectionState = ConnectionState.DISCONNECTED
+                    entry.errorMessage = t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName
+                }
+            }
+            publishSnapshot()
+        }
     }
 
     /** Selects the active IM reply target peer for [accountScope]. */
@@ -540,7 +607,7 @@ class CompanionSessionManager(
                     if (companions[entry.accountScope] !== entry) return@synchronized false
                     val prev = entry.connectionState
                     if (state == ConnectionState.DISCONNECTED &&
-                        prev == ConnectionState.CONNECTING &&
+                        (prev == ConnectionState.CONNECTING || prev == ConnectionState.RECONNECTING) &&
                         (entry.connectJob == null || entry.connectJob?.isActive == true)
                     ) {
                         return@synchronized false

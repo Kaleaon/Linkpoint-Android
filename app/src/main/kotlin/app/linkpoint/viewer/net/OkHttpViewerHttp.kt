@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.net
 
 import android.annotation.SuppressLint
+
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -134,24 +135,27 @@ class OkHttpViewerHttp @JvmOverloads constructor(
      * skipped, matching the official viewer (which never checks hostname).
      * Default grids never touch this client.
      */
-    internal val insecureTlsPolicyClient: OkHttpClient by lazy(::createInsecureTlsPolicyClient)
-
-    // Lint: trust-all is intentional and reachable only via the user's explicit
-    // per-grid allowInsecureTls opt-in (see clientFor); default grids never use it.
-    @SuppressLint("CustomX509TrustManager")
-    private fun createInsecureTlsPolicyClient(): OkHttpClient {
-        val trustAll = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        }
+    internal val insecureTlsPolicyClient: OkHttpClient by lazy {
+        val trustAll = insecureTrustAllManager()
         val sslContext = SSLContext.getInstance("TLS").apply {
             init(null, arrayOf<TrustManager>(trustAll), SecureRandom())
         }
-        return httpsPolicyClient.newBuilder()
+        httpsPolicyClient.newBuilder()
             .sslSocketFactory(sslContext.socketFactory, trustAll)
             .hostnameVerifier { _, _ -> true }
             .build()
+    }
+
+    // Lint: trust-all is intentional and reachable only via the user's explicit
+    // per-grid allowInsecureTls opt-in (see clientFor); default grids never use it.
+    // Suppression sits on this factory function (not the delegated property,
+    // where @SuppressLint is not applicable) so it stays targeted at exactly
+    // this manager, mirroring pinnedTlsPolicyClientFor below.
+    @SuppressLint("CustomX509TrustManager")
+    private fun insecureTrustAllManager(): X509TrustManager = object : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
     }
 
     @Volatile

@@ -464,6 +464,7 @@
     <string name="offline_build_collada_format_single_dae">Single .dae</string>
     <string name="offline_build_collada_format_title">Format</string>
     <string name="offline_build_collada_inspecting_faces">Checking prim face limits…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Not enough free storage to export COLLADA (needs at least %1$s free, %2$s available). Free up device space or clear app caches and try again.</string>
     <string name="offline_build_collada_policy_fail">Fail (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Remap excess</string>
     <string name="offline_build_collada_policy_split">Split meshes</string>
@@ -579,6 +580,8 @@
     <string name="offline_grid_iar_limit_folders">Archive exceeds folder limit (%1$s)</string>
     <string name="offline_grid_iar_limit_items">Archive exceeds item limit (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">Archive exceeds total decompressed size limit (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Local asset store byte capacity reached (%1$s); existing assets preserved</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Local asset store entry capacity reached (%1$s); existing assets preserved</string>
     <string name="offline_grid_iar_malformed_path">Archive contains an unsafe or malformed path.</string>
     <string name="offline_grid_iar_open_failed">Unable to open the selected .iar archive.</string>
     <string name="offline_grid_iar_select_folders">Select folders to import</string>

@@ -71,6 +71,7 @@ object Caps {
         "SimulatorFeatures",
         "AgentPreferences",
         "UpdateAgentInformation",
+        "UpdateAgentLanguage",
         "GetDisplayNames",
         "SetDisplayName",
         "UpdateAvatarAppearance",

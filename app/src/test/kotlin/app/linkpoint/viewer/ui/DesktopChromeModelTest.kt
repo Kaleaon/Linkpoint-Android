@@ -19,6 +19,8 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
+import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
+import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
@@ -1306,7 +1308,14 @@ class DesktopChromeModelTest {
                     glassEnabled = glassEnabled,
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = idleTriggerContainer,
-                    border = if (isSharpBevel || !isBevel) null else look.borderStroke(cs.outlineVariant, width = look.controlBorderWidth),
+                    border = resolveDesktopMenuBarTriggerBorder(
+                        look = look,
+                        expanded = false,
+                        expandedColor = cs.primary,
+                        idleColor = cs.outlineVariant,
+                        isSharpBevel = isSharpBevel,
+                        isIdleTransparent = !isBevel,
+                    ),
                     useDefaultBorder = false,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
@@ -1322,8 +1331,22 @@ class DesktopChromeModelTest {
                 val activeTaskbarBorderWidth = resolveDesktopTaskbarControlBorderWidth(look, isActive = true)
                 val inactiveTaskbarBorderWidth = resolveDesktopTaskbarControlBorderWidth(look, isActive = false)
                 val controlCases = listOf(
-                    "DesktopMenuBarTrigger(expanded)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = look.controlBorderWidth)),
-                    "DesktopInlineChatInput" to (cs.surface to look.borderStroke(cs.outlineVariant)),
+                    "DesktopMenuBarTrigger(expanded)" to (
+                        cs.primaryContainer to resolveDesktopMenuBarTriggerBorder(
+                            look = look,
+                            expanded = true,
+                            expandedColor = cs.primary,
+                            idleColor = cs.outlineVariant,
+                            isSharpBevel = isSharpBevel,
+                        )
+                        ),
+                    "DesktopInlineChatInput" to (
+                        look.inputContainer to resolveDesktopInlineChatInputBorder(
+                            look = look,
+                            outlineColor = cs.outlineVariant,
+                            isSharpBevel = isSharpBevel,
+                        )
+                        ),
                     "DesktopTaskbarWindowPill(active)" to (cs.primaryContainer to activeTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.primary, width = it) }),
                     "DesktopTaskbarWindowPill(unfocused)" to (cs.surfaceContainerHigh to inactiveTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.outlineVariant, width = it) }),
                     "DesktopTaskbarToggleButton(active)" to (cs.primaryContainer to activeTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.primary, width = it) }),
@@ -1879,6 +1902,105 @@ class DesktopChromeModelTest {
                 "METRO/${palette.key} taskbar focus indicator must be RectangleShape",
                 RectangleShape,
                 resolveDesktopTaskbarFocusIndicatorShape(look),
+            )
+        }
+    }
+
+    @Test
+    fun resolveDesktopTaskbarWidthCaps_scalesMonotonicallyAndFitsEightDockButtonsAt1000And1024Dp() {
+        val sampleWidths = listOf(
+            400.dp,
+            600.dp,
+            720.dp,
+            840.dp,
+            960.dp,
+            1000.dp,
+            1023.dp,
+            1024.dp,
+            1100.dp,
+            1200.dp,
+            1360.dp,
+            1440.dp,
+        )
+        val capsByWidth = sampleWidths.map { width -> width to resolveDesktopTaskbarWidthCaps(width) }
+
+        // Monotonic non-decreasing progression across all widths (no upward jump below 1024.dp).
+        for (i in 1 until capsByWidth.size) {
+            val (prevWidth, prev) = capsByWidth[i - 1]
+            val (currWidth, curr) = capsByWidth[i]
+            assertTrue(
+                "chatMinWidth must not decrease from $prevWidth (${prev.chatMinWidth}) to $currWidth (${curr.chatMinWidth})",
+                curr.chatMinWidth >= prev.chatMinWidth,
+            )
+            assertTrue(
+                "chatMaxWidth must not decrease from $prevWidth (${prev.chatMaxWidth}) to $currWidth (${curr.chatMaxWidth})",
+                curr.chatMaxWidth >= prev.chatMaxWidth,
+            )
+            assertTrue(
+                "dockMaxWidth must not decrease from $prevWidth (${prev.dockMaxWidth}) to $currWidth (${curr.dockMaxWidth})",
+                curr.dockMaxWidth >= prev.dockMaxWidth,
+            )
+            assertTrue(
+                "chatMinWidth (${curr.chatMinWidth}) must not exceed chatMaxWidth (${curr.chatMaxWidth}) at $currWidth",
+                curr.chatMinWidth <= curr.chatMaxWidth,
+            )
+        }
+
+        // Mac Aqua inner width (1000.dp) and default 1024.dp must fit all 8 default dock buttons (>= 412.dp)
+        // while still reserving at least DESKTOP_FLOATER_PILLS_MIN_WIDTH (120.dp) for floater pills.
+        val caps1000 = resolveDesktopTaskbarWidthCaps(1000.dp)
+        assertTrue(
+            "Expected chatMaxWidth <= 260.dp at 1000.dp (no upward jump below 1024.dp), got ${caps1000.chatMaxWidth}",
+            caps1000.chatMaxWidth <= DESKTOP_CHAT_INPUT_MIN_WIDTH,
+        )
+        assertTrue(
+            "Expected dockMaxWidth >= 412.dp at 1000.dp, got ${caps1000.dockMaxWidth}",
+            caps1000.dockMaxWidth >= 412.dp,
+        )
+        assertTrue(
+            "Expected at least 120.dp reserved for floater pills at 1000.dp",
+            1000.dp - caps1000.chatMaxWidth - caps1000.dockMaxWidth - 120.dp - 48.dp >= DESKTOP_FLOATER_PILLS_MIN_WIDTH,
+        )
+
+        val caps1024 = resolveDesktopTaskbarWidthCaps(1024.dp)
+        assertEquals(260.dp, caps1024.chatMinWidth)
+        assertEquals(260.dp, caps1024.chatMaxWidth)
+        assertTrue(
+            "Expected dockMaxWidth >= 412.dp at 1024.dp, got ${caps1024.dockMaxWidth}",
+            caps1024.dockMaxWidth >= 412.dp,
+        )
+        assertTrue(
+            "Expected at least 120.dp reserved for floater pills at 1024.dp",
+            1024.dp - caps1024.chatMaxWidth - caps1024.dockMaxWidth - 120.dp - 48.dp >= DESKTOP_FLOATER_PILLS_MIN_WIDTH,
+        )
+
+        // Existing 1440.dp behavior stays intact.
+        val caps1440 = resolveDesktopTaskbarWidthCaps(1440.dp)
+        assertEquals(340.dp, caps1440.chatMaxWidth)
+        assertEquals(702.dp, caps1440.dockMaxWidth)
+
+        // Narrow widths clamp cleanly at 160.dp minimum.
+        val capsNarrow = resolveDesktopTaskbarWidthCaps(400.dp)
+        assertEquals(160.dp, capsNarrow.dockMaxWidth)
+        assertEquals(140.dp, capsNarrow.chatMinWidth)
+        assertEquals(160.dp, capsNarrow.chatMaxWidth)
+
+        // Font scale reserve reductions (+21.dp at 1.35f, +30.dp at 1.5f) preserved at 720.dp, 1000.dp, and 1024.dp.
+        for (width in listOf(720.dp, 1000.dp, 1024.dp)) {
+            val base = resolveDesktopTaskbarWidthCaps(width, fontScale = 1.0f)
+            val largeType = resolveDesktopTaskbarWidthCaps(width, fontScale = 1.35f)
+            val os15x = resolveDesktopTaskbarWidthCaps(width, fontScale = 1.5f)
+            assertEquals(
+                "Expected 21.dp dockMaxWidth reduction at 1.35f for $width",
+                21f,
+                (base.dockMaxWidth - largeType.dockMaxWidth).value,
+                0.01f,
+            )
+            assertEquals(
+                "Expected 30.dp dockMaxWidth reduction at 1.5f for $width",
+                30f,
+                (base.dockMaxWidth - os15x.dockMaxWidth).value,
+                0.01f,
             )
         }
     }

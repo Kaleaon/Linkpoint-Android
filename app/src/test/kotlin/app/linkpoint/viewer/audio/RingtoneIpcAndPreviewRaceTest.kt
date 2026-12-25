@@ -179,7 +179,9 @@ class RingtoneIpcAndPreviewRaceTest {
         host.audioFocusCoordinator.abandonTonePreviewFocus(focusOwner)
         val previewStarted = host.previewNotificationTone(BackgroundNotificationChannel.PRIVATE_IM)
         assertTrue("Expected notification tone preview to start", previewStarted)
-        assertTrue(host.audioFocusCoordinator.isTonePreviewFocusActive)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            host.audioFocusCoordinator.isTonePreviewFocusActive
+        }
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -198,6 +200,9 @@ class RingtoneIpcAndPreviewRaceTest {
             "Tapping a UI preview chip must stop active notificationTonePreview",
             host.notificationTonePreview.isPreviewing.value,
         )
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            !host.audioFocusCoordinator.isTonePreviewFocusActive
+        }
         assertFalse(
             "Tapping a UI preview chip must release tone preview focus so UI chime can play",
             host.audioFocusCoordinator.isTonePreviewFocusActive,
@@ -497,5 +502,63 @@ class RingtoneIpcAndPreviewRaceTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("11 of 13 channels active", substring = true).assertExists()
         host.scope.cancel()
+    }
+
+    @Test
+    fun backgroundingUiAudioSurfacePreservesWarmPolicyCacheWhenBackgroundObserversActiveAndInvalidatesWhenIdle() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        audioManager.ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL
+        val host = createHost("viewer_host_observer_owned_policy_cache_test")
+        try {
+            host.onActivityStarted()
+            host.systemAudioPolicyGate.warmUpAsync()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.systemAudioPolicyGate.policyState.value.isCacheWarm
+            }
+            assertTrue(host.systemAudioPolicyGate.isObserving)
+
+            // 1. Backgrounding UI while spoken readout is enabled keeps observers registered and cache warm.
+            host.setSpokenReadoutEnabled(true)
+            host.onActivityStopped()
+            ShadowLooper.idleMainLooper()
+            assertTrue(
+                "Policy observers must remain registered while spoken readout is active",
+                host.systemAudioPolicyGate.isObserving,
+            )
+            assertTrue(
+                "Policy cache must remain warm when UI backgrounds with spoken readout active",
+                host.systemAudioPolicyGate.policyState.value.isCacheWarm,
+            )
+
+            // 2. Backgrounding UI while DND presence sync is enabled keeps observers registered and cache warm.
+            host.onActivityStarted()
+            host.setSpokenReadoutEnabled(false)
+            host.setSyncAndroidDndToBusy(true)
+            host.onActivityStopped()
+            ShadowLooper.idleMainLooper()
+            assertTrue(host.systemAudioPolicyGate.isObserving)
+            assertTrue(host.systemAudioPolicyGate.policyState.value.isCacheWarm)
+
+            // 3. Backgrounding UI with no active background observers unregisters observers and resets cache to cold.
+            host.onActivityStarted()
+            host.setSyncAndroidDndToBusy(false)
+            host.systemAudioPolicyGate.warmUpAsync()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.systemAudioPolicyGate.policyState.value.isCacheWarm
+            }
+            host.onActivityStopped()
+            ShadowLooper.idleMainLooper()
+            assertFalse(
+                "Policy observers must unregister when UI backgrounds with no active background observers",
+                host.systemAudioPolicyGate.isObserving,
+            )
+            assertFalse(
+                "Policy cache must reset to cold when all policy observers stop",
+                host.systemAudioPolicyGate.policyState.value.isCacheWarm,
+            )
+        } finally {
+            host.close()
+        }
     }
 }
