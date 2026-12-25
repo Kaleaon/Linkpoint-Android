@@ -82,7 +82,7 @@ class BoxUnpackCoordinatorTest {
     private class FakeBoxUnpackGateway(
         var connected: Boolean = true,
         var canRezAllowed: Boolean = true,
-        val selfUuid: UUID? = UUID.fromString("11111111-1111-4111-8111-111111111111"),
+        var selfUuid: UUID? = UUID.fromString("11111111-1111-4111-8111-111111111111"),
         var activeGroupUuid: UUID? = null,
         val receivedFolder: UUID = UUID.fromString("33333333-3333-4333-8333-333333333333"),
     ) : BoxUnpackGateway {
@@ -111,6 +111,8 @@ class BoxUnpackCoordinatorTest {
         var onIsWritableUnpackParent: (InventoryItem) -> Boolean = { true }
         var onRez: (InventoryItem) -> Vec3 = { Vec3(128f, 128f, 30f) }
         var onRequestTaskInventory: (Long) -> Unit = {}
+        var circuitMarker = Any()
+        var onCopy: () -> Unit = {}
         var onCreateFolder: suspend (UUID, String) -> UUID = { _, _ ->
             UUID.fromString("44444444-4444-4444-8444-444444444444")
         }
@@ -155,8 +157,26 @@ class BoxUnpackCoordinatorTest {
             onRemoveFolder(folderId)
         }
 
+        override fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): app.linkpoint.core.ViewerSession.TaskInventoryTransferFence? {
+            val account = selfUuid ?: return null
+            val expectedCircuit = circuitMarker
+            val fence = object : app.linkpoint.core.ViewerSession.TaskInventoryTransferFence {
+                override fun isCurrent(): Boolean =
+                    connected && selfUuid == account && circuitMarker === expectedCircuit &&
+                        sceneObjects.any { it.localId == localId && it.fullId == objectId }
+
+                override fun copyToFolder(folderId: UUID, itemId: UUID): Boolean {
+                    if (!isCurrent()) return false
+                    copyTaskInventoryToFolder(localId, folderId, itemId)
+                    return true
+                }
+            }
+            return fence.takeIf { it.isCurrent() }
+        }
+
         override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
             copyCalls += Triple(localId, folderId, itemId)
+            onCopy()
         }
 
         override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) {
@@ -2298,6 +2318,45 @@ class BoxUnpackCoordinatorTest {
             UiText.PluralResource(R.plurals.unpack_moved_into_folder, 1, 1, "No-Copy Box"),
             done.summary,
         )
+    }
+
+    @Test
+    fun unpackRezzedObjectStopsConfirmedMixedTransfersWhenIdentityChangesAfterApproval() = runTest {
+        for (changeAfterFirstSend in listOf(false, true)) {
+            for (change in listOf("account", "circuit", "object")) {
+                val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+                val objFullId = UUID.randomUUID()
+                val obj = SimObject(localId = 8033L, fullId = objFullId, ownerId = selfId)
+                gateway.sceneObjects += obj
+                gateway.props[objFullId] = ObjectPropertiesInfo(objectId = objFullId, name = "Fenced Box", ownerId = selfId)
+                gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2, noCopyIndex = 1))
+                fun changeIdentity() {
+                    when (change) {
+                        "account" -> gateway.selfUuid = UUID.randomUUID()
+                        "circuit" -> gateway.circuitMarker = Any()
+                        "object" -> gateway.sceneObjects[0] = obj.copy(fullId = UUID.randomUUID())
+                    }
+                }
+                gateway.onCreateFolder = { _, _ ->
+                    if (!changeAfterFirstSend) changeIdentity()
+                    destFolderId
+                }
+                if (changeAfterFirstSend) gateway.onCopy = { changeIdentity() }
+                val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+                coordinator.unpackRezzedObject(obj, displayName = "Fenced Box")
+                advanceTimeBy(1_000)
+                runCurrent()
+                val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+                assertNotNull("Expected pre-transfer confirmation", pending)
+                pending!!.respond(true)
+                advanceUntilIdle()
+
+                assertEquals("$change changed, after first send=$changeAfterFirstSend", if (changeAfterFirstSend) 1 else 0, gateway.copyCalls.size)
+                assertTrue("Retain destination if transfer may have been sent", gateway.removeFolderCalls.isEmpty())
+                assertEquals("Do not verify the former account's destination", 0, gateway.fetchCalls)
+                assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Error)
+            }
+        }
     }
 
     @Test

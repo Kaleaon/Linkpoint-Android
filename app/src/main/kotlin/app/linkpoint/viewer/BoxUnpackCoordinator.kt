@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.ViewerSession.TaskInventoryTransferFence
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -105,6 +106,7 @@ internal interface BoxUnpackGateway {
     fun requestTaskInventory(localId: Long)
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID
     suspend fun removeInventoryFolderAsync(folderId: UUID)
+    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): TaskInventoryTransferFence?
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID)
     suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean = false)
     fun takeObject(localId: Long)
@@ -491,8 +493,13 @@ internal class BoxUnpackCoordinator(
             val expectedCount = eligibleContents.size
             val movedItemCount = eligibility.movableCount
             val skippedItemCount = eligibility.skippedNotOwnerCount + eligibility.skippedNoCopyCount
-            if (!approveBulkMove(boxName, movedItemCount, targetObj.localId, resolvedFullId)) {
-                if (gateway.isConnected() && isCurrentUnpackTarget(targetObj.localId, resolvedFullId)) {
+            val moveFence = if (movedItemCount > 0) {
+                resolvedFullId?.let { gateway.captureTaskInventoryTransferFence(targetObj.localId, it) }
+            } else {
+                null
+            }
+            if (!approveBulkMove(boxName, movedItemCount, targetObj.localId, resolvedFullId, moveFence)) {
+                if (moveFence?.isCurrent() == true) {
                     returnBoxToInventory(targetObj.localId)
                 }
                 _unpackProgress.value = UnpackProgressState.Error(
@@ -515,7 +522,7 @@ internal class BoxUnpackCoordinator(
             } catch (err: CancellationException) {
                 throw err
             } catch (_: Exception) {
-                returnBoxToInventory(targetObj.localId)
+                if (moveFence == null || moveFence.isCurrent()) returnBoxToInventory(targetObj.localId)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
                     UiText.StringResource(R.string.unpack_failed_returned, messages.folderCreateFailed(boxName)),
@@ -527,6 +534,7 @@ internal class BoxUnpackCoordinator(
                 boxLocalId = targetObj.localId,
                 destFolderId = destFolderId,
                 contents = eligibleContents,
+                moveFence = moveFence,
                 onProgress = { verified, expected ->
                     _unpackProgress.value = UnpackProgressState.Working(
                         boxName,
@@ -539,7 +547,7 @@ internal class BoxUnpackCoordinator(
                 },
             )
 
-            if (verification.verifiedCount >= expectedCount) {
+            if (verification.verifiedCount >= expectedCount && moveFence?.isCurrent() != false) {
                 _unpackProgress.value = UnpackProgressState.Working(
                     boxName,
                     UiText.StringResource(R.string.unpack_returning_box),
@@ -725,7 +733,12 @@ internal class BoxUnpackCoordinator(
         val expectedCount = eligibleContents.size
         val movedItemCount = eligibility.movableCount
         val skippedItemCount = eligibility.skippedNotOwnerCount + eligibility.skippedNoCopyCount
-        if (!approveBulkMove(boxName, movedItemCount, obj.localId, resolvedObj.fullId)) {
+        val moveFence = if (movedItemCount > 0) {
+            resolvedObj.fullId?.let { gateway.captureTaskInventoryTransferFence(obj.localId, it) }
+        } else {
+            null
+        }
+        if (!approveBulkMove(boxName, movedItemCount, obj.localId, resolvedObj.fullId, moveFence)) {
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
                 UiText.StringResource(R.string.unpack_move_confirm_cancelled),
@@ -753,6 +766,7 @@ internal class BoxUnpackCoordinator(
             boxLocalId = obj.localId,
             destFolderId = destFolderId,
             contents = eligibleContents,
+            moveFence = moveFence,
             onProgress = { verified, expected ->
                 _unpackProgress.value = UnpackProgressState.Working(
                     boxName,
@@ -765,7 +779,7 @@ internal class BoxUnpackCoordinator(
             },
         )
 
-        if (verification.verifiedCount == 0) {
+        if (verification.verifiedCount == 0 || moveFence?.isCurrent() == false) {
             // A late no-copy delivery may still target this folder; deleting it risks item loss.
             if (movedItemCount == 0) {
                 try {
@@ -929,9 +943,12 @@ internal class BoxUnpackCoordinator(
         boxLocalId: Long,
         destFolderId: UUID,
         contents: List<TaskInventoryItem>,
+        moveFence: TaskInventoryTransferFence? = null,
         onProgress: ((verifiedCount: Int, expectedCount: Int) -> Unit)? = null,
     ): DeliveryVerificationResult = coroutineScope {
         val expectedCount = contents.size
+        fun interrupted() = DeliveryVerificationResult(verifiedCount = 0, expectedCount = expectedCount, fetchFailed = true)
+        if (moveFence?.isCurrent() == false) return@coroutineScope interrupted()
         val existingItemIds = gateway.folderItemIds(destFolderId)
         val deliveredIdsInDestFolder = ConcurrentHashMap.newKeySet<UUID>()
 
@@ -952,10 +969,15 @@ internal class BoxUnpackCoordinator(
 
         try {
             for (entry in contents) {
-                gateway.copyTaskInventoryToFolder(boxLocalId, destFolderId, entry.itemId)
+                if (moveFence != null) {
+                    if (!moveFence.copyToFolder(destFolderId, entry.itemId)) return@coroutineScope interrupted()
+                } else {
+                    gateway.copyTaskInventoryToFolder(boxLocalId, destFolderId, entry.itemId)
+                }
                 delay(timing.copyItemDelayMs)
             }
 
+            if (moveFence?.isCurrent() == false) return@coroutineScope interrupted()
             var verifiedCount = currentVerifiedCount()
             if (verifiedCount >= expectedCount) {
                 return@coroutineScope DeliveryVerificationResult(
@@ -975,6 +997,7 @@ internal class BoxUnpackCoordinator(
             while (elapsedMs < timing.verifyMaxTimeoutMs && idleMs < timing.verifyIdleTimeoutMs) {
                 delay(timing.verifyPollIntervalMs)
                 elapsedMs += timing.verifyPollIntervalMs
+                if (moveFence?.isCurrent() == false) return@coroutineScope interrupted()
                 try {
                     gateway.fetchInventoryFolder(destFolderId)
                     lastFetchFailed = false
@@ -984,6 +1007,7 @@ internal class BoxUnpackCoordinator(
                     lastFetchFailed = true
                 }
 
+                if (moveFence?.isCurrent() == false) return@coroutineScope interrupted()
                 verifiedCount = currentVerifiedCount()
                 if (verifiedCount >= expectedCount) {
                     return@coroutineScope DeliveryVerificationResult(
@@ -1020,10 +1044,11 @@ internal class BoxUnpackCoordinator(
         movedCount: Int,
         localId: Long,
         fullId: UUID?,
+        moveFence: TaskInventoryTransferFence?,
     ): Boolean {
         if (movedCount == 0) return true
         val account = gateway.selfId() ?: return false
-        if (!isCurrentUnpackTarget(localId, fullId)) return false
+        if (moveFence == null || !moveFence.isCurrent() || !isCurrentUnpackTarget(localId, fullId)) return false
         val confirmation = BulkUnpackMoveConfirmation(movedCount)
         _unpackProgress.value = UnpackProgressState.Working(
             boxName,
@@ -1031,7 +1056,7 @@ internal class BoxUnpackCoordinator(
             moveConfirmation = confirmation,
         )
         return confirmation.awaitApproval() && gateway.isConnected() && gateway.selfId() == account &&
-            isCurrentUnpackTarget(localId, fullId)
+            moveFence.isCurrent() && isCurrentUnpackTarget(localId, fullId)
     }
 
     private fun formatUnpackDoneSummary(
