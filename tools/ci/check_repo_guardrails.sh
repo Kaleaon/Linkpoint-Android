@@ -787,7 +787,7 @@ python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/opensim_workload_baseline.json \
   --require-commit \
   --require-max-spread \
-  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
+  --check-refresh-workflow .github/workflows/opensim-workload-baseline-refresh.yml \
   "${OPENSIM_WORKLOAD_ARGS[@]}"
 
 EMULATOR_MACRO_ARGS=()
