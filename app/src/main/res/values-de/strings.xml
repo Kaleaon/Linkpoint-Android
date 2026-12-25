@@ -8586,6 +8586,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_biometric_failed_lockout">zu viele Versuche. Warte einen Moment oder gib dein Passwort manuell ein.</string>
     <string name="shell_login_biometric_failed_timeout">die Abfrage ist abgelaufen. Versuche es erneut oder gib dein Passwort manuell ein.</string>
     <string name="shell_login_biometric_not_found">Für dieses Konto wurde kein gespeichertes Passwort gefunden. Gib dein Passwort manuell ein.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Biometrische Entsperrung nicht eingerichtet</string>
+    <string name="shell_login_biometric_readiness_off">Biometrische Entsperrung aus</string>
+    <string name="shell_login_biometric_readiness_ready">Biometrische Entsperrung bereit</string>
+    <string name="shell_login_biometric_readiness_security_update">Biometrisches Sicherheitsupdate erforderlich</string>
+    <string name="shell_login_biometric_readiness_unavailable">Biometrische Entsperrung nicht verfügbar</string>
     <string name="shell_login_biometric_subtitle">Bestätige deine Identität, um das gespeicherte Passwort für %1$s einzufügen</string>
     <string name="shell_login_biometric_title">Gespeichertes Konto entsperren</string>
     <string name="shell_login_biometric_unavailable">Biometrische Entsperrung ist nicht verfügbar. Gib dein Passwort manuell ein.</string>
@@ -8630,6 +8635,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_handoff_banner_tab">Handoff wird fortgesetzt (Tab %1$s).</string>
     <string name="shell_login_hide_password_cd">Passwort ausblenden</string>
     <string name="shell_login_home">Zuhause</string>
+    <string name="shell_login_idle_status_last_session">Zuletzt: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Gib eine gültige http://- oder https://-Anmelde-URI ein</string>
     <string name="shell_login_language_cd">Sprache: %1$s</string>
     <string name="shell_login_last_location">Letzter Standort</string>
@@ -8678,6 +8684,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_remove_profile">Entfernen</string>
     <string name="shell_login_reset_password">Passwort zurücksetzen</string>
     <string name="shell_login_save_password_encrypted">Passwort speichern (verschlüsselt)</string>
+    <string name="shell_login_save_profile">Profil speichern</string>
+    <string name="shell_login_save_profile_name_required">Gib einen Resident-Namen ein, bevor du ein Profil speicherst.</string>
+    <string name="shell_login_save_profile_saved">Profil für %1$s auf %2$s gespeichert.</string>
     <string name="shell_login_saved_accounts">Gespeicherte Konten</string>
     <string name="shell_login_send_bug_report_cd">Fehlerbericht an GitHub senden oder gespeicherte Absturzberichte anzeigen</string>
     <plurals name="shell_login_send_bug_report_saved">

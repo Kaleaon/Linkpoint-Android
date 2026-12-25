@@ -8833,6 +8833,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_biometric_failed_lockout">troppi tentativi. Attendi un momento o inserisci la password manualmente.</string>
     <string name="shell_login_biometric_failed_timeout">la richiesta è scaduta. Riprova o inserisci la password manualmente.</string>
     <string name="shell_login_biometric_not_found">Nessuna password salvata trovata per questo account. Inserisci la password manualmente.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Sblocco biometrico non registrato</string>
+    <string name="shell_login_biometric_readiness_off">Sblocco biometrico disattivato</string>
+    <string name="shell_login_biometric_readiness_ready">Sblocco biometrico pronto</string>
+    <string name="shell_login_biometric_readiness_security_update">Aggiornamento di sicurezza biometrico richiesto</string>
+    <string name="shell_login_biometric_readiness_unavailable">Sblocco biometrico non disponibile</string>
     <string name="shell_login_biometric_subtitle">Verifica la tua identità per compilare la password salvata di %1$s</string>
     <string name="shell_login_biometric_title">Sblocca account salvato</string>
     <string name="shell_login_biometric_unavailable">Lo sblocco biometrico non è disponibile. Inserisci la password manualmente.</string>
@@ -8878,6 +8883,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_handoff_banner_tab">Continuazione del passaggio (scheda %1$s).</string>
     <string name="shell_login_hide_password_cd">Nascondi password</string>
     <string name="shell_login_home">Casa</string>
+    <string name="shell_login_idle_status_last_session">Ultimo: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Inserisci un URI di accesso http:// o https:// valido</string>
     <string name="shell_login_language_cd">Lingua: %1$s</string>
     <string name="shell_login_last_location">Ultima posizione</string>
@@ -8926,6 +8932,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_remove_profile">Rimuovi</string>
     <string name="shell_login_reset_password">Reimposta password</string>
     <string name="shell_login_save_password_encrypted">Salva password (crittografata)</string>
+    <string name="shell_login_save_profile">Salva profilo</string>
+    <string name="shell_login_save_profile_name_required">Inserisci un nome residente prima di salvare un profilo.</string>
+    <string name="shell_login_save_profile_saved">Profilo salvato per %1$s su %2$s.</string>
     <string name="shell_login_saved_accounts">Account salvati</string>
     <string name="shell_login_send_bug_report_cd">Invia segnalazione bug a GitHub o visualizza report di crash salvati</string>
     <plurals name="shell_login_send_bug_report_saved">

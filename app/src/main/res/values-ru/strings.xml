@@ -9080,6 +9080,11 @@
     <string name="shell_login_biometric_failed_lockout">слишком много попыток. Подождите немного или введите пароль вручную.</string>
     <string name="shell_login_biometric_failed_timeout">время запроса истекло. Попробуйте снова или введите пароль вручную.</string>
     <string name="shell_login_biometric_not_found">Сохранённый пароль для этого аккаунта не найден. Введите пароль вручную.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Биометрическая разблокировка не настроена</string>
+    <string name="shell_login_biometric_readiness_off">Биометрическая разблокировка отключена</string>
+    <string name="shell_login_biometric_readiness_ready">Биометрическая разблокировка готова</string>
+    <string name="shell_login_biometric_readiness_security_update">Требуется обновление безопасности биометрии</string>
+    <string name="shell_login_biometric_readiness_unavailable">Биометрическая разблокировка недоступна</string>
     <string name="shell_login_biometric_subtitle">Подтвердите личность, чтобы подставить сохранённый пароль для %1$s</string>
     <string name="shell_login_biometric_title">Разблокировка сохранённого аккаунта</string>
     <string name="shell_login_biometric_unavailable">Биометрическая разблокировка недоступна. Введите пароль вручную.</string>
@@ -9126,6 +9131,7 @@
     <string name="shell_login_handoff_banner_tab">Продолжение передачи (вкладка %1$s).</string>
     <string name="shell_login_hide_password_cd">Скрыть пароль</string>
     <string name="shell_login_home">Дом</string>
+    <string name="shell_login_idle_status_last_session">Последний вход: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Введите корректный URI входа http:// или https://</string>
     <string name="shell_login_language_cd">Язык: %1$s</string>
     <string name="shell_login_last_location">Последнее место</string>
@@ -9174,6 +9180,9 @@
     <string name="shell_login_remove_profile">Удалить</string>
     <string name="shell_login_reset_password">Сбросить пароль</string>
     <string name="shell_login_save_password_encrypted">Сохранить пароль (зашифровано)</string>
+    <string name="shell_login_save_profile">Сохранить профиль</string>
+    <string name="shell_login_save_profile_name_required">Введите имя резидента перед сохранением профиля.</string>
+    <string name="shell_login_save_profile_saved">Профиль для %1$s на %2$s сохранён.</string>
     <string name="shell_login_saved_accounts">Сохранённые аккаунты</string>
     <string name="shell_login_send_bug_report_cd">Отправить отчёт об ошибке на GitHub или открыть сохранённые отчёты о сбоях</string>
     <plurals name="shell_login_send_bug_report_saved">
