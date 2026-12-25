@@ -29,6 +29,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -481,20 +482,20 @@ class LocalGridIarAssetAndBulkUpdateTest {
     }
 
     @Test
-    fun `LocalGridServer enforces maxImportedAssetBytes via LRU eviction, promotes on reads, trims by tier, and clears on close`(): Unit = runBlocking {
-        val dir = Files.createTempDirectory("linkpoint-local-iar-lru").toFile()
+    fun `LocalGridServer rejects over-capacity batches atomically while preserving inventory assets during trims`(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-iar-capacity").toFile()
         val budgetBytes = 400L
         val server = LocalGridServer(
             storageFile = dir.resolve("residents.properties"),
             advertisedHost = "127.0.0.1",
             httpPort = 0,
             udpPort = 0,
-            config = LocalGridServerConfig(maxImportedAssetBytes = budgetBytes),
+            config = LocalGridServerConfig(maxImportedAssetBytes = budgetBytes, maxImportedAssetCount = 4),
         ).start()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
         try {
             val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
-            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "iar-lru-test"))
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "iar-capacity-test"))
             val seedResponse = http.post(
                 login.seedCapability,
                 Llsd.toXml(listOf("ViewerAsset")).toByteArray(Charsets.UTF_8),
@@ -529,7 +530,7 @@ class LocalGridIarAssetAndBulkUpdateTest {
                     creatorName = "Ada",
                     createdAtEpochSec = 1_700_000_000L,
                     rootFolderId = rootId,
-                    folders = listOf(IarArchiveFolder(folderId, rootId, "LRU Pack", "inventory/LRU Pack")),
+                    folders = listOf(IarArchiveFolder(folderId, rootId, "Capacity Pack", "inventory/Capacity Pack")),
                     items = items,
                     assets = assets,
                     assetEntryCount = assets.size,
@@ -554,56 +555,43 @@ class LocalGridIarAssetAndBulkUpdateTest {
             assertEquals(400L, server.importedAssetBytesTotal)
             assertEquals(4, server.importedAssetCount)
 
-            // Promote A via HTTP GET and B via importedAssetBytes lookup -> LRU order is now C, D, A, B.
-            val httpA = http.get("$viewerAssetUrl?asset_id=$assetA")
-            assertEquals(200, httpA.status)
-            assertArrayEquals(bytesA, httpA.body)
-            assertArrayEquals(bytesB, server.importedAssetBytes(assetB))
+            val beforeItems = server.libraryItemsSnapshot()
+            val beforeFolders = server.libraryFoldersSnapshot()
 
-            // Importing E (100 bytes) must evict C (least recently used), keeping D, A, B, E.
-            val _ = server.importParsedIar(makeParsed(assetE to bytesE))
+            val rejected = assertThrows(IarLimitExceededException::class.java) {
+                server.importParsedIar(makeParsed(assetA to ByteArray(200)))
+            }
+            assertEquals(IarLimitType.MAX_IMPORTED_ASSET_BYTES, rejected.limitType)
+            val oversized = assertThrows(IarLimitExceededException::class.java) {
+                server.importParsedIar(makeParsed(assetA to ByteArray(500), assetE to bytesE))
+            }
+            assertEquals(IarLimitType.MAX_IMPORTED_ASSET_BYTES, oversized.limitType)
+            assertEquals(beforeItems, server.libraryItemsSnapshot())
+            assertEquals(beforeFolders, server.libraryFoldersSnapshot())
             assertEquals(400L, server.importedAssetBytesTotal)
-            assertNull("Expected oldest unaccessed asset C to be evicted", server.importedAssetBytes(assetC))
-            assertEquals(404, http.get("$viewerAssetUrl?asset_id=$assetC").status)
-            assertNotNull(server.importedAssetBytes(assetD))
-            assertNotNull(server.importedAssetBytes(assetA))
-            assertNotNull(server.importedAssetBytes(assetB))
-            assertNotNull(server.importedAssetBytes(assetE))
-            // Current LRU order after lookups above: D, A, B, E.
-
-            // Oversized single asset (> budgetBytes) is not retained and leaves existing cache intact.
-            val oversizedId = UUID.randomUUID()
-            val _ = server.importParsedIar(makeParsed(oversizedId to ByteArray(500) { 0x77 }))
-            assertNull(server.importedAssetBytes(oversizedId))
-            assertTrue(server.importedAssetBytesTotal <= budgetBytes)
-
-            // MODERATE trim evicts to 50% of budget (200 bytes): drops D and A, keeps B and E.
-            server.trimMemory(MemoryTrimTier.MODERATE)
-            assertEquals(200L, server.importedAssetBytesTotal)
-            assertNull(server.importedAssetBytes(assetD))
-            assertNull(server.importedAssetBytes(assetA))
-            assertNotNull(server.importedAssetBytes(assetB))
-            assertNotNull(server.importedAssetBytes(assetE))
-
-            // NORMAL trim evicts to 25% of budget (100 bytes): drops B, keeps E.
-            server.trimMemory(MemoryTrimTier.NORMAL)
-            assertEquals(100L, server.importedAssetBytesTotal)
-            assertNull(server.importedAssetBytes(assetB))
-            assertNotNull(server.importedAssetBytes(assetE))
-
-            // AGGRESSIVE trim clears all retained imported assets.
-            server.trimMemory(MemoryTrimTier.AGGRESSIVE)
-            assertEquals(0L, server.importedAssetBytesTotal)
-            assertEquals(0, server.importedAssetCount)
             assertNull(server.importedAssetBytes(assetE))
 
-            // Re-import an asset and verify close() clears all retained payloads.
-            val _ = server.importParsedIar(makeParsed(assetA to bytesA))
-            assertEquals(100L, server.importedAssetBytesTotal)
-            server.close()
-            assertEquals(0L, server.importedAssetBytesTotal)
-            assertEquals(0, server.importedAssetCount)
-            assertNull(server.importedAssetBytes(assetA))
+            val rejectedCount = assertThrows(IarLimitExceededException::class.java) {
+                server.importParsedIar(makeParsed(assetE to ByteArray(0)))
+            }
+            assertEquals(IarLimitType.MAX_IMPORTED_ASSET_COUNT, rejectedCount.limitType)
+            assertEquals(beforeItems, server.libraryItemsSnapshot())
+            assertEquals(beforeFolders, server.libraryFoldersSnapshot())
+
+            // The authoritative data must survive each trim tier, including aggressive trim.
+            val retained = mapOf(assetA to bytesA, assetB to bytesB, assetC to bytesC, assetD to bytesD)
+            for (tier in listOf(MemoryTrimTier.MODERATE, MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE)) {
+                server.trimMemory(tier)
+                assertEquals(400L, server.importedAssetBytesTotal)
+                assertEquals(4, server.importedAssetCount)
+                assertEquals(beforeItems, server.libraryItemsSnapshot())
+                for ((id, bytes) in retained) {
+                    assertArrayEquals(bytes, server.importedAssetBytes(id))
+                    val response = http.get("$viewerAssetUrl?asset_id=$id")
+                    assertEquals(200, response.status)
+                    assertArrayEquals(bytes, response.body)
+                }
+            }
         } finally {
             server.close()
             val _ = dir.deleteRecursively()
