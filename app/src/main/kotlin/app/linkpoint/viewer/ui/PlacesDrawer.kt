@@ -676,7 +676,8 @@ fun PlacesDrawer(
             },
             scrollableBody = false,
             compactHeightScrollAdaptive = effectiveTab == PlacesTab.DESTINATIONS,
-            compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 160.dp,
+            compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP +
+                if (rememberIsCompactViewport()) 460.dp else 160.dp,
             embeddedInSheet = true,
             fillHeight = panelFillHeight,
             applyReadingMeasure = !isFullWidth,
@@ -2364,15 +2365,16 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             footerContent = {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
-                ThemedFlowActionRow(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
                         onClick = onToggleDestinationsExpanded,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
+                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("places_destinations_open_fullscreen"),
                     ) {
@@ -2394,7 +2396,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                                     R.string.world_places_destinations_expand
                                 },
                             ),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
