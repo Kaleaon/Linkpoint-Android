@@ -1169,6 +1169,20 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertIn(f"skipping Android SDK and {label}.", skipped_msg)
                 self.assertNotIn("matc", skipped_msg.lower())
 
+    def test_format_job_summary_for_app_unit_tests_and_roborazzi(self) -> None:
+        enabled_flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
+        skipped_flags = detector.classify_changed_files(["wear/src/main/AndroidManifest.xml"])
+
+        unit_enabled = detector.format_job_summary("app-unit-tests", enabled_flags, "Detected 1 changed file(s).")
+        self.assertIn("sharded Android app unit tests", unit_enabled)
+        unit_skipped = detector.format_job_summary("app-unit-tests", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("skipping Android SDK and sharded app unit tests", unit_skipped)
+
+        robo_enabled = detector.format_job_summary("app-roborazzi", enabled_flags, "Detected 1 changed file(s).")
+        self.assertIn("Roborazzi visual snapshot verification", robo_enabled)
+        robo_skipped = detector.format_job_summary("app-roborazzi", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("skipping Android SDK and Roborazzi visual snapshots", robo_skipped)
+
     def test_import_build_manifest_exporter_and_sync_workflow_trigger_import_build_only(self) -> None:
         for path in (
             "tools/ci/import_build_manifest.py",
@@ -3346,8 +3360,17 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         app_unit_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-unit-tests"].get("steps", []))
         self.assertIn(":app:testDebugUnitTest", app_unit_runs)
+        self.assertIn("-Plinkpoint.testShardIndex=${{ matrix.shard_index }}", app_unit_runs)
+        self.assertIn("-Plinkpoint.testShardCount=3", app_unit_runs)
+        self.assertNotIn(":app:verifyRoborazziDebug", app_unit_runs)
         self.assertNotIn(":app:lintDebug", app_unit_runs)
         self.assertNotIn(":app:lintRelease", app_unit_runs)
+
+        app_roborazzi_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-roborazzi"].get("steps", []))
+        self.assertIn(":app:verifyRoborazziDebug", app_roborazzi_runs)
+        self.assertIn("-Plinkpoint.roborazziOnly=true", app_roborazzi_runs)
+        self.assertNotIn(":app:lintDebug", app_roborazzi_runs)
+        self.assertNotIn(":app:lintRelease", app_roborazzi_runs)
 
         app_checks_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-checks"].get("steps", []))
         self.assertNotIn(":app:testDebugUnitTest", app_checks_runs)
@@ -3476,6 +3499,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("sensitive-path-gate", verify_gate_needs)
         self.assertIn("app-checks", verify_gate_needs)
         self.assertIn("app-unit-tests", verify_gate_needs)
+        self.assertIn("app-roborazzi", verify_gate_needs)
         self.assertNotIn("lib-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-release", verify_gate_needs)
@@ -3484,19 +3508,24 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_env = verify_gate_steps[0].get("env", {}) if verify_gate_steps else {}
         self.assertNotIn("RUN_LIB_LINT_DEBUG", verify_gate_env)
         self.assertEqual(
+            verify_gate_env.get("RUN_APP_ROBORAZZI"),
+            "${{ needs.detect-changes.outputs.app == 'true' }}",
+        )
+        self.assertEqual(
             verify_gate_env.get("RUN_APP_LINT_DEBUG"),
             "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in verify_gate_steps)
         self.assertIn('check_job "app-checks"', verify_gate_runs)
         self.assertIn('check_job "app-unit-tests"', verify_gate_runs)
+        self.assertIn('check_job "app-roborazzi"', verify_gate_runs)
         self.assertNotIn('check_job "lib-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-release"', verify_gate_runs)
         self.assertIn('check_job "app-macrobenchmark"', verify_gate_runs)
         self.assertIn('check_job "ci-helper-tests"', verify_gate_runs)
 
-        self.assertEqual(len(junit_steps), 6, f"Expected 6 JUnit report steps in reusable-verify.yml, got {junit_steps}")
+        self.assertEqual(len(junit_steps), 7, f"Expected 7 JUnit report steps in reusable-verify.yml, got {junit_steps}")
         self.assertEqual(
             junit_steps,
             [
@@ -3514,6 +3543,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     "app-unit-tests",
                     "Publish app JUnit test report",
                     "${{ !cancelled() && steps.app-unit-tests.outcome != 'skipped' }}",
+                ),
+                (
+                    "app-roborazzi",
+                    "Publish Roborazzi JUnit test report",
+                    "${{ !cancelled() && steps.app-roborazzi.outcome != 'skipped' }}",
                 ),
                 (
                     "app-instrumentation",
