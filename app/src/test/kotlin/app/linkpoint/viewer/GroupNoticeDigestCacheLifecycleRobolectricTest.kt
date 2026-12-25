@@ -31,9 +31,9 @@ import java.util.UUID
 class GroupNoticeDigestCacheLifecycleRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
-        // INSTRUMENTATION_TEST runs the Android main looper independently of this
-        // test thread; the bounded suspend join needs no detached IO worker.
-        runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
+        // awaitGridCacheIdle() only joins host-scope jobs and takes the grid-cache
+        // mutex, so awaiting it directly is a suspending gate; no real IO dispatcher.
+        val _ = runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
     }
 
     private fun awaitCacheOperationIdleBlocking(host: ViewerHost) {

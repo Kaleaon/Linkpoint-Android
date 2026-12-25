@@ -35,7 +35,8 @@ internal data class ArtDecoRadarColors(
 /**
  * Pure, JVM-testable resolver for Art Deco people radar strokes built on
  * [resolveArtDecoMetallicStyle] and [ColorContrast.ensureMinContrast]. Every returned stroke is
- * opaque and meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against [radarSurfaceColor].
+ * opaque and meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against [radarSurfaceColor], rising
+ * to the 4.5:1 high-contrast chrome floor when [highContrast] is enabled.
  */
 internal fun resolveArtDecoRadarColors(
     metallic: MetallicEffect?,
@@ -53,6 +54,7 @@ internal fun resolveArtDecoRadarColors(
         reducedMotion = reducedMotion,
         highContrast = highContrast,
     )
+    val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
     val opaqueSurface = radarSurfaceColor.copy(alpha = 1f)
     val accentPrimary = metallicStyle.solidColor
     val accentHighlight = if (metallicStyle.useGradient && metallicStyle.gradientStops.size >= 3) {
@@ -67,7 +69,7 @@ internal fun resolveArtDecoRadarColors(
         return ColorContrast.ensureMinContrast(
             fg = ColorContrast.compositeOver(tint.copy(alpha = effectiveAlpha), opaqueSurface),
             bg = opaqueSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
 

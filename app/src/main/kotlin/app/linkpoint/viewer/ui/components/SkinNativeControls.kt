@@ -2546,6 +2546,7 @@ fun SkinSlider(
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val stateTokens = rememberThemedControlStateTokens()
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -2566,6 +2567,7 @@ fun SkinSlider(
             enabled = enabled,
             interactionSource = interactionSource,
             modifier = modifier
+                .defaultMinSize(minHeight = 48.dp)
                 .padding(horizontal = SKIN_SLIDER_HORIZONTAL_INSET)
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand),
