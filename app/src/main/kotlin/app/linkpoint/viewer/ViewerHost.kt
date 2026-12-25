@@ -4777,8 +4777,10 @@ class ViewerHost(
         autoReconnectActive = isAutoReconnectActive(),
     )
 
-    internal fun isAnySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() ||
-        worldSession.value != null ||
+    internal fun isPrimarySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() ||
+        worldSession.value != null
+
+    internal fun isAnySessionActiveOrReconnecting(): Boolean = isPrimarySessionActiveOrReconnecting() ||
         companionSessionManager.hasActiveCompanionSessions()
 
     private fun resolveActiveGrid(): Grid {
@@ -4821,7 +4823,7 @@ class ViewerHost(
         val _ = syncActiveGridStateInMemory(
             clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
         )
-        if (isAnySessionActiveOrReconnecting()) return
+        if (isPrimarySessionActiveOrReconnecting()) return
         trackGridCacheJob(
             scope.launch(Dispatchers.IO) {
                 switchActiveGridCacheToResolvedLocked(
@@ -4859,7 +4861,7 @@ class ViewerHost(
     internal fun syncActiveGridStateInMemory(
         clearUntilRelogGroupSnoozes: Boolean = false,
     ): Grid {
-        val sessionActive = isAnySessionActiveOrReconnecting()
+        val sessionActive = isPrimarySessionActiveOrReconnecting()
         val effectiveGrid = resolveActiveGrid()
         _activeGrid.value = effectiveGrid
         if (sessionActive) {
@@ -4894,7 +4896,7 @@ class ViewerHost(
     internal suspend fun switchActiveGridCacheForResolvedGridLocked(
         clearUntilRelogGroupSnoozes: Boolean = false,
     ): Boolean {
-        if (isAnySessionActiveOrReconnecting()) return false
+        if (isPrimarySessionActiveOrReconnecting()) return false
         val effectiveGrid = resolveActiveGrid()
         _activeGrid.value = effectiveGrid
         val previousCacheKey = caches.activeGridKey()
@@ -16179,7 +16181,7 @@ class ViewerHost(
                 scope.launch(Dispatchers.IO) {
                     gridCacheMutex.withLock {
                         if ((isSelectedOrActive || oldCacheKey == caches.activeGridKey()) &&
-                            !isAnySessionActiveOrReconnecting()
+                            !isPrimarySessionActiveOrReconnecting()
                         ) {
                             val _ = switchActiveGridCacheForResolvedGridLocked()
                         }
