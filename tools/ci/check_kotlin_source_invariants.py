@@ -336,8 +336,6 @@ _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\
 CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset(
     {
         "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt",
     }
 )
