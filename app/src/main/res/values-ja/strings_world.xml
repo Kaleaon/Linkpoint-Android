@@ -1366,6 +1366,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">この区画ではオブジェクトを作成できません。</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">スタジオプランをRezする前にリージョンへ再接続してください。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">このスタジオプランにはRezするプリムが含まれていません。</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">リンクセットの範囲（%1$.1f m）が許容上限（%2$.0f m）を超えています。</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">リンクセットのプリム数（%1$d）が許容上限（%2$d）を超えています。</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Rezする前にリージョン内の現在位置を取得しています。</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">シミュレーターから現在の区画情報を待機しています。</string>
@@ -2227,6 +2228,8 @@
         <item quantity="other">%1$d件一致。最有力: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">一致するコマンドなし</string>
+    <string name="world_command_palette_routine_busy">別のルーティンがすでに実行中です。停止するか、完了するまでお待ちください。</string>
+    <string name="world_command_palette_routine_busy_named">%1$s はすでに実行中です。停止するか、完了するまでお待ちください。</string>
     <string name="world_command_palette_routine_started">ルーティンを開始: %1$s</string>
     <string name="world_command_palette_run">実行</string>
     <string name="world_command_palette_run_cd">%1$sを実行</string>
@@ -2237,6 +2240,8 @@
     <string name="world_command_palette_section_recent">最近使用</string>
     <string name="world_command_palette_shortcut_triggered">開きました: %1$s</string>
     <string name="world_command_palette_title">コマンドパレット</string>
+    <string name="world_command_palette_tool_failed">%1$s の実行に失敗しました。</string>
+    <string name="world_command_palette_tool_failed_detail">%1$s の実行に失敗しました: %2$s</string>
     <string name="world_command_palette_undo">元に戻す</string>
     <string name="world_command_palette_undone">以前の環境と設定を復元しました。</string>
     <string name="world_command_palette_voice_cd">音声コマンド</string>

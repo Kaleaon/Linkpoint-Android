@@ -1426,6 +1426,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">This parcel does not allow you to create objects here.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnect to a region before rezzing a studio plan.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">This studio plan contains no prims to rez.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">Linkset span (%1$.1f m) exceeds the maximum allowed (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Linkset prim count (%1$d) exceeds the maximum allowed (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
@@ -2326,6 +2327,8 @@
         <item quantity="other">%1$d matches. Top match: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">No matching commands</string>
+    <string name="world_command_palette_routine_busy">Another routine is already running. Stop it or wait for it to finish.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s is already running. Stop it or wait for it to finish.</string>
     <string name="world_command_palette_routine_started">Started routine: %1$s</string>
     <string name="world_command_palette_run">Run</string>
     <string name="world_command_palette_run_cd">Run %1$s</string>
@@ -2336,6 +2339,8 @@
     <string name="world_command_palette_section_recent">Recent</string>
     <string name="world_command_palette_shortcut_triggered">Opened: %1$s</string>
     <string name="world_command_palette_title">Command Palette</string>
+    <string name="world_command_palette_tool_failed">Failed to run %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Failed to run %1$s: %2$s</string>
     <string name="world_command_palette_undo">Undo</string>
     <string name="world_command_palette_undone">Restored previous environment and settings.</string>
     <string name="world_command_palette_voice_cd">Voice command</string>
