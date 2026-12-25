@@ -73,8 +73,8 @@ class WorldObjectSheetLogicTest {
         val actionSheetSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
         val standBlockedCountInSheet = Regex("""R\.string\.world_action_stand_blocked_rlva""").findAll(actionSheetSrc).count()
         assertEquals(
-            "Both WorldActionSheet and ObjectDetailsDialog must show localized 'Stand blocked by RLVa' when standUp() returns false",
-            2,
+            "Both WorldActionSheet and ObjectDetailsDialog must show localized 'Stand blocked by RLVa' when standUp() or seated sitOn() is blocked",
+            5,
             standBlockedCountInSheet,
         )
         assertTrue(
