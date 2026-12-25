@@ -189,6 +189,7 @@ object PrefsKeyRegistry {
         "cached_favorites_",
         Prefs.KEY_OUTFIT_METADATA_PREFIX,
         Prefs.KEY_NOTIFY_REVISION_PREFIX,
+        Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX,
         Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX,
         Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX,
         Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX,
@@ -540,6 +541,7 @@ object PrefsKeyRegistry {
     val PREFIX_KEYS: List<PrefixPrefKeySpec> = listOf(
         PrefixPrefKeySpec("avatar_overrides_v2_", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_MULTI_HUD_STATE_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_HUD_TAP_MACROS_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_MEDIA_FILTER_V1_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
         PrefixPrefKeySpec("recent_teleports_", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_FAVORITES_ORDER_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
@@ -557,6 +559,7 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec(Prefs.KEY_CONTACT_SETS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_VIP_FRIENDS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_RECENT_PEOPLE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_ROLEPLAY_PERSONAS_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("avatar_hover_z_", SettingsCategory.SOCIAL_AO, PrefValueType.FLOAT),
         PrefixPrefKeySpec(Prefs.KEY_NOTIFY_TONE_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
     )

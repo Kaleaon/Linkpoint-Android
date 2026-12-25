@@ -339,7 +339,6 @@ import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RentLeaseStore
 import app.linkpoint.viewer.data.RoleplayPersona
-import app.linkpoint.viewer.data.RoleplayPersonaStoreState
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
@@ -3077,14 +3076,7 @@ class ViewerHost(
         },
         navigateToWorld = { requestAppNavigation(tab = "WORLD") },
     )
-    val roleplayPersonas = MutableStateFlow<List<RoleplayPersona>>(emptyList())
-    val activeRoleplayPersonaId = MutableStateFlow<String?>(null)
-    val roleplayOocMode = MutableStateFlow(false)
-    val roleplayOocStyle = MutableStateFlow(OocBracketStyle.DOUBLE_PAREN)
-    val localChatRange = MutableStateFlow(LocalChatRange.SAY)
-    val roleplaySwitchStatus = MutableStateFlow<String?>(null)
-
-    internal val roleplayPersonaSwitchCoordinator = RoleplayPersonaSwitchCoordinator(
+    internal val roleplayController = RoleplaySessionController(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
         wearOutfitFolder = { folderId, replace ->
@@ -3104,10 +3096,6 @@ class ViewerHost(
         sendTitlerCommand = { channel, command ->
             session.sendChat(text = command, chatType = 1, channel = channel)
         },
-        applyChatDefaults = { range, oocStyle ->
-            localChatRange.value = range
-            setRoleplayOocStyle(oocStyle)
-        },
         formatOutfitOutcome = { result ->
             val localizedContext = LocalizedContextProvider.wrap(app)
             InventoryActionLogic.formatOutfitActionOutcome(
@@ -3116,9 +3104,9 @@ class ViewerHost(
                 fallbackErrorMessage = localizedContext.getString(R.string.outfits_action_failed),
             ) { ok -> ok.toUserMessage() }
         },
-        onSwitchOutcome = { outcome ->
+        formatSwitchOutcomeSummary = { outcome ->
             val localizedContext = LocalizedContextProvider.wrap(app)
-            val summary = if (outcome.hasPartialFailures) {
+            if (outcome.hasPartialFailures) {
                 localizedContext.getString(
                     R.string.roleplay_persona_switch_partial,
                     outcome.persona.displayName,
@@ -3130,14 +3118,34 @@ class ViewerHost(
                     outcome.persona.displayName,
                 )
             }
-            roleplaySwitchStatus.value = summary
+        },
+        onSwitchOutcomePublished = { outcome, summary ->
             if (outcome.hasPartialFailures) {
                 session.postErrorNotice(message = summary, expectedUserError = true)
             } else {
                 session.appendSystemMessage(summary)
             }
         },
+        loadPersonas = { avatarId, gridScope ->
+            prefs.loadRoleplayPersonas(avatarId, gridScope)
+        },
+        savePersonas = { avatarId, state, gridScope ->
+            prefs.saveRoleplayPersonas(
+                avatarId = avatarId,
+                state = state,
+                gridScope = gridScope,
+            )
+        },
+        resolveAvatarId = ::resolveRoleplayAvatarId,
+        resolveGridScope = { activeGridCacheKey.value },
+        syncChatOutboundOptions = ::syncChatOutboundOptionsToSession,
     )
+    val roleplayPersonas: StateFlow<List<RoleplayPersona>> = roleplayController.roleplayPersonas
+    val activeRoleplayPersonaId: StateFlow<String?> = roleplayController.activeRoleplayPersonaId
+    val roleplayOocMode: StateFlow<Boolean> = roleplayController.roleplayOocMode
+    val roleplayOocStyle: StateFlow<OocBracketStyle> = roleplayController.roleplayOocStyle
+    val localChatRange: StateFlow<LocalChatRange> = roleplayController.localChatRange
+    val roleplaySwitchStatus: StateFlow<String?> = roleplayController.roleplaySwitchStatus
     private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
     private val aoLock = Any()
     private val aoController = ClientAoController()
@@ -6617,7 +6625,7 @@ class ViewerHost(
                         preTeleportReadinessCoordinator.cancel()
                         shortcutOutfitEquipCoordinator.cancelPending()
                         eventReadyKitCoordinator.cancelActive()
-                        roleplayPersonaSwitchCoordinator.cancelPending()
+                        roleplayController.resetSessionState()
                         chatHydrationJob?.cancel()
                         chatHydrationJob = null
                         groupChatHydratedForSession.set(false)
@@ -9511,6 +9519,7 @@ class ViewerHost(
         landWatchdog.reset()
         parcelAudio.clearAccountScope()
         hopItineraryController.reset()
+        roleplayController.resetSessionState()
     }
 
     private suspend fun switchActiveGridCacheLocked(
@@ -13664,70 +13673,33 @@ class ViewerHost(
     }
 
     fun setRoleplayOocMode(enabled: Boolean) {
-        if (roleplayOocMode.value == enabled) return
-        roleplayOocMode.value = enabled
-        syncChatOutboundOptionsToSession()
+        roleplayController.setOocMode(enabled)
     }
 
     fun setRoleplayOocStyle(style: OocBracketStyle) {
-        if (roleplayOocStyle.value == style) return
-        roleplayOocStyle.value = style
-        syncChatOutboundOptionsToSession()
+        roleplayController.setOocStyle(style)
     }
 
     fun setLocalChatRange(range: LocalChatRange) {
-        localChatRange.value = range
+        roleplayController.setLocalChatRange(range)
     }
 
     private fun resolveRoleplayAvatarId(): UUID? = session.selfId?.takeUnless { it == Messages.NULL_UUID }
 
     fun loadRoleplayPersonasForAvatar(avatarId: UUID) {
-        val loaded = prefs.loadRoleplayPersonas(avatarId, activeGridCacheKey.value)
-        roleplayPersonas.value = loaded.personas
-        activeRoleplayPersonaId.value = loaded.activePersonaId
-        val active = loaded.personas.firstOrNull { it.id == loaded.activePersonaId }
-        if (active != null) {
-            localChatRange.value = active.defaultChatRange.toLocalChatRange()
-            setRoleplayOocStyle(active.oocBracketStyle)
-        }
-    }
-
-    private fun persistRoleplayPersonas(
-        personas: List<RoleplayPersona>,
-        activeId: String?,
-    ) {
-        roleplayPersonas.value = personas
-        activeRoleplayPersonaId.value = activeId
-        val avatarId = resolveRoleplayAvatarId() ?: return
-        prefs.saveRoleplayPersonas(
-            avatarId = avatarId,
-            state = RoleplayPersonaStoreState(
-                activePersonaId = activeId,
-                personas = personas,
-            ),
-            gridScope = activeGridCacheKey.value,
-        )
+        roleplayController.loadPersonasForAvatar(avatarId)
     }
 
     fun saveRoleplayPersona(persona: RoleplayPersona) {
-        val existing = roleplayPersonas.value
-        val updated = if (existing.any { it.id == persona.id }) {
-            existing.map { if (it.id == persona.id) persona else it }
-        } else {
-            existing + persona
-        }
-        persistRoleplayPersonas(updated, activeRoleplayPersonaId.value)
+        roleplayController.savePersona(persona)
     }
 
     fun deleteRoleplayPersona(personaId: String) {
-        val remaining = roleplayPersonas.value.filterNot { it.id == personaId }
-        val nextActive = if (activeRoleplayPersonaId.value == personaId) null else activeRoleplayPersonaId.value
-        persistRoleplayPersonas(remaining, nextActive)
+        roleplayController.deletePersona(personaId)
     }
 
     fun activateRoleplayPersona(persona: RoleplayPersona) {
-        persistRoleplayPersonas(roleplayPersonas.value, persona.id)
-        val _ = roleplayPersonaSwitchCoordinator.launchSwitch(persona)
+        val _ = roleplayController.activatePersona(persona)
     }
 
     internal fun syncChatOutboundOptionsToSession() {
@@ -18868,6 +18840,7 @@ class ViewerHost(
                 rules = MediaFilterRules.EMPTY,
                 clearSession = false,
             )
+            roleplayController.resetSessionState()
         }
     }
 
