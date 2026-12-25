@@ -289,17 +289,32 @@ object StaticInstancingPolicy {
     }
 
     /**
-     * Returns true when every resolved face shader path is eligible for static hardware
-     * instancing (opaque, alpha-masked, or hidden). Any alpha-blended face disqualifies the
-     * object so it stays on the per-object renderable path for accurate back-to-front sorting.
+     * Returns true when at least one resolved face shader path is non-blended (opaque, alpha-masked,
+     * or hidden). Empty arrays and all-alpha-blend arrays return false so pure-transparent objects
+     * stay on the per-object renderable path for accurate back-to-front sorting and Issue #51
+     * camera-interior hiding, while mixed-blend objects use the companion `blendEntity` batch path.
      */
     fun areShaderPathsEligibleForStaticInstancing(shaderPaths: Array<String>): Boolean {
         if (shaderPaths.isEmpty()) return false
         for (path in shaderPaths) {
-            if (WorldRenderOptimization.isBlendShaderPath(path)) return false
+            if (!WorldRenderOptimization.isBlendShaderPath(path)) return true
         }
-        return true
+        return false
     }
+
+    /**
+     * Returns true when [shaderPath] corresponds to a Filament prim material declaring
+     * `instanced : true` and `float4 uInstanceColors[64]` so differently tinted static copies
+     * can share one canonical untinted material template and upload per-instance RGBA tints.
+     */
+    fun supportsPerInstanceTint(shaderPath: String): Boolean = shaderPath == "prim_lit" ||
+        shaderPath == "prim_lit_mask" ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS ||
+        shaderPath == "prim" ||
+        shaderPath == "prim_mask" ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_BLEND ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_2PASS
 
     fun <T> partitionBatches(
         candidates: List<Pair<StaticInstanceBatchKey, T>>,

@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.MeshFace
@@ -749,5 +750,153 @@ class WorldPickerTest {
         )
         assertNotNull("Scale-aware fallback OBB must cover large rigged Animesh before pose arrives", hitScaleFallback)
         assertEquals(702L, hitScaleFallback!!.obj.localId)
+    }
+
+    @Test
+    fun ignoreClickActionIgnoreSkipsDirectAndInheritedIgnorePrimsWhileBlockingOnDisabled() {
+        val frontIgnore = SimObject(
+            localId = 801L,
+            fullId = UUID(0x8000L, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 5f, 10f),
+            scale = Vec3(2f, 0.5f, 2f),
+            params = PrimParams(),
+            clickAction = ClickAction.IGNORE,
+        )
+        val rearVendor = SimObject(
+            localId = 802L,
+            fullId = UUID(0x8000L, 2L),
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 8f, 10f),
+            scale = Vec3(2f, 0.5f, 2f),
+            params = PrimParams(),
+            clickAction = ClickAction.TOUCH,
+        )
+        val ray = Ray3(origin = Vec3(0f, 0f, 10f), dir = Vec3(0f, 1f, 0f))
+
+        // Default behavior (ignoreClickActionIgnore = false) selects front IGNORE prim.
+        val defaultHit = WorldPicker.pick(ray, sceneOf(frontIgnore, rearVendor))
+        assertNotNull(defaultHit)
+        assertEquals(801L, defaultHit!!.obj.localId)
+
+        // Opt-in pass-through skips direct IGNORE prim and hits rear vendor.
+        val passThroughHit = WorldPicker.pick(ray, sceneOf(frontIgnore, rearVendor), ignoreClickActionIgnore = true)
+        assertNotNull(passThroughHit)
+        assertEquals(802L, passThroughHit!!.obj.localId)
+
+        // Child prim with TOUCH inheriting IGNORE from non-avatar linkset root is also skipped.
+        val ignoreRoot = SimObject(
+            localId = 803L,
+            fullId = UUID(0x8000L, 3L),
+            pcode = PCode.PRIM,
+            position = Vec3(10f, 5f, 10f),
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+            clickAction = ClickAction.IGNORE,
+        )
+        val inheritedIgnoreChild = SimObject(
+            localId = 804L,
+            fullId = UUID(0x8000L, 4L),
+            parentId = 803L,
+            pcode = PCode.PRIM,
+            position = Vec3(-10f, 0f, 0f),
+            scale = Vec3(2f, 0.5f, 2f),
+            params = PrimParams(),
+            clickAction = ClickAction.TOUCH,
+        )
+        val inheritedHit = WorldPicker.pick(
+            ray,
+            sceneOf(ignoreRoot, inheritedIgnoreChild, rearVendor),
+            ignoreClickActionIgnore = true,
+        )
+        assertNotNull(inheritedHit)
+        assertEquals(802L, inheritedHit!!.obj.localId)
+
+        // Front DISABLED prim must NOT pass through even when ignoreClickActionIgnore = true.
+        val frontDisabled = frontIgnore.copy(
+            localId = 805L,
+            fullId = UUID(0x8000L, 5L),
+            clickAction = ClickAction.DISABLED,
+        )
+        val disabledHit = WorldPicker.pick(
+            ray,
+            sceneOf(frontDisabled, rearVendor),
+            ignoreClickActionIgnore = true,
+        )
+        assertNotNull(disabledHit)
+        assertEquals(805L, disabledHit!!.obj.localId)
+    }
+
+    @Test
+    fun ignoreClickActionIgnoreNeverExcludesAvatarsAndSkipsBeforeTriangleCandidateCap() {
+        val seatWithIgnore = SimObject(
+            localId = 810L,
+            fullId = UUID(0x8100L, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 6f, 10f),
+            scale = Vec3(1f, 1f, 0.5f),
+            params = PrimParams(),
+            clickAction = ClickAction.IGNORE,
+        )
+        val avatar = SimObject(
+            localId = 811L,
+            fullId = UUID(0x8100L, 2L),
+            parentId = 810L,
+            pcode = PCode.AVATAR,
+            position = Vec3(0f, 0f, 1f),
+            scale = Vec3(0.6f, 0.6f, 2.0f),
+            clickAction = ClickAction.IGNORE,
+        )
+        val ignoredAttachment = SimObject(
+            localId = 812L,
+            fullId = UUID(0x8100L, 3L),
+            parentId = 811L,
+            attachmentPoint = 1,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, -0.8f, 0f),
+            scale = Vec3(1.2f, 0.4f, 1.2f),
+            params = PrimParams(),
+            clickAction = ClickAction.IGNORE,
+        )
+        val avatarRay = Ray3(origin = Vec3(0f, 0f, 11f), dir = Vec3(0f, 1f, 0f))
+        val avatarHit = WorldPicker.pick(
+            ray = avatarRay,
+            scene = sceneOf(seatWithIgnore, avatar, ignoredAttachment),
+            ignoreClickActionIgnore = true,
+        )
+        assertNotNull("Avatar behind an IGNORE attachment must remain pickable", avatarHit)
+        assertTrue(avatarHit!!.isAvatar)
+        assertEquals(811L, avatarHit.obj.localId)
+
+        // Stack more than MAX_TRIANGLE_CANDIDATES (48) IGNORE overlays in front of a rear target.
+        // Because IGNORE prims are rejected before OBB/triangle testing, they must not exhaust the cap.
+        val overlays = (0 until 60).map { idx ->
+            SimObject(
+                localId = 900L + idx,
+                fullId = UUID(0x8200L, idx.toLong()),
+                pcode = PCode.PRIM,
+                position = Vec3(0f, 2f + idx * 0.1f, 10f),
+                scale = Vec3(2f, 0.05f, 2f),
+                params = PrimParams(),
+                clickAction = ClickAction.IGNORE,
+            )
+        }
+        val rearTarget = SimObject(
+            localId = 999L,
+            fullId = UUID(0x8200L, 999L),
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 20f, 10f),
+            scale = Vec3(2f, 0.5f, 2f),
+            params = PrimParams(),
+            clickAction = ClickAction.TOUCH,
+        )
+        val store = SceneStore().also { s ->
+            overlays.forEach { s.putForTest(it) }
+            s.putForTest(rearTarget)
+        }
+        val ray = Ray3(origin = Vec3(0f, 0f, 10f), dir = Vec3(0f, 1f, 0f))
+        val hitThroughManyOverlays = WorldPicker.pick(ray, store, ignoreClickActionIgnore = true)
+        assertNotNull("Target behind >48 IGNORE overlays must still be hit", hitThroughManyOverlays)
+        assertEquals(999L, hitThroughManyOverlays!!.obj.localId)
     }
 }

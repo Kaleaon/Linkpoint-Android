@@ -57,7 +57,7 @@ class WorldSurfaceViewStylusHoverTest {
     @Test
     fun stylusAndEraserHoverForwardWhenTalkBackIsDisabledAndClearOnExit() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        val am = ctx.getSystemService(AccessibilityManager::class.java)!!
         shadowOf(am).setEnabled(false)
         shadowOf(am).setTouchExplorationEnabled(false)
 
@@ -109,7 +109,7 @@ class WorldSurfaceViewStylusHoverTest {
     @Test
     fun talkBackTouchExplorationPreservesExploreByTouchHelperOverStylusHover() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        val am = ctx.getSystemService(AccessibilityManager::class.java)!!
         shadowOf(am).setEnabled(true)
         shadowOf(am).setTouchExplorationEnabled(true)
 
