@@ -173,6 +173,10 @@ class ViewportGizmoController(
     private var activePoserDrag: ActivePoserDrag? = null
     private var activeMeasurePinDrag: ActiveMeasurePinDrag? = null
 
+    /** True from the configured tool, even before the first camera projection. */
+    val isMeasureMode: Boolean
+        get() = synchronized(lock) { config.kind == ViewportGizmoKind.BUILD_STUDIO && config.mode == GizmoMode.MEASURE }
+
     fun configure(next: ViewportGizmoConfig) {
         synchronized(lock) {
             val kindChanged = config.kind != next.kind
@@ -552,7 +556,7 @@ class ViewportGizmoController(
         measurePinUpdateToSend?.let { (pin, pt) -> callbacks.onMeasurePinDrag(pin, pt, false) }
         poserUpdateToSend?.let { (bone, rot) -> callbacks.onPoserBoneDrag(bone, rot, false) }
         buildUpdatesToSend?.let { updates ->
-            callbacks.onBuildTransformApply(updates, false, beforePositions)
+            if (!isMeasureMode) callbacks.onBuildTransformApply(updates, false, beforePositions)
         }
     }
 
@@ -594,7 +598,7 @@ class ViewportGizmoController(
         }
 
         finalBuildUpdates?.let { updates ->
-            callbacks.onBuildTransformApply(updates, true, beforePositions)
+            if (!isMeasureMode) callbacks.onBuildTransformApply(updates, true, beforePositions)
         }
         finalPoserUpdate?.let { (bone, rot) ->
             callbacks.onPoserBoneDrag(bone, rot, true)

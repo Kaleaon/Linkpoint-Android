@@ -146,7 +146,8 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     DisposableEffect(renderer, host) {
         renderer.setGizmoCallbacks(
             ViewportGizmoCallbacks(
-                onBuildTransformApply = { updates, isFinal, beforePositions ->
+                onBuildTransformApply = transform@{ updates, isFinal, beforePositions ->
+                    if (activeTool != ActiveWorldTool.BUILD_STUDIO || gizmoMode == GizmoMode.MEASURE) return@transform
                     if (host.session.state.value == ConnectionState.CONNECTED && updates.isNotEmpty()) {
                         if (updates.size == 1) {
                             val u = updates.first()
