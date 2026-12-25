@@ -2436,13 +2436,15 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
                     isStarted = started,
                     isInPictureInPictureMode = inPip,
                 )
-            host.worldInput.worldActive = shouldRenderVisible && !inPip
+            val canAcceptWorldInput = shouldRenderVisible && resumed && !inPip
+            host.worldInput.worldActive = canAcceptWorldInput
             if (shouldRenderVisible) {
-                if (inPip) {
-                    host.worldInput.clearHeld()
-                    host.session.haltMovement()
-                } else {
+                if (canAcceptWorldInput) {
                     host.worldInput.viewportFocused = viewportHoldsFocus
+                } else {
+                    haltWorldInputs()
+                    diagnosticPickMode = false
+                    renderer.diagnosticPickMode = false
                 }
                 renderer.start()
             } else {
