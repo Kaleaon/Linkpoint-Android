@@ -1699,6 +1699,17 @@
     <string name="settings_lovense_enable_title">Activar la API estándar Lovense</string>
     <string name="settings_lovense_endpoint_host_invalid">El host debe ser 127.0.0.1, localhost o una IP LAN privada / host .lovense.club.</string>
     <string name="settings_lovense_endpoint_saved">Punto de conexión guardado: %1$s</string>
+    <string name="settings_lovense_error_api_code">Error de la API de Lovense (%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">Error de la API de Lovense (%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">El comando de Lovense falló.</string>
+    <string name="settings_lovense_error_command_failed_detail">El comando de Lovense falló: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">No se puede conectar con la app complementaria de Lovense.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">No se puede conectar con la app complementaria de Lovense: %1$s</string>
+    <string name="settings_lovense_error_disabled">La integración con Lovense está desactivada.</string>
+    <string name="settings_lovense_error_http_status">La app complementaria de Lovense devolvió HTTP %1$d.</string>
+    <string name="settings_lovense_error_status">Fallo: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">El pulso de prueba falló.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">El pulso de prueba falló: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="one">Se encontró %1$d juguete: %2$s</item>
         <item quantity="many">Se encontraron %1$d juguetes: %2$s</item>
@@ -1776,6 +1787,13 @@
     <string name="settings_maturity_desc_adult">Regiones y resultados de búsqueda General, Moderado y Adulto.</string>
     <string name="settings_maturity_desc_general">Solo regiones, parcelas y resultados de búsqueda con clasificación General.</string>
     <string name="settings_maturity_desc_moderate">Regiones, eventos y resultados de búsqueda General y Moderado.</string>
+    <string name="settings_maturity_error_disconnected">Conéctate a un grid antes de cambiar la madurez de la cuenta.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">La clasificación solicitada (%1$s) supera la elegibilidad de la cuenta (%2$s).</string>
+    <string name="settings_maturity_error_http_rejected">Actualización de madurez rechazada (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">Este grid no informa un límite de madurez de la cuenta.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">Este grid no anuncia actualizaciones de preferencias de madurez.</string>
+    <string name="settings_maturity_error_update_failed">No se pudo actualizar la madurez de la cuenta.</string>
+    <string name="settings_maturity_error_update_failed_detail">No se pudo actualizar la madurez de la cuenta: %1$s</string>
     <string name="settings_maturity_ineligible">No disponible para esta cuenta (elegible hasta %1$s).</string>
     <string name="settings_maturity_notice_disconnected">Conéctate a un grid para ver o actualizar la clasificación de madurez sincronizada con el servidor.</string>
     <string name="settings_maturity_notice_unsupported">Este grid no anunció controles de preferencia de madurez. No es posible cambiar la clasificación aquí.</string>
@@ -2875,4 +2893,8 @@
     <string name="theme_studio_unsaved_message">Guarda los cambios de tu tema personalizado antes de cerrar o descártalos para restaurar el último tema guardado.</string>
     <string name="theme_studio_unsaved_save">Guardar</string>
     <string name="theme_studio_unsaved_title">Cambios de tema sin guardar</string>
+    <string name="theme_studio_void_override_badge">Anulado: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s aplica superficies OLED Void. Tus colores de superficie guardados se conservan para otros diseños.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s aplica superficies OLED Void y anulaciones de texto para paletas claras. Tus colores guardados se conservan para otros diseños.</string>
+    <string name="theme_studio_void_override_layout_fallback">Este diseño</string>
 </resources>

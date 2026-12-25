@@ -47,7 +47,7 @@ internal fun LoginFailedErrorCard(
         shape = LocalLinkpointLook.current.cardShape,
         containerColor = errorColors.container,
         contentColor = errorColors.content,
-        borderColor = cs.error.copy(alpha = 0.4f),
+        borderColor = cs.error,
         modifier = Modifier
             .fillMaxWidth()
             .linkpointAssertiveAlert()

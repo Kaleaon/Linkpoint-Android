@@ -233,7 +233,7 @@ class HingeSafeModalFrameComposeRobolectricTest {
                         playTransitionSound = false,
                         modifier = Modifier.testTag("test_stateful_dialog"),
                     ) {
-                        var count by rememberSaveable { mutableStateOf(0) }
+                        var count by rememberSaveable { mutableIntStateOf(0) }
                         ThemedButton(
                             onClick = { count++ },
                             modifier = Modifier.testTag("increment_dialog_state"),
@@ -441,7 +441,7 @@ class HingeSafeModalFrameComposeRobolectricTest {
             hingeBoundsPx = bookHinge,
             isSeparating = true,
         )
-        var mode by mutableStateOf(0)
+        var mode by mutableIntStateOf(0)
         lateinit var density: Density
 
         composeRule.setContent {
