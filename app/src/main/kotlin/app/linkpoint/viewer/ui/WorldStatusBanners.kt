@@ -128,6 +128,7 @@ internal fun WorldFrozenBanner(
             val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
             ThemedClickableSurface(
                 onClick = onResume,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.buttonShape,
                 color = resumeColors.container,
                 contentColor = resumeColors.content,

@@ -82,20 +82,11 @@ _IMPORT_DECL_RE = re.compile(
     re.MULTILINE,
 )
 
-# Top-level type declarations (line starts at column 0 after masking comments).
-_TOP_LEVEL_DATA_CLASS_RE = re.compile(
-    r"^(?:public\s+)?data\s+class\s+([A-Z][A-Za-z0-9_]*)\s*(?:<[^>]+>)?\s*\(",
-    re.MULTILINE,
-)
-_TOP_LEVEL_SEALED_TYPE_RE = re.compile(
-    r"^(?:public\s+)?sealed\s+(class|interface)\s+([A-Z][A-Za-z0-9_]*)\b",
-    re.MULTILINE,
-)
-_TOP_LEVEL_ANY_TYPE_RE = re.compile(
-    r"^(?:(?:public|internal|private)\s+)?"
-    r"(?:(?:open|abstract|final|sealed|data|enum|value|annotation|fun|expect|actual)\s+)*"
-    r"(?:class|interface|object|typealias)\s+([A-Z][A-Za-z0-9_]*)\b",
-    re.MULTILINE,
+_TYPE_DECL_RE = re.compile(
+    r"(?:(?:public|internal|private|protected)\s+)*"
+    r"(?:(?:open|abstract|final|sealed|data|enum|value|annotation|inner|expect|actual)\s+)*"
+    r"(?:(?:fun)\s+(?=interface\b))?"
+    r"(class|interface|object|typealias)\s+([A-Z][A-Za-z0-9_]*)\b"
 )
 
 _COMPANION_OBJECT_RE = re.compile(r"\bcompanion\s+object\b")
@@ -130,8 +121,10 @@ _COMPOSABLE_FUN_HEADER_RE = re.compile(
     r"(?:(?![{};,]).|\n){0,400}?"
     r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?[A-Za-z_][A-Za-z0-9_]*\s*\("
 )
-_TYPE_IDENT_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\b")
-_FQN_TYPE_RE = re.compile(r"\b([a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*)\b")
+_QUALIFIED_TYPE_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*)\b")
+_FQN_TYPE_RE = re.compile(
+    r"\b([a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*)\b"
+)
 
 
 @dataclass(frozen=True)
@@ -193,32 +186,49 @@ def _skip_balanced_braces(text: str, open_idx: int) -> int:
     return -1
 
 
-def _extract_class_body_after(masked: str, start_idx: int) -> str:
-    """Extract the optional `{ ... }` class body immediately following a class header."""
+def _extract_class_body_span(masked: str, start_idx: int) -> tuple[int, int] | None:
+    """Return (open_brace_idx, end_idx_exclusive) for an optional class body after a header."""
     n = len(masked)
     pos = start_idx
     while pos < n:
         ch = masked[pos]
         if ch == "{":
             end_idx = _skip_balanced_braces(masked, pos)
-            return masked[pos + 1 : end_idx - 1] if end_idx > pos else masked[pos + 1 :]
+            return (pos, end_idx if end_idx > pos else n)
+        if ch == ";":
+            return None
         if ch == "\n":
             lookahead = pos + 1
             while lookahead < n and masked[lookahead] in " \t\r\n":
                 lookahead += 1
             if lookahead >= n:
-                return ""
+                return None
             if masked[lookahead] != "{":
                 line_end = masked.find("\n", lookahead)
                 next_line = masked[lookahead : n if line_end < 0 else line_end]
                 if re.match(
-                    r"^(?:public|internal|private|data|sealed|enum|value|open|abstract|"
-                    r"class|interface|object|fun|val|var|typealias|@)\b",
+                    r"^(?:public|internal|private|protected|override|data|sealed|enum|value|"
+                    r"open|abstract|final|inner|companion|class|interface|object|fun|val|var|"
+                    r"typealias|init|constructor|@|\})\b",
                     next_line,
                 ):
-                    return ""
+                    return None
         pos += 1
-    return ""
+    return None
+
+
+def _extract_class_body_after(masked: str, start_idx: int) -> str:
+    """Extract the optional `{ ... }` class body immediately following a class header."""
+    span = _extract_class_body_span(masked, start_idx)
+    if span is None:
+        return ""
+    open_brace, end_idx = span
+    return masked[open_brace + 1 : end_idx - 1] if end_idx > open_brace + 1 else ""
+
+
+_STRIP_NEXT_TOKEN_RE = re.compile(
+    r"\b(?:companion\s+object\b|init\s*\{|(?:get|set)\s*\([^)]*\)\s*\{|fun\b)"
+)
 
 
 def _strip_companion_objects_and_methods(body: str) -> str:
@@ -233,122 +243,52 @@ def _strip_companion_objects_and_methods(body: str) -> str:
     i = 0
     n = len(body)
     while i < n:
-        prev_is_ident = i > 0 and (body[i - 1].isalnum() or body[i - 1] == "_")
-        if not prev_is_ident:
-            comp_match = _COMPANION_OBJECT_RE.match(body, i)
-            if comp_match is not None:
-                pos = comp_match.end()
-                while pos < n and body[pos] not in "{;\n":
-                    pos += 1
-                while pos < n and body[pos] in " \t\r\n":
-                    pos += 1
-                if pos < n and body[pos] == "{":
-                    end_idx = _skip_balanced_braces(body, pos)
-                    i = end_idx if end_idx > pos else n
-                    out.append(" ")
-                    continue
+        tok = _STRIP_NEXT_TOKEN_RE.search(body, i)
+        if tok is None:
+            out.append(body[i:])
+            break
+        pos = tok.start()
+        if pos > i:
+            out.append(body[i:pos])
+        i = pos
 
-            init_match = _INIT_BLOCK_RE.match(body, i)
-            if init_match is not None:
-                brace_idx = init_match.end() - 1
-                end_idx = _skip_balanced_braces(body, brace_idx)
-                i = end_idx if end_idx > brace_idx else n
+        comp_match = _COMPANION_OBJECT_RE.match(body, i)
+        if comp_match is not None:
+            p = comp_match.end()
+            while p < n and body[p] not in "{;\n":
+                p += 1
+            while p < n and body[p] in " \t\r\n":
+                p += 1
+            if p < n and body[p] == "{":
+                end_idx = _skip_balanced_braces(body, p)
+                i = end_idx if end_idx > p else n
                 out.append(" ")
                 continue
 
-            accessor_match = _ACCESSOR_BLOCK_RE.match(body, i)
-            if accessor_match is not None:
-                brace_idx = accessor_match.end() - 1
-                end_idx = _skip_balanced_braces(body, brace_idx)
-                i = end_idx if end_idx > brace_idx else n
-                out.append(" ")
-                continue
+        init_match = _INIT_BLOCK_RE.match(body, i)
+        if init_match is not None:
+            brace_idx = init_match.end() - 1
+            end_idx = _skip_balanced_braces(body, brace_idx)
+            i = end_idx if end_idx > brace_idx else n
+            out.append(" ")
+            continue
 
-            fun_match = _FUN_KEYWORD_RE.match(body, i)
-            if fun_match is not None:
-                pos = fun_match.end()
-                # Skip optional type parameters, receiver/name, and parameter list up to ')'
-                angle = 0
-                while pos < n:
-                    ch = body[pos]
-                    if ch == "<":
-                        angle += 1
-                    elif ch == ">":
-                        angle = max(0, angle - 1)
-                    elif ch == "(" and angle == 0:
-                        close_paren = _skip_balanced_parens(body, pos)
-                        pos = close_paren if close_paren > pos else n
-                        break
-                    elif ch in "{;\n" and angle == 0:
-                        break
-                    pos += 1
-                # Skip return type / where clause and either block body `{ ... }` or
-                # expression body `= ...` up to the next member declaration.
-                scan = pos
-                while scan < n:
-                    ch = body[scan]
-                    if ch == "{":
-                        end_idx = _skip_balanced_braces(body, scan)
-                        i = end_idx if end_idx > scan else n
-                        out.append(" ")
-                        break
-                    if ch == "=":
-                        # Skip expression body until top-level newline starting a new member or `}`
-                        expr_pos = scan + 1
-                        paren = brace = bracket = 0
-                        while expr_pos < n:
-                            ech = body[expr_pos]
-                            if ech == "(":
-                                paren += 1
-                            elif ech == ")":
-                                paren = max(0, paren - 1)
-                            elif ech == "{":
-                                brace += 1
-                            elif ech == "}":
-                                if brace == 0 and paren == 0 and bracket == 0:
-                                    break
-                                brace = max(0, brace - 1)
-                            elif ech == "[":
-                                bracket += 1
-                            elif ech == "]":
-                                bracket = max(0, bracket - 1)
-                            elif ech == "\n" and paren == 0 and brace == 0 and bracket == 0:
-                                look = expr_pos + 1
-                                while look < n and body[look] in " \t\r":
-                                    look += 1
-                                if look < n:
-                                    line_end = body.find("\n", look)
-                                    next_line = body[look : n if line_end < 0 else line_end]
-                                    if _MEMBER_START_RE.match(next_line):
-                                        expr_pos = look
-                                        break
-                            expr_pos += 1
-                        i = expr_pos
-                        out.append(" ")
-                        break
-                    if ch == ";":
-                        i = scan + 1
-                        out.append(" ")
-                        break
-                    if ch == "\n":
-                        look = scan + 1
-                        while look < n and body[look] in " \t\r\n":
-                            look += 1
-                        if look < n and body[look] != "{":
-                            line_end = body.find("\n", look)
-                            next_line = body[look : n if line_end < 0 else line_end]
-                            if _MEMBER_START_RE.match(next_line):
-                                i = look
-                                out.append(" ")
-                                break
-                    scan += 1
-                else:
-                    i = n
-                    out.append(" ")
-                continue
+        accessor_match = _ACCESSOR_BLOCK_RE.match(body, i)
+        if accessor_match is not None:
+            brace_idx = accessor_match.end() - 1
+            end_idx = _skip_balanced_braces(body, brace_idx)
+            i = end_idx if end_idx > brace_idx else n
+            out.append(" ")
+            continue
 
-        out.append(body[i])
-        i += 1
+        fun_match = _FUN_KEYWORD_RE.match(body, i)
+        if fun_match is not None:
+            i = _skip_fun_declaration(body, fun_match.end())
+            out.append(" ")
+            continue
+
+        out.append(body[i : tok.end()])
+        i = tok.end()
     return "".join(out)
 
 
@@ -393,8 +333,303 @@ def is_package_level_wildcard(entry: str) -> bool:
     return not last_segment or not last_segment[0].isupper()
 
 
+_SCOPE_NEXT_TOKEN_RE = re.compile(
+    r"[{(]"
+    r"|\b(?:companion\s+object\b|init\s*\{|(?:get|set)\s*\([^)]*\)\s*\{|(?:fun|public|internal|private|protected|"
+    r"open|abstract|final|sealed|data|enum|value|annotation|inner|expect|actual|"
+    r"class|interface|object|typealias)\b)"
+)
+
+_NESTED_TYPE_NEXT_RE = re.compile(
+    r"[{}]"
+    r"|\b(?:public|internal|private|protected|open|abstract|final|sealed|data|enum|value|"
+    r"annotation|inner|expect|actual|fun|class|interface|object|typealias)\b"
+)
+
+
+def _strip_nested_type_declarations(body: str) -> str:
+    """Remove nested class/interface/object/typealias declarations from a class body."""
+    out: list[str] = []
+    i = 0
+    n = len(body)
+    brace = 0
+    while i < n:
+        tok = _NESTED_TYPE_NEXT_RE.search(body, i)
+        if tok is None:
+            out.append(body[i:])
+            break
+        pos = tok.start()
+        if pos > i:
+            out.append(body[i:pos])
+        ch = body[pos]
+        if ch == "{":
+            brace += 1
+            out.append(ch)
+            i = pos + 1
+            continue
+        if ch == "}":
+            brace = max(0, brace - 1)
+            out.append(ch)
+            i = pos + 1
+            continue
+        if brace == 0:
+            type_match = _TYPE_DECL_RE.match(body, pos)
+            if type_match is not None:
+                span = _extract_class_body_span(body, type_match.end())
+                if span is not None:
+                    i = span[1]
+                else:
+                    line_end = body.find("\n", type_match.end())
+                    i = n if line_end < 0 else line_end
+                out.append(" ")
+                continue
+        out.append(body[pos : tok.end()])
+        i = tok.end()
+    return "".join(out)
+
+
+def _skip_fun_declaration(text: str, start_idx: int) -> int:
+    """Advance past a `fun` declaration (header + block or expression body)."""
+    n = len(text)
+    pos = start_idx
+    angle = 0
+    while pos < n:
+        ch = text[pos]
+        if ch == "<":
+            angle += 1
+        elif ch == ">":
+            angle = max(0, angle - 1)
+        elif ch == "(" and angle == 0:
+            close_paren = _skip_balanced_parens(text, pos)
+            pos = close_paren if close_paren > pos else n
+            break
+        elif ch in "{;\n" and angle == 0:
+            break
+        pos += 1
+    scan = pos
+    while scan < n:
+        ch = text[scan]
+        if ch == "{":
+            end_idx = _skip_balanced_braces(text, scan)
+            return end_idx if end_idx > scan else n
+        if ch == "=":
+            expr_pos = scan + 1
+            paren = brace = bracket = 0
+            while expr_pos < n:
+                ech = text[expr_pos]
+                if ech == "(":
+                    paren += 1
+                elif ech == ")":
+                    paren = max(0, paren - 1)
+                elif ech == "{":
+                    brace += 1
+                elif ech == "}":
+                    if brace == 0 and paren == 0 and bracket == 0:
+                        return expr_pos
+                    brace = max(0, brace - 1)
+                elif ech == "[":
+                    bracket += 1
+                elif ech == "]":
+                    bracket = max(0, bracket - 1)
+                elif ech == "\n" and paren == 0 and brace == 0 and bracket == 0:
+                    look = expr_pos + 1
+                    while look < n and text[look] in " \t\r":
+                        look += 1
+                    if look < n:
+                        line_end = text.find("\n", look)
+                        next_line = text[look : n if line_end < 0 else line_end]
+                        if _MEMBER_START_RE.match(next_line):
+                            return look
+                expr_pos += 1
+            return expr_pos
+        if ch == ";":
+            return scan + 1
+        if ch == "\n":
+            look = scan + 1
+            while look < n and text[look] in " \t\r\n":
+                look += 1
+            if look < n and text[look] != "{":
+                line_end = text.find("\n", look)
+                next_line = text[look : n if line_end < 0 else line_end]
+                if _MEMBER_START_RE.match(next_line):
+                    return look
+        scan += 1
+    return n
+
+
+def _scan_scope_types(
+    scope_text: str,
+    prefix: str,
+    module_name: str,
+    rel_path: str,
+    declared: dict[str, DeclaredTypeInfo],
+    *,
+    top_level: bool,
+) -> None:
+    """Recursively scan top-level and nested type declarations in a Kotlin scope."""
+    n = len(scope_text)
+    i = 0
+    while i < n:
+        tok = _SCOPE_NEXT_TOKEN_RE.search(scope_text, i)
+        if tok is None:
+            break
+        i = tok.start()
+        ch = scope_text[i]
+
+        if ch == "{":
+            end_idx = _skip_balanced_braces(scope_text, i)
+            i = end_idx if end_idx > i else n
+            continue
+        if ch == "(":
+            end_idx = _skip_balanced_parens(scope_text, i)
+            i = end_idx if end_idx > i else n
+            continue
+
+        comp_match = _COMPANION_OBJECT_RE.match(scope_text, i)
+        if comp_match is not None:
+            span = _extract_class_body_span(scope_text, comp_match.end())
+            i = span[1] if span is not None else comp_match.end()
+            continue
+
+        init_match = _INIT_BLOCK_RE.match(scope_text, i)
+        if init_match is not None:
+            brace_idx = init_match.end() - 1
+            end_idx = _skip_balanced_braces(scope_text, brace_idx)
+            i = end_idx if end_idx > brace_idx else n
+            continue
+
+        accessor_match = _ACCESSOR_BLOCK_RE.match(scope_text, i)
+        if accessor_match is not None:
+            brace_idx = accessor_match.end() - 1
+            end_idx = _skip_balanced_braces(scope_text, brace_idx)
+            i = end_idx if end_idx > brace_idx else n
+            continue
+
+        type_match = _TYPE_DECL_RE.match(scope_text, i)
+        if type_match is not None:
+            # Verify the match starts on a declaration line boundary (only whitespace or
+            # annotations preceding it on the current line) so identifiers like `object : Foo`
+            # or `val class = ...` are not misclassified.
+            line_start = scope_text.rfind("\n", 0, i) + 1
+            line_prefix = scope_text[line_start:i].strip()
+            if not line_prefix or line_prefix.startswith("@") or line_prefix.endswith(")"):
+                header_prefix = scope_text[i : type_match.start(1)]
+                modifiers = set(header_prefix.split())
+                decl_kw = type_match.group(1)
+                name = type_match.group(2)
+                fqn = f"{prefix}.{name}"
+
+                is_non_public = bool(modifiers & {"private", "internal", "protected"})
+                is_inner = "inner" in modifiers
+
+                # Parse optional primary constructor params and optional `{ ... }` body.
+                after_name = type_match.end()
+                scan_pos = after_name
+                while scan_pos < n and scope_text[scan_pos] in " \t\r\n":
+                    scan_pos += 1
+                if scan_pos < n and scope_text[scan_pos] == "<":
+                    angle = 0
+                    while scan_pos < n:
+                        if scope_text[scan_pos] == "<":
+                            angle += 1
+                        elif scope_text[scan_pos] == ">":
+                            angle -= 1
+                            if angle == 0:
+                                scan_pos += 1
+                                break
+                        scan_pos += 1
+                    while scan_pos < n and scope_text[scan_pos] in " \t\r\n":
+                        scan_pos += 1
+                # Optional visibility/constructor keyword before primary constructor `(`
+                ctor_match = re.match(
+                    r"(?:(?:public|internal|private|protected)\s+)?constructor\s*(?=\()",
+                    scope_text[scan_pos:],
+                )
+                if ctor_match is not None:
+                    scan_pos += ctor_match.end()
+
+                params = ""
+                body_search_start = after_name
+                if scan_pos < n and scope_text[scan_pos] == "(":
+                    close_paren = _skip_balanced_parens(scope_text, scan_pos)
+                    if close_paren > scan_pos:
+                        params = scope_text[scan_pos + 1 : close_paren - 1]
+                        body_search_start = close_paren
+
+                body_span = _extract_class_body_span(scope_text, body_search_start)
+                if body_span is not None:
+                    raw_body = scope_text[body_span[0] + 1 : body_span[1] - 1]
+                    next_i = body_span[1]
+                else:
+                    raw_body = ""
+                    next_i = max(body_search_start, type_match.end())
+
+                if decl_kw == "typealias":
+                    if top_level:
+                        declared[fqn] = DeclaredTypeInfo(
+                            fqn=fqn,
+                            module=module_name,
+                            rel_path=rel_path,
+                            kind="other",
+                            unsound_reason=None,
+                        )
+                    i = next_i
+                    continue
+
+                kind = "other"
+                if not is_non_public and not is_inner:
+                    if decl_kw == "class" and "data" in modifiers:
+                        kind = "data class"
+                    elif decl_kw in ("class", "interface") and "sealed" in modifiers:
+                        kind = f"sealed {decl_kw}"
+
+                if top_level or not is_non_public:
+                    stripped_body = _strip_companion_objects_and_methods(raw_body)
+                    if kind == "data class":
+                        own_body = _strip_nested_type_declarations(stripped_body)
+                        reason = _find_unsound_member(params) or _find_unsound_member(own_body)
+                    elif kind in ("sealed class", "sealed interface"):
+                        header_slice = scope_text[after_name : body_span[0] if body_span else min(n, after_name + 400)]
+                        reason = _find_unsound_member(header_slice) or _find_unsound_member(stripped_body)
+                    else:
+                        header_slice = scope_text[after_name : body_span[0] if body_span else min(n, after_name + 400)]
+                        own_body = _strip_nested_type_declarations(stripped_body)
+                        reason = _find_unsound_member(header_slice) or _find_unsound_member(own_body)
+
+                    if top_level or kind != "other" or not is_inner:
+                        declared[fqn] = DeclaredTypeInfo(
+                            fqn=fqn,
+                            module=module_name,
+                            rel_path=rel_path,
+                            kind=kind,
+                            unsound_reason=reason,
+                        )
+
+                # Recurse into public enclosing types (classes, interfaces, objects) to discover
+                # nested data classes and sealed hierarchies.
+                if raw_body and not is_non_public and not is_inner:
+                    _scan_scope_types(
+                        raw_body,
+                        fqn,
+                        module_name,
+                        rel_path,
+                        declared,
+                        top_level=False,
+                    )
+
+                i = next_i
+                continue
+
+        fun_match = _FUN_KEYWORD_RE.match(scope_text, i)
+        if fun_match is not None:
+            i = _skip_fun_declaration(scope_text, fun_match.end())
+            continue
+
+        i = tok.end()
+
+
 def collect_library_types(repo_root: Path) -> dict[str, DeclaredTypeInfo]:
-    """Scan all 5 non-Compose library modules for top-level type declarations."""
+    """Scan all 5 non-Compose library modules for top-level and nested type declarations."""
     declared: dict[str, DeclaredTypeInfo] = {}
 
     for module_name, rel_root in NON_COMPOSE_LIBRARY_MODULES:
@@ -415,59 +650,14 @@ def collect_library_types(repo_root: Path) -> dict[str, DeclaredTypeInfo]:
                 continue
             pkg = pkg_match.group(1)
 
-            seen_in_file: set[str] = set()
-
-            for match in _TOP_LEVEL_DATA_CLASS_RE.finditer(masked):
-                name = match.group(1)
-                fqn = f"{pkg}.{name}"
-                seen_in_file.add(fqn)
-                open_paren = match.end() - 1
-                close_paren = _skip_balanced_parens(masked, open_paren)
-                params = masked[open_paren + 1 : close_paren - 1] if close_paren > open_paren else ""
-                raw_body = _extract_class_body_after(masked, close_paren) if close_paren > 0 else ""
-                body = _strip_companion_objects_and_methods(raw_body)
-                reason = _find_unsound_member(params) or _find_unsound_member(body)
-                declared[fqn] = DeclaredTypeInfo(
-                    fqn=fqn,
-                    module=module_name,
-                    rel_path=rel_path,
-                    kind="data class",
-                    unsound_reason=reason,
-                )
-
-            for match in _TOP_LEVEL_SEALED_TYPE_RE.finditer(masked):
-                sealed_kind = f"sealed {match.group(1)}"
-                name = match.group(2)
-                fqn = f"{pkg}.{name}"
-                seen_in_file.add(fqn)
-                header_slice = masked[match.end() : match.end() + 400].split("{", 1)[0]
-                raw_body = _extract_class_body_after(masked, match.end())
-                body = _strip_companion_objects_and_methods(raw_body)
-                reason = _find_unsound_member(header_slice) or _find_unsound_member(body)
-                declared[fqn] = DeclaredTypeInfo(
-                    fqn=fqn,
-                    module=module_name,
-                    rel_path=rel_path,
-                    kind=sealed_kind,
-                    unsound_reason=reason,
-                )
-
-            for match in _TOP_LEVEL_ANY_TYPE_RE.finditer(masked):
-                name = match.group(1)
-                fqn = f"{pkg}.{name}"
-                if fqn in seen_in_file:
-                    continue
-                header_slice = masked[match.end() : match.end() + 400].split("{", 1)[0]
-                raw_body = _extract_class_body_after(masked, match.end())
-                body = _strip_companion_objects_and_methods(raw_body)
-                reason = _find_unsound_member(header_slice) or _find_unsound_member(body)
-                declared[fqn] = DeclaredTypeInfo(
-                    fqn=fqn,
-                    module=module_name,
-                    rel_path=rel_path,
-                    kind="other",
-                    unsound_reason=reason,
-                )
+            _scan_scope_types(
+                masked,
+                pkg,
+                module_name,
+                rel_path,
+                declared,
+                top_level=True,
+            )
 
     return declared
 
@@ -549,12 +739,45 @@ def _find_top_level_colon(param_decl: str) -> int:
     return -1
 
 
+def _split_fqn_package_and_type_chain(fqn: str) -> tuple[str, list[str]]:
+    """Split an FQN into (package_name, [OuterType, ..., InnerType])."""
+    parts = fqn.split(".")
+    for idx, part in enumerate(parts):
+        if part and part[0].isupper():
+            return ".".join(parts[:idx]), parts[idx:]
+    return fqn, []
+
+
+def _build_scope_index(candidate_fqns: set[str]) -> dict[str, dict[str, str]]:
+    """Build scope -> {relative_type_chain: fqn} index once for all candidate FQNs."""
+    by_scope: dict[str, dict[str, str]] = {}
+    for fqn in candidate_fqns:
+        pkg, type_parts = _split_fqn_package_and_type_chain(fqn)
+        if not type_parts:
+            continue
+        full_chain = ".".join(type_parts)
+        by_scope.setdefault(pkg, {})[full_chain] = fqn
+        for split_idx in range(1, len(type_parts)):
+            enclosing_scope = (
+                f"{pkg}.{'.'.join(type_parts[:split_idx])}"
+                if pkg
+                else ".".join(type_parts[:split_idx])
+            )
+            sub_chain = ".".join(type_parts[split_idx:])
+            by_scope.setdefault(enclosing_scope, {})[sub_chain] = fqn
+    return by_scope
+
+
 def find_composable_param_references(
     source: str,
     repo_rel_path: str,
     candidate_fqns: set[str],
+    *,
+    scope_index: Mapping[str, Mapping[str, str]] | None = None,
 ) -> dict[str, list[tuple[str, int]]]:
-    """Find candidate library types referenced in @Composable function parameter signatures."""
+    """Find candidate library types (top-level or nested) referenced in @Composable parameters."""
+    if "@Composable" not in source:
+        return {}
     masked = mask_kotlin_strings_and_comments(source)
     if "@Composable" not in masked:
         return {}
@@ -562,24 +785,22 @@ def find_composable_param_references(
     pkg_match = _PACKAGE_DECL_RE.search(masked)
     file_pkg = pkg_match.group(1) if pkg_match is not None else ""
 
-    local_to_fqn: dict[str, str] = {}
-    by_pkg: dict[str, dict[str, str]] = {}
-    for fqn in candidate_fqns:
-        pkg, simple = fqn.rsplit(".", 1)
-        by_pkg.setdefault(pkg, {})[simple] = fqn
-        if pkg == file_pkg:
-            local_to_fqn[simple] = fqn
+    by_scope = _build_scope_index(candidate_fqns) if scope_index is None else scope_index
+    local_to_fqn: dict[str, str] = dict(by_scope.get(file_pkg, ()))
 
     for imp in _IMPORT_DECL_RE.finditer(masked):
         target = imp.group(1)
         alias = imp.group(2)
         if target.endswith(".*"):
-            imp_pkg = target[:-2]
-            for simple, fqn in by_pkg.get(imp_pkg, {}).items():
-                local_to_fqn[simple] = fqn
-        elif target in candidate_fqns:
-            simple = alias if alias is not None else target.rsplit(".", 1)[-1]
-            local_to_fqn[simple] = target
+            imp_scope = target[:-2]
+            for rel_chain, fqn in by_scope.get(imp_scope, {}).items():
+                local_to_fqn[rel_chain] = fqn
+        else:
+            local_head = alias if alias is not None else target.rsplit(".", 1)[-1]
+            if target in candidate_fqns:
+                local_to_fqn[local_head] = target
+            for sub_chain, fqn in by_scope.get(target, {}).items():
+                local_to_fqn[f"{local_head}.{sub_chain}"] = fqn
 
     refs: dict[str, list[tuple[str, int]]] = {}
     for match in _COMPOSABLE_FUN_HEADER_RE.finditer(masked):
@@ -604,15 +825,40 @@ def find_composable_param_references(
                 candidate_fqn = fqn_match.group(1)
                 if candidate_fqn in candidate_fqns:
                     matched_fqns.add(candidate_fqn)
-            for ident_match in _TYPE_IDENT_RE.finditer(type_expr):
-                simple = ident_match.group(1)
-                fqn = local_to_fqn.get(simple)
+            for qual_match in _QUALIFIED_TYPE_RE.finditer(type_expr):
+                qual_name = qual_match.group(1)
+                fqn = local_to_fqn.get(qual_name)
                 if fqn is not None:
                     matched_fqns.add(fqn)
+                elif "." in qual_name:
+                    # Also check enclosing prefixes (e.g., `SealedType.SubType` references `SealedType`).
+                    parts = qual_name.split(".")
+                    for end_idx in range(len(parts) - 1, 0, -1):
+                        prefix_fqn = local_to_fqn.get(".".join(parts[:end_idx]))
+                        if prefix_fqn is not None:
+                            matched_fqns.add(prefix_fqn)
+                            break
             for fqn in sorted(matched_fqns):
                 refs.setdefault(fqn, []).append((repo_rel_path, param_line))
 
     return refs
+
+
+def _is_covered_by_sealed_wildcard(
+    fqn: str,
+    configured_types: set[str],
+    declared_types: Mapping[str, DeclaredTypeInfo],
+) -> bool:
+    """Return True if a nested type is covered by an enclosing sealed type's `.*` wildcard."""
+    pkg, type_parts = _split_fqn_package_and_type_chain(fqn)
+    if len(type_parts) <= 1:
+        return False
+    for split_idx in range(len(type_parts) - 1, 0, -1):
+        enclosing = f"{pkg}.{'.'.join(type_parts[:split_idx])}" if pkg else ".".join(type_parts[:split_idx])
+        enclosing_info = declared_types.get(enclosing)
+        if enclosing_info is not None and enclosing_info.is_sealed and f"{enclosing}.*" in configured_types:
+            return True
+    return False
 
 
 def check_compose_stability(
@@ -715,16 +961,23 @@ def check_compose_stability(
                 )
         sources = loaded
 
+    scope_index = _build_scope_index(required_immutable_fqns)
     used_refs: dict[str, list[tuple[str, int]]] = {}
     for rel_repo, source in sources.items():
-        file_refs = find_composable_param_references(source, rel_repo, required_immutable_fqns)
+        file_refs = find_composable_param_references(
+            source, rel_repo, required_immutable_fqns, scope_index=scope_index
+        )
         for fqn, sites in file_refs.items():
             used_refs.setdefault(fqn, []).extend(sites)
 
     for fqn in sorted(used_refs):
         first_file, first_line = used_refs[fqn][0]
         info = declared_types[fqn]
-        if fqn not in configured_types:
+        covered = fqn in configured_types or (
+            not info.is_sealed
+            and _is_covered_by_sealed_wildcard(fqn, configured_types, declared_types)
+        )
+        if not covered:
             wildcard_hint = f" (and '{fqn}.*')" if info.is_sealed else ""
             violations.append(
                 f"{config_rel}: missing immutable {info.module} {info.kind} '{fqn}' "

@@ -169,7 +169,7 @@ internal fun SwissGridShell(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .background(tabColors.container)
                             .shellTabSelectable(
@@ -206,9 +206,9 @@ internal fun SwissGridShell(
                                     destination = dest,
                                     badgeCount = badgeCount,
                                     tint = tabColors.content,
-                                    modifier = if (badgeCount > 0) Modifier.padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding) else Modifier,
                                     iconSize = 18.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
@@ -236,6 +236,7 @@ internal fun SwissGridShell(
                                     tint = tabColors.content,
                                     iconSize = 20.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
@@ -330,6 +331,7 @@ internal fun SwissGridShell(
                                     tint = tabColors.content,
                                     iconSize = 18.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest),
@@ -407,7 +409,7 @@ internal fun BrutalistShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
@@ -627,7 +629,7 @@ internal fun SkeuomorphShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .roundedTactileBevel(
                                 cornerRadius = pack.navIndicatorRadius.topStart,
@@ -1014,8 +1016,7 @@ internal fun CyberpunkShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
-                            .railTabFullLabelSemantics(destination = dest)
+                            .railItemModifier(selected = active, destination = dest)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
