@@ -951,6 +951,15 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         allowVoiceSpeakerNames = allowAvatarNames && !privacyShield.isActive,
                         allowVoiceCaptions = rlvaCanReceiveChat && !privacyShield.isActive,
                         obstacleRects = soundRadarObstacles,
+                        sourceOverridesFlow = host.soundController.sourceOverrides,
+                        onSetSourceGain = host.soundController::setSourceGain,
+                        onToggleSessionMute = { sourceKey ->
+                            val _ = host.soundController.toggleSessionMute(sourceKey)
+                        },
+                        onOpenMixer = {
+                            host.openSoundTargetKey.value = SOUND_LOCAL_3D_PANEL_KEY
+                            onOpenMoreDestination(MoreScreen.SOUND.name)
+                        },
                     )
                     WorldHudTopOverlay(
                         boxScope = this,

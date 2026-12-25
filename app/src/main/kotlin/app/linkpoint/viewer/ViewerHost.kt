@@ -331,6 +331,7 @@ import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.OutfitWearHistory
+import app.linkpoint.viewer.data.PerformanceDeckStore
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RentLeaseStore
@@ -342,6 +343,7 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.TelemetryVerbosity
@@ -2773,6 +2775,26 @@ class ViewerHost(
         maxRecords = prefs.deviceTierDefaults.lindenLedgerMaxRecordsPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.lindenLedgerMaxBytes,
     ).also { lindenLedgerStoreRef = it }
+    val performanceDeckStore = PerformanceDeckStore(
+        rootDir = PerformanceDeckStore.defaultRootDir(app),
+    )
+    private val performanceDeckController = ViewerHostPerformanceDeckController(
+        store = performanceDeckStore,
+        scope = scope,
+        sessionProvider = { session },
+        playBookmarkLocallyAction = { bookmark ->
+            parcelAudio.playBookmark(bookmark.id)
+        },
+        hideLocationProvider = {
+            privacyShieldState.value.effectiveHideLocation(rlvaEnabled.value && !session.rlva.canShowLocation())
+        },
+        onLiveSetNotificationChanged = { _ ->
+            if (ViewerService.isRunning && !ViewerService.stopPending) {
+                syncForegroundService()
+            }
+        },
+    )
+    val performanceDeckState: StateFlow<PerformanceDeckUiState> = performanceDeckController.state
     val rentLeaseStore = RentLeaseStore(
         rootDir = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME),
     ).also { rentLeaseStoreRef = it }
@@ -3111,7 +3133,11 @@ class ViewerHost(
                 session.wearFolderOutfitItemsResult(folderId)
             }
         },
-        messages = BoxUnpackMessages(),
+        messages = BoxUnpackMessages(
+            unpackedItemFallback = { app.getString(R.string.unpack_fallback_item) },
+            unpackedObjectFallback = { app.getString(R.string.unpack_fallback_object) },
+            itemFallback = { app.getString(R.string.notecard_asset_type_item) },
+        ),
         onUnpackSucceeded = {
             playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
         },
@@ -3260,6 +3286,9 @@ class ViewerHost(
 
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
+
+    /** Avatar physics simulation detail (`0f..1f`, matching SL `RenderAvatarPhysicsLODFactor`). */
+    val avatarPhysicsDetail = MutableStateFlow(prefs.avatarPhysicsDetail)
 
     /** Always render friends in full detail even above the global ARC ceiling (default false). */
     val alwaysShowFriends = MutableStateFlow(prefs.alwaysShowFriends)
@@ -4719,6 +4748,7 @@ class ViewerHost(
         val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
         val companionCount = companionSessionManager.activeSessionCount()
+        val performanceDeckSummary = performanceDeckController.currentNotificationSummary()
         val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
         if (serviceRunning) {
             scope.launch(Dispatchers.Main) {
@@ -4740,6 +4770,8 @@ class ViewerHost(
                     voiceCallLabel = resolvedVoiceCallLabel,
                     clearVoiceCallLabel = resolvedVoiceCallLabel == null,
                     companionCount = companionCount,
+                    performanceDeckStatus = performanceDeckSummary,
+                    clearPerformanceDeckStatus = performanceDeckSummary == null,
                 )
             }
             return
@@ -4767,6 +4799,9 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted)
             .putExtra(ViewerService.EXTRA_COMPANION_COUNT, companionCount)
             .apply {
+                if (performanceDeckSummary != null) {
+                    putExtra(ViewerService.EXTRA_PERFORMANCE_DECK_STATUS, performanceDeckSummary)
+                }
                 if (resolvedStatus != null) {
                     putExtra(ViewerService.EXTRA_STATUS, resolvedStatus)
                 }
@@ -6124,6 +6159,11 @@ class ViewerHost(
         hapticsController.attachObservers(scope, session, displayPowerMonitor)
         danceDeckController.attachObservers(scope, session)
         scope.launch {
+            parcelAudio.state.collect { audioState ->
+                performanceDeckController.onParcelAudioStateChanged(audioState)
+            }
+        }
+        scope.launch {
             displayPowerMonitor.externalDisplays.collect { displays ->
                 _externalPresentationState.update { current ->
                     ExternalPresentationPolicy.onAvailableDisplaysChanged(current, displays)
@@ -6315,6 +6355,7 @@ class ViewerHost(
                         dismissedImThreads.bindAccount(accountKey)
                         chatNavigationState.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
+                        performanceDeckController.bindAccount(accountKey)
                         hopItineraryController.bindAccount(accountKey)
                         landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
                         parcelAudio.bindAccountScope(accountKey)
@@ -6894,6 +6935,7 @@ class ViewerHost(
         }
         // Persist group chat transcripts into the same per-account app-private log store.
         lindenLedger.bindAccount(activeAccountKey())
+        performanceDeckController.bindAccount(activeAccountKey())
         hopItineraryController.bindAccount(activeAccountKey())
         scope.launch {
             session.teleportSession.collect { tpState ->
@@ -6910,7 +6952,9 @@ class ViewerHost(
         }
         scope.launch {
             session.paymentNotices.drop(1).collect { notices ->
-                lindenLedger.onSessionNoticesChanged(activeAccountKey(), notices)
+                val account = activeAccountKey()
+                lindenLedger.onSessionNoticesChanged(account, notices)
+                performanceDeckController.onSessionPaymentNoticesChanged(account, notices)
             }
         }
         scope.launch(Dispatchers.IO) {
@@ -9247,6 +9291,7 @@ class ViewerHost(
         assetBlacklistStore.clearAll()
         mediaDomainFilterStore.clearAll()
         lindenLedger.reset()
+        performanceDeckController.reset()
         landWatchdog.reset()
         parcelAudio.clearAccountScope()
         hopItineraryController.reset()
@@ -9947,6 +9992,9 @@ class ViewerHost(
                 }
             },
             openAltMonitor = { openAltMonitorSheet() },
+            residentFallback = app.getString(R.string.notif_fallback_resident),
+            conferenceFallback = app.getString(R.string.notif_fallback_conference),
+            groupFallback = app.getString(R.string.notif_fallback_group),
         )
         if (deepLink.reconnect) {
             when (session.state.value) {
@@ -12475,6 +12523,11 @@ class ViewerHost(
     fun setMaxAvatarComplexity(arc: Int) {
         prefs.maxAvatarComplexity = arc
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
+    }
+
+    fun setAvatarPhysicsDetail(detail: Float) {
+        prefs.avatarPhysicsDetail = detail
+        avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
     }
 
     fun setAlwaysShowFriends(enabled: Boolean) {
@@ -15026,6 +15079,9 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("max_avatar_complexity")) {
             maxAvatarComplexity.value = prefs.maxAvatarComplexity
         }
+        if (!prefs.hasPersistedKey("avatar_physics_detail")) {
+            avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
+        }
         if (!prefs.hasPersistedKey("shadow_resolution_scale")) {
             shadowResolutionScale.value = prefs.shadowResolutionScale
         }
@@ -15188,6 +15244,7 @@ class ViewerHost(
         vramBudgetMb = vramBudgetMb.value,
         maxTextureDimension = maxTextureDimension.value,
         maxAvatarComplexity = maxAvatarComplexity.value,
+        avatarPhysicsDetail = avatarPhysicsDetail.value,
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
         ssrEnabled = ssrEnabled.value,
@@ -15214,6 +15271,7 @@ class ViewerHost(
         setVramBudgetMb(s.vramBudgetMb)
         setMaxTextureDimension(s.maxTextureDimension)
         setMaxAvatarComplexity(s.maxAvatarComplexity)
+        setAvatarPhysicsDetail(s.avatarPhysicsDetail)
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)
         setSsrEnabled(s.ssrEnabled)
@@ -15624,6 +15682,7 @@ class ViewerHost(
                                     val _ = offlineOutboxStore.clearAccount(accountScope)
                                     chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                     lindenLedger.clearAccount(accountScope)
+                                    performanceDeckController.clearAccount(accountScope)
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
                                     hopItineraryController.clearAccount(accountScope)
@@ -15678,6 +15737,7 @@ class ViewerHost(
                                 refreshOutfitLookbookState()
                                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                                 lindenLedger.clearGrid(removedCacheKey)
+                                performanceDeckController.clearGrid(removedCacheKey)
                                 landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
                                 studioBuildSyncManifestStore.clearGrid(removedCacheKey)
@@ -18214,6 +18274,46 @@ class ViewerHost(
 
     fun leaveSyncedGroupDance() = danceDeckController.leaveSyncedGroupDance()
 
+    // ---- DJ Booth & Club Host Performance Deck -------------------------------------------------
+
+    fun performanceDeckNotificationSummary(): String? = performanceDeckController.currentNotificationSummary()
+
+    fun startPerformanceSet() = performanceDeckController.startSet()
+
+    fun endPerformanceSet() = performanceDeckController.endSet()
+
+    fun togglePerformanceSetActive() = performanceDeckController.toggleSetActive()
+
+    fun resetPerformanceTipJar() = performanceDeckController.resetTipJar()
+
+    fun clearPerformanceDeckFeedback() = performanceDeckController.clearFeedback()
+
+    fun setPerformanceAutoAnnounce(enabled: Boolean) = performanceDeckController.setAutoAnnounceEnabled(enabled)
+
+    fun setPerformanceAnnounceChannel(channel: Int) = performanceDeckController.setAnnounceChannel(channel)
+
+    fun setPerformanceCooldownSeconds(seconds: Int) = performanceDeckController.setCooldownSeconds(seconds)
+
+    fun setPerformanceTrackTemplate(template: String) = performanceDeckController.setTrackTemplate(template)
+
+    fun setPerformanceThankYouTemplate(template: String) = performanceDeckController.setThankYouTemplate(template)
+
+    fun setPerformanceNotificationSummary(enabled: Boolean) = performanceDeckController.setShowNotificationSummary(enabled)
+
+    fun updatePerformanceCueMacro(cueId: String, label: String, message: String) = performanceDeckController.updateCueMacro(cueId, label, message)
+
+    fun announceCurrentTrackNow(): Boolean = performanceDeckController.announceCurrentTrackNow()
+
+    fun thankPerformanceSupporter(noticeId: Long): Boolean = performanceDeckController.thankSupporter(noticeId)
+
+    fun triggerPerformanceCueMacro(cueId: String): Boolean = performanceDeckController.triggerCueMacro(cueId)
+
+    fun selectPerformanceBookmark(bookmarkId: String?) = performanceDeckController.selectBookmark(bookmarkId)
+
+    fun playPerformanceBookmarkLocally(bookmark: StreamBookmark): Boolean = performanceDeckController.playBookmarkLocally(bookmark)
+
+    fun pushPerformanceBookmarkToParcel(bookmark: StreamBookmark): Boolean = performanceDeckController.pushBookmarkToParcel(bookmark)
+
     /**
      * Fetches a ZHAO-II / Firestorm AO configuration notecard from inventory, loads its parent
      * folder if unloaded, resolves referenced animation names against sibling folder items first
@@ -18346,6 +18446,7 @@ class ViewerHost(
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
+        performanceDeckController.clearAccount(removedScope)
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
         hopItineraryController.clearAccount(removedScope)
