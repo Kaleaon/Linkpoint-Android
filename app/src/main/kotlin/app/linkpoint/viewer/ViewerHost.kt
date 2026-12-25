@@ -5468,6 +5468,7 @@ class ViewerHost(
 
     private fun releaseResources() {
         if (!resourcesReleased.compareAndSet(false, true)) return
+        val _ = runCatching { layoutPackController.commitLayoutState() }
         val _ = runCatching { unregisterExactAlarmPermissionReceiver() }
         val _ = runCatching { backgroundKeepaliveScheduler.stop() }
         val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
@@ -5493,6 +5494,7 @@ class ViewerHost(
      * `Job.invokeOnCompletion` may not fire while child coroutines are suspended on `Dispatchers.Main`.
      */
     fun close() {
+        val _ = runCatching { layoutPackController.commitLayoutState() }
         val _ = runCatching { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
         releaseResources()
     }
@@ -11708,8 +11710,13 @@ class ViewerHost(
         layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp))
     }
 
-    fun floatLayoutPanel(panelId: String, rect: LpRect? = null) {
-        layoutPackController.floatPanel(panelId, rect)
+    fun floatLayoutPanel(panelId: String, rect: LpRect? = null, persist: Boolean = true) {
+        layoutPackController.floatPanel(panelId, rect, persist = persist)
+    }
+
+    /** Flushes any pending transient layout edits (such as floater drag/resize) to [Prefs]. */
+    fun commitLayoutState() {
+        layoutPackController.commitLayoutState()
     }
 
     fun focusLayoutPanel(panelId: String) {

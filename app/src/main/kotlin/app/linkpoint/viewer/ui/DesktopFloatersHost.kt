@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -251,6 +252,12 @@ internal fun DesktopFloatersHost(
     val safeAreaInsets = safeAreaChromeInsets()
     val remainingSafeAreaInsets = safeAreaInsets.exclude(shellOverlayWindowInsets)
 
+    DisposableEffect(host) {
+        onDispose {
+            host.commitLayoutState()
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -377,6 +384,10 @@ internal fun DesktopFloatersHost(
                                     },
                                     onRectChange = { updatedRect -> host.floatLayoutPanel(panelId, updatedRect) },
                                     onResetRect = { host.floatLayoutPanel(panelId, defaultRect) },
+                                    onTransientRectChange = { updatedRect ->
+                                        host.floatLayoutPanel(panelId, updatedRect, persist = false)
+                                    },
+                                    onRectCommit = { host.commitLayoutState() },
                                     onToggleShade = { host.toggleLayoutPanelShaded(panelId) },
                                     onMinimise = { host.minimiseLayoutPanel(panelId) },
                                     onClose = { host.closeLayoutPanel(panelId) },
