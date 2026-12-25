@@ -83,6 +83,7 @@ internal class ViewerSessionTeleportHandler(
             _parcel.value = null
             _parcelOverlay.value = ParcelOverlayGrid.EMPTY
             _offers.value = emptyList()
+            _resolvedLures.value = emptyList()
             _outgoingFriendRequests.value = emptySet()
             _dialogs.value = emptyList()
             _meanCollisions.value = emptyList()

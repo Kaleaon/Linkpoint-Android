@@ -144,8 +144,9 @@ internal fun openDirectImThread(
     host: ViewerHost,
     id: UUID,
     name: String,
+    residentFallback: String = "Resident",
 ) {
-    host.imTarget.value = id to name.ifBlank { "Resident" }
+    host.imTarget.value = id to name.ifBlank { residentFallback }
     host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
 }
 

@@ -41,6 +41,19 @@ enum class MaturityRating(
     }
 }
 
+/** Typed failure reason for server-synced account maturity updates (pure JVM, localized in `:app`). */
+sealed interface AccountMaturityError {
+    data object Disconnected : AccountMaturityError
+    data object MissingGridLimit : AccountMaturityError
+    data class ExceedsEligibility(
+        val requested: MaturityRating,
+        val maxAllowed: MaturityRating,
+    ) : AccountMaturityError
+    data object UnsupportedCapabilities : AccountMaturityError
+    data class HttpRejected(val statusCode: Int) : AccountMaturityError
+    data class UpdateFailed(val detail: String? = null) : AccountMaturityError
+}
+
 /** Server-synced account maturity state initialized from login and updated via capabilities. */
 data class AccountMaturityState(
     val current: MaturityRating? = null,
@@ -48,7 +61,9 @@ data class AccountMaturityState(
     val serverBacked: Boolean = false,
     val canUpdate: Boolean = false,
     val updating: Boolean = false,
+    /** Non-UI diagnostic error message; UI surfaces must localize [lastErrorReason] instead. */
     val lastError: String? = null,
+    val lastErrorReason: AccountMaturityError? = null,
     val lastConfirmedAtMs: Long = 0L,
 ) {
     val canRaise: Boolean
@@ -5070,6 +5085,22 @@ data class LandStatReportState(
     val hasReceivedReply: Boolean = false,
 )
 
+/** Response status for a teleport lure card in an IM transcript. */
+enum class LureResponseStatus {
+    PENDING,
+    ACCEPTED,
+    DECLINED,
+}
+
+/** Session-scoped record of a teleport lure that the resident has accepted or declined. */
+data class ResolvedLure(
+    val lure: PendingOffer.Lure,
+    val status: LureResponseStatus,
+    val resolvedAtMs: Long,
+) {
+    val id: UUID get() = lure.id
+}
+
 /** Something another resident or scripted object asked of us that needs an explicit answer. */
 sealed class PendingOffer {
     abstract val id: UUID
@@ -7477,6 +7508,7 @@ data class ObjectInspectInfo(
     val description: String = "",
     val touchName: String = "",
     val sitName: String = "",
+    val creationDate: Long = 0L,
 ) {
     val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
     val saleTypeLabel: String get() =

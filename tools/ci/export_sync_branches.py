@@ -5,7 +5,8 @@
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
 `:macrobenchmark`, `app/src/benchmark/`, `app/src/main/design-tokens/`,
-`core/src/testFixtures/`, `world/src/testFixtures/`, `test-vectors/`,
+`core/src/testFixtures/`, `world/src/testFixtures/`, `build-logic/src/test/`,
+`test-vectors/`,
 `tools/opensim/`, and `tools/j2k/`, plus a deterministic `SYNC_MANIFEST.json` recording
 the exact source `main` commit SHA.
 """
@@ -83,6 +84,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "app/src/benchmark/",
     "app/src/benchmarkTest/",
     "app/src/main/design-tokens/",
+    "build-logic/src/test/",
     "core/src/test/",
     "core/src/testFixtures/",
     "core/src/liveTest/",
@@ -96,6 +98,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
+    "build-logic/src/test/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",

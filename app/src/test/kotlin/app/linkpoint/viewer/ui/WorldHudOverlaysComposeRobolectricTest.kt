@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
@@ -73,18 +74,23 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldStats
@@ -2226,5 +2232,210 @@ class WorldHudOverlaysComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
+    }
+
+    @Test
+    fun performanceMonitorOverlayQualifiesBothGpuFrameAndGpuTimeWithActiveBackendSource() {
+        org.junit.Assert.assertEquals(
+            "9.7 ms (wall)",
+            formatGpuFrameText(
+                gpuFrameMs = 9.7f,
+                gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            ),
+        )
+        org.junit.Assert.assertEquals(
+            "9.7 ms (swap wall)",
+            formatGpuFrameText(
+                gpuFrameMs = 9.7f,
+                gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK,
+            ),
+        )
+        org.junit.Assert.assertEquals(
+            "9.7 ms (GL)",
+            formatGpuFrameText(
+                gpuFrameMs = 9.7f,
+                gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+            ),
+        )
+        org.junit.Assert.assertEquals("—", formatGpuFrameText(gpuFrameMs = 0f, gpuDurationSource = null))
+
+        var source by mutableStateOf(
+            app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+        )
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(
+                        fps = 60,
+                        targetFps = 60,
+                        frameTimeMs = 16.6f,
+                        cpuFrameMs = 5.2f,
+                        gpuFrameMs = 9.7f,
+                        gpuDurationMeanMs = 8.4f,
+                        gpuDurationSource = source,
+                    ),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    maxWidth = 260.dp,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("9.7", substring = true)
+            .assertTextContains("(wall)", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
+            .assertTextContains("8.4", substring = true)
+            .assertTextContains("(wall)", substring = true)
+
+        composeRule.runOnUiThread {
+            source = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("9.7", substring = true)
+            .assertTextContains("(GL)", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
+            .assertTextContains("8.4", substring = true)
+            .assertTextContains("(GL)", substring = true)
+    }
+
+    @Test
+    fun movementPadTogglesGateExplicitBordersUnderFrostedGlassAndPreserveStatesAcrossPacks() {
+        assertFalse(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FROSTED, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FROSTED, glassEnabled = false))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.GLOSS, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.BEVEL, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.AQUA_PORCELAIN, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FLAT, glassEnabled = true))
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var activePack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var glassEnabled by mutableStateOf(true)
+        var movementPadRevealed by mutableStateOf(false)
+        val movementControlStyle = MovementControlStyle.JOYSTICK
+        val horizontalMode = JoystickHorizontalMode.TURN
+        var camMode by mutableStateOf(CameraMode.THIRD_PERSON)
+        val alwaysRun = false
+        var rlvaCanAlwaysRun by mutableStateOf(true)
+        val fwdInteraction = MutableInteractionSource()
+        val leftInteraction = MutableInteractionSource()
+        val rightInteraction = MutableInteractionSource()
+        val backInteraction = MutableInteractionSource()
+        val bottomSlots = WorldHudBottomSlots(
+            movementPadAlignment = androidx.compose.ui.Alignment.BottomStart,
+            movementPadHorizontalAlignment = androidx.compose.ui.Alignment.Start,
+            camFlyAlignment = androidx.compose.ui.Alignment.BottomEnd,
+            camFlyHorizontalAlignment = androidx.compose.ui.Alignment.End,
+            autoHideWhenIdle = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(modifier = Modifier.size(width = 411.dp, height = 891.dp)) {
+                        WorldMovementPadOverlay(
+                            host = host,
+                            isConnected = true,
+                            bottomSlots = bottomSlots,
+                            extraHudPadH = 0.dp,
+                            trailingDrawerClearance = 0.dp,
+                            hudBottomClearance = 0.dp,
+                            hudEditLayoutMode = false,
+                            inputEnabled = true,
+                            hardwareInputEnabled = false,
+                            chatMiniFeedExpanded = false,
+                            movementPadRevealed = movementPadRevealed,
+                            onMovementPadRevealedChange = { movementPadRevealed = it },
+                            movementControlStyle = movementControlStyle,
+                            camMode = camMode,
+                            alwaysRun = alwaysRun,
+                            rlvaCanAlwaysRun = rlvaCanAlwaysRun,
+                            hapticsEnabled = false,
+                            joystickHorizontalMode = horizontalMode,
+                            isNarrowActionStack = false,
+                            joystickDiameter = 128.dp,
+                            dpadButtonSize = 48.dp,
+                            movementButtonSize = 48.dp,
+                            movementSpacing = 6.dp,
+                            onTouchJoystickStateChange = {},
+                            onPulseForwardStep = {},
+                            onPulseTurnStep = {},
+                            onPulseStrafeStep = {},
+                            fwdInteraction = fwdInteraction,
+                            leftInteraction = leftInteraction,
+                            rightInteraction = rightInteraction,
+                            backInteraction = backInteraction,
+                            onSizeChanged = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+
+        val configurations = listOf(
+            LayoutPacks.LIQUID_GLASS to true,
+            LayoutPacks.LIQUID_GLASS to false,
+            LayoutPacks.FRUTIGER_AERO to true,
+            LayoutPacks.WIN95 to true,
+            LayoutPacks.M3_EXPRESSIVE to true,
+        )
+        for ((pack, glass) in configurations) {
+            composeRule.runOnUiThread {
+                activePack = pack
+                glassEnabled = glass
+                movementPadRevealed = false
+                camMode = CameraMode.THIRD_PERSON
+                rlvaCanAlwaysRun = true
+            }
+            composeRule.waitForIdle()
+
+            // Collapsed state shows world_movement_reveal_button with >= 48dp touch target and reveals pad on click.
+            val _ = composeRule.onNodeWithTag("world_movement_reveal_button")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertTrue("Reveal button must reveal pad for ${pack.key} glass=$glass", movementPadRevealed)
+
+            // Expanded state shows style, horizontal mode, and always-run toggles with >= 48dp targets.
+            for (tag in listOf(
+                "world_movement_style_toggle",
+                "world_joystick_horizontal_mode_toggle",
+                "world_always_run_toggle",
+            )) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .assertIsEnabled()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
+        }
+
+        // Verify disabled states under frosted glass keep semantics and disabled state intact.
+        composeRule.runOnUiThread {
+            activePack = LayoutPacks.LIQUID_GLASS
+            glassEnabled = true
+            movementPadRevealed = true
+            camMode = CameraMode.MOUSELOOK
+            rlvaCanAlwaysRun = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_joystick_horizontal_mode_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_always_run_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertIsDisplayed()
     }
 }

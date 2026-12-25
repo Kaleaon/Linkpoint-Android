@@ -489,6 +489,12 @@ fun TranscriptJumpToBottomPill(
 }
 
 /**
+ * Minimum transcript viewport height required to display [TranscriptJumpToBottomPill] without
+ * overflowing or overlapping sibling chrome above or below the transcript.
+ */
+internal val MIN_TRANSCRIPT_HEIGHT_FOR_JUMP_PILL_DP: Dp = 112.dp
+
+/**
  * Anchors [TranscriptJumpToBottomPill] to `Alignment.BottomEnd` inside a horizontally centered
  * container constrained by [readingMeasure] (defaults to [LocalLinkpointLook.current.measure]) so
  * the floating pill tracks the reading column edge on wide viewports.
@@ -500,8 +506,10 @@ fun BoxScope.TranscriptJumpToBottomOverlay(
     onClick: () -> Unit,
     readingMeasure: Dp? = LocalLinkpointLook.current.measure,
     compact: Boolean = false,
+    availableHeight: Dp = Dp.Unspecified,
     testTag: String = "transcript_jump_to_bottom_pill",
 ) {
+    val fitsInViewport = availableHeight == Dp.Unspecified || availableHeight >= MIN_TRANSCRIPT_HEIGHT_FOR_JUMP_PILL_DP
     Box(
         modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -509,7 +517,7 @@ fun BoxScope.TranscriptJumpToBottomOverlay(
             .fillMaxWidth(),
     ) {
         TranscriptJumpToBottomPill(
-            visible = visible,
+            visible = visible && fitsInViewport,
             unreadBelowCount = unreadBelowCount,
             onClick = onClick,
             compact = compact,

@@ -496,7 +496,7 @@ internal fun WornHudPanel(
                 enabled = canMutateAttachments && wornHuds.isNotEmpty(),
                 variant = ThemedButtonVariant.OUTLINED,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                border = LocalLinkpointLook.current.borderStroke(cs.error.copy(alpha = 0.55f)),
+                border = LocalLinkpointLook.current.borderStroke(cs.error),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("world_hud_detach_all"),
@@ -696,7 +696,7 @@ internal fun WornHudPanel(
                                     enabled = canMutateAttachments,
                                     variant = ThemedButtonVariant.OUTLINED,
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.55f)),
+                                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("world_hud_detach_${option.localId}"),

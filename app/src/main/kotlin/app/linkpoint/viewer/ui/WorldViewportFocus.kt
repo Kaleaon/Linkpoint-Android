@@ -36,14 +36,19 @@ internal fun resolveViewportHoldsFocus(
     anyOverlayOpen: Boolean,
     textInputFocused: Boolean,
     imeVisible: Boolean,
-): Boolean = if (theaterCockpitActive) {
+    desktopFloaterFocused: Boolean = false,
+    windowHasFocus: Boolean = true,
+): Boolean = if (!windowHasFocus) {
+    false
+} else if (theaterCockpitActive) {
     theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
         !composeHudFocused &&
+        !desktopFloaterFocused &&
         !anyOverlayOpen &&
         !textInputFocused &&
         !imeVisible
 } else {
-    !composeHudFocused && surfaceHasViewFocus
+    !composeHudFocused && !desktopFloaterFocused && surfaceHasViewFocus
 }
 
 internal fun resolveWorldInputOverlaySuppressed(

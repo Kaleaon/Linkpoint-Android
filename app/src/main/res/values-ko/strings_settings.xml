@@ -58,6 +58,9 @@
     <plurals name="bom_layer_attachment_count">
         <item quantity="other">부착물 %1$d개</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">착용됨</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">의상 목록으로 돌아가기</string>
     <string name="bom_layer_cat_all">전체</string>
     <string name="bom_layer_cat_attachments">부착물</string>
@@ -132,10 +135,16 @@
     <string name="bom_wardrobe_search_label">이름, 슬롯 또는 폴더 검색</string>
     <string name="bom_wardrobe_status_active">활성</string>
     <string name="bom_wardrobe_status_synced_folders">옷장 폴더 동기화됨</string>
+    <string name="bom_wardrobe_type_body_part">신체 부위</string>
+    <string name="bom_wardrobe_type_clothing">의상</string>
+    <string name="bom_wardrobe_type_item">항목</string>
+    <string name="bom_wardrobe_type_mesh">메시</string>
+    <string name="bom_wardrobe_type_object">오브젝트</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="other">아직 불러오지 않은 옷장 폴더 %1$d개</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">의상, 신체 부위 및 오브젝트를 가져와 모두 탐색하세요</string>
+    <string name="bom_wardrobe_unnamed_item">이름 없는 항목</string>
     <string name="bubble_chat_disconnected_banner">연결 끊김 — 다시 연결하려면 Linkpoint를 여세요</string>
     <string name="bubble_chat_open_in_app">Linkpoint에서 열기</string>
     <string name="bubble_chat_title_default">Linkpoint 채팅</string>
@@ -1318,6 +1327,10 @@
     <string name="settings_graphics_atmospheric_sky">대기 / 동적 하늘 조명</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">하늘, 반사, IBL 조명이 지역의 EEP 주간 주기를 따릅니다</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">꺼짐 — 단색 하늘과 기본 주변광 사용</string>
+    <string name="settings_graphics_avatar_physics_label">아바타 물리</string>
+    <string name="settings_graphics_avatar_physics_summary">아바타 물리 웨어러블(가슴, 복부, 엉덩이)의 실시간 탄성 및 흔들림 시뮬레이션.</string>
+    <string name="settings_graphics_avatar_physics_summary_off">비활성화됨 (0%) — 정적 충돌 볼륨.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">활성 — 배터리 절약 또는 발열 제한 시 자동으로 축소됩니다.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">로딩 완료 시 발끝부터 부드럽게 나타나는 발광 3D 외곽선</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">프레넬 리빌</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">아바타 부위와 부착물이 도착하는 즉시 그대로 표시합니다</string>
@@ -1490,6 +1503,16 @@
     <string name="settings_graphics_status_preset">프리셋: %1$s</string>
     <string name="settings_graphics_subtitle_custom">사용자 지정 (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS 절전</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">그리기 거리, 오브젝트 수, VRAM, 핑(ms) 같은 원시 카운터.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">고급 (기술)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">거리 %1$dm · 1,420 오브젝트 · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">월드 표시 미리보기</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">헬리오트로프 (중앙)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">시야 거리 %1$d m · 원활 (34 프레임/초)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">시야 거리, 프레임 속도, 원활 같은 알기 쉬운 레이블.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">간편 (친숙함)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">월드 오버레이에 쉬운 설명 레이블을 사용할지 원시 프로토콜 텔레메트리를 사용할지 선택합니다.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">텔레메트리 표시 수준</string>
     <string name="settings_graphics_tier_budget">보급형</string>
     <string name="settings_graphics_tier_high_end">고급형</string>
     <string name="settings_graphics_tier_low_ram">저용량 RAM</string>
@@ -1622,6 +1645,17 @@
     <string name="settings_lovense_enable_title">사용 가능한 Lovense 표준 API</string>
     <string name="settings_lovense_endpoint_host_invalid">호스트는 127.0.0.1, localhost 또는 사설 LAN IP / .lovense.club 호스트여야 합니다.</string>
     <string name="settings_lovense_endpoint_saved">엔드포인트 저장됨: %1$s</string>
+    <string name="settings_lovense_error_api_code">Lovense API 오류 (%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">Lovense API 오류 (%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">Lovense 명령에 실패했습니다.</string>
+    <string name="settings_lovense_error_command_failed_detail">Lovense 명령에 실패했습니다: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">Lovense 컴패니언 앱에 연결할 수 없습니다.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">Lovense 컴패니언 앱에 연결할 수 없습니다: %1$s</string>
+    <string name="settings_lovense_error_disabled">Lovense 연동이 비활성화되어 있습니다.</string>
+    <string name="settings_lovense_error_http_status">Lovense 컴패니언 앱이 HTTP %1$d을(를) 반환했습니다.</string>
+    <string name="settings_lovense_error_status">오류: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">테스트 펄스에 실패했습니다.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">테스트 펄스에 실패했습니다: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="other">토이 %1$d개 발견: %2$s</item>
     </plurals>
@@ -1691,6 +1725,13 @@
     <string name="settings_maturity_desc_adult">전체 이용가, 보통 및 성인 등급의 리전과 검색 결과를 표시합니다.</string>
     <string name="settings_maturity_desc_general">전체 이용가 등급의 리전, 구획 및 검색 결과만 표시합니다.</string>
     <string name="settings_maturity_desc_moderate">전체 이용가 및 보통 등급의 리전, 이벤트 및 검색 결과를 표시합니다.</string>
+    <string name="settings_maturity_error_disconnected">계정 등급을 변경하기 전에 그리드에 연결하세요.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">요청한 등급(%1$s)이 계정 허용 범위(%2$s)를 초과합니다.</string>
+    <string name="settings_maturity_error_http_rejected">등급 업데이트가 거부되었습니다 (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">이 그리드는 계정 등급 제한을 보고하지 않습니다.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">이 그리드는 등급 설정 업데이트를 지원하지 않습니다.</string>
+    <string name="settings_maturity_error_update_failed">계정 등급을 업데이트하지 못했습니다.</string>
+    <string name="settings_maturity_error_update_failed_detail">계정 등급을 업데이트하지 못했습니다: %1$s</string>
     <string name="settings_maturity_ineligible">이 계정에서는 사용할 수 없습니다(최대 %1$s 허용).</string>
     <string name="settings_maturity_notice_disconnected">서버와 동기화된 계정 등급을 보거나 변경하려면 그리드에 연결하세요.</string>
     <string name="settings_maturity_notice_unsupported">이 그리드는 등급 설정 변경을 지원하지 않습니다.</string>
@@ -1892,6 +1933,21 @@
     <string name="settings_outfits_appearance_no_inventory_textures">재고가 아직로드되지 않았습니다. Textures 폴더를 열고 아래 텍스처 UUID를 붙여넣으십시오.</string>
     <string name="settings_outfits_appearance_no_modify_hint">수정 불가 아이템 — 사본으로 저장을 사용하세요</string>
     <string name="settings_outfits_appearance_outfits">의상</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">복부 탄성</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">가슴 탄성</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">가슴 모임 및 흔들림</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">엉덩이 탄성 및 흔들림</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">%1$s 접기</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">%1$s 펼치기</string>
+    <string name="settings_outfits_appearance_physics_reset_status">물리 슬라이더를 기본값으로 재설정했습니다</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">물리 슬라이더를 기본값으로 재설정했습니다</string>
+    <string name="settings_outfits_appearance_physics_search_empty">“%1$s”와 일치하는 물리 슬라이더가 없습니다.</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="other">%1$d개 물리 슬라이더 검색…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="other">슬라이더 %1$d개</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">기타 제품</string>
     <string name="settings_outfits_appearance_pick_texture_title">%1$s를 선택하십시오</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (모형 없음)</string>
@@ -2732,4 +2788,8 @@
     <string name="theme_studio_unsaved_message">닫기 전에 사용자 지정 테마 변경 사항을 저장하거나 버리고 마지막으로 저장한 테마를 복원하세요.</string>
     <string name="theme_studio_unsaved_save">저장</string>
     <string name="theme_studio_unsaved_title">저장되지 않은 테마 변경 사항</string>
+    <string name="theme_studio_void_override_badge">재정의: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s 레이아웃은 OLED Void 표면을 적용합니다. 저장된 표면 색상은 다른 레이아웃을 위해 그대로 유지됩니다.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s 레이아웃은 OLED Void 표면과 밝은 팔레트 텍스트 재정의를 적용합니다. 저장된 색상은 다른 레이아웃을 위해 그대로 유지됩니다.</string>
+    <string name="theme_studio_void_override_layout_fallback">이 레이아웃</string>
 </resources>

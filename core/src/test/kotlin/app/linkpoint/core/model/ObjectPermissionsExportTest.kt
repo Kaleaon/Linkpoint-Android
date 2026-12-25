@@ -313,4 +313,38 @@ class ObjectPermissionsExportTest {
         assertTrue(taskResult.allowed)
         assertTrue(taskResult.grantedViaOpenSimExportFlag)
     }
+
+    @Test
+    fun `permission bits and field selectors match llpermissionsflags wire table`() {
+        // Every consumer references these symbolically; pin the U32
+        // permission bits and U8 ObjectPermissions Field selectors.
+        val perms = listOf(
+            ObjectPermissionsLogic.PERM_EXPORT to 11,
+            ObjectPermissionsLogic.PERM_TRANSFER to 13,
+            ObjectPermissionsLogic.PERM_MODIFY to 14,
+            ObjectPermissionsLogic.PERM_COPY to 15,
+            ObjectPermissionsLogic.PERM_MOVE to 19,
+        )
+        assertEquals(perms.size, perms.map { it.first }.toSet().size)
+        for ((value, bit) in perms) {
+            assertEquals("perm bit $bit", 1L shl bit, value)
+        }
+        assertEquals(0x7FFFFFFFL, ObjectPermissionsLogic.PERM_ALL)
+        assertEquals(0x0000E000L, ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS)
+        assertEquals(0x00084000L, ObjectPermissionsLogic.LOCK_MASK)
+        assertEquals(0x0008C000L, ObjectPermissionsLogic.GROUP_SHARE_MASK)
+
+        val fields = listOf(
+            ObjectPermissionsLogic.FIELD_BASE to 0,
+            ObjectPermissionsLogic.FIELD_OWNER to 1,
+            ObjectPermissionsLogic.FIELD_GROUP to 2,
+            ObjectPermissionsLogic.FIELD_EVERYONE to 3,
+            ObjectPermissionsLogic.FIELD_NEXT_OWNER to 4,
+        )
+        assertEquals(fields.size, fields.map { it.first }.toSet().size)
+        for ((value, bit) in fields) {
+            assertEquals("field bit $bit", 1 shl bit, value)
+        }
+        assertEquals(0x1FL, fields.fold(0L) { acc: Long, (value, _) -> acc or value })
+    }
 }

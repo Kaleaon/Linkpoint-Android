@@ -19,6 +19,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -713,8 +714,8 @@ object InventoryActionLogic {
         isMandatory = isMandatory,
     )
 
-    /** Standard alpha for enabled (`1f`) vs. disabled (`0.5f`) outfit action rows. */
-    fun outfitActionAlpha(enabled: Boolean): Float = if (enabled) 1f else 0.5f
+    /** Standard alpha for enabled (`1f`) vs. disabled ([ThemedControlStateTokens.DISABLED_ALPHA]) outfit action rows. */
+    fun outfitActionAlpha(enabled: Boolean): Float = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     /** Encodes an SL attachment point ID with the `0x80` Add flag when [add] is true. */
     fun encodeAttachmentPoint(attachmentPt: Int, add: Boolean): Int {
@@ -2769,6 +2770,7 @@ object InventoryActionLogic {
         state: InventoryState,
         query: String = "",
         locale: Locale = Locale.getDefault(),
+        folderFallback: String = "Folder",
     ): List<ProtectedFolderEntry> {
         if (state.userProtectedFolderIds.isEmpty()) return emptyList()
         val trimmed = query.trim()
@@ -2779,7 +2781,7 @@ object InventoryActionLogic {
             val parentPath = folder.parentId
                 ?.let { parentId ->
                     state.folderBreadcrumbFolders(parentId)
-                        .joinToString(" > ") { it.name.ifBlank { "Folder" } }
+                        .joinToString(" > ") { it.name.ifBlank { folderFallback } }
                 }
                 .orEmpty()
                 .ifBlank { state.folders[state.rootId]?.name.orEmpty() }
