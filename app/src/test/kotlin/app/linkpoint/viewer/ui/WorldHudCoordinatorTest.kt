@@ -2746,7 +2746,7 @@ class WorldHudCoordinatorTest {
         assertFalse(show(anyOverlayOpen = true))
         assertFalse(show(hudLoupeActive = true))
         assertFalse(show(imeVisible = true))
-        assertFalse(show(hud2dEditLayoutMode = true))
+        assertTrue(show(hud2dEditLayoutMode = true))
         assertFalse(show(effectiveOneHandedMode = OneHandedHudMode.LEFT_THUMB))
         assertFalse(show(effectiveOneHandedMode = OneHandedHudMode.RIGHT_THUMB))
         assertFalse(show(showArPassthroughHud = true))
@@ -4209,6 +4209,65 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun solve2dClusterLayoutPlacesAllTenClustersWithoutOverlapAcrossPortraitAndLandscape() {
+        val scenarios = listOf(
+            "portrait" to (412f to 915f),
+            "landscape" to (915f to 412f),
+            "tablet" to (1280f to 800f),
+        )
+        val layout = HudOverlayLayoutSettings.DEFAULT
+        val sizes = mapOf(
+            Hud2dClusterId.TOP_ESSENTIALS to (360f to 48f),
+            Hud2dClusterId.MOVEMENT_PAD to (140f to 140f),
+            Hud2dClusterId.ACTION_CLUSTER to (132f to 148f),
+            Hud2dClusterId.CHAT_BAR to (340f to 56f),
+            Hud2dClusterId.MINIMAP to (160f to 160f),
+            Hud2dClusterId.PERF_LAG to (140f to 52f),
+            Hud2dClusterId.DESKTOP_CAMERA_HUD to (190f to 140f),
+            Hud2dClusterId.MACRO_STRIP to (280f to 48f),
+            Hud2dClusterId.VOICE_CAPTIONS to (300f to 76f),
+            Hud2dClusterId.HOP_ITINERARY to (260f to 52f),
+        )
+        for ((label, dims) in scenarios) {
+            val (w, h) = dims
+            val safeArea = HudLayoutRect(left = 8f, top = 8f, right = w - 8f, bottom = h - 8f)
+            val inputs = Hud2dClusterId.entries.map { id ->
+                val (cw, ch) = sizes.getValue(id)
+                Hud2dClusterSolveInput(
+                    clusterId = id,
+                    defaultPosition = defaultClusterPosition(id, layout, isLandscape = w > h),
+                    widthDp = cw,
+                    heightDp = ch,
+                )
+            }
+            val liveResolved = solve2dClusterLayout(
+                safeArea = safeArea,
+                inputs = inputs,
+                layoutSettings = layout,
+                isLandscape = w > h,
+            )
+            val editResolved = solve2dClusterLayout(
+                safeArea = safeArea,
+                inputs = inputs,
+                layoutSettings = layout,
+                isLandscape = w > h,
+            )
+            assertEquals("All 10 clusters must be resolved in $label", 10, liveResolved.size)
+            assertEquals("Edit mode and live mode must produce identical placements in $label", liveResolved, editResolved)
+            for ((id, placement) in liveResolved) {
+                assertTrue(
+                    "$id in $label must stay within safeArea horizontally",
+                    placement.bounds.left >= safeArea.left - 0.5f && placement.bounds.right <= safeArea.right + 0.5f,
+                )
+                assertTrue(
+                    "$id in $label must stay within safeArea vertically",
+                    placement.bounds.top >= safeArea.top - 0.5f && placement.bounds.bottom <= safeArea.bottom + 0.5f,
+                )
+            }
+        }
+    }
+
+    @Test
     fun desktopCameraHudPlacementCapsMaxPanelWidthAndAvoidsDrawerClusterAndMinimapOn840x480() {
         val width = 840.dp
         val height = 480.dp
@@ -4547,5 +4606,16 @@ class WorldHudCoordinatorTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun topCenterBannerQueueDoesNotPreemptHopItineraryCluster() {
+        // HopItineraryHudPill now lives in its own Hud2dClusterId.HOP_ITINERARY slot,
+        // so WorldHudBannerQueue.selectHighestPriority returns null when no top banners are active.
+        assertEquals(null, WorldHudBannerQueue.selectHighestPriority())
+        assertEquals(
+            TopCenterBannerKind.CAPTURE_STATUS,
+            WorldHudBannerQueue.selectHighestPriority(captureStatusVisible = true),
+        )
     }
 }

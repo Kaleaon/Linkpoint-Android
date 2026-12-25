@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.MatFileParser
-import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -39,64 +38,12 @@ class MobileMaterialCompilerParityTest {
     }
 
     @Test
-    fun mapSpecularAmbientOcclusionMapsCaseInsensitively() {
-        assertEquals(
-            MaterialBuilder.SpecularAmbientOcclusion.NONE,
-            MobileMaterialCompiler.mapSpecularAmbientOcclusion("none"),
-        )
-        assertEquals(
-            MaterialBuilder.SpecularAmbientOcclusion.NONE,
-            MobileMaterialCompiler.mapSpecularAmbientOcclusion("NONE"),
-        )
-        assertEquals(
-            MaterialBuilder.SpecularAmbientOcclusion.SIMPLE,
-            MobileMaterialCompiler.mapSpecularAmbientOcclusion("simple"),
-        )
-        assertEquals(
-            MaterialBuilder.SpecularAmbientOcclusion.SIMPLE,
-            MobileMaterialCompiler.mapSpecularAmbientOcclusion("Simple"),
-        )
-        assertEquals(
-            MaterialBuilder.SpecularAmbientOcclusion.BENT_NORMALS,
-            MobileMaterialCompiler.mapSpecularAmbientOcclusion("bentNormals"),
-        )
-        assertEquals(
-            MaterialBuilder.SpecularAmbientOcclusion.BENT_NORMALS,
-            MobileMaterialCompiler.mapSpecularAmbientOcclusion("BENTNORMALS"),
-        )
-        assertEquals(
-            MaterialBuilder.SpecularAmbientOcclusion.BENT_NORMALS,
-            MobileMaterialCompiler.mapSpecularAmbientOcclusion("bent_normals"),
-        )
-        assertEquals(
-            MaterialBuilder.SpecularAmbientOcclusion.BENT_NORMALS,
-            MobileMaterialCompiler.mapSpecularAmbientOcclusion(" BENT_NORMALS "),
-        )
-        assertEquals(
-            MaterialBuilder.SpecularAmbientOcclusion.NONE,
-            MobileMaterialCompiler.mapSpecularAmbientOcclusion("unknown"),
-        )
-    }
-
-    @Test
-    fun mapBlendingMapsPostLightingBlendingModes() {
-        assertEquals(MaterialBuilder.BlendingMode.ADD, MobileMaterialCompiler.mapBlending("add"))
-        assertEquals(MaterialBuilder.BlendingMode.ADD, MobileMaterialCompiler.mapBlending("ADD"))
-        assertEquals(MaterialBuilder.BlendingMode.TRANSPARENT, MobileMaterialCompiler.mapBlending("transparent"))
-        assertEquals(MaterialBuilder.BlendingMode.OPAQUE, MobileMaterialCompiler.mapBlending("opaque"))
-        assertEquals(MaterialBuilder.BlendingMode.MASKED, MobileMaterialCompiler.mapBlending("masked"))
-        assertEquals(MaterialBuilder.BlendingMode.FADE, MobileMaterialCompiler.mapBlending("fade"))
-        assertEquals(MaterialBuilder.BlendingMode.MULTIPLY, MobileMaterialCompiler.mapBlending("multiply"))
-        assertEquals(MaterialBuilder.BlendingMode.SCREEN, MobileMaterialCompiler.mapBlending("screen"))
-    }
-
-    @Test
-    fun canonicalLitMaterialsMapToExpectedBuilderEnums() {
+    fun canonicalLitMaterialsParseExpectedDirectives() {
         val depthWritingPostBlend = mapOf(
-            "prim_lit.mat" to MaterialBuilder.BlendingMode.TRANSPARENT,
-            "prim_lit_mask.mat" to MaterialBuilder.BlendingMode.TRANSPARENT,
-            "terrain.mat" to MaterialBuilder.BlendingMode.TRANSPARENT,
-            "prim_mirror.mat" to MaterialBuilder.BlendingMode.TRANSPARENT,
+            "prim_lit.mat" to "transparent",
+            "prim_lit_mask.mat" to "transparent",
+            "terrain.mat" to "transparent",
+            "prim_mirror.mat" to "transparent",
         )
 
         for ((name, expectedMode) in depthWritingPostBlend) {
@@ -104,19 +51,19 @@ class MobileMaterialCompilerParityTest {
             assertTrue("$name: specularAntiAliasing must be true", parsed.specularAntiAliasing)
             assertTrue("$name: multiBounceAmbientOcclusion must be true", parsed.multiBounceAmbientOcclusion)
             assertEquals(
-                "$name: specularAmbientOcclusion must map to BENT_NORMALS",
-                MaterialBuilder.SpecularAmbientOcclusion.BENT_NORMALS,
-                MobileMaterialCompiler.mapSpecularAmbientOcclusion(parsed.specularAmbientOcclusion!!),
+                "$name: specularAmbientOcclusion must be bentNormals",
+                "bentNormals",
+                parsed.specularAmbientOcclusion,
             )
             assertEquals(
-                "$name: reflections must map to SCREEN_SPACE",
-                MaterialBuilder.ReflectionMode.SCREEN_SPACE,
-                MobileMaterialCompiler.mapReflectionMode(parsed.reflections),
+                "$name: reflections must be screenspace",
+                "screenspace",
+                parsed.reflections,
             )
             assertEquals(
-                "$name: postLightingBlending must map to $expectedMode",
+                "$name: postLightingBlending must be $expectedMode",
                 expectedMode,
-                MobileMaterialCompiler.mapBlending(parsed.postLightingBlending!!),
+                parsed.postLightingBlending,
             )
         }
 
@@ -126,14 +73,14 @@ class MobileMaterialCompilerParityTest {
             assertFalse("$name: multiBounceAmbientOcclusion must be false", parsed.multiBounceAmbientOcclusion)
             assertNull("$name: specularAmbientOcclusion must be omitted", parsed.specularAmbientOcclusion)
             assertEquals(
-                "$name: reflections must map to DEFAULT",
-                MaterialBuilder.ReflectionMode.DEFAULT,
-                MobileMaterialCompiler.mapReflectionMode(parsed.reflections),
+                "$name: reflections must be default",
+                "default",
+                parsed.reflections,
             )
             assertEquals(
-                "$name: postLightingBlending must map to ADD",
-                MaterialBuilder.BlendingMode.ADD,
-                MobileMaterialCompiler.mapBlending(parsed.postLightingBlending!!),
+                "$name: postLightingBlending must be add",
+                "add",
+                parsed.postLightingBlending,
             )
         }
 
@@ -142,9 +89,9 @@ class MobileMaterialCompilerParityTest {
         assertFalse("water_lit.mat: multiBounceAmbientOcclusion must be false", waterLit.multiBounceAmbientOcclusion)
         assertNull("water_lit.mat: specularAmbientOcclusion must be omitted", waterLit.specularAmbientOcclusion)
         assertEquals(
-            "water_lit.mat: reflections must map to SCREEN_SPACE",
-            MaterialBuilder.ReflectionMode.SCREEN_SPACE,
-            MobileMaterialCompiler.mapReflectionMode(waterLit.reflections),
+            "water_lit.mat: reflections must be screenspace",
+            "screenspace",
+            waterLit.reflections,
         )
         assertNull("water_lit.mat: postLightingBlending must be omitted", waterLit.postLightingBlending)
     }
@@ -173,8 +120,8 @@ class MobileMaterialCompilerParityTest {
             fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
         """.trimIndent()
 
-        val oldKey = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialBuilder.TargetApi.OPENGL.name, oldSrc)
-        val newKey = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialBuilder.TargetApi.OPENGL.name, newSrc)
+        val oldKey = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialTargetApi.OPENGL.name, oldSrc)
+        val newKey = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialTargetApi.OPENGL.name, newSrc)
         assertNotEquals("Updated .mat directives must invalidate filamat_cache filename", oldKey, newKey)
     }
 
@@ -203,7 +150,7 @@ class MobileMaterialCompilerParityTest {
             MobileMaterialCompiler.updateMaxCacheBytes(1_024L)
             assertEquals(1_024L, MobileMaterialCompiler.maxCacheBytes)
 
-            val pruned = MobileMaterialCompiler.pruneStaleCache(cacheDir, MaterialBuilder.TargetApi.OPENGL.name)
+            val pruned = MobileMaterialCompiler.pruneStaleCache(cacheDir, MaterialTargetApi.OPENGL.name)
             assertTrue("Stale .tmp and oldest .filamat must be pruned to fit 1024-byte cap", pruned >= 2)
             assertTrue(!tmpFile.exists())
             assertTrue(!oldest.exists())
@@ -222,7 +169,7 @@ class MobileMaterialCompilerParityTest {
     }
 
     @Test
-    fun forwardAlphaToCoverageForwardsTrueWhenEnabledAndFalseWhenOmittedOrDisabled() {
+    fun matFileParserParsesAlphaToCoverageWhenEnabledDisabledOrOmitted() {
         val enabledParsed = MatFileParser.parse(
             """
             material {
@@ -235,9 +182,7 @@ class MobileMaterialCompilerParityTest {
             fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
             """.trimIndent(),
         )
-        var forwardedEnabled: Boolean? = null
-        MobileMaterialCompiler.forwardAlphaToCoverage(enabledParsed) { forwardedEnabled = it }
-        assertEquals(true, forwardedEnabled)
+        assertTrue(enabledParsed.alphaToCoverage)
 
         val disabledParsed = MatFileParser.parse(
             """
@@ -251,9 +196,7 @@ class MobileMaterialCompilerParityTest {
             fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
             """.trimIndent(),
         )
-        var forwardedDisabled: Boolean? = null
-        MobileMaterialCompiler.forwardAlphaToCoverage(disabledParsed) { forwardedDisabled = it }
-        assertEquals(false, forwardedDisabled)
+        assertFalse(disabledParsed.alphaToCoverage)
 
         val omittedParsed = MatFileParser.parse(
             """
@@ -265,9 +208,7 @@ class MobileMaterialCompilerParityTest {
             fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
             """.trimIndent(),
         )
-        var forwardedOmitted: Boolean? = null
-        MobileMaterialCompiler.forwardAlphaToCoverage(omittedParsed) { forwardedOmitted = it }
-        assertEquals(false, forwardedOmitted)
+        assertFalse(omittedParsed.alphaToCoverage)
     }
 
     @Test
@@ -275,13 +216,9 @@ class MobileMaterialCompilerParityTest {
         for (name in listOf("prim_lit_mask.mat", "prim_mask.mat")) {
             val expanded = expandedMat(name)
             val parsed = MatFileParser.parse(expanded)
-            assertEquals("$name: blending must be masked", MaterialBuilder.BlendingMode.MASKED, MobileMaterialCompiler.mapBlending(parsed.blending))
+            assertEquals("$name: blending must be masked", "masked", parsed.blending)
             assertEquals("$name: maskThreshold default must remain 0.5", 0.5f, parsed.maskThreshold!!, 1e-6f)
             assertTrue("$name: alphaToCoverage must be true", parsed.alphaToCoverage)
-
-            var forwarded: Boolean? = null
-            MobileMaterialCompiler.forwardAlphaToCoverage(parsed) { forwarded = it }
-            assertEquals("$name: MobileMaterialCompiler must forward alphaToCoverage=true", true, forwarded)
 
             assertTrue(
                 "$name: fragment shader must apply derivative alpha sharpening around getMaskThreshold() with 1e-4 epsilon",
@@ -307,9 +244,6 @@ class MobileMaterialCompilerParityTest {
         for (name in nonMaskedMaterials) {
             val parsed = MatFileParser.parse(expandedMat(name))
             assertFalse("$name: non-masked material must not enable alphaToCoverage", parsed.alphaToCoverage)
-            var forwarded: Boolean? = null
-            MobileMaterialCompiler.forwardAlphaToCoverage(parsed) { forwarded = it }
-            assertEquals("$name: MobileMaterialCompiler must keep alphaToCoverage=false", false, forwarded)
         }
     }
 
@@ -335,58 +269,9 @@ class MobileMaterialCompilerParityTest {
             fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
         """.trimIndent()
 
-        val oldKey = MobileMaterialCompiler.cacheFileName("prim_mask", MaterialBuilder.TargetApi.OPENGL.name, withoutA2c)
-        val newKey = MobileMaterialCompiler.cacheFileName("prim_mask", MaterialBuilder.TargetApi.OPENGL.name, withA2c)
+        val oldKey = MobileMaterialCompiler.cacheFileName("prim_mask", MaterialTargetApi.OPENGL.name, withoutA2c)
+        val newKey = MobileMaterialCompiler.cacheFileName("prim_mask", MaterialTargetApi.OPENGL.name, withA2c)
         assertNotEquals("Enabling alphaToCoverage must invalidate filamat_cache filename", oldKey, newKey)
-    }
-
-    @Test
-    fun mapRefractionModeAndTypeMapCaseInsensitively() {
-        assertEquals(
-            MaterialBuilder.RefractionMode.NONE,
-            MobileMaterialCompiler.mapRefractionMode("none"),
-        )
-        assertEquals(
-            MaterialBuilder.RefractionMode.CUBEMAP,
-            MobileMaterialCompiler.mapRefractionMode("cubemap"),
-        )
-        assertEquals(
-            MaterialBuilder.RefractionMode.CUBEMAP,
-            MobileMaterialCompiler.mapRefractionMode("CUBEMAP"),
-        )
-        assertEquals(
-            MaterialBuilder.RefractionMode.SCREEN_SPACE,
-            MobileMaterialCompiler.mapRefractionMode("screenspace"),
-        )
-        assertEquals(
-            MaterialBuilder.RefractionMode.SCREEN_SPACE,
-            MobileMaterialCompiler.mapRefractionMode("SCREEN_SPACE"),
-        )
-        assertEquals(
-            MaterialBuilder.RefractionMode.NONE,
-            MobileMaterialCompiler.mapRefractionMode("unknown"),
-        )
-
-        assertEquals(
-            MaterialBuilder.RefractionType.SOLID,
-            MobileMaterialCompiler.mapRefractionType("solid"),
-        )
-        assertEquals(
-            MaterialBuilder.RefractionType.SOLID,
-            MobileMaterialCompiler.mapRefractionType("SOLID"),
-        )
-        assertEquals(
-            MaterialBuilder.RefractionType.THIN,
-            MobileMaterialCompiler.mapRefractionType("thin"),
-        )
-        assertEquals(
-            MaterialBuilder.RefractionType.THIN,
-            MobileMaterialCompiler.mapRefractionType("THIN"),
-        )
-        assertEquals(
-            MaterialBuilder.RefractionType.SOLID,
-            MobileMaterialCompiler.mapRefractionType("unknown"),
-        )
     }
 
     @Test
@@ -395,18 +280,9 @@ class MobileMaterialCompilerParityTest {
         assertEquals("opaque", parsed.blending)
         assertFalse("prim_lit_refract.mat must keep doubleSided : false", parsed.doubleSided)
         assertTrue("prim_lit_refract.mat must enable specularAntiAliasing", parsed.specularAntiAliasing)
-        assertEquals(
-            MaterialBuilder.BlendingMode.ADD,
-            MobileMaterialCompiler.mapBlending(parsed.postLightingBlending!!),
-        )
-        assertEquals(
-            MaterialBuilder.RefractionMode.SCREEN_SPACE,
-            MobileMaterialCompiler.mapRefractionMode(parsed.refractionMode),
-        )
-        assertEquals(
-            MaterialBuilder.RefractionType.SOLID,
-            MobileMaterialCompiler.mapRefractionType(parsed.refractionType),
-        )
+        assertEquals("add", parsed.postLightingBlending)
+        assertEquals("screenspace", parsed.refractionMode)
+        assertEquals("solid", parsed.refractionType)
 
         val baseSrc = """
             material {
@@ -420,9 +296,9 @@ class MobileMaterialCompilerParityTest {
         """.trimIndent()
         val thinSrc = baseSrc.replace("refractionType : solid", "refractionType : thin")
         val noRefractSrc = baseSrc.replace("refractionMode : screenspace", "refractionMode : none")
-        val baseKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialBuilder.TargetApi.OPENGL.name, baseSrc)
-        val thinKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialBuilder.TargetApi.OPENGL.name, thinSrc)
-        val noRefractKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialBuilder.TargetApi.OPENGL.name, noRefractSrc)
+        val baseKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialTargetApi.OPENGL.name, baseSrc)
+        val thinKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialTargetApi.OPENGL.name, thinSrc)
+        val noRefractKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialTargetApi.OPENGL.name, noRefractSrc)
         assertNotEquals("Changing refractionType must invalidate filamat_cache filename", baseKey, thinKey)
         assertNotEquals("Changing refractionMode must invalidate filamat_cache filename", baseKey, noRefractKey)
     }
@@ -436,10 +312,7 @@ class MobileMaterialCompilerParityTest {
         assertFalse("avatar_skin_sss.mat must keep doubleSided : false", opaque.doubleSided)
         assertFalse("avatar_skin_sss.mat must not enable alphaToCoverage", opaque.alphaToCoverage)
         assertTrue("avatar_skin_sss.mat must enable specularAntiAliasing", opaque.specularAntiAliasing)
-        assertEquals(
-            MaterialBuilder.BlendingMode.TRANSPARENT,
-            MobileMaterialCompiler.mapBlending(opaque.postLightingBlending!!),
-        )
+        assertEquals("transparent", opaque.postLightingBlending)
 
         val masked = MatFileParser.parse(expandedMat("avatar_skin_sss_mask.mat"))
         assertEquals("subsurface", masked.shadingModel)
@@ -448,9 +321,6 @@ class MobileMaterialCompilerParityTest {
         assertFalse("avatar_skin_sss_mask.mat must keep doubleSided : false", masked.doubleSided)
         assertTrue("avatar_skin_sss_mask.mat must enable alphaToCoverage", masked.alphaToCoverage)
         assertTrue("avatar_skin_sss_mask.mat must enable specularAntiAliasing", masked.specularAntiAliasing)
-        assertEquals(
-            MaterialBuilder.BlendingMode.TRANSPARENT,
-            MobileMaterialCompiler.mapBlending(masked.postLightingBlending!!),
-        )
+        assertEquals("transparent", masked.postLightingBlending)
     }
 }
