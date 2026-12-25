@@ -2085,6 +2085,7 @@ fun WorldChatBar(
                                 surfaceBackground = chatBarSurfaceConfig.containerColor,
                                 inputFocused = inputFocused,
                             ),
+                            cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
                         )
 
                 WorldChatBarChromeStyle.ART_DECO_STEPPED ->

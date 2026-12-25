@@ -353,6 +353,85 @@ class AvatarSystemTest {
         assertNull(AvatarTextureSlots.bakedIndexToSlot(-1))
         assertNull(AvatarTextureSlots.bakedIndexToSlot(11))
 
+        // Registry invariants: 34 wearable slots across the 15 textured
+        // wearable types, each with a unique index, a baked layer in
+        // 0..10 and a non-blank unique label. Only the five alpha slots
+        // are alpha masks; every other slot (tattoo/universal included)
+        // must stay unflagged so baking never treats it as a mask.
+        assertEquals(34, AvatarTextureSlots.WEARABLE_SLOTS.size)
+        assertEquals(34, AvatarTextureSlots.WEARABLE_SLOTS.map { it.teIndex }.toSet().size)
+        assertEquals(15, AvatarTextureSlots.WEARABLE_SLOTS.map { it.wearableType }.toSet().size)
+        assertTrue(AvatarTextureSlots.WEARABLE_SLOTS.all { it.bakedIndex in 0..10 })
+        assertTrue(AvatarTextureSlots.WEARABLE_SLOTS.all { it.label.isNotBlank() })
+        assertEquals(34, AvatarTextureSlots.WEARABLE_SLOTS.map { it.label }.toSet().size)
+        assertEquals(
+            setOf(
+                AvatarTextureSlots.HEAD_ALPHA,
+                AvatarTextureSlots.UPPER_ALPHA,
+                AvatarTextureSlots.LOWER_ALPHA,
+                AvatarTextureSlots.EYES_ALPHA,
+                AvatarTextureSlots.HAIR_ALPHA,
+            ),
+            AvatarTextureSlots.WEARABLE_SLOTS.filter { it.isAlphaMask }.map { it.teIndex }.toSet(),
+        )
+        assertTrue(
+            AvatarTextureSlots.WEARABLE_SLOTS
+                .filter { it.isAlphaMask }
+                .all { it.wearableType == WearableType.ALPHA },
+        )
+
+        // Baked-channel tables: BAKED_INDEX_TO_SLOT is the exact
+        // EBakedTextureIndex (0..10) -> TE face slot order, FALLBACK_SLOTS
+        // is exactly the six classic channels (no aux/left-limb entries,
+        // shirt/pants before bodypaint), and BOM_CHANNELS walks the same
+        // baked order with each sentinel resolving back to its own slot.
+        assertEquals(
+            listOf(
+                AvatarTextureSlots.HEAD_BAKED,
+                AvatarTextureSlots.UPPER_BAKED,
+                AvatarTextureSlots.LOWER_BAKED,
+                AvatarTextureSlots.EYES_BAKED,
+                AvatarTextureSlots.SKIRT_BAKED,
+                AvatarTextureSlots.HAIR_BAKED,
+                AvatarTextureSlots.LEFTARM_BAKED,
+                AvatarTextureSlots.LEFTLEG_BAKED,
+                AvatarTextureSlots.AUX1_BAKED,
+                AvatarTextureSlots.AUX2_BAKED,
+                AvatarTextureSlots.AUX3_BAKED,
+            ),
+            AvatarTextureSlots.BAKED_INDEX_TO_SLOT.toList(),
+        )
+        assertEquals(
+            AvatarTextureSlots.BAKED_INDEX_TO_SLOT.toList(),
+            (0..10).map { AvatarTextureSlots.bakedIndexToSlot(it) },
+        )
+        assertEquals(
+            mapOf(
+                AvatarTextureSlots.HEAD_BAKED to listOf(AvatarTextureSlots.HEAD_BODYPAINT),
+                AvatarTextureSlots.UPPER_BAKED to listOf(AvatarTextureSlots.UPPER_SHIRT, AvatarTextureSlots.UPPER_BODYPAINT),
+                AvatarTextureSlots.LOWER_BAKED to listOf(AvatarTextureSlots.LOWER_PANTS, AvatarTextureSlots.LOWER_BODYPAINT),
+                AvatarTextureSlots.EYES_BAKED to listOf(AvatarTextureSlots.EYES_IRIS),
+                AvatarTextureSlots.HAIR_BAKED to listOf(AvatarTextureSlots.HAIR),
+                AvatarTextureSlots.SKIRT_BAKED to listOf(AvatarTextureSlots.SKIRT),
+            ),
+            AvatarTextureSlots.FALLBACK_SLOTS,
+        )
+        assertEquals(
+            AvatarTextureSlots.BAKED_INDEX_TO_SLOT.toList(),
+            AvatarTextureSlots.BOM_CHANNELS.map { it.bakedSlot },
+        )
+        assertTrue(
+            AvatarTextureSlots.BOM_CHANNELS.all {
+                AvatarTextureSlots.BOM_UUID_TO_SLOT[it.sentinelUuid] == it.bakedSlot
+            },
+        )
+        assertEquals(
+            listOf("Head", "Upper Body", "Lower Body", "Eyes", "Skirt", "Hair", "Left Arm", "Left Leg", "Aux 1", "Aux 2", "Aux 3"),
+            AvatarTextureSlots.BOM_CHANNELS.map { it.label },
+        )
+        assertEquals(11, AvatarTextureSlots.BOM_CHANNELS.map { it.shortLabel }.toSet().size)
+        assertTrue(AvatarTextureSlots.BOM_CHANNELS.all { it.shortLabel.isNotBlank() })
+
         // Classic fallback resolution against raw ETextureIndex face numbers (legacy OpenSim grids).
         val classicFallbacks = listOf(
             Triple(AvatarTextureSlots.BOM_HEAD, 0, UUID.randomUUID()),
