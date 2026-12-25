@@ -354,6 +354,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
     }
 
     @Test
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     fun `ViewerHost background Telecom answer promotes microphone without launching activity and foreground return recovers from OS rejection`() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -362,10 +363,20 @@ class VoiceTelecomBackgroundMicPromotionTest {
         @Suppress("UNCHECKED_CAST")
         val sessionState = sessionStateField.get(host.session) as MutableStateFlow<ConnectionState>
         val originalState = sessionState.value
+        val voiceStateField = host.session.voice.javaClass.getDeclaredField("_state")
+        voiceStateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val voiceState = voiceStateField.get(host.session.voice) as MutableStateFlow<VoiceSessionState>
+        val originalVoiceState = voiceState.value
+        val pendingField = host.javaClass.getDeclaredField("backgroundTelecomPromotionPending")
+        pendingField.isAccessible = true
+        val micFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         val service = startRunningService()
         var startedActivity = false
         try {
             sessionState.value = ConnectionState.CONNECTED
+            voiceState.value = VoiceSessionState.IDLE
             assertFalse("Host should start backgrounded", host.appInForeground.value)
 
             // 1. Incoming call is ringing on ViewerService in the background.
@@ -382,28 +393,37 @@ class VoiceTelecomBackgroundMicPromotionTest {
 
             // 2. Telecom onAnswer invokes acceptIncomingVoiceCall with fromTelecomAnswer = true.
             host.acceptIncomingVoiceCall(call.callId, fromTelecomAnswer = true)
-            shadowOf(app.mainLooper).idle()
 
-            assertFalse("Incoming call ringing flag must be cleared before promotion", service.incomingCallRinging)
             service.activitySignal.awaitConditionBlocking(
                 timeoutMs = 5_000L,
                 what = "Background Telecom answer must promote FOREGROUND_SERVICE_TYPE_MICROPHONE " +
                     "(foregroundCalls=${service.foregroundCalls}, currentFgsType=${service.currentFgsType})",
             ) {
-                service.foregroundCalls.any {
-                    it.second == ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                }
+                service.foregroundCalls.any { it.second == micFgsType }
             }
+            flushMainLooper(app)
+            assertFalse("Incoming call ringing flag must be cleared before promotion", service.incomingCallRinging)
             assertNull(
                 "Background Telecom answer must not launch VoiceCallAcceptActivity or MainActivity",
                 shadowApp.nextStartedActivity,
             )
 
+            // The credential-less fixture cannot actually join. Let its asynchronous
+            // accept and demotion finish before installing the next fake call.
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "First credential-less answer must settle and demote microphone",
+            ) {
+                !pendingField.getBoolean(host) &&
+                    service.foregroundCalls.lastOrNull()?.second == ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+            }
+            flushMainLooper(app)
+
             // 3. Verify OS rejection during background Telecom answer does not crash and
             //    onActivityStarted() promotes microphone when the user opens Linkpoint.
             val rejectedCall = sampleIncomingCall("telecom-bg-rejected")
-            service.currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+            service.foregroundCalls.clear()
+            service.loggedWarnings.clear()
             service.startForegroundThrower = { _, fgsType ->
                 if ((fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0) {
                     SecurityException("Blocked in background")
@@ -413,8 +433,16 @@ class VoiceTelecomBackgroundMicPromotionTest {
             }
             host.session.voice.onIncomingCallInvite(rejectedCall)
             host.acceptIncomingVoiceCall(rejectedCall.callId, fromTelecomAnswer = true)
-            shadowOf(app.mainLooper).idle()
 
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "Rejected answer must actually attempt promotion, fall back, and finish accepting",
+            ) {
+                service.loggedWarnings.any { it.contains("fell back") } &&
+                    !pendingField.getBoolean(host) &&
+                    service.foregroundCalls.lastOrNull()?.second == ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+            }
+            flushMainLooper(app)
             assertEquals(
                 "Rejected background promotion must fall back to remoteMessaging",
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
@@ -422,26 +450,27 @@ class VoiceTelecomBackgroundMicPromotionTest {
             )
 
             // Simulate call staying active while user opens Linkpoint -> onActivityStarted() promotes.
-            val voiceStateField = host.session.voice.javaClass.getDeclaredField("_state")
-            voiceStateField.isAccessible = true
-            @Suppress("UNCHECKED_CAST")
-            val voiceState = voiceStateField.get(host.session.voice) as MutableStateFlow<VoiceSessionState>
-            voiceState.value = VoiceSessionState.CONNECTED
             service.startForegroundThrower = null
+            service.foregroundCalls.clear()
+            voiceState.value = VoiceSessionState.CONNECTED
 
             host.onActivityStarted()
             startedActivity = true
-            shadowOf(app.mainLooper).idle()
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "Foreground return must really request the microphone service type",
+            ) {
+                service.foregroundCalls.lastOrNull()?.second == micFgsType
+            }
+            flushMainLooper(app)
 
             assertEquals(
                 "onActivityStarted() must promote FOREGROUND_SERVICE_TYPE_MICROPHONE after background rejection",
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
                 service.currentFgsType,
             )
-
-            // Clean up voice state.
-            voiceState.value = VoiceSessionState.IDLE
         } finally {
+            voiceState.value = originalVoiceState
             if (startedActivity) {
                 host.onActivityStopped()
             }
