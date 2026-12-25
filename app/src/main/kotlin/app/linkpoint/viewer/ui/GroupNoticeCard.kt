@@ -402,11 +402,30 @@ internal fun GroupNoticeCard(
             }
 
             noticeReminderDraft?.let { draft ->
+                val readyKitSources = rememberReadyKitPickerSources(host)
                 EventReminderPickerDialog(
                     draft = draft,
                     existingReminder = existingNoticeReminder,
                     onSelectLeadTime = { lead ->
-                        val reminder = ScheduledEventReminder.fromDraft(draft, lead)
+                        val reminder = ScheduledEventReminder.fromDraft(
+                            draft = draft,
+                            leadTime = lead,
+                            readyKit = existingNoticeReminder?.readyKit,
+                        )
+                        val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                        val feedback = resolveReminderScheduleFeedback(
+                            usedExactAlarm = usedExact,
+                            hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                            exactScheduledMessage = reminderScheduledMsg,
+                            approximateScheduledMessage = reminderApproximateMsg,
+                            permissionDeniedMessage = reminderPermDeniedMsg,
+                        )
+                        noticeReminderFeedback = feedback.message
+                        showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
+                        noticeReminderDraft = null
+                    },
+                    onSaveReminder = { lead, kit ->
+                        val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = kit)
                         val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
                         val feedback = resolveReminderScheduleFeedback(
                             usedExactAlarm = usedExact,
@@ -426,6 +445,8 @@ internal fun GroupNoticeCard(
                         noticeReminderDraft = null
                     },
                     onDismiss = { noticeReminderDraft = null },
+                    readyKitSources = readyKitSources,
+                    initialReadyKitExpanded = existingNoticeReminder?.hasReadyKit == true,
                 )
             }
         }

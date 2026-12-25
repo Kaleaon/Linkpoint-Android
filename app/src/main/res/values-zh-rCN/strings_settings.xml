@@ -1503,6 +1503,16 @@
     <string name="settings_graphics_status_preset">预设：%1$s</string>
     <string name="settings_graphics_subtitle_custom">自定义 (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS 省电</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">显示绘制距离、对象数、显存与延迟（ms）等原始计数器。</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">高级（技术）</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">视距 %1$d 米 · 1,420 对象 · 412 MB 显存 · 48 毫秒</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">世界读数预览</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">向日葵区（中心）</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">可视距离 %1$d 米 · 流畅（34 帧/秒）</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">使用可视距离、帧率和流畅等通俗标签。</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">简洁（易懂）</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">为世界浮层选择通俗标签或原始协议遥测数据。</string>
+    <string name="settings_graphics_telemetry_verbosity_title">遥测显示详略</string>
     <string name="settings_graphics_tier_budget">入门级</string>
     <string name="settings_graphics_tier_high_end">高端</string>
     <string name="settings_graphics_tier_low_ram">低内存</string>

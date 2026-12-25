@@ -39,6 +39,7 @@ enum class PreTeleportOrigin {
     LANDMARK_INSPECTOR,
     EXTERNAL_CONFIRM,
     HOP_ITINERARY,
+    EVENT_READY_KIT,
 }
 
 /**

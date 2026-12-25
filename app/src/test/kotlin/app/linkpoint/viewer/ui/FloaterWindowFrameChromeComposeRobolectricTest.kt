@@ -2262,6 +2262,85 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
+    fun floaterWindowFrame_zeroesSurfaceShadowElevationAndRendersSingleOffsetSoftShadow() {
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = true,
+                        isShaded = false,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 500.dp, height = 400.dp)
+                            .background(Color.White)
+                            .testTag("floater_shadow_backdrop"),
+                    ) {
+                        FloaterWindowFrame(
+                            panelId = "chat",
+                            title = "Chat",
+                            rect = LpRect(80, 60, 260, 200),
+                            viewport = LpViewport(500, 400),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("chat_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chrome = requireNotNull(capturedChrome)
+        assertTrue(
+            "POLISHED active floater must preserve positive chrome.elevation token",
+            chrome.elevation > 0.dp,
+        )
+        assertTrue(
+            "POLISHED active floater must have an enabled soft shadow with positive offsetY",
+            chrome.shadow.enabled && chrome.shadow.blurRadius > 0.dp && chrome.shadow.offsetY > 0.dp,
+        )
+
+        // Verify the floater outer box and its ThemedSurface do not stack non-zero surface shadowElevation
+        val floaterNode = composeRule.onNodeWithTag("desktop_floater_chat", useUnmergedTree = true).fetchSemanticsNode()
+        val floaterAndSurfaceElevations = buildList {
+            addAll(extractModifierShadowElevations(floaterNode.layoutInfo.getModifierInfo().map { it.modifier }))
+            floaterNode.children.forEach { child ->
+                addAll(extractModifierShadowElevations(child.layoutInfo.getModifierInfo().map { it.modifier }))
+            }
+        }
+        assertTrue(
+            "FloaterWindowFrame must pass shadowElevation = 0.dp to ThemedSurface so desktopShadow is not doubled, got $floaterAndSurfaceElevations",
+            floaterAndSurfaceElevations.none { it > 0f },
+        )
+
+        // Verify rendered soft shadow is shifted downward below the floater (y=260..272) rather than symmetric above (y=48)
+        val bitmap = captureNodeBitmap(requireNotNull(hostView), "floater_shadow_backdrop")
+        val belowColor = Color(bitmap.getPixel(210, 266))
+        val aboveColor = Color(bitmap.getPixel(210, 54))
+        assertTrue(
+            "Floater offset soft shadow must darken pixels below bottom edge (y=266, $belowColor) more than above top edge (y=54, $aboveColor)",
+            belowColor.red < aboveColor.red - 0.05f,
+        )
+    }
+
+    @Test
     fun macAquaFloaterRendersDistinctActiveInactivePinstripesAnd48dpTouchTargetsAtDefaultScale() {
         var rootView: View? = null
         var isFocused by mutableStateOf(true)
@@ -2804,6 +2883,19 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 composeRule.onNodeWithTag("floater_elbow_bar_matrix_chat").assertDoesNotExist()
             }
         }
+    }
+
+    private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field ->
+                field.name == "shadowElevation" &&
+                    (field.type == Float::class.javaPrimitiveType || field.type == Float::class.javaObjectType)
+            }
+            ?.let { field ->
+                field.isAccessible = true
+                field.get(modifier) as? Float
+            }
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
