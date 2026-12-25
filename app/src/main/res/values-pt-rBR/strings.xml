@@ -438,6 +438,7 @@
     <string name="core_notice_save_shape_failed">Não foi possível salvar a forma.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Alguns links antigos do traje não puderam ser removidos.</string>
     <string name="core_notice_stand_up_before_flying">Levante-se antes de voar</string>
+    <string name="core_notice_stand_up_before_moving">Levante-se antes de se mover</string>
     <string name="core_notice_system_folder_cannot_empty">Não é possível esvaziar a pasta do sistema %1$s.</string>
     <string name="core_notice_system_folder_protected">A pasta do sistema %1$s não pode ser modificada.</string>
     <string name="core_notice_teleport_failed">Falha no teleporte</string>
