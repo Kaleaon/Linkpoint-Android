@@ -357,8 +357,10 @@ import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.loadDefaultCreationPermissions
 import app.linkpoint.viewer.data.loadLslPreprocessorConfig
 import app.linkpoint.viewer.data.saveBuildGridSettings
+import app.linkpoint.viewer.data.saveDefaultCreationPermissions
 import app.linkpoint.viewer.data.saveLslPreprocessorConfig
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
@@ -487,6 +489,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -1695,6 +1698,7 @@ class ViewerHost(
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
         gesturesEnabled = { prefs.gesturesEnabled },
+        defaultCreationPermissions = { defaultCreationPermissions.value },
         muteCacheStore = prefs.muteCacheStore,
         notificationStore = prefs.notificationStore,
         assetDiskCache = caches.meshesAssets,
@@ -1739,6 +1743,11 @@ class ViewerHost(
 
     /** Monotonic signal incremented on `trimMemory` and cache clears so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
+
+    private val _assetCacheClearGeneration = MutableStateFlow(0L)
+
+    /** Monotonic counter incremented on active-grid asset cache clears and texture/mesh/glTF bucket clears. */
+    internal val assetCacheClearGeneration: StateFlow<Long> = _assetCacheClearGeneration.asStateFlow()
 
     private val _meshScanTrimSignal = MutableStateFlow(0L)
 
@@ -3790,6 +3799,14 @@ class ViewerHost(
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
 
+    private data class PrimaryKeepaliveInputs(
+        val state: ConnectionState,
+        val agentPaused: Boolean,
+        val online: Boolean,
+        val autoReconnectState: AutoReconnectState,
+        val inForeground: Boolean,
+    )
+
     private data class KeepaliveSyncInputs(
         val state: ConnectionState,
         val agentPaused: Boolean,
@@ -3802,8 +3819,20 @@ class ViewerHost(
     internal val backgroundKeepaliveScheduler: BackgroundKeepaliveScheduler = BackgroundKeepaliveScheduler(
         scope = scope,
         alarmBackend = AndroidBackgroundKeepaliveAlarmBackend(app),
-        connectionStateProvider = { session.state.value },
-        isAgentPausedProvider = { session.isAgentPaused.value },
+        connectionStateProvider = {
+            resolveEffectiveKeepaliveConnectionState(
+                primaryState = session.state.value,
+                companionState = companionSessionManager.effectiveConnectionState(),
+            )
+        },
+        isAgentPausedProvider = {
+            resolveKeepaliveAgentPaused(
+                primaryState = session.state.value,
+                primaryAgentPaused = session.isAgentPaused.value,
+                companionState = companionSessionManager.effectiveConnectionState(),
+                companionsAllPaused = companionSessionManager.areAllConnectedSessionsPaused(),
+            )
+        },
         isOnlineProvider = { networkMonitor.isOnline.value },
         autoReconnectStateProvider = { autoReconnectController.state.value },
         isInForegroundProvider = { session.inForeground.value },
@@ -3813,13 +3842,32 @@ class ViewerHost(
             }
         },
         onHeartbeat = {
-            session.onBackgroundHeartbeatAndFlush(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+            coroutineScope {
+                val primaryState = session.state.value
+                if (primaryState != ConnectionState.DISCONNECTED && primaryState != ConnectionState.LOGGING_OUT) {
+                    val _ = launch {
+                        try {
+                            session.onBackgroundHeartbeatAndFlush(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Isolate primary heartbeat failures so companion heartbeats still flush.
+                        }
+                    }
+                }
+                val _ = launch {
+                    companionSessionManager.onBackgroundHeartbeatAndFlush(
+                        timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
+                    )
+                }
+            }
         },
         wakeAutoReconnect = {
             autoReconnectController.wakeScheduledBackoffAndAwait(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
         },
         onPauseTransitionDue = {
             session.completePendingBackgroundPause()
+            companionSessionManager.completePendingBackgroundPauseForAll()
         },
         elapsedRealtimeMs = SystemClock::elapsedRealtime,
     )
@@ -4270,6 +4318,8 @@ class ViewerHost(
             }
 
             override fun onCompanionStateChanged(activeCount: Int) {
+                syncPowerWifiLock()
+                syncBackgroundKeepalive()
                 if (activeCount > 0 || session.state.value != ConnectionState.DISCONNECTED || isAutoReconnectActive()) {
                     syncForegroundService()
                 } else if (ViewerService.isRunning && !ViewerService.stopPending) {
@@ -4438,6 +4488,7 @@ class ViewerHost(
         connectionState = session.state.value,
         loginInProgress = loginUi.value is LoginUi.Working,
         autoReconnectActive = isAutoReconnectActive(),
+        companionState = companionSessionManager.effectiveConnectionState(),
     )
 
     internal fun isReconnectOrLoginActive(): Boolean {
@@ -4445,7 +4496,8 @@ class ViewerHost(
         return state == ConnectionState.CONNECTING ||
             state == ConnectionState.RECONNECTING ||
             loginUi.value is LoginUi.Working ||
-            isAutoReconnectActive()
+            isAutoReconnectActive() ||
+            companionSessionManager.hasReconnectingOrConnectingSessions()
     }
 
     private fun syncPowerWifiLock(
@@ -4455,16 +4507,20 @@ class ViewerHost(
         voiceContinuityActive: Boolean = session.voice.voiceContinuityActive.value,
         loginInProgress: Boolean = loginUi.value is LoginUi.Working,
         autoReconnectActive: Boolean = isAutoReconnectActive(),
+        companionState: ConnectionState = companionSessionManager.effectiveConnectionState(),
     ) {
         val sessionActive = isEffectiveSessionActive(
             connectionState = state,
             loginInProgress = loginInProgress,
             autoReconnectActive = autoReconnectActive,
+            companionState = companionState,
         )
         val reconnectActive = state == ConnectionState.CONNECTING ||
             state == ConnectionState.RECONNECTING ||
             loginInProgress ||
-            autoReconnectActive
+            autoReconnectActive ||
+            companionState == ConnectionState.CONNECTING ||
+            companionState == ConnectionState.RECONNECTING
         powerAndWifiLocks.syncWifiLock(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
@@ -4574,6 +4630,7 @@ class ViewerHost(
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
             autoReconnectActive = isAutoReconnectActive(),
+            companionState = companionSessionManager.effectiveConnectionState(),
             onStartService = if (startIfNotRunning && foregroundEligible) {
                 { statusText ->
                     syncForegroundService(
@@ -4619,7 +4676,9 @@ class ViewerHost(
         autoReconnectActive = isAutoReconnectActive(),
     )
 
-    internal fun isAnySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() || worldSession.value != null
+    internal fun isAnySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() ||
+        worldSession.value != null ||
+        companionSessionManager.hasActiveCompanionSessions()
 
     private fun resolveActiveGrid(): Grid {
         if (worldSession.value != null) {
@@ -4818,6 +4877,7 @@ class ViewerHost(
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
             autoReconnectActive = autoReconnectActive,
+            companionState = companionSessionManager.effectiveConnectionState(),
         )
         val vs = session.voice.state.value
         val pa = parcelAudio.state.value
@@ -5484,6 +5544,17 @@ class ViewerHost(
         buildGridSettings.value = next
     }
 
+    val defaultCreationPermissions = MutableStateFlow(prefs.loadDefaultCreationPermissions())
+
+    fun updateDefaultCreationPermissions(
+        transform: (app.linkpoint.core.model.DefaultCreationPermissions) -> app.linkpoint.core.model.DefaultCreationPermissions,
+    ) {
+        val next = transform(defaultCreationPermissions.value).sanitized()
+        if (next == defaultCreationPermissions.value) return
+        prefs.saveDefaultCreationPermissions(next)
+        defaultCreationPermissions.value = next
+    }
+
     val lslPreprocessorConfig = MutableStateFlow(prefs.loadLslPreprocessorConfig())
 
     fun updateLslPreprocessorConfig(
@@ -5975,16 +6046,39 @@ class ViewerHost(
                 wasOnline = online
             }
         }
+        val probePrimaryAndCompanionsAfterHandover: suspend () -> Unit = {
+            coroutineScope {
+                if (isPrimarySessionRecoveryEligible(session.state.value)) {
+                    val _ = launch {
+                        try {
+                            session.probeOrReconnectAfterHandover()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Isolate primary recovery failures so companion sessions still probe.
+                        }
+                    }
+                }
+                val _ = launch {
+                    companionSessionManager.probeOrReconnectAfterHandover()
+                }
+            }
+        }
         val dozeExitCoordinator = DozeExitRecoveryCoordinator(
             scope = scope,
-            connectionStateProvider = { session.state.value },
+            connectionStateProvider = {
+                resolveEffectiveKeepaliveConnectionState(
+                    primaryState = session.state.value,
+                    companionState = companionSessionManager.effectiveConnectionState(),
+                )
+            },
             wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
             withWakeLock = { reason, timeoutMs, block ->
                 powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
                     block()
                 }
             },
-            probeSession = { session.probeOrReconnectAfterHandover() },
+            probeSession = probePrimaryAndCompanionsAfterHandover,
             onDozeExitBreadcrumb = { st ->
                 bugReporter.recordBreadcrumb(
                     "power",
@@ -5993,10 +6087,16 @@ class ViewerHost(
             },
             isOnlineProvider = { networkMonitor.isOnline.value },
             onEvictHttpConnections = { evictAllHttpIdleConnections() },
-            onVoiceHandover = { session.voice.onNetworkHandover() },
+            onVoiceHandover = {
+                if (isPrimarySessionRecoveryEligible(session.state.value)) {
+                    session.voice.onNetworkHandover()
+                }
+            },
             onParcelAudioReconnect = {
-                withContext(Dispatchers.Main) {
-                    parcelAudio.reconnectActiveStreams()
+                if (isPrimarySessionRecoveryEligible(session.state.value)) {
+                    withContext(Dispatchers.Main) {
+                        parcelAudio.reconnectActiveStreams()
+                    }
                 }
             },
         )
@@ -6004,18 +6104,38 @@ class ViewerHost(
         registerExactAlarmPermissionReceiver()
         val _ = scope.launch {
             kotlinx.coroutines.flow.combine(
-                session.state,
-                session.isAgentPaused,
-                networkMonitor.isOnline,
-                autoReconnectController.state,
-                session.inForeground,
-            ) { state, paused, online, reconnectState, inForeground ->
+                kotlinx.coroutines.flow.combine(
+                    session.state,
+                    session.isAgentPaused,
+                    networkMonitor.isOnline,
+                    autoReconnectController.state,
+                    session.inForeground,
+                ) { state, paused, online, reconnectState, inForeground ->
+                    PrimaryKeepaliveInputs(
+                        state = state,
+                        agentPaused = paused,
+                        online = online,
+                        autoReconnectState = reconnectState,
+                        inForeground = inForeground,
+                    )
+                },
+                companionSessionManager.companionAlts,
+            ) { primary, _ ->
+                val companionState = companionSessionManager.effectiveConnectionState()
                 KeepaliveSyncInputs(
-                    state = state,
-                    agentPaused = paused,
-                    online = online,
-                    autoReconnectState = reconnectState,
-                    inForeground = inForeground,
+                    state = resolveEffectiveKeepaliveConnectionState(
+                        primaryState = primary.state,
+                        companionState = companionState,
+                    ),
+                    agentPaused = resolveKeepaliveAgentPaused(
+                        primaryState = primary.state,
+                        primaryAgentPaused = primary.agentPaused,
+                        companionState = companionState,
+                        companionsAllPaused = companionSessionManager.areAllConnectedSessionsPaused(),
+                    ),
+                    online = primary.online,
+                    autoReconnectState = primary.autoReconnectState,
+                    inForeground = primary.inForeground,
                 )
             }.distinctUntilChanged().collect { inputs ->
                 val _ = syncBackgroundPauseWakeLockForState(
@@ -6038,7 +6158,12 @@ class ViewerHost(
         NetworkHandoverCoordinator(
             scope = scope,
             networkMonitor = networkMonitor,
-            connectionStateProvider = { session.state.value },
+            connectionStateProvider = {
+                resolveEffectiveKeepaliveConnectionState(
+                    primaryState = session.state.value,
+                    companionState = companionSessionManager.effectiveConnectionState(),
+                )
+            },
             onHandoverBreadcrumb = { gen, st ->
                 if (st == ConnectionState.CONNECTED) {
                     bugReporter.recordBreadcrumb(
@@ -6058,12 +6183,18 @@ class ViewerHost(
                 }
             },
             onEvictHttpConnections = { evictAllHttpIdleConnections() },
-            probeOrReconnect = { session.probeOrReconnectAfterHandover() },
-            rebindTransport = { session.probeOrReconnectAfterHandover() },
-            onVoiceHandover = { session.voice.onNetworkHandover() },
+            probeOrReconnect = probePrimaryAndCompanionsAfterHandover,
+            rebindTransport = probePrimaryAndCompanionsAfterHandover,
+            onVoiceHandover = {
+                if (isPrimarySessionRecoveryEligible(session.state.value)) {
+                    session.voice.onNetworkHandover()
+                }
+            },
             onParcelAudioReconnect = {
-                withContext(Dispatchers.Main) {
-                    parcelAudio.reconnectActiveStreams()
+                if (isPrimarySessionRecoveryEligible(session.state.value)) {
+                    withContext(Dispatchers.Main) {
+                        parcelAudio.reconnectActiveStreams()
+                    }
                 }
             },
         ).start()
@@ -6961,18 +7092,17 @@ class ViewerHost(
             var lastRecordedChatId = Long.MIN_VALUE
             session.chat.collect { entries ->
                 if (!chatLogsEnabled.value) {
-                    entries.filterNot { it.isHistorical }.lastOrNull()?.let {
-                        lastRecordedChatId = maxOf(lastRecordedChatId, it.id)
+                    entries.latestLiveChatId()?.let {
+                        lastRecordedChatId = maxOf(lastRecordedChatId, it)
                     }
                     return@collect
                 }
-                val account = activeAccountKey()
-                val legacyAccount = legacyActiveAccountKey()
-                for (e in entries) {
-                    if (e.isHistorical) continue
-                    if (e.id <= lastRecordedChatId) continue
-                    lastRecordedChatId = e.id
-                    if (e.kind == ChatKind.SYSTEM) continue
+                var account: String? = null
+                var legacyAccount: String? = null
+                lastRecordedChatId = entries.forEachNewLiveChatEntry(lastRecordedChatId) { e ->
+                    if (e.kind == ChatKind.SYSTEM) return@forEachNewLiveChatEntry
+                    val resolvedAccount = account ?: activeAccountKey().also { account = it }
+                    val resolvedLegacyAccount = legacyAccount ?: legacyActiveAccountKey().also { legacyAccount = it }
                     val (chKey, chLabel) = when (e.kind) {
                         ChatKind.IM -> {
                             val sid = e.sessionId?.toString() ?: e.fromId?.toString() ?: "im"
@@ -6996,7 +7126,7 @@ class ViewerHost(
                                 else -> null
                             }
                             if (peerId != null) {
-                                val _ = offlineOutboxStore.recordImPeer(account, imChannelKey, peerId, partner)
+                                val _ = offlineOutboxStore.recordImPeer(resolvedAccount, imChannelKey, peerId, partner)
                             }
                             imChannelKey to "IM · $partner"
                         }
@@ -7005,10 +7135,10 @@ class ViewerHost(
 
                         ChatKind.LOCAL -> ChatLogStore.CHANNEL_LOCAL to "Local Chat"
 
-                        ChatKind.SYSTEM -> continue
+                        ChatKind.SYSTEM -> return@forEachNewLiveChatEntry
                     }
                     chatLogStore.append(
-                        account,
+                        resolvedAccount,
                         ChatLogRecord(
                             timestampMs = e.timestampMs,
                             channelKey = chKey,
@@ -7017,7 +7147,7 @@ class ViewerHost(
                             message = e.text,
                             outgoing = e.outgoing,
                         ),
-                        legacyAccountKey = legacyAccount,
+                        legacyAccountKey = resolvedLegacyAccount,
                     )
                 }
             }
@@ -7051,34 +7181,39 @@ class ViewerHost(
             session.groupChat.collect { byGroup ->
                 if (!chatLogsEnabled.value) {
                     for ((gid, list) in byGroup) {
-                        list.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { maxId ->
+                        list.latestLiveGroupChatId()?.let { maxId ->
                             val prev = lastRecordedGroupIds[gid] ?: Long.MIN_VALUE
                             lastRecordedGroupIds[gid] = maxOf(prev, maxId)
                         }
                     }
                     return@collect
                 }
-                val account = activeAccountKey()
-                val legacyAccount = legacyActiveAccountKey()
+                var account: String? = null
+                var legacyAccount: String? = null
                 for ((gid, list) in byGroup) {
-                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
-                    for (g in list) {
-                        if (g.isHistorical) continue
-                        val prev = lastRecordedGroupIds[gid] ?: Long.MIN_VALUE
-                        if (g.id <= prev) continue
-                        lastRecordedGroupIds[gid] = g.id
+                    val prev = lastRecordedGroupIds[gid] ?: Long.MIN_VALUE
+                    var groupName: String? = null
+                    val updatedId = list.forEachNewLiveGroupChatEntry(prev) { g ->
+                        val resolvedAccount = account ?: activeAccountKey().also { account = it }
+                        val resolvedLegacyAccount = legacyAccount ?: legacyActiveAccountKey().also { legacyAccount = it }
+                        val resolvedGroupName = groupName ?: (
+                            session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
+                            ).also { groupName = it }
                         chatLogStore.append(
-                            account,
+                            resolvedAccount,
                             ChatLogRecord(
                                 timestampMs = g.timestampMs,
                                 channelKey = "group_$gid",
-                                channelLabel = "Group · $groupName",
+                                channelLabel = "Group · $resolvedGroupName",
                                 senderName = g.fromName.ifBlank { "Resident" },
                                 message = g.text,
                                 outgoing = g.outgoing,
                             ),
-                            legacyAccountKey = legacyAccount,
+                            legacyAccountKey = resolvedLegacyAccount,
                         )
+                    }
+                    if (updatedId != Long.MIN_VALUE) {
+                        lastRecordedGroupIds[gid] = updatedId
                     }
                 }
             }
@@ -9481,6 +9616,7 @@ class ViewerHost(
         streamingCache.clearMemoryCache()
         mapTileLoader.clearMemoryCache()
         _mapTileCacheTrimSignal.value += 1L
+        _assetCacheClearGeneration.update { it + 1L }
         if (clearStagedSoundFiles) {
             inventorySoundPreview.stop()
         }
@@ -9652,6 +9788,7 @@ class ViewerHost(
                                     flushGeometry = false,
                                     flushMedia = true,
                                 )
+                                _assetCacheClearGeneration.update { it + 1L }
                             }
 
                             CacheBucket.MESHES_ASSETS -> {
@@ -9662,13 +9799,16 @@ class ViewerHost(
                                 session.clearLandmarkAssetCache()
                                 sharedRenderPool.clear()
                                 activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
+                                _assetCacheClearGeneration.update { it + 1L }
                             }
 
                             CacheBucket.GLTF_ASSETS -> {
                                 materials.clear()
                                 legacyMaterials.clear()
                                 sharedRenderPool.splitSpecularPackCache.clear()
+                                sharedRenderPool.splitTransmissionThicknessPackCache.clear()
                                 activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
+                                _assetCacheClearGeneration.update { it + 1L }
                             }
 
                             CacheBucket.DOWNLOADS -> {
@@ -10308,7 +10448,7 @@ class ViewerHost(
 
     private fun clearSessionNotifications() {
         notificationPresentation.reset()
-        backgroundNotifications.cancelAllBackgroundNotifications()
+        backgroundNotifications.cancelPrimaryBackgroundNotifications()
     }
 
     fun logout() {
@@ -12060,12 +12200,29 @@ class ViewerHost(
         layoutPackController.setPanelVisible(panelId, visible)
     }
 
-    fun updateLayoutViewport(widthDp: Int, heightDp: Int) {
-        layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp))
+    fun updateLayoutViewport(
+        widthDp: Int,
+        heightDp: Int,
+        headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ) {
+        layoutPackController.updateViewport(
+            viewport = LpViewport(widthDp = widthDp, heightDp = heightDp),
+            headerHeightDp = headerHeightDp,
+        )
     }
 
-    fun floatLayoutPanel(panelId: String, rect: LpRect? = null, persist: Boolean = true) {
-        layoutPackController.floatPanel(panelId, rect, persist = persist)
+    fun floatLayoutPanel(
+        panelId: String,
+        rect: LpRect? = null,
+        persist: Boolean = true,
+        headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ) {
+        layoutPackController.floatPanel(
+            panelId = panelId,
+            rect = rect,
+            persist = persist,
+            headerHeightDp = headerHeightDp,
+        )
     }
 
     /** Flushes any pending transient layout edits (such as floater drag/resize) to [Prefs]. */
@@ -15653,18 +15810,11 @@ class ViewerHost(
             tlsFingerprintSha256 = if (sameLoginUrl) existingGrid.tlsFingerprintSha256 else null,
         )
         val updatedList = prefs.updateCustomGrid(existingGrid.key, updatedGrid)
-        customGrids.value = updatedList
-        val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
-            _activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
-        if (isSelectedOrActive) {
-            if (!isLindenSessionActiveOrReconnecting()) {
-                retainedGrid = null
-            }
-            syncActiveGridSelection()
-        } else {
-            refreshActiveGrid()
-        }
-        updatedList.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey } ?: updatedGrid
+        finishCustomGridUpdate(
+            existingGrid = existingGrid,
+            updatedGrid = updatedGrid,
+            updatedList = updatedList,
+        )
     }
 
     suspend fun refreshCustomGrid(
@@ -15733,10 +15883,64 @@ class ViewerHost(
             },
         )
         val updatedList = prefs.updateCustomGrid(existingGrid.key, refreshedGrid)
+        finishCustomGridUpdate(
+            existingGrid = existingGrid,
+            updatedGrid = refreshedGrid,
+            updatedList = updatedList,
+        )
+    }
+
+    private fun finishCustomGridUpdate(
+        existingGrid: Grid,
+        updatedGrid: Grid,
+        updatedList: List<Grid>,
+    ): Grid {
+        val cleanKey = existingGrid.key.trim().lowercase(Locale.US)
+        val persistedGrid = updatedList.firstOrNull {
+            it.key.trim().lowercase(Locale.US) == cleanKey
+        } ?: updatedGrid
+        val oldCacheKey = GridCacheKey.fromGrid(existingGrid)
+        val newCacheKey = GridCacheKey.fromGrid(persistedGrid)
+        val oldCacheKeyInUse = updatedList.any { GridCacheKey.fromGrid(it) == oldCacheKey } ||
+            Grid.ALL.any { GridCacheKey.fromGrid(it) == oldCacheKey }
+        val shouldPurgeOldCacheKey = oldCacheKey != newCacheKey && !oldCacheKeyInUse
+
         customGrids.value = updatedList
         val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
             _activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
-        if (isSelectedOrActive) {
+
+        if (shouldPurgeOldCacheKey) {
+            val _ = EventReminderScheduler.cancelRemindersForGrid(
+                context = app,
+                gridScope = oldCacheKey,
+            )
+            if (isSelectedOrActive) {
+                if (!isLindenSessionActiveOrReconnecting()) {
+                    retainedGrid = null
+                }
+                val _ = syncActiveGridStateInMemory()
+            } else {
+                refreshActiveGrid()
+            }
+            trackGridCacheJob(
+                scope.launch(Dispatchers.IO) {
+                    gridCacheMutex.withLock {
+                        if ((isSelectedOrActive || oldCacheKey == caches.activeGridKey()) &&
+                            !isAnySessionActiveOrReconnecting()
+                        ) {
+                            val _ = switchActiveGridCacheForResolvedGridLocked()
+                        }
+                        if (oldCacheKey != caches.activeGridKey()) {
+                            purgeUnusedGridStorageLocked(
+                                gridCacheKey = oldCacheKey,
+                                legacyGridKey = null,
+                            )
+                            publishCacheOverview(caches.overview())
+                        }
+                    }
+                },
+            )
+        } else if (isSelectedOrActive) {
             if (!isLindenSessionActiveOrReconnecting()) {
                 retainedGrid = null
             }
@@ -15744,7 +15948,77 @@ class ViewerHost(
         } else {
             refreshActiveGrid()
         }
-        updatedList.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey } ?: refreshedGrid
+        return persistedGrid
+    }
+
+    private suspend fun purgeUnusedGridStorageLocked(
+        gridCacheKey: String,
+        exclusiveScopesToPurge: Set<String> = emptySet(),
+        legacyGridKey: String? = null,
+        clearDiskCache: () -> Unit = { caches.clearGrid(gridCacheKey) },
+    ) {
+        cancelPendingAppSearchSyncsForGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, gridCacheKey)) {
+                cancelPendingAppSearchSyncsForAccount(accountScope)
+            }
+        }
+        withContext(Dispatchers.Main) {
+            webViewStorage.deleteGridStorage(gridCacheKey)
+        }
+        val _ = runCatching { clearDiskCache() }
+        val _ = appSearchIndexManager.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, gridCacheKey)) {
+                val _ = appSearchIndexManager.clearAccount(accountScope)
+            }
+        }
+        cancelPendingLookbookWritesForGrid(gridCacheKey)
+        val _ = outfitLookbookStore.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!OutfitLookbookStore.matchesGrid(accountScope, gridCacheKey)) {
+                cancelPendingLookbookWritesForAccount(accountScope)
+                val _ = outfitLookbookStore.clearAccount(accountScope)
+            }
+        }
+        val _ = snapshotJournalStore.clearGrid(gridCacheKey)
+        val _ = spatialPinStore.clearGrid(gridCacheKey)
+        val _ = trackJournalStore.clearGrid(gridCacheKey)
+        parcelAudio.clearInMemoryTrackJournalIfGridMatches(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!TrackJournalStore.matchesGrid(accountScope, gridCacheKey)) {
+                val _ = trackJournalStore.clearAccount(accountScope)
+                parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
+            }
+        }
+        val _ = offlineOutboxStore.clearGrid(gridCacheKey)
+        refreshOutfitLookbookState()
+        chatLogStore.clearGrid(gridCacheKey, legacyGridKey = legacyGridKey)
+        lindenLedger.clearGrid(gridCacheKey)
+        performanceDeckController.clearGrid(gridCacheKey)
+        landWatchdog.clearGrid(gridCacheKey)
+        notecardDraftStore.clearGrid(gridCacheKey)
+        studioBuildSyncManifestStore.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            studioBuildSyncManifestStore.clearAccount(accountScope)
+        }
+        hopItineraryController.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!HopItineraryStore.matchesGrid(accountScope, gridCacheKey)) {
+                hopItineraryController.clearAccount(accountScope)
+            }
+        }
+        cancelPendingInventorySnapshotWritesForGrid(gridCacheKey)
+        offlineInventorySnapshotStore.clearGrid(gridCacheKey)
+        val _ = groupNoticeDigestCacheStore.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, gridCacheKey)) {
+                cancelPendingInventorySnapshotWritesForAccount(accountScope)
+                offlineInventorySnapshotStore.clearAccount(accountScope)
+                val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
+            }
+        }
+        val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
     }
 
     fun deleteCustomGrid(key: String) {
@@ -15869,12 +16143,6 @@ class ViewerHost(
                                 }
                                 refreshOutfitLookbookState()
                             } else {
-                                cancelPendingAppSearchSyncsForGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
-                                        cancelPendingAppSearchSyncsForAccount(accountScope)
-                                    }
-                                }
                                 val isActiveCache = wasActiveGrid ||
                                     removedCacheKey == caches.activeGridKey() ||
                                     removedCacheKey == activeGridCacheKey.value ||
@@ -15882,62 +16150,12 @@ class ViewerHost(
                                 if (isActiveCache) {
                                     switchActiveGridCacheLocked(Grid.AGNI)
                                 }
-                                withContext(Dispatchers.Main) {
-                                    webViewStorage.deleteGridStorage(removedCacheKey)
-                                }
-                                val _ = runCatching { caches.clearGrid(removedCacheKey) }
-                                val _ = appSearchIndexManager.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
-                                        val _ = appSearchIndexManager.clearAccount(accountScope)
-                                    }
-                                }
-                                cancelPendingLookbookWritesForGrid(removedCacheKey)
-                                val _ = outfitLookbookStore.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!OutfitLookbookStore.matchesGrid(accountScope, removedCacheKey)) {
-                                        cancelPendingLookbookWritesForAccount(accountScope)
-                                        val _ = outfitLookbookStore.clearAccount(accountScope)
-                                    }
-                                }
-                                val _ = snapshotJournalStore.clearGrid(removedCacheKey)
-                                val _ = spatialPinStore.clearGrid(removedCacheKey)
-                                val _ = trackJournalStore.clearGrid(removedCacheKey)
-                                parcelAudio.clearInMemoryTrackJournalIfGridMatches(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!TrackJournalStore.matchesGrid(accountScope, removedCacheKey)) {
-                                        val _ = trackJournalStore.clearAccount(accountScope)
-                                        parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
-                                    }
-                                }
-                                val _ = offlineOutboxStore.clearGrid(removedCacheKey)
-                                refreshOutfitLookbookState()
-                                chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
-                                lindenLedger.clearGrid(removedCacheKey)
-                                performanceDeckController.clearGrid(removedCacheKey)
-                                landWatchdog.clearGrid(removedCacheKey)
-                                notecardDraftStore.clearGrid(removedCacheKey)
-                                studioBuildSyncManifestStore.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    studioBuildSyncManifestStore.clearAccount(accountScope)
-                                }
-                                hopItineraryController.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!HopItineraryStore.matchesGrid(accountScope, removedCacheKey)) {
-                                        hopItineraryController.clearAccount(accountScope)
-                                    }
-                                }
-                                cancelPendingInventorySnapshotWritesForGrid(removedCacheKey)
-                                offlineInventorySnapshotStore.clearGrid(removedCacheKey)
-                                val _ = groupNoticeDigestCacheStore.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, removedCacheKey)) {
-                                        cancelPendingInventorySnapshotWritesForAccount(accountScope)
-                                        offlineInventorySnapshotStore.clearAccount(accountScope)
-                                        val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
-                                    }
-                                }
-                                val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+                                purgeUnusedGridStorageLocked(
+                                    gridCacheKey = removedCacheKey,
+                                    exclusiveScopesToPurge = exclusiveScopesToPurge,
+                                    legacyGridKey = cleanKey,
+                                    clearDiskCache = { caches.clearGrid(removedCacheKey) },
+                                )
                             }
                             publishCacheOverview(caches.overview())
                         }
@@ -19501,15 +19719,50 @@ internal fun isAutoReconnectStateActive(state: AutoReconnectState): Boolean = st
  * `CONNECTING` so the foreground notification shows connecting status without publishing online
  * presence.
  */
+internal fun resolveEffectiveKeepaliveConnectionState(
+    primaryState: ConnectionState,
+    companionState: ConnectionState = ConnectionState.DISCONNECTED,
+): ConnectionState = when {
+    primaryState == ConnectionState.CONNECTED || companionState == ConnectionState.CONNECTED -> ConnectionState.CONNECTED
+    primaryState == ConnectionState.RECONNECTING || companionState == ConnectionState.RECONNECTING -> ConnectionState.RECONNECTING
+    primaryState == ConnectionState.CONNECTING || companionState == ConnectionState.CONNECTING -> ConnectionState.CONNECTING
+    else -> primaryState
+}
+
+internal fun resolveKeepaliveAgentPaused(
+    primaryState: ConnectionState,
+    primaryAgentPaused: Boolean,
+    companionState: ConnectionState = ConnectionState.DISCONNECTED,
+    companionsAllPaused: Boolean = true,
+): Boolean {
+    val primaryConnected = primaryState == ConnectionState.CONNECTED
+    val companionConnected = companionState == ConnectionState.CONNECTED
+    return when {
+        primaryConnected && companionConnected -> primaryAgentPaused && companionsAllPaused
+        primaryConnected -> primaryAgentPaused
+        companionConnected -> companionsAllPaused
+        else -> primaryAgentPaused
+    }
+}
+
+internal fun isPrimarySessionRecoveryEligible(primaryState: ConnectionState): Boolean = primaryState == ConnectionState.CONNECTED || primaryState == ConnectionState.RECONNECTING
+
 internal fun resolveForegroundServiceConnectionState(
     connectionState: ConnectionState,
     loginInProgress: Boolean = false,
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
     autoReconnectActive: Boolean = autoReconnectState.isActive,
-): ConnectionState = when {
-    connectionState == ConnectionState.DISCONNECTED && autoReconnectActive -> ConnectionState.RECONNECTING
-    connectionState == ConnectionState.DISCONNECTED && loginInProgress -> ConnectionState.CONNECTING
-    else -> connectionState
+    companionState: ConnectionState = ConnectionState.DISCONNECTED,
+): ConnectionState {
+    val primaryEffective = when {
+        connectionState == ConnectionState.DISCONNECTED && autoReconnectActive -> ConnectionState.RECONNECTING
+        connectionState == ConnectionState.DISCONNECTED && loginInProgress -> ConnectionState.CONNECTING
+        else -> connectionState
+    }
+    return resolveEffectiveKeepaliveConnectionState(
+        primaryState = primaryEffective,
+        companionState = companionState,
+    )
 }
 
 /**
@@ -19520,11 +19773,13 @@ internal fun isEffectiveSessionActive(
     connectionState: ConnectionState,
     loginInProgress: Boolean = false,
     autoReconnectActive: Boolean = false,
+    companionState: ConnectionState = ConnectionState.DISCONNECTED,
 ): Boolean {
     val effectiveState = resolveForegroundServiceConnectionState(
         connectionState = connectionState,
         loginInProgress = loginInProgress,
         autoReconnectActive = autoReconnectActive,
+        companionState = companionState,
     )
     return effectiveState == ConnectionState.CONNECTED ||
         effectiveState == ConnectionState.CONNECTING ||
@@ -19576,6 +19831,7 @@ internal fun reconcileForegroundServiceOnForegroundReturn(
     loginInProgress: Boolean = false,
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
     autoReconnectActive: Boolean = autoReconnectState.isActive,
+    companionState: ConnectionState = ConnectionState.DISCONNECTED,
     onStartService: ((statusText: String) -> Unit)? = null,
     onSync: (statusText: String) -> Unit,
 ): Boolean {
@@ -19584,6 +19840,7 @@ internal fun reconcileForegroundServiceOnForegroundReturn(
         loginInProgress = loginInProgress,
         autoReconnectState = autoReconnectState,
         autoReconnectActive = autoReconnectActive,
+        companionState = companionState,
     )
     val statusText = when (effectiveState) {
         ConnectionState.CONNECTING -> "Connecting…"

@@ -95,6 +95,54 @@ class DressingRoomTrimCoordinator<T : Any>(
     }
 
     /**
+     * Executes a GPU cache invalidation flush (triggered by active-grid or bucket cache clears)
+     * on the owning render thread.
+     *
+     * Cancels in-flight asset loads, clears the drawn scene, releases uploaded GPU textures after
+     * bounded [flushAndWait] when [flushTextures] is true, trims materials, clears decoded assets,
+     * and marks textures evicted so the next visible frame reloads fresh assets from disk.
+     */
+    fun executeGpuCacheFlush(
+        flushTextures: Boolean,
+        flushGeometry: Boolean,
+        cancelAssetLoad: () -> Unit,
+        clearDrawnScene: () -> Unit,
+        flushAndWait: () -> Boolean,
+        onBeforeDestroyTexture: (T) -> Unit,
+        destroyTexture: (T) -> Unit,
+        trimMaterials: () -> Unit,
+        reclaimRetiredMaterials: () -> Unit,
+        clearDecodedAssets: () -> Unit,
+        markSceneDirty: () -> Unit,
+        clearStagingPool: () -> Unit = {},
+    ): Boolean {
+        if (!flushTextures && !flushGeometry) {
+            return true
+        }
+        cancelAssetLoad()
+        clearDrawnScene()
+        if (flushTextures) {
+            if (!flushAndWait()) {
+                clearStagingPool()
+                clearDecodedAssets()
+                markSceneDirty()
+                return false
+            }
+            textureCache.destroyAll { tex ->
+                onBeforeDestroyTexture(tex)
+                destroyTexture(tex)
+            }
+        }
+        trimMaterials()
+        reclaimRetiredMaterials()
+        clearStagingPool()
+        clearDecodedAssets()
+        texturesEvictedByTrim = true
+        markSceneDirty()
+        return true
+    }
+
+    /**
      * Triggers [startAssetLoad] at most once after a trim evicted GPU textures, only when
      * rendering is active with a valid `SwapChain` and no load job is currently running.
      */

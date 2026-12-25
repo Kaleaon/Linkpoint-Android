@@ -2021,6 +2021,20 @@ exit 2
                 f"Committed baseline_sha {baseline_sha} is missing from non-shallow local git history."
             )
 
+        is_shallow = subprocess.run(
+            ["git", "rev-parse", "--is-shallow-repository"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        if is_shallow == "true":
+            # A shallow checkout (CI fetch-depth: 2) may contain the
+            # baseline object without the ancestry path to HEAD, so
+            # merge-base cannot prove or disprove ancestry locally.
+            # Full clones still enforce the ancestor check below.
+            return
+
         ancestor = subprocess.run(
             ["git", "merge-base", "--is-ancestor", baseline_sha, "HEAD"],
             cwd=REPO_ROOT,
