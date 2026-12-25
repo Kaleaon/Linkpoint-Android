@@ -815,6 +815,9 @@
     <string name="social_chat_logs_chip">Registros</string>
     <string name="social_chat_logs_loading">Carregando registros de bate-papo…</string>
     <string name="social_chat_lure_from">De %1$s</string>
+    <string name="social_chat_lure_offline_hint">Conecte-se para responder a esta oferta de teletransporte</string>
+    <string name="social_chat_lure_status_accepted">Aceita</string>
+    <string name="social_chat_lure_status_declined">Recusada</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s e mais %2$d pessoa estão digitando…</item>
         <item quantity="many">%1$s e mais %2$d pessoas estão digitando…</item>

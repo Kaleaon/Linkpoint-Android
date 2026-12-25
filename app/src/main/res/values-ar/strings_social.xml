@@ -932,6 +932,9 @@
     <string name="social_chat_logs_chip">السجلات</string>
     <string name="social_chat_logs_loading">جارٍ تحميل سجلات الدردشة…</string>
     <string name="social_chat_lure_from">من %1$s</string>
+    <string name="social_chat_lure_offline_hint">اتصل للرد على عرض الانتقال الفوري هذا</string>
+    <string name="social_chat_lure_status_accepted">تم القبول</string>
+    <string name="social_chat_lure_status_declined">تم الرفض</string>
     <plurals name="social_chat_many_typing">
         <item quantity="zero">%1$s و%2$d آخرين يكتبون…</item>
         <item quantity="one">%1$s وشخص آخر (%2$d) يكتبان…</item>

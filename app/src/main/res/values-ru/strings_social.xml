@@ -854,6 +854,9 @@
     <string name="social_chat_logs_chip">Журналы</string>
     <string name="social_chat_logs_loading">Загрузка журналов чата…</string>
     <string name="social_chat_lure_from">От %1$s</string>
+    <string name="social_chat_lure_offline_hint">Подключитесь, чтобы ответить на это предложение телепорта</string>
+    <string name="social_chat_lure_status_accepted">Принято</string>
+    <string name="social_chat_lure_status_declined">Отклонено</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s и ещё %2$d человек печатают…</item>
         <item quantity="few">%1$s и ещё %2$d человека печатают…</item>

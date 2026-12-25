@@ -737,6 +737,9 @@
     <string name="social_chat_logs_chip">ログ</string>
     <string name="social_chat_logs_loading">チャットログを読み込み中…</string>
     <string name="social_chat_lure_from">%1$sから</string>
+    <string name="social_chat_lure_offline_hint">このテレポートオファーに返答するには接続してください</string>
+    <string name="social_chat_lure_status_accepted">承認済み</string>
+    <string name="social_chat_lure_status_declined">辞退済み</string>
     <plurals name="social_chat_many_typing">
         <item quantity="other">%1$s ほか %2$d 人が入力中…</item>
     </plurals>

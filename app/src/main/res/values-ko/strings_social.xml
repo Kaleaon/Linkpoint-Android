@@ -737,6 +737,9 @@
     <string name="social_chat_logs_chip">로그</string>
     <string name="social_chat_logs_loading">채팅 로그 불러오는 중…</string>
     <string name="social_chat_lure_from">%1$s에서</string>
+    <string name="social_chat_lure_offline_hint">이 텔레포트 제안에 응답하려면 연결하세요</string>
+    <string name="social_chat_lure_status_accepted">수락됨</string>
+    <string name="social_chat_lure_status_declined">거절됨</string>
     <plurals name="social_chat_many_typing">
         <item quantity="other">%1$s 외 %2$d명이 입력 중…</item>
     </plurals>

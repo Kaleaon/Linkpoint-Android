@@ -776,6 +776,9 @@
     <string name="social_chat_logs_chip">Protokolle</string>
     <string name="social_chat_logs_loading">Chatprotokolle werden geladen…</string>
     <string name="social_chat_lure_from">von %1$s</string>
+    <string name="social_chat_lure_offline_hint">Verbinde dich, um auf dieses Teleportangebot zu antworten</string>
+    <string name="social_chat_lure_status_accepted">Angenommen</string>
+    <string name="social_chat_lure_status_declined">Abgelehnt</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s und %2$d weitere Person tippen…</item>
         <item quantity="other">%1$s und %2$d weitere Personen tippen…</item>
