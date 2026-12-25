@@ -2045,6 +2045,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">구획 오디오 일시정지</string>
     <string name="pocket_mode_parcel_audio_play_cd">구획 오디오 재생</string>
     <string name="pocket_mode_parcel_audio_playing">스트림 재생 중</string>
+    <string name="pocket_mode_parcel_audio_state_muted">음소거됨</string>
+    <string name="pocket_mode_parcel_audio_state_paused">일시정지됨</string>
+    <string name="pocket_mode_parcel_audio_state_playing">재생 중</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">음소거 해제됨</string>
     <string name="pocket_mode_parcel_audio_title">구획 오디오</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">구획 오디오 음소거 해제</string>
     <string name="pocket_mode_ptt_transmitting">전송 중…</string>
@@ -2058,6 +2062,8 @@
     <string name="pocket_mode_topbar_pill_label">3D 꺼짐</string>
     <string name="pocket_mode_topbar_state_active">3D 렌더링 일시정지됨</string>
     <string name="pocket_mode_view_radar">레이더 보기</string>
+    <string name="pocket_mode_voice_mic_state_muted">마이크 음소거됨</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">마이크 켜짐</string>
     <string name="pocket_mode_voice_ready">음성 준비됨</string>
     <string name="pocket_mode_voice_route_bluetooth">블루투스</string>
     <string name="pocket_mode_voice_route_earpiece">수화기</string>
