@@ -98,7 +98,8 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
  * **Outfits & Appearance Editor**:
  * - Tab 0 (`outfits` / `WORN`): **Worn** (Active Outfit Hero Card + grouped Body & Shape, Clothing & Layers, Attachments & Worn HUDs)
  * - Tab 1 (`saved` / `SAVED`): **Saved** (Active Outfit Hero Card + Saved Outfits grid/list with Wear, Add, Expand, Pin, Rename, Delete)
- * - Tab 2 (`appearance` / `APP`): **Appearance** (Body Shape, Skin, Hair, Eyes, worn Clothing/BoM layers, and Live 3D Preview launcher to [BodyShapeStudioSheet])
+ * - Tab 2 (`starters` / `STARTERS`): **Starters** (Read-only Library Starter Avatars picker with category filters, search, Grid/List toggle, and one-tap Wear)
+ * - Tab 3 (`appearance` / `APP`): **Appearance** (Body Shape, Skin, Hair, Eyes, worn Clothing/BoM layers, and Live 3D Preview launcher to [BodyShapeStudioSheet])
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -126,7 +127,7 @@ fun OutfitsAppearanceScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             when (activeSubView) {
-                "outfits", "saved" -> if (showLayerManager) {
+                "outfits", "saved", "starters" -> if (showLayerManager) {
                     PredictiveBackContentHost(
                         enabled = true,
                         onBack = { showLayerManager = false },
@@ -140,7 +141,11 @@ fun OutfitsAppearanceScreen(
                 } else {
                     OutfitsAndWornTab(
                         host = host,
-                        subView = if (activeSubView == "saved") OutfitsSubViewMode.SAVED else OutfitsSubViewMode.WORN,
+                        subView = when (activeSubView) {
+                            "saved" -> OutfitsSubViewMode.SAVED
+                            "starters" -> OutfitsSubViewMode.STARTERS
+                            else -> OutfitsSubViewMode.WORN
+                        },
                         onOpenLayerManager = { showLayerManager = true },
                     )
                 }
@@ -156,6 +161,7 @@ fun OutfitsAppearanceScreen(
 private enum class OutfitsSubViewMode {
     WORN,
     SAVED,
+    STARTERS,
 }
 
 private enum class QuickStripAction {
@@ -192,8 +198,11 @@ private fun OutfitsAndWornTab(
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
     var savingInPlace by remember { mutableStateOf(false) }
-    val busyOutfitId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
+    var equippingStarterFolderId by remember { mutableStateOf<UUID?>(null) }
+    var starterBannerDismissed by rememberSaveable { mutableStateOf(false) }
+    val sessionBusyOutfitId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
     val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
+    val busyOutfitId = equippingStarterFolderId ?: sessionBusyOutfitId
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || busyOutfitId != null
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -380,8 +389,41 @@ private fun OutfitsAndWornTab(
         )
     }
 
-    if (subView == OutfitsSubViewMode.SAVED) {
-        OutfitsSavedSubView(
+    val hasStarterOutfits =
+        outfitsSnapshot.starterOutfitsRootId != null || outfitsSnapshot.starterOutfitFolders.isNotEmpty()
+    val showStarterOnboardingBanner =
+        outfitsSnapshot.savedOutfitFolders.isEmpty() && hasStarterOutfits && !starterBannerDismissed
+    val onOpenStartersSubView: () -> Unit = {
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
+    }
+
+    when (subView) {
+        OutfitsSubViewMode.STARTERS -> OutfitsStartersSubView(
+            host = host,
+            outfitsSnapshot = outfitsSnapshot,
+            isConnected = isConnected,
+            isOutfitMutationBusy = isOutfitMutationBusy,
+            busyOutfitId = busyOutfitId,
+            status = status,
+            onStatus = { status = it },
+            onWearStarter = { folder ->
+                if (!isConnected || isOutfitMutationBusy) return@OutfitsStartersSubView
+                equippingStarterFolderId = folder.id
+                scope.launch {
+                    try {
+                        status = ctx.executeOutfitWearAction(folder.name, replace = true) {
+                            host.session.wearOutfitFolderResult(folder.id, replace = true)
+                        }
+                    } finally {
+                        if (equippingStarterFolderId == folder.id) {
+                            equippingStarterFolderId = null
+                        }
+                    }
+                }
+            },
+        )
+
+        OutfitsSubViewMode.SAVED -> OutfitsSavedSubView(
             host = host,
             outfitsSnapshot = outfitsSnapshot,
             isConnected = isConnected,
@@ -400,10 +442,13 @@ private fun OutfitsAndWornTab(
             onRename = { renameTarget = it },
             onDelete = { deleteTarget = it },
             onStatus = { status = it },
+            showStarterOnboardingBanner = showStarterOnboardingBanner,
+            onOpenStartersSubView = onOpenStartersSubView,
+            onDismissStarterBanner = { starterBannerDismissed = true },
             heroHeader = heroHeader,
         )
-    } else {
-        OutfitsWornSubView(
+
+        OutfitsSubViewMode.WORN -> OutfitsWornSubView(
             host = host,
             outfitsSnapshot = outfitsSnapshot,
             isConnected = isConnected,
@@ -413,6 +458,9 @@ private fun OutfitsAndWornTab(
             onStatus = { status = it },
             onRequestRemoveAllClothes = { confirmStripAction = QuickStripAction.REMOVE_ALL_CLOTHES },
             onRebakeAction = onRebakeAction,
+            showStarterOnboardingBanner = showStarterOnboardingBanner,
+            onOpenStartersSubView = onOpenStartersSubView,
+            onDismissStarterBanner = { starterBannerDismissed = true },
             heroHeader = heroHeader,
         )
     }
@@ -666,6 +714,9 @@ private fun OutfitsSavedSubView(
     onRename: (app.linkpoint.core.model.InventoryFolder) -> Unit,
     onDelete: (app.linkpoint.core.model.InventoryFolder) -> Unit,
     onStatus: (OutfitStatusMessage) -> Unit,
+    showStarterOnboardingBanner: Boolean,
+    onOpenStartersSubView: () -> Unit,
+    onDismissStarterBanner: () -> Unit,
     heroHeader: @Composable () -> Unit,
 ) {
     LocalOutfitsRecompositionObserver.current?.onSavedSubViewComposed()
@@ -930,6 +981,14 @@ private fun OutfitsSavedSubView(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
+            if (showStarterOnboardingBanner) {
+                item(key = "outfits_starter_onboarding_banner", span = { GridItemSpan(maxLineSpan) }) {
+                    OutfitsStarterOnboardingBanner(
+                        onChooseStarterAvatar = onOpenStartersSubView,
+                        onDismiss = onDismissStarterBanner,
+                    )
+                }
+            }
             if (tryOnSession != null || tryOnHandoff != null) {
                 item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
                     TryOnSandboxBannerHost(
@@ -985,15 +1044,30 @@ private fun OutfitsSavedSubView(
             }
             if (filteredOutfitFolders.isEmpty() && !loading) {
                 item(key = "no_saved_outfits", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        when {
-                            myOutfitsId == null -> stringResource(R.string.settings_outfits_no_my_outfits_folder)
-                            isSearchActive && outfitFolders.isNotEmpty() -> stringResource(R.string.outfits_no_matching_saved)
-                            else -> stringResource(R.string.settings_outfits_no_saved_folders)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        Text(
+                            when {
+                                myOutfitsId == null -> stringResource(R.string.settings_outfits_no_my_outfits_folder)
+                                isSearchActive && outfitFolders.isNotEmpty() -> stringResource(R.string.outfits_no_matching_saved)
+                                else -> stringResource(R.string.settings_outfits_no_saved_folders)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        if (outfitFolders.isEmpty()) {
+                            ThemedButton(
+                                onClick = onOpenStartersSubView,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("outfits_saved_choose_starter_button"),
+                            ) {
+                                Text(stringResource(R.string.outfits_choose_starter_avatar))
+                            }
+                        }
+                    }
                 }
             }
             if (gridViewMode) {
@@ -1135,6 +1209,9 @@ private fun OutfitsWornSubView(
     onStatus: (OutfitStatusMessage) -> Unit,
     onRequestRemoveAllClothes: () -> Unit,
     onRebakeAction: () -> Unit,
+    showStarterOnboardingBanner: Boolean,
+    onOpenStartersSubView: () -> Unit,
+    onDismissStarterBanner: () -> Unit,
     heroHeader: @Composable () -> Unit,
 ) {
     LocalOutfitsRecompositionObserver.current?.onWornSubViewComposed()
@@ -1376,6 +1453,14 @@ private fun OutfitsWornSubView(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
+            if (showStarterOnboardingBanner) {
+                item(key = "outfits_starter_onboarding_banner", span = { GridItemSpan(maxLineSpan) }) {
+                    OutfitsStarterOnboardingBanner(
+                        onChooseStarterAvatar = onOpenStartersSubView,
+                        onDismiss = onDismissStarterBanner,
+                    )
+                }
+            }
             if (tryOnSession != null || tryOnHandoff != null) {
                 item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
                     TryOnSandboxBannerHost(

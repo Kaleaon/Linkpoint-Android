@@ -38,15 +38,6 @@ data class ShapeImportDiffPreview(
     val wornShapeModifiable: Boolean,
 )
 
-/** Pending navigation or reset action paused by the unsaved-changes confirmation dialog. */
-sealed class PendingShapeLeaveAction {
-    data class SwitchTab(
-        val targetTab: Int,
-    ) : PendingShapeLeaveAction()
-
-    data object ResetNeutral : PendingShapeLeaveAction()
-}
-
 /**
  * Pure-Kotlin state and decision helpers for [OutfitsAppearanceScreen]'s Body Shape editor.
  */
@@ -250,29 +241,6 @@ object BodyShapeEditorLogic {
         canModifyWornShape: Boolean,
         saving: Boolean,
     ): Boolean = hasUnsavedChanges && canModifyWornShape && !saving
-
-    /** True when Save As should be visually emphasized (e.g. worn shape is no-modify). */
-    fun shouldHighlightSaveAs(
-        canModifyWornShape: Boolean,
-        hasUnsavedChanges: Boolean,
-    ): Boolean = !canModifyWornShape || !hasUnsavedChanges
-
-    /** Build a default Save As shape name from the currently worn shape name. */
-    fun defaultSaveAsName(currentShapeName: String?): String {
-        val clean = currentShapeName?.trim().orEmpty()
-        return if (clean.isEmpty()) "Custom Shape" else "${clean.take(56)} Copy"
-    }
-
-    /** Normalize a user-entered Save As name; returns null if blank. */
-    fun sanitizeSaveAsName(raw: String): String? = raw.trim().take(63).takeIf { it.isNotEmpty() }
-
-    /** Decide whether switching from [currentTab] to [targetTab] requires an unsaved-changes prompt. */
-    fun shouldPromptOnTabSwitch(
-        currentTab: Int,
-        targetTab: Int,
-        bodyShapeTabIndex: Int,
-        hasUnsavedChanges: Boolean,
-    ): Boolean = currentTab == bodyShapeTabIndex && targetTab != bodyShapeTabIndex && hasUnsavedChanges
 
     /** Check whether the currently worn shape can be overwritten in place on the grid. */
     fun isWornShapeModifiable(
