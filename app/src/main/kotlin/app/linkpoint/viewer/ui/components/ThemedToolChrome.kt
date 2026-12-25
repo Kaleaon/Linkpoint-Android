@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -106,6 +106,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
@@ -1887,7 +1888,7 @@ fun PipBoySegmentedPhosphorGauge(
                     if (filled) {
                         Modifier.background(colors.segmentFilled)
                     } else {
-                        Modifier.border(width = 1.dp, color = colors.segmentEmpty)
+                        Modifier.themedBorder(width = 1.dp, color = colors.segmentEmpty)
                     },
                 )
                 .let { base ->
@@ -2768,6 +2769,53 @@ internal val COMPACT_CHROME_MIN_BODY_HEIGHT_DP: Dp = 72.dp
 internal val LocalCompactChromeUnifiedScroll = compositionLocalOf { false }
 
 /**
+ * Pure clamp for sheet/list [minHeight] and [maxHeight] bounds against an available viewport
+ * [availableMaxHeight] (for example `BoxWithConstraintsScope.maxHeight`).
+ *
+ * When [availableMaxHeight] is finite, `effectiveMax` never exceeds [availableMaxHeight] and
+ * `effectiveMin` never exceeds `effectiveMax`, preventing hardcoded floors from clipping controls
+ * on compact-height landscape or IME-open screens.
+ */
+internal fun clampHeightBoundsToViewport(
+    availableMaxHeight: Dp,
+    minHeight: Dp = Dp.Unspecified,
+    maxHeight: Dp = Dp.Unspecified,
+): Pair<Dp, Dp> {
+    if (!availableMaxHeight.isSpecified || availableMaxHeight == Dp.Infinity) {
+        return minHeight to maxHeight
+    }
+    val boundedAvailable = availableMaxHeight.coerceAtLeast(0.dp)
+    val effectiveMax = if (maxHeight.isSpecified) {
+        maxHeight.coerceAtMost(boundedAvailable)
+    } else {
+        boundedAvailable
+    }
+    val effectiveMin = if (minHeight.isSpecified) {
+        minHeight.coerceAtMost(effectiveMax)
+    } else {
+        Dp.Unspecified
+    }
+    return effectiveMin to effectiveMax
+}
+
+/**
+ * Applies [heightIn] with [minHeight] and [maxHeight] clamped to [availableMaxHeight] so sheets
+ * and lists never force a minimum height larger than the visible viewport.
+ */
+internal fun Modifier.viewportBoundedHeightIn(
+    availableMaxHeight: Dp,
+    minHeight: Dp = Dp.Unspecified,
+    maxHeight: Dp = Dp.Unspecified,
+): Modifier {
+    val (clampedMin, clampedMax) = clampHeightBoundsToViewport(
+        availableMaxHeight = availableMaxHeight,
+        minHeight = minHeight,
+        maxHeight = maxHeight,
+    )
+    return heightIn(min = clampedMin, max = clampedMax)
+}
+
+/**
  * Shared theme-aware tool chrome so every floating panel, drawer, sheet, pill, and HUD widget
  * adapts natively to all Linkpoint [LayoutPack]s and all Ktheme palettes without a single hardcoded color.
  */
@@ -2789,7 +2837,7 @@ fun ThemedToolPanel(
     headerActions: (@Composable () -> Unit)? = null,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
-    compactHeightScrollAdaptive: Boolean = scrollableBody,
+    compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
     embeddedInSheet: Boolean = false,
     playCloseSound: Boolean = !embeddedInSheet && !LocalModalTransitionAudioActive.current,

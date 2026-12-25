@@ -1564,6 +1564,7 @@ fun AreaSearchPanel(
             onDismissRequest = { editStudioLocalIds = null },
             paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
             delegateHeaderFocus = true,
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
             archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         ) {

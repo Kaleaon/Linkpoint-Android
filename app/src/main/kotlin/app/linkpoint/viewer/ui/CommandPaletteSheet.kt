@@ -188,6 +188,7 @@ internal fun WorldCommandPaletteSheet(
         },
         paneTitleText = stringResource(R.string.world_command_palette_title),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
@@ -467,8 +468,8 @@ internal fun CommandPaletteSheetContent(
                         throw e
                     } catch (e: Exception) {
                         performHaptic(HapticEffect.REJECT)
-                        val detail = e.message?.takeIf { it.isNotBlank() }
-                        val message = if (detail != null) {
+                        val detail = e.toUserFacingError(context)
+                        val message = if (detail != context.getString(R.string.core_error_generic)) {
                             context.getString(R.string.world_command_palette_tool_failed_detail, entry.title, detail)
                         } else {
                             context.getString(R.string.world_command_palette_tool_failed, entry.title)
