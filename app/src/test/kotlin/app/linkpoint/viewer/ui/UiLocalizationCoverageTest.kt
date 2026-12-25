@@ -5213,7 +5213,11 @@ class UiLocalizationCoverageTest {
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|layers?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|groups?|layers?|notices?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        val unsuppressedIntegerCountPluralRegex = Regex(
+            """%\d+\$d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|notices|prims|seconds|sliders|slots|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(
@@ -5251,11 +5255,13 @@ class UiLocalizationCoverageTest {
                 val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
                     .split(',')
                     .map { it.trim() }
-                if (ignoredChecks.any { it == "PluralsCandidate" } &&
-                    name !in knownMultiCountExemptions &&
-                    countableNounRegex.find(text) != null
-                ) {
-                    violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                val ignoresPluralsCandidate = ignoredChecks.any { it == "PluralsCandidate" }
+                if (name !in knownMultiCountExemptions) {
+                    if (ignoresPluralsCandidate && countableNounRegex.find(text) != null) {
+                        violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                    } else if (!ignoresPluralsCandidate && unsuppressedIntegerCountPluralRegex.find(text) != null) {
+                        violations += "$fileName/$name uses fixed-plural <string> for integer count: \"$text\""
+                    }
                 }
             }
         }
