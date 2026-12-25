@@ -949,7 +949,12 @@ private fun ThemedBottomSheetImpl(
                                         content = content,
                                     )
                                 } else {
-                                    content()
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f, fill = false),
+                                        content = content,
+                                    )
                                 }
                             }
                         }

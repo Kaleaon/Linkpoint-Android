@@ -931,7 +931,7 @@ fun ChatLogHistorySheet(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 320.dp, max = 620.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1195,7 +1195,7 @@ fun ChatLogHistorySheet(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .weight(1f),
+                            .heightIn(min = 120.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         LinkpointLoadingState(
@@ -1210,7 +1210,7 @@ fun ChatLogHistorySheet(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .weight(1f),
+                            .heightIn(min = 120.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -1231,7 +1231,7 @@ fun ChatLogHistorySheet(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .weight(1f),
+                            .heightIn(min = 160.dp, max = 360.dp),
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
                     ) {
                         items(
