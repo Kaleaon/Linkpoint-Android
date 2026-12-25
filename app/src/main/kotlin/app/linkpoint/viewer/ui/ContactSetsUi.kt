@@ -708,6 +708,7 @@ internal fun ContactSetsManagerSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.social_contact_sets_title),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ContactSetsManagerContent(
@@ -1653,6 +1654,7 @@ internal fun TeleportRallyDetailSheet(
         onDismissRequest = onCloseSheet,
         paneTitleText = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) },
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         TeleportRallyDetailContent(

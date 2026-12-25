@@ -84,7 +84,7 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
 /**
  * Parameterized `1440x900` Roborazzi visual snapshot and layout-invariant matrix covering
- * [DesktopWorkspaceShell] + [DesktopFloatersHost] across all 12 uncovered
+ * [DesktopWorkspaceShell] + [DesktopFloatersHost] across all 13 uncovered
  * `LookResolver.resolveFloaterChrome` visual branches.
  *
  * Renders a deterministic multi-floater workspace containing:
@@ -157,8 +157,8 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
             LayoutPacks.byKey(key)
         }
         assertEquals(
-            "Expected 12 representative desktop floater chrome packs",
-            12,
+            "Expected 13 representative desktop floater chrome packs",
+            13,
             packs.size,
         )
 

@@ -874,14 +874,31 @@ class SceneStore(
      * Commit a newly persisted visual-parameter baseline for [avatarId] after a wearable save or
      * copy without marking textures or server appearance as authoritative, while preserving any
      * separate [previewVisualParams] for remaining unsaved dirty slots in the local 3D preview.
+     *
+     * When [expectedAppearanceVersion] / [expectedCofVersion] are supplied (the appearance
+     * snapshot the caller's parameters were derived from), the commit is dropped atomically if
+     * the stored state has since moved to a different appearance/COF version: an authoritative
+     * `AvatarAppearance` landed while the caller was working from its snapshot, and committing
+     * the stale parameters would roll back the newer clean-slot bytes in both the preview and
+     * the persisted baseline. Local preview applies preserve both versions, so they never trip
+     * this guard.
      */
     fun commitPersistedVisualParams(
         avatarId: java.util.UUID,
         persistedVisualParams: ByteArray,
         previewVisualParams: ByteArray = persistedVisualParams,
+        expectedAppearanceVersion: Int = Int.MIN_VALUE,
+        expectedCofVersion: Int = Int.MIN_VALUE,
     ) {
         if (persistedVisualParams.isEmpty() && previewVisualParams.isEmpty()) return
+        var committed = false
         avatarStates.compute(avatarId) { _, prev ->
+            if (expectedAppearanceVersion != Int.MIN_VALUE && prev != null &&
+                (prev.appearanceVersion != expectedAppearanceVersion || prev.cofVersion != expectedCofVersion)
+            ) {
+                return@compute prev
+            }
+            committed = true
             val base = prev ?: AvatarAppearanceState(
                 avatarId = avatarId,
                 appearanceVersion = 1,
@@ -894,6 +911,7 @@ class SceneStore(
                 revision = base.revision + 1L,
             )
         }
+        if (!committed) return
         _appearanceRevision.update { it + 1L }
         bumpStructuralVersion()
         version++
