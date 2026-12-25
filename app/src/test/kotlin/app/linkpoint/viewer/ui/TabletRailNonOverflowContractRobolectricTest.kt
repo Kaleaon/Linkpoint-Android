@@ -27,7 +27,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -191,6 +195,67 @@ class TabletRailNonOverflowContractRobolectricTest {
             "Tablet 1024x768 non-overflow contract violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun pipBoyTabletRelocatesTelemetryWithoutLosingDestinationsOrLiveStatus() {
+        val pack = packFor(NavChrome.PIP_BOY)
+        val app = testApp()
+        var scale by mutableStateOf(1f)
+        var selected by mutableStateOf(NavDestination.WORLD)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, scale)) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.PIP_BOY,
+                            state = makeState(pack = pack, selected = selected, onSelect = { selected = it }),
+                        ) { Box(Modifier.fillMaxSize()) }
+                    }
+                }
+            }
+        }
+
+        val balanceDescription = app.getString(R.string.shell_pipboy_telemetry_cell_cd, "L$", "1,250")
+        for (fontScale in listOf(1f, 1.5f)) {
+            composeRule.runOnUiThread {
+                scale = fontScale
+                selected = NavDestination.WORLD
+            }
+            composeRule.waitForIdle()
+            val rail = composeRule.onNodeWithTag("shell_pipboy_rail").getUnclippedBoundsInRoot()
+            val scrollRanges = collectVerticalScrollMaxValues()
+            assertTrue("Pip-Boy rail must expose a measured zero scroll range at $fontScale: $scrollRanges", scrollRanges.isNotEmpty() && scrollRanges.all { it == 0f })
+            composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tab = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertIsDisplayed()
+                val bounds = tab.getUnclippedBoundsInRoot()
+                assertTrue("Pip-Boy ${dest.name} must retain its 48dp target at $fontScale", bounds.height >= 48.dp && bounds.width >= 48.dp)
+                assertTrue("Pip-Boy ${dest.name} must fit in rail at $fontScale", bounds.top >= rail.top && bounds.bottom <= rail.bottom)
+            }
+            val toggle = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").assertIsDisplayed()
+            assertTrue(toggle.getUnclippedBoundsInRoot().height >= 48.dp)
+            val _ = toggle.performClick()
+            val telemetry = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+            val inTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+            val _ = composeRule.onNode(inTelemetry and hasContentDescription(balanceDescription)).assertIsDisplayed()
+            val _ = toggle.performClick()
+            telemetry.assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").performClick()
+            composeRule.runOnIdle { assertEquals(NavDestination.CHAT, selected) }
+            val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+            val _ = composeRule.onNode(inTelemetry and hasContentDescription(balanceDescription)).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun pipBoyRailTelemetryPlacementUsesActualAvailableHeightAndFontScale() {
+        assertTrue(shouldRelocatePipBoyRailTelemetry(748.dp, 4.dp, 1.dp, 1f))
+        assertTrue(shouldRelocatePipBoyRailTelemetry(748.dp, 4.dp, 1.dp, 1.5f))
+        assertTrue(!shouldRelocatePipBoyRailTelemetry(400.dp, 4.dp, 1.dp, 1f))
+        assertTrue(!shouldRelocatePipBoyRailTelemetry(1000.dp, 4.dp, 1.dp, 1f))
     }
 
     @Test
